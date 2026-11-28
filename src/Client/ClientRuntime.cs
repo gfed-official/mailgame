@@ -105,8 +105,14 @@ namespace PerformativeMail.Client
         // Diagnostics (M0 acceptance: container hashes match on every version; prediction error).
         public int ContainerVersionsVerified { get; private set; }
         public int ContainerDesyncs { get; private set; }
+        /// <summary>What the newest container desync was about, for a log line; null with none.</summary>
+        public string? LastDesync { get; private set; }
         public int SnapshotsReceived { get; private set; }
         public int BadPackets { get; private set; }
+        /// <summary>Doc 12 M2 / M5: belt segments whole asked for again after a checksum did not match.</summary>
+        public int BeltResyncsRequested { get; private set; }
+        /// <summary>What the newest belt checksum mismatch was about, for a log line; null with none.</summary>
+        public string? LastBeltMismatch { get; private set; }
         public double PredictionErrorRms => _errorSamples == 0 ? 0.0 : Math.Sqrt(_errorSumSq / _errorSamples);
         public double PredictionErrorMax { get; private set; }
         public int PendingRequestCount => _pendingRequests.Count;
@@ -1507,7 +1513,12 @@ namespace PerformativeMail.Client
                     if (seg != null && seg.Items.Count == e.Count && Sim.Automation.BeltNetwork.Checksum(seg) == e.Hash) break;
                     // Off: the segment whole, once until it comes (doc 06 §4).
                     world.BeltMismatches++;
-                    if (_beltResyncAsked.Add(e.Y * world.Map.Cols + e.X)) Send(SimRequest.BeltResync(0, e.X, e.Y));
+                    LastBeltMismatch = seg == null ? $"segment at {e.X},{e.Y}: none here" : $"segment at {e.X},{e.Y}: {seg.Items.Count} items here, {e.Count} on the server";
+                    if (_beltResyncAsked.Add(e.Y * world.Map.Cols + e.X))
+                    {
+                        BeltResyncsRequested++;
+                        Send(SimRequest.BeltResync(0, e.X, e.Y));
+                    }
                     break;
                 }
                 case VehicleAddedEvent e:
@@ -1650,7 +1661,7 @@ namespace PerformativeMail.Client
         private GridContainer? LoadContainer(ContainerState state)
         {
             var world = World!;
-            if (state.DefIndex >= _content.Containers.Count) { ContainerDesyncs++; return null; }
+            if (state.DefIndex >= _content.Containers.Count) { Desync($"container {state.ContainerId}: unknown def {state.DefIndex}"); return null; }
             var mirror = new GridContainer(state.ContainerId, _content.Containers[state.DefIndex], state.ExtraRows) { MailStackMult = world.MailStackMult };
             mirror.Load(state);
             world.Containers[state.ContainerId] = mirror;
@@ -1663,15 +1674,24 @@ namespace PerformativeMail.Client
         {
             // A delta for a container we no longer view was already in flight when we closed it.
             if (!world.Containers.TryGetValue(delta.ContainerId, out var mirror)) return;
+            // Already in the state we hold: a player who joins a run under way is handed the kit's
+            // items before the Welcome is written, so the Welcome has that version and its delta follows.
+            if (delta.Version <= mirror.Version) return;
             world.Prediction.Invalidate();
-            if (!mirror.Apply(delta)) { ContainerDesyncs++; return; }
+            if (!mirror.Apply(delta)) { Desync($"container {delta.ContainerId} ({mirror.Def.Id}): delta v{delta.Version} on v{mirror.Version} did not apply"); return; }
             VerifyHash(mirror, delta.Hash);
         }
 
         private void VerifyHash(GridContainer mirror, uint serverHash)
         {
             if (mirror.ComputeHash() == serverHash) ContainerVersionsVerified++;
-            else ContainerDesyncs++;
+            else Desync($"container {mirror.Id} ({mirror.Def.Id}) v{mirror.Version}: hash {mirror.ComputeHash():x8}, the server's {serverHash:x8}");
+        }
+
+        private void Desync(string what)
+        {
+            ContainerDesyncs++;
+            LastDesync = what;
         }
 
         private static void DropExternal(ClientWorld world, uint containerId)

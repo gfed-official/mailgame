@@ -137,6 +137,7 @@ namespace PerformativeMail.Sim
             GiveKits();
             MoorFerries();
             BuildShowcase();
+            BuildFactory();
             foreach (var p in _players)
             {
                 p.Deliveries = 0;

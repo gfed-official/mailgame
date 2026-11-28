@@ -23,6 +23,18 @@ namespace PerformativeMail.App.Net
         public static bool IsOpen(ENetPacketPeer peer) => peer.GetState() == ENetPacketPeer.PeerState.Connected;
 
         /// <summary>
+        /// <c>--net-timeout=SECONDS</c> (load tests only, design choice 190): how long a silent peer is
+        /// waited for before it counts as gone. 0 keeps ENet's own (about 30 s), which is what players get.
+        /// A shared machine whose processes are all frozen for longer would otherwise end every connection.
+        /// </summary>
+        public static int TimeoutSeconds;
+
+        public static void ApplyTimeout(ENetPacketPeer peer)
+        {
+            if (TimeoutSeconds > 0) peer.SetTimeout(32, 5000, TimeoutSeconds * 1000);
+        }
+
+        /// <summary>
         /// The peer of an event from <c>Service</c>. The Variant that carries it holds a reference
         /// of its own until C# finalises it, which at exit is too late (Godot reports the peer as
         /// leaked), so it is let go here.
@@ -75,6 +87,7 @@ namespace PerformativeMail.App.Net
                     case ENetConnection.EventType.Connect:
                     {
                         int id = _nextConnection++;
+                        Enet.ApplyTimeout(peer);
                         _ids[key] = id;
                         _peers[id] = peer;
                         handler.OnClientConnected(id);
@@ -166,6 +179,7 @@ namespace PerformativeMail.App.Net
                 error = Error.CantConnect;
                 return null;
             }
+            Enet.ApplyTimeout(peer);
             return new EnetClientTransport(host, peer);
         }
 

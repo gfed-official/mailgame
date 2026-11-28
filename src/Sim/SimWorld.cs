@@ -52,6 +52,10 @@ namespace PerformativeMail.Sim
         public IReadOnlyList<string>? ForcedPerks;
         /// <summary>The server's clock, read only for the Daily Seed's UTC date (doc 01 §5.3); tests set their own.</summary>
         public Func<DateTime> UtcNow = () => DateTime.UtcNow;
+        /// <summary>A load test's or benchmark's belt factory (<c>--playtest-factory</c>), put up as each run starts; null = none.</summary>
+        public FactoryPreset? Factory;
+        /// <summary>A load test's or benchmark's raid: at least this many raiders up through every Delivery (<c>--playtest-raiders</c>); 0 = the raid as it comes.</summary>
+        public int RaidersAlive;
         /// <summary>A dedicated server's --max-players: at most this many players (0 = the content's maxPlayers).</summary>
         public int MaxPlayers;
     }
@@ -360,25 +364,41 @@ namespace PerformativeMail.Sim
             }
             Tick++;
             int mark = Events.Count;
+            var watch = StepObserver;
+            watch?.Phase(StepPhase.Start);
             ApplyRequests();
+            watch?.Phase(StepPhase.Inputs);
             StepPlayers();
+            watch?.Phase(StepPhase.Players);
             StepVehicles();
+            watch?.Phase(StepPhase.Vehicles);
             StepDrivers();
             StepDocks();
+            watch?.Phase(StepPhase.Drivers);
             StepPumps();
+            watch?.Phase(StepPhase.Automation);
+            if (Settings.RaidersAlive > 0) StepRaidFloor();
             StepCombat();
+            watch?.Phase(StepPhase.Combat);
             StepRunEvents();
+            watch?.Phase(StepPhase.Run);
             StepPipes();
             StepBelts();
             StepInserters();
             StepSorterViewers();
+            watch?.Phase(StepPhase.Automation);
             StepMail();
             StepMailWaiting();
+            watch?.Phase(StepPhase.Mail);
             StepAway();
             StepRun();
             if (Map.Debug != null) StepDebugWorld();
             Showcase?.Observe(this, Events, Math.Min(mark, Events.Count));
+            watch?.Phase(StepPhase.Run);
         }
+
+        /// <summary>A benchmark's look into each <see cref="Step"/> (tools/Bench): told as each phase ends. Null in the game.</summary>
+        public IStepObserver? StepObserver;
 
         private void StepPlayers()
         {

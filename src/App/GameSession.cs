@@ -70,6 +70,9 @@ namespace PerformativeMail.App
 
         private EnetServerTransport? _enetServer;
         private EnetClientTransport? _enetClient;
+        private ConditionedClientTransport? _conditioned;
+        /// <summary>A remote client's network conditioner (<c>--net-latency</c>, <c>--net-jitter</c>, <c>--net-loss</c>); set before StartRemote.</summary>
+        public NetConditioner? Conditioner;
         private bool _ended;
 
         /// <param name="quickStart">Skip Lobby and Prep (<see cref="SimSettings.QuickStart"/>): straight into a shift.</param>
@@ -135,7 +138,13 @@ namespace PerformativeMail.App
                 GD.PrintErr($"[client] cannot connect to {address}:{port} ({error})");
                 return false;
             }
-            StartClient(content, _enetClient, profile, store);
+            IClientTransport transport = _enetClient;
+            if (Conditioner is { Active: true })
+            {
+                transport = _conditioned = new ConditionedClientTransport(_enetClient, Conditioner);
+                GD.Print($"[client] network conditioner: {Conditioner}");
+            }
+            StartClient(content, transport, profile, store);
             return true;
         }
 
@@ -172,7 +181,8 @@ namespace PerformativeMail.App
                 Client.Update(delta * TimeScale);
                 Server?.Update(delta * TimeScale);
             }
-            // What this frame queued goes out now, not at the next frame's poll.
+            // What this frame queued goes out now, not at the next frame's poll (what the conditioner lets go of, with it).
+            _conditioned?.Pump();
             _enetClient?.Flush();
             _enetServer?.Flush();
             Feed.Update(delta);

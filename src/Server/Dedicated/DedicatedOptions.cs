@@ -30,10 +30,16 @@ namespace PerformativeMail.Server.Dedicated
         public bool Quick;
         public string? ForcedEvent;
         public string[]? ForcedPerks;
+        /// <summary><c>--playtest-factory=TILES[:ITEMS]</c>: the load test's belt factory (design choice 188).</summary>
+        public Sim.FactoryPreset? Factory;
+        /// <summary><c>--playtest-raiders=N</c>: at least N raiders up through every Delivery (design choice 191).</summary>
+        public int RaidersAlive;
         /// <summary><c>--debug-crash-after=SECONDS</c>: the tick throws then, to prove the crash dump and the exit status end to end (the smoke).</summary>
         public double DebugCrashAfterSeconds;
         /// <summary>The network conditioner on this end of the wire (<c>--net-latency=MS</c>, <c>--net-jitter=MS</c>, <c>--net-loss=PCT</c>).</summary>
         public double NetLatencyMs, NetJitterMs, NetLossPercent;
+        /// <summary><c>--net-timeout=SECONDS</c>: how long a silent client is waited for (0 = ENet's own); load tests on a shared machine.</summary>
+        public int NetTimeoutSeconds;
 
         /// <summary>True when the arguments ask for a dedicated server at all.</summary>
         public static bool Wanted(IEnumerable<string> args)
@@ -64,6 +70,8 @@ namespace PerformativeMail.Server.Dedicated
                 else if (Value(arg, "--max-players=", out string max)) { if (!Int(max, 1, 8, out o.MaxPlayers)) error = $"{arg}: 1-8 players"; }
                 else if (Value(arg, "--idle-shutdown=", out string idle)) { if (!Seconds(idle, out o.IdleShutdownSeconds)) error = $"{arg}: seconds, 0 or more"; }
                 else if (Value(arg, "--quit-after=", out string quit)) { if (!Seconds(quit, out o.QuitAfterSeconds)) error = $"{arg}: seconds, 0 or more"; }
+                else if (Value(arg, "--playtest-factory=", out string factory)) { if (!Sim.FactoryPreset.TryParse(factory, out var f)) error = $"{arg}: TILES (4-5000) or TILES:ITEMS"; else o.Factory = f; }
+                else if (Value(arg, "--playtest-raiders=", out string raiders)) { if (!Int(raiders, 0, 48, out o.RaidersAlive)) error = $"{arg}: 0-48 raiders"; }
                 else if (Value(arg, "--debug-crash-after=", out string crash)) { if (!Seconds(crash, out o.DebugCrashAfterSeconds)) error = $"{arg}: seconds, 0 or more"; }
                 else if (Value(arg, "--crash-dir=", out string dir)) { if (dir.Length == 0) error = $"{arg}: a folder"; else o.CrashDir = dir; }
                 else if (Value(arg, "--event=", out string ev) && ev.Length > 0) o.ForcedEvent = ev;
@@ -71,6 +79,7 @@ namespace PerformativeMail.Server.Dedicated
                     o.ForcedPerks = perks.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
                 else if (Value(arg, "--net-latency=", out string lat)) { if (!Seconds(lat, out o.NetLatencyMs) || o.NetLatencyMs > 2000) error = $"{arg}: milliseconds 0-2000"; }
                 else if (Value(arg, "--net-jitter=", out string jit)) { if (!Seconds(jit, out o.NetJitterMs) || o.NetJitterMs > 1000) error = $"{arg}: milliseconds 0-1000"; }
+                else if (Value(arg, "--net-timeout=", out string nt)) { if (!Int(nt, 0, 3600, out o.NetTimeoutSeconds)) error = $"{arg}: seconds 0-3600"; }
                 else if (Value(arg, "--net-loss=", out string loss)) { if (!Seconds(loss, out o.NetLossPercent) || o.NetLossPercent > 100) error = $"{arg}: a percentage 0-100"; }
                 if (error != null) return false;
             }
@@ -93,6 +102,8 @@ namespace PerformativeMail.Server.Dedicated
         public override string ToString() => FormattableString.Invariant(
             $"port {Port}, map {MapId}, seed {Seed}, max {MaxPlayers} players, idle shutdown {(IdleShutdownSeconds > 0 ? $"{IdleShutdownSeconds:0.#} s" : "off")}")
             + (Quick ? ", quick start" : "")
+            + (Factory != null ? $", factory of {Factory}" : "")
+            + (RaidersAlive > 0 ? $", {RaidersAlive} raiders kept up" : "")
             + (QuitAfterSeconds > 0 ? FormattableString.Invariant($", quit after {QuitAfterSeconds:0.#} s") : "")
             + (NetLatencyMs > 0 || NetJitterMs > 0 || NetLossPercent > 0 ? FormattableString.Invariant($", conditioner {NetLatencyMs:0} ms ± {NetJitterMs:0} ms, {NetLossPercent:0.#} % loss") : "");
     }

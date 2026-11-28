@@ -285,6 +285,40 @@ namespace PerformativeMail.Net.Tests
         }
 
         [Fact]
+        public void BotsJoiningAQuickRunUnderWay_SeeNoDesync()
+        {
+            var rig = new Rig(Options(quick: true));
+            var bots = new List<ClientRuntime>();
+            for (int i = 0; i < 3; i++)
+            {
+                bots.Add(rig.Join($"Bot{i + 1}", bot: true));
+                rig.Seconds(0.5);
+            }
+            rig.Seconds(40);
+            Assert.All(bots, b => Assert.Equal(ClientState.Joined, b.State));
+            Assert.All(bots, b => Assert.True(b.ContainerDesyncs == 0, $"{b.Name}: {b.ContainerDesyncs} desyncs, the last {b.LastDesync}"));
+        }
+
+        [Fact]
+        public void AGuestJoiningInPrep_GetsTheKitsItems_WithoutADesync()
+        {
+            var rig = new Rig(Options());
+            var ada = rig.Join("Ada");
+            rig.Seconds(1);
+            Assert.NotEqual(0u, ada.PressGo());
+            for (int i = 0; i < 30 * 30 && rig.Dedicated.Server.World.Run.Phase != RunPhase.Prep; i++) rig.Step();
+            Assert.Equal(RunPhase.Prep, rig.Dedicated.Server.World.Run.Phase);
+            // Doc 06 §6: who joins in Prep spawns with the starting kit's personal items, handed out as they are let in.
+            var bo = rig.Join("Bo");
+            rig.Seconds(2);
+            Assert.Equal(ClientState.Joined, bo.State);
+            var player = rig.Dedicated.Server.World.Players.Single(p => p.Name == "Bo");
+            Assert.True(player.Hotbar.Version > 1 || player.Inventory.Version > 1, "no kit was handed out");
+            Assert.True(bo.ContainerDesyncs == 0, $"{bo.ContainerDesyncs} desyncs, the last {bo.LastDesync}");
+            Assert.True(bo.ContainerVersionsVerified > 0);
+        }
+
+        [Fact]
         public void TheCommandLine_IsReadStrictly()
         {
             Assert.True(DedicatedOptions.Wanted(new[] { "--seed=3", "--server" }));

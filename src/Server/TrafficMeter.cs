@@ -9,28 +9,45 @@ namespace PerformativeMail.Server
     /// </summary>
     public sealed class TrafficMeter
     {
+        /// <summary>
+        /// The first seconds of a connection carry the join state (the Welcome, every belt's items):
+        /// doc 07 §8 and doc 06 §5 budget that apart ("≤ 200 KB typical, ≤ 2 MB worst"), so it is
+        /// counted in <see cref="JoinBytes"/> and kept out of <see cref="BusiestSecond"/>.
+        /// </summary>
+        public const int JoinTicks = 5 * SimConstants.TickRate;
+
         public long Bytes { get; private set; }
-        /// <summary>The most bytes in any one second (ticks 30k … 30k+29).</summary>
+        /// <summary>Bytes in the connection's first <see cref="JoinTicks"/>.</summary>
+        public long JoinBytes { get; private set; }
+        /// <summary>The most bytes in any one second (ticks 30k … 30k+29) after the join's.</summary>
         public int BusiestSecond { get; private set; }
         private uint _second = uint.MaxValue;
         private int _thisSecond;
+        private readonly uint _startTick;
+
+        public TrafficMeter(uint startTick = 0) { _startTick = startTick; }
 
         public void Add(int bytes, uint tick)
         {
+            Bytes += bytes;
+            if (tick - _startTick < JoinTicks)
+            {
+                JoinBytes += bytes;
+                return;
+            }
             uint second = tick / (uint)SimConstants.TickRate;
             if (second != _second)
             {
                 _second = second;
                 _thisSecond = 0;
             }
-            Bytes += bytes;
             _thisSecond += bytes;
             if (_thisSecond > BusiestSecond) BusiestSecond = _thisSecond;
         }
     }
 
     /// <summary>One connection's traffic (<see cref="ServerRuntime.TrafficReport"/>): bytes each way, the busiest second, how long it was here.</summary>
-    public readonly record struct ClientTraffic(int Connection, string Name, long BytesDown, long BytesUp, int BusiestSecondDown, int BusiestSecondUp, uint Ticks)
+    public readonly record struct ClientTraffic(int Connection, string Name, long BytesDown, long BytesUp, int BusiestSecondDown, int BusiestSecondUp, uint Ticks, long JoinBytesDown = 0)
     {
         public double Seconds => SimConstants.TicksToSeconds(Ticks);
         public double KbpsDown => Seconds <= 0 ? 0 : BytesDown * 8 / 1000.0 / Seconds;

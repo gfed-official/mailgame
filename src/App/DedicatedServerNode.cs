@@ -6,6 +6,7 @@ using Godot;
 using PerformativeMail.App.Net;
 using PerformativeMail.Server;
 using PerformativeMail.Server.Dedicated;
+using PerformativeMail.Server.Transport;
 using PerformativeMail.Sim.Content;
 using PerformativeMail.Sim.Net;
 
@@ -29,6 +30,7 @@ namespace PerformativeMail.App
         private DedicatedServer? _server;
         private EnetServerTransport? _enet;
         private IServerTransport? _transport;
+        private ConditionedServerTransport? _conditioned;
         private PosixSignalRegistration? _sigterm, _sigint;
         private int _signal;
         private bool _done;
@@ -70,6 +72,7 @@ namespace PerformativeMail.App
                         return;
                     }
 
+            Enet.TimeoutSeconds = options.NetTimeoutSeconds;
             _enet = EnetServerTransport.Listen(options.Port, out var listenError);
             if (_enet == null)
             {
@@ -78,10 +81,18 @@ namespace PerformativeMail.App
                 return;
             }
             _transport = _enet;
+            if (options.NetLatencyMs > 0 || options.NetJitterMs > 0 || options.NetLossPercent > 0)
+            {
+                // Doc 06 §9's conditioner on the server's end of the wire, above ENet (ADR-0011: the server sees a transport, no more).
+                var clock = Stopwatch.StartNew();
+                _transport = _conditioned = new ConditionedServerTransport(_enet,
+                    new NetConditioner(options.NetLatencyMs, options.NetJitterMs, options.NetLossPercent, () => clock.Elapsed.TotalMilliseconds, seed: (int)options.Seed));
+            }
             string crashDir = options.CrashDir ?? System.IO.Path.Combine(OS.GetUserDataDir(), "crash");
             SimWarmUp.Run(content, options.Seed);
             _server = new DedicatedServer(content, options, _transport, Now, crashDir, line => GD.Print(line), line => GD.PrintErr(line));
-            if (!EnetWarmUp.Run(_enet, _transport, _server.Server, _server.Server.ProtocolHash))
+            // The knock goes round the conditioner: it is ENet's paths that are cold, and its 250 ms are no time for a delayed link.
+            if (!EnetWarmUp.Run(_enet, _enet, _server.Server, _server.Server.ProtocolHash))
                 GD.Print("[server] the ENet warm-up did not finish; the first join will cost a slow tick");
             // What throws outside the frame (a finaliser, a pool thread) still gets its dump before the process dies.
             AppDomain.CurrentDomain.UnhandledException += OnUnhandled;
@@ -114,7 +125,11 @@ namespace PerformativeMail.App
                 // What this frame queued goes out now, not at the next frame's poll.
                 if (code == null)
                 {
-                    try { _enet?.Flush(); }
+                    try
+                    {
+                        _conditioned?.Pump();
+                        _enet?.Flush();
+                    }
                     catch (Exception e) { code = _server.Crash("transport", e); }
                 }
             }

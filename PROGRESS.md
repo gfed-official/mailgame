@@ -3435,6 +3435,41 @@ the sim off the main thread.
         about 80 s): the quick run with a bot that delivers and leaves and the idle shutdown's exit 0; the whole Lobby
         (Generating, Prep, Delivery, started by the bot as the Lobby's host); the crash leg's dump and exit 70.
 
+- [x] **2. The bot load test on the dedicated server** (design choices 187–192). `tools/loadtest.sh [players=8]
+      [seconds=900] [seed] [--world=large] [--shift=5] [--conditioner=RTT:LOSS] [--factory=TILES[:ITEMS]]`, `--short`
+      (CI: 8 bots, 120 s, Large Island, shift 5, the 1500-tile factory) and `--long` (the same for 900 s at 100 ms /
+      2 %): one `--server --quick` and N `--bot --join` processes over real ENet sockets; `soak.sh` is kept as it was.
+      `tools/loadtest-report.py` prints every figure next to its target and writes
+      `loadtest-results/<UTC>/report.md` (git-ignored): per client desyncs, bad packets, belt resyncs asked,
+      prediction rms / max, snapshots, stacks; the server's tick mean / p50 / p99 / max (the build named), slow ticks,
+      stalls, RSS at start / end / peak (`/proc/<pid>/status` every 5 s), and per client down (mean after the join,
+      busiest second after it, the join state) and up. A tick-only miss on a busy machine, or any miss in a run the VM
+      froze in, is run once more. `tools/ci.sh loadtest` (not a default stage) and a nightly / manual `loadtest` job
+      in ci.yml run `--short`.
+      - **The conditioner on the real path**: `--net-latency=MS --net-jitter=MS --net-loss=PCT` on `--server` and
+        `--join`, a wrapper of the transport seam (`NetConditionerTests`: latency on every channel, loss on the
+        unreliable one only, no reordering, the hang-up after the reason, the client's end, and a 60 s game of 3 bots
+        through it at 100 ms / 2 % with no desync).
+      - **The shift-5 factory**: `--playtest-factory=TILES[:ITEMS]` (design choice 188; `FactoryTests`) and
+        `--playtest-raiders=N` (choice 191). Reached: **1504 belt tiles in 102 rings, 4997 letters, 39–48 raiders at
+        once** on Large Island seed 1 (doc 07 §8: 400 tiles, 5000 items, 40 enemies; more tiles than asked because a
+        ring's loop seam keeps the letters in one lane).
+      - **Found and fixed**: a guest joining a run under way counted two container desyncs (choice 192).
+      - **Numbers on the box** (all Debug builds; the box has 8 CPUs, shared, load 3–14 during the runs):
+        - short, 8 bots, 120 s, Large Island shift 5, factory, no conditioner: tick mean 0.71 ms, p50 0.54, p99 4.36,
+          max 45.9 ms; RSS 180 → 263 MB; 0 container desyncs, 0 bad packets; 102 belt resyncs a client (one a ring,
+          within doc 12 M2's 1 per segment per minute); per client down 45.7 kbps after the join (busiest second 47
+          kbps, 426 kbps for three clients when their 102 resyncs came), join state ~200 KB, up 5.3 kbps.
+        - long, 8 bots, 900 s, the same at 100 ms / 2 % (`--long`; attempt 1 had 14 s of VM freeze, attempt 2 ran
+          on a machine at load 10): tick mean 1.46 ms, p50 1.42, p99 6.46, max 111 ms (attempt 1: 1.92 / 7.70 and a
+          9.3 s "tick" that was a freeze); RSS 180 → 269 MB, peak 273 MB; 0 container desyncs, 0 bad packets on all 8
+          clients over 27 500 ticks; 102 belt resyncs a client (≤ 1530 allowed); prediction rms 0.0 cm, max 2 cm;
+          down **49.5 kbps** mean after the join, **busiest second 1224 kbps**; up 7.1 kbps; 13–37 stacks delivered.
+        - Met: server tick mean and p99 ≤ 8 ms (Debug, on a busy box), memory ≤ 512 MB, zero desyncs and bad packets,
+          up ≤ 8 kbps, join state ≤ 2 MB, belt resync rate. **Missed: per-client down** — steady ~50 kbps against
+          40, and a burst every time a QuickStart run starts again (the factory's 1500 placements and 102 whole rings
+          sent to everybody at once). Both are the game's; story 3 looks at them.
+
 ## How to build and check
 
 See "Commands" at the bottom (filled in as the tooling lands).
@@ -5208,6 +5243,62 @@ See "Commands" at the bottom (filled in as the tooling lands).
     conditioner, and it stays with the server for the report after a client has gone. The busiest second is counted by
     the server's ticks (30 to a second), so a loaded machine does not smear it.
 
+187. **The network conditioner on the real path** (doc 06 §9; ADR-0011). A wrapper of the transport seam on each end
+    (`ConditionedServerTransport`, `ConditionedClientTransport`, `NetConditioner`; Godot-free, in the Server library
+    next to the loopback hub), not the OS (tc/netem needs root). Latency and jitter on every channel, loss on the
+    unreliable one only (as `LoopbackHub`): a dropped reliable packet above ENet's reliability would be lost for good.
+    No packet overtakes the one before it on its end (a jittered one waits), so the reliable channels stay ordered
+    and the unreliable one stays as ENet sequences it; jitter then shows as bunching. A refusal's hang-up is queued
+    behind the reason. `Flush()` stays off the interfaces: the owner keeps its concrete ENet reference and calls the
+    wrapper's `Pump()` (what is due goes to the socket) before each flush. The server's ENet warm-up knocks around
+    the conditioner (its 250 ms are no time for a delayed link). Flags: `--net-latency=MS --net-jitter=MS
+    --net-loss=PCT` on `--server` and on `--join`; the CLI only (no menu, no HUD).
+
+188. **The load test's factory** (doc 07 §8 "400 belt tiles … 5000 belt items"; `--playtest-factory=TILES[:ITEMS]`,
+    `SimSettings.Factory`). Closed square rings of Conveyor Belts (side 8, then 6 and 4 where the Large Island's woods
+    leave no room), laid as a run starts on free ground nearest the Post Office but kept off every street's edge (1
+    tile), every mailbox (3) and the Post Office (10), because a belt carries whoever stands on it; only a ring's own
+    tiles need the ground. Each ring gets its share of letters at once, evenly spaced, as the segment's whole state.
+    Two quirks of the belts were found and left alone (no behaviour change in this batch; M5 leftovers): a loop's
+    head is always a corner tile, which `EntryLane` takes for a side feed, so everything that comes round goes into
+    one lane — the factory fills only that lane (6.8 letters a tile at 85 %, not 13.6); and a loop's seam passes a
+    letter only once the one before it is a whole letter length on, so a ring flows at about 2 letters a second.
+    Raiders that break a ring are not stopped; it is not mended. Reached on Large Island seed 1: 1504 tiles in 102
+    rings, 4997 letters (seed 2: 1104 / 3707); 400 tiles hold 1300 letters.
+
+189. **What the load test runs and judges.** One `--server --quick` and N `--bot --join` processes (`tools/loadtest.sh`;
+    `soak.sh` keeps the host-bot shape). A shift above 1 makes the bots ask for it with `--raid --no-quota`, so the
+    run stays in that shift's finale (QuickStart restarts a finished run at that shift). `--conditioner=RTT:LOSS` is
+    put on every bot's end: RTT/2 each way (so the round trip is RTT), RTT/10 of jitter, LOSS % each way of the
+    unreliable packets. Judged: container desyncs 0, bad packets 0 (both ends), server tick mean and p99 ≤ 8 ms (doc
+    07 §8; the M0 2 ms only on the test map without a factory), RSS end and peak ≤ 512 MB, per client after the join
+    mean down ≤ 40 kbps, busiest second down ≤ 80 kbps, mean up ≤ 8 kbps (doc 06 §4.2, payload as choice 146), the
+    join state (a connection's first 5 s, `TrafficMeter.JoinBytes`) ≤ 2 MB (doc 07 §8), belt resyncs ≤ 1 per segment
+    per minute (doc 12 M2's rate: a belt resync is the repair, a container desync the fault), every bot BOT OK and
+    stacks delivered > 0 in all. A bot whose only failure is "delivered nothing" passes: on the Large Island at shift
+    5 a short run can end before a bot's first trip does. The box runs the Debug build, and every tick figure says so.
+
+190. **`--net-timeout=SECONDS` (load tests only).** This box's VM is at times frozen whole for 10–170 s (every process
+    at once: the load test's `sleep 5` memory sampler skipped 173 s, the server logged an 89.8 s gap between two
+    frames); after such a freeze ENet's own ~30 s peer timeout ended every connection ("Host lost" on all bots at
+    the same tick). The flag lengthens ENet's peer timeout on both ends (`peer.SetTimeout(32, 5000, N s)`); without
+    it ENet's default stays, so players are told of a lost host as before. The server logs every gap of more than
+    0.5 s between frames as a `stall` (counted in the final line), and the load test runs once more when a figure
+    missed in a run with 5 s or more of stalls (and, as asked, when only tick times missed on a busy machine).
+
+191. **The raid's floor** (`--playtest-raiders=N`, `SimSettings.RaidersAlive`; doc 07 §8's "40 enemies"). The shift-5 raid
+    of 8 bots reached 5–12 raiders at once in the first short runs (its pulses come and are fought), so a load test or
+    benchmark can ask for N kept up through every Delivery: one a tick by the raid's ways in by turns, Raiders,
+    Swarmlings, Archers and Wall Breakers in turn, inside the content's cap of 48 alive. Off unless asked.
+
+192. **A guest who joins a run under way had two container desyncs at once** (found by the first load test: 2 of 3 bots
+    joining a QuickStart run; the same for any guest joining in Prep). The server hands the kit's personal items to
+    a joiner (doc 06 §6) before it writes the Welcome, so the Welcome holds the hotbar and inventory at version 2 and
+    the queued version-2 deltas follow it; the client counted a delta it could not apply. Its mirror was right all
+    along. Now a delta at or below the mirror's version is old news and skipped. `DedicatedServerTests`
+    `AGuestJoiningInPrep_GetsTheKitsItems_WithoutADesync` and `BotsJoiningAQuickRunUnderWay_SeeNoDesync` fail without
+    it. `ClientRuntime.LastDesync` / `LastBeltMismatch` now say what the newest one was about (the bot's line prints them).
+
 ## Commands
 
 All from the repo root. `-nodeReuse:false` avoids hangs on stale MSBuild nodes on this machine.
@@ -5291,6 +5382,11 @@ tools/ci.sh [content] [test] [smoke] [export] [loadtest]   # what CI runs (.gith
 tools/dedicated-smoke.sh [seed] [--server-binary=PATH]           # its smoke alone (also part of tools/smoke.sh); "DEDICATED OK"
 tools/export-server.sh                                           # export build-server/PerformativeMailServer.x86_64 (exit 3: no export templates)
 build-server/PerformativeMailServer.x86_64 --headless -- --server --port=24565   # the exported server, same flags
+tools/loadtest.sh --short                          # a dedicated server and 8 bot processes, 120 s, Large Island shift 5, the factory; "LOADTEST OK"
+tools/loadtest.sh --long                           # the same for 900 s at 100 ms / 2 % loss (doc 12 M5)
+tools/loadtest.sh [players=8] [seconds=900] [seed] [--world=large] [--shift=5] [--conditioner=100:2] [--factory=1500:5000] [--no-rerun]
+#   report: loadtest-results/<UTC>/report.md; the network conditioner alone: --net-latency=MS --net-jitter=MS --net-loss=PCT
+#   on --server and on --join; the load presets on --server: --playtest-factory=TILES[:ITEMS] --playtest-raiders=N
 tools/soak.sh [players=8] [seconds=600] [seed]   # host + guests as separate headless bot processes over ENet; "SOAK OK"
                                                  # (also judges the host's tick times; give it 120 s or more — in less, a bot may not get to deliver)
 ```

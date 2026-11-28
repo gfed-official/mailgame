@@ -16,3 +16,4 @@ TestResults/
 *.log
 /build-server/
 /loadtest-results/
+/bench-results/

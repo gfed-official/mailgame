@@ -22,6 +22,10 @@ namespace PerformativeMail.Server.Dedicated
         public const double StatusEverySeconds = 10.0;
         /// <summary>No frame is taken to cover more than this; the ServerRuntime drops what it cannot catch up (ADR-0002 §1).</summary>
         private const double MaxFrameSeconds = 1.0;
+        /// <summary>Frames this far apart are a stall of the process, logged as such.</summary>
+        private const double StallSeconds = 0.5;
+        /// <summary>Frames more than half a second apart since boot.</summary>
+        public int Stalls { get; private set; }
 
         public ServerRuntime Server { get; }
         public DedicatedOptions Options { get; }
@@ -47,6 +51,7 @@ namespace PerformativeMail.Server.Dedicated
         private RunPhase _phase;
         /// <summary>Until <see cref="Started"/>: the ENet warm-up's refused knock is not news.</summary>
         private bool _quiet = true;
+        private bool _factoryLogged = true;
 
         /// <param name="transport">The socket (or the conditioner over it); the server knows nothing of what is under it (ADR-0011).</param>
         /// <param name="bootTime">The monotonic clock's reading now, in seconds; every <see cref="Frame"/> reads the same clock.</param>
@@ -66,9 +71,11 @@ namespace PerformativeMail.Server.Dedicated
             {
                 Seed = options.Seed, QuickStart = options.Quick, MapId = options.MapId, StartingKits = true, Generating = true, RunEvents = true,
                 ForcedEvent = options.ForcedEvent, ForcedPerks = options.ForcedPerks, MaxPlayers = options.MaxPlayers,
+                Factory = options.Factory, RaidersAlive = options.RaidersAlive,
             }, transport);
             Server.Log = Log;
             _phase = Server.World.Run.Phase;
+            if (options.Factory != null) _factoryLogged = false;
             LastPayday = RunSnapshot.Capture(Server.World, "boot", options.MaxPlayers);
         }
 
@@ -91,7 +98,14 @@ namespace PerformativeMail.Server.Dedicated
             if (ExitCode != null) return ExitCode;
             try
             {
-                double delta = Math.Clamp(now - _lastFrame, 0, MaxFrameSeconds);
+                double gap = now - _lastFrame;
+                // The process was not run (a loaded machine) or the main thread was held: not a tick's cost, so said apart.
+                if (gap > StallSeconds)
+                {
+                    Stalls++;
+                    Log(FormattableString.Invariant($"stall: {gap:0.0} s between two frames (ticks dropped past 1 s; clients may have timed out)"));
+                }
+                double delta = Math.Clamp(gap, 0, MaxFrameSeconds);
                 _lastFrame = now;
                 if (Options.DebugCrashAfterSeconds > 0 && now - _bootTime >= Options.DebugCrashAfterSeconds)
                     throw new InvalidOperationException("--debug-crash-after: the crash asked for on the command line");
@@ -102,6 +116,11 @@ namespace PerformativeMail.Server.Dedicated
                     _phase = phase;
                     Log($"phase {phase} of shift {Server.World.Run.Shift}, {Server.PlayerCount} players");
                     if (phase == RunPhase.Payday) LastPayday = RunSnapshot.Capture(Server.World, "payday", Options.MaxPlayers);
+                    if (!_factoryLogged && Server.World.FactoryTiles > 0)
+                    {
+                        _factoryLogged = true;
+                        Log($"factory: {Server.World.FactoryTiles} belt tiles in {Server.World.FactoryRings} rings, {Server.World.FactoryItemsTarget} items (asked {Options.Factory})");
+                    }
                 }
             }
             catch (Exception e)
@@ -197,7 +216,7 @@ namespace PerformativeMail.Server.Dedicated
             var w = Server.World;
             var sb = new StringBuilder();
             sb.Append(FormattableString.Invariant($"status {now - _bootTime:0} s, tick {w.Tick}: {Server.TickTimes}; "));
-            sb.Append(FormattableString.Invariant($"{Server.PlayerCount} players ({Server.ClientCount} connections), {w.Run.Phase} of shift {w.Run.Shift}"));
+            sb.Append(FormattableString.Invariant($"{Server.PlayerCount} players ({Server.ClientCount} connections), {w.Run.Phase} of shift {w.Run.Shift}, {w.Enemies.Count} raiders, {w.Belts.ItemCount} belt items in {w.Belts.Segments.Count} segments"));
             var traffic = Server.CurrentTraffic();
             foreach (var t in traffic)
             {
@@ -214,10 +233,10 @@ namespace PerformativeMail.Server.Dedicated
         {
             var t = Server.TickTimes;
             return FormattableString.Invariant(
-                $"final: stopped ({reason}) after {_lastFrame - _bootTime:0} s at tick {Server.World.Tick}; ticks mean {t.MeanMs:0.000} ms, p50 {t.PercentileMs(0.5):0.00} ms, p99 {t.PercentileMs(0.99):0.00} ms, max {t.MaxMs:0.00} ms over {t.Count} ticks; {Server.SlowTicks} slow ticks");
+                $"final: stopped ({reason}) after {_lastFrame - _bootTime:0} s at tick {Server.World.Tick}; ticks mean {t.MeanMs:0.000} ms, p50 {t.PercentileMs(0.5):0.00} ms, p99 {t.PercentileMs(0.99):0.00} ms, max {t.MaxMs:0.00} ms over {t.Count} ticks; {Server.SlowTicks} slow ticks, {Stalls} stalls");
         }
 
         public static string TrafficLine(ClientTraffic t) => FormattableString.Invariant(
-            $"traffic {t.Name}: down {t.BytesDown} B, {t.KbpsDown:0.0} kbps mean, {t.BusiestKbpsDown:0.0} kbps busiest second; up {t.BytesUp} B, {t.KbpsUp:0.0} kbps mean, {t.BusiestKbpsUp:0.0} kbps busiest second; over {t.Seconds:0} s");
+            $"traffic {t.Name}: down {t.BytesDown} B, {t.KbpsDown:0.0} kbps mean, {t.BusiestKbpsDown:0.0} kbps busiest second after the join's {t.JoinBytesDown} B; up {t.BytesUp} B, {t.KbpsUp:0.0} kbps mean, {t.BusiestKbpsUp:0.0} kbps busiest second; over {t.Seconds:0} s");
     }
 }

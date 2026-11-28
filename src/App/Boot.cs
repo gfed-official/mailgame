@@ -64,6 +64,7 @@ namespace PerformativeMail.App
             string? forcedEvent = null;
             string[]? forcedPerks = null;
             bool forceTips = false, boatRoute = false;
+            double netLatency = 0, netJitter = 0, netLoss = 0;
             foreach (string arg in OS.GetCmdlineUserArgs())
             {
                 if (arg == "--smoke") smoke = true;
@@ -101,6 +102,11 @@ namespace PerformativeMail.App
                 else if (arg.StartsWith("--quit-after=", StringComparison.Ordinal) && double.TryParse(arg.Substring(13), NumberStyles.Float, CultureInfo.InvariantCulture, out double q)) quitAfter = q;
                 else if (arg.StartsWith("--port=", StringComparison.Ordinal) && int.TryParse(arg.Substring(7), out int p) && p >= 0 && p <= 65535) port = p;
                 else if (arg.StartsWith("--join=", StringComparison.Ordinal) && arg.Length > 7) join = arg.Substring(7);
+                // Doc 06 §9's network conditioner on a guest's end of the wire (design choice 187).
+                else if (arg.StartsWith("--net-latency=", StringComparison.Ordinal) && double.TryParse(arg.Substring(14), NumberStyles.Float, CultureInfo.InvariantCulture, out double lat) && lat >= 0) netLatency = Math.Min(lat, 2000);
+                else if (arg.StartsWith("--net-jitter=", StringComparison.Ordinal) && double.TryParse(arg.Substring(13), NumberStyles.Float, CultureInfo.InvariantCulture, out double jit) && jit >= 0) netJitter = Math.Min(jit, 1000);
+                else if (arg.StartsWith("--net-timeout=", StringComparison.Ordinal) && int.TryParse(arg.Substring(14), out int timeout) && timeout >= 0) Net.Enet.TimeoutSeconds = Math.Min(timeout, 3600);
+                else if (arg.StartsWith("--net-loss=", StringComparison.Ordinal) && double.TryParse(arg.Substring(11), NumberStyles.Float, CultureInfo.InvariantCulture, out double loss) && loss >= 0) netLoss = Math.Min(loss, 100);
                 else if (arg.StartsWith("--shots=", StringComparison.Ordinal) && arg.Length > 8) shots = arg.Substring(8);
                 else if (arg.StartsWith("--lookdev=", StringComparison.Ordinal) && arg.Length > 10) lookDev = arg.Substring(10);
                 else if (arg.StartsWith("--lookdev-views=", StringComparison.Ordinal) && arg.Length > 16) lookDevViews = arg.Substring(16);
@@ -145,6 +151,11 @@ namespace PerformativeMail.App
             if (join != null && !smoke)
             {
                 ParseAddress(join, out string address, out int joinPort);
+                if (netLatency > 0 || netJitter > 0 || netLoss > 0)
+                {
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    session.Conditioner = new Server.Transport.NetConditioner(netLatency, netJitter, netLoss, () => clock.Elapsed.TotalMilliseconds, seed: System.Environment.ProcessId);
+                }
                 if (!session.StartRemote(content, address, joinPort, profile, store))
                 {
                     GetTree().Quit(3);

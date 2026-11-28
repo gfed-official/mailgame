@@ -37,8 +37,15 @@ namespace PerformativeMail.Server
             public uint AckTick, EnemyAckTick;
             public readonly List<SimEvent> Outbox = new List<SimEvent>();
             /// <summary>Payload bytes to it and from it (design choice 146: what doc 06 §4.2's budget counts).</summary>
-            public readonly TrafficMeter Down = new TrafficMeter(), Up = new TrafficMeter();
-            public uint ConnectedTick, LeftTick;
+            public readonly TrafficMeter Down, Up;
+            public readonly uint ConnectedTick;
+            public uint LeftTick;
+            public Client(uint tick)
+            {
+                ConnectedTick = tick;
+                Down = new TrafficMeter(tick);
+                Up = new TrafficMeter(tick);
+            }
             public string Name => Player?.Name ?? $"connection {Connection}";
         }
 
@@ -63,6 +70,8 @@ namespace PerformativeMail.Server
         /// <summary>Ticks after the warm-up over the slow-tick line's 5 ms (only the first 40 get a line).</summary>
         public int SlowTicks { get; private set; }
         public Action<string>? Log;
+        /// <summary>A benchmark's breakdown of every tick (tools/Bench); null in the game.</summary>
+        public ServerTickProfile? Profile;
 
         private readonly IServerTransport _transport;
         private readonly Dictionary<int, Client> _clients = new Dictionary<int, Client>();
@@ -105,15 +114,20 @@ namespace PerformativeMail.Server
         public void Tick()
         {
             _stopwatch.Restart();
+            Profile?.Begin();
             _transport.Poll(this);
+            Profile?.Mark(ServerTickProfile.Part.Poll);
             double polled = _stopwatch.Elapsed.TotalMilliseconds;
             World.Step();
             double stepped = _stopwatch.Elapsed.TotalMilliseconds;
             if (_away.Count > 0) LogWhoDidNotComeBack();
+            Profile?.Mark(ServerTickProfile.Part.Step);
             RouteEvents();
+            Profile?.Mark(ServerTickProfile.Part.Events);
             // 20 Hz from a 30 Hz tick: two ticks out of three (doc 06 §3 "alternates 1/2 tick gaps").
             // A paused world has nothing new to show; the pause itself travels as a reliable event.
             if (!World.Paused && World.Tick % 3 != 0) SendSnapshots();
+            Profile?.End();
             LastTickMs = _stopwatch.Elapsed.TotalMilliseconds;
             if (LastTickMs > MaxTickMs) MaxTickMs = LastTickMs;
             TickTimes.Add(LastTickMs);
@@ -133,7 +147,7 @@ namespace PerformativeMail.Server
 
         public void OnClientConnected(int connectionId)
         {
-            var client = new Client { Connection = connectionId, ConnectedTick = World.Tick };
+            var client = new Client(World.Tick) { Connection = connectionId };
             _clients[connectionId] = client;
             _clientList.Add(client);
         }
@@ -366,7 +380,7 @@ namespace PerformativeMail.Server
         }
 
         private static ClientTraffic Traffic(Client c, uint until) => new ClientTraffic(
-            c.Connection, c.Name, c.Down.Bytes, c.Up.Bytes, c.Down.BusiestSecond, c.Up.BusiestSecond, until > c.ConnectedTick ? until - c.ConnectedTick : 0);
+            c.Connection, c.Name, c.Down.Bytes, c.Up.Bytes, c.Down.BusiestSecond, c.Up.BusiestSecond, until > c.ConnectedTick ? until - c.ConnectedTick : 0, c.Down.JoinBytes);
 
         // --- replication ------------------------------------------------------------------------
 
@@ -440,6 +454,7 @@ namespace PerformativeMail.Server
             if (!_sent.ContainsKey(World.Tick)) _sentTicks.Enqueue(World.Tick);
             _sent[World.Tick] = (sentPlayers, sentEnemies);
             while (_sentTicks.Count > SnapshotDelta.RingLength) _sent.Remove(_sentTicks.Dequeue());
+            Profile?.Mark(ServerTickProfile.Part.SnapshotBuild);
 
             foreach (var c in _clientList)
             {
@@ -462,7 +477,9 @@ namespace PerformativeMail.Server
                 _snapshot.EnemyBaseTick = _snapshot.EnemyBase != null ? c.EnemyAckTick : 0;
                 _writer.Reset();
                 _snapshot.Write(_writer);
+                Profile?.Mark(ServerTickProfile.Part.SnapshotEncode);
                 Send(c, NetChannel.Unreliable);
+                Profile?.Mark(ServerTickProfile.Part.SnapshotSend);
             }
         }
     }

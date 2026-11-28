@@ -53,7 +53,7 @@ namespace PerformativeMail.App
             _finished = true;
             var client = _session.Client;
             if (problem == null && client.State != ClientState.Joined) problem = $"the client ended {client.State}";
-            if (problem == null && client.ContainerDesyncs > 0) problem = $"{client.ContainerDesyncs} container desyncs";
+            if (problem == null && client.ContainerDesyncs > 0) problem = $"{client.ContainerDesyncs} container desyncs (the last: {client.LastDesync})";
             if (problem == null && client.BadPackets > 0) problem = $"{client.BadPackets} bad packets";
             // A rejected request is no fault here: two bots reach for the same stack and one of them loses.
             if (problem == null && _bot.StacksDelivered == 0) problem = "the bot delivered nothing";
@@ -76,7 +76,9 @@ namespace PerformativeMail.App
             string server = _session.Server == null ? "" : $"; server tick {_session.Server.World.Tick}: {_session.Server.TickTimes}";
             return $"{_elapsed:0} s: {where}; delivered {_bot.StacksDelivered} stacks, misdelivered {_bot.StacksMisdelivered}, rejected {_bot.RequestsRejected}; "
                 + $"{client.SnapshotsReceived} snapshots, {client.ContainerVersionsVerified} container versions verified, {client.ContainerDesyncs} desyncs, "
-                + $"{client.BadPackets} bad packets, prediction rms {client.PredictionErrorRms * 100.0:0.0} cm (max {client.PredictionErrorMax * 100.0:0.0}){server}";
+                + $"{client.BadPackets} bad packets, {client.BeltResyncsRequested} belt resyncs, prediction rms {client.PredictionErrorRms * 100.0:0.0} cm (max {client.PredictionErrorMax * 100.0:0.0}){server}"
+                + (client.LastBeltMismatch != null ? $"; the last belt mismatch: {client.LastBeltMismatch}" : "")
+                + (client.LastDesync != null ? $"; the last desync: {client.LastDesync}" : "");
         }
     }
 }
