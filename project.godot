@@ -13,6 +13,7 @@ config_version=5
 config/name="Performative Mail"
 run/main_scene="res://scenes/Main.tscn"
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
+run/flush_stdout_on_print=true
 
 [display]
 

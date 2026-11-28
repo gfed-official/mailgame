@@ -52,6 +52,8 @@ namespace PerformativeMail.Sim
         public IReadOnlyList<string>? ForcedPerks;
         /// <summary>The server's clock, read only for the Daily Seed's UTC date (doc 01 §5.3); tests set their own.</summary>
         public Func<DateTime> UtcNow = () => DateTime.UtcNow;
+        /// <summary>A dedicated server's --max-players: at most this many players (0 = the content's maxPlayers).</summary>
+        public int MaxPlayers;
     }
 
     /// <summary>The small global block replicated at 5 Hz (doc 06 §4: wallet, complaint, quota progress).</summary>
@@ -176,7 +178,8 @@ namespace PerformativeMail.Sim
             _move = MoveConstants.From(Content);
             _combat = new CombatTuning(b);
             PostOfficeHp = b.GetFloat("postOfficeHp");
-            _maxPlayers = b.GetInt("maxPlayers");
+            // A dedicated server's --max-players may take fewer than the content's 8, never more.
+            _maxPlayers = Settings.MaxPlayers > 0 ? Math.Min(Settings.MaxPlayers, b.GetInt("maxPlayers")) : b.GetInt("maxPlayers");
             _serverInteractRange = b.GetFloat("serverInteractRange");
             _serverShopRange = b.GetFloat("serverShopRange");
             _serverBuildRange = b.GetFloat("serverBuildRange");

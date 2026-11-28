@@ -2,9 +2,12 @@
 # What CI runs (doc 07 §10), in order, on the box and in .github/workflows/ci.yml alike:
 #   content  the validator over content/ (doc 07 §6), and that it still turns broken content away
 #   test     the Sim and Net unit tests
-#   smoke    tools/smoke.sh: the headless game, two runs, the island bot (needs Godot)
+#   smoke    tools/smoke.sh: the headless game, two runs, the island bot, the dedicated server (needs Godot)
+# and two stages that only run when named (not part of the default three):
+#   export   tools/export-server.sh, then tools/dedicated-smoke.sh against the exported server (needs the export templates)
+#   loadtest tools/loadtest.sh --short: a dedicated server and 8 bot processes for about 2 minutes (doc 12 M5)
 # Exits non-zero at the first stage that fails.
-#   tools/ci.sh [content] [test] [smoke]      (no stage named: all three)
+#   tools/ci.sh [content] [test] [smoke] [export] [loadtest]      (no stage named: content, test, smoke)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -50,10 +53,23 @@ stage_smoke() {
     tools/smoke.sh
 }
 
+stage_export() {
+    echo "== export"
+    tools/export-server.sh
+    SKIP_BUILD=1 tools/dedicated-smoke.sh --server-binary=build-server/PerformativeMailServer.x86_64
+    echo "export OK"
+}
+
+stage_loadtest() {
+    echo "== loadtest"
+    tools/loadtest.sh --short
+    echo "loadtest OK"
+}
+
 for stage in "${stages[@]}"; do
     case "$stage" in
-        content|test|smoke) "stage_$stage" ;;
-        *) echo "ci: unknown stage '$stage' (content, test, smoke)" >&2; exit 2 ;;
+        content|test|smoke|export|loadtest) "stage_$stage" ;;
+        *) echo "ci: unknown stage '$stage' (content, test, smoke, export, loadtest)" >&2; exit 2 ;;
     esac
 done
 echo "CI OK"

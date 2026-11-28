@@ -3384,6 +3384,57 @@ Large Island's map in the Lobby and in Prep looked at. Next: M5.
       past the boat to shift 4's Payday (the host's G, clock stood and quota off) and checks the two lines and the card
       inside the margins: x 171 … 1110 now; with the old one line it fails at −152 … 1432. Design choice 180.
 
+### 10. M5 — the dedicated server and a performance pass only (doc 12 M5; doc 06 §2, §6, §9; doc 07 §3, §5, §7.2, §8–§10), 2026-11-28
+
+Evan's slice of M5: the dedicated server, bot load tests over it, and a performance pass. Not in it (deliberately):
+accessibility, localisation, the gamepad pass, the Free Play toggle and SaveGame, server replay recording, telemetry,
+crash-rate gates, Steam relay, host migration, new gameplay, new art, any HUD change (ADR-0018), a leaderboard.
+
+**ADR-0002 §5's trigger (2) "a dedicated server ships" has fired.** This batch deliberately keeps the sim on the main
+thread in whole 1/30 s ticks (the dedicated server is one node's `_Process`, like the host's `GameSession`); no
+superseding ADR is written here, and none is needed for what this batch builds. The trigger stays open for whoever moves
+the sim off the main thread.
+
+- [x] **1. The dedicated server** (design choices 181–186). `godot --headless --path . -- --server [--port=N]
+      [--world=island|large | --map=ID] [--seed=N] [--max-players=1..8] [--idle-shutdown=SECONDS] [--quit-after=SECONDS]
+      [--crash-dir=PATH] [--quick] [--event=ID] [--playtest-perks=A,B]`: `Boot` hands the process to `DedicatedServerNode`
+      before any theme, profile, input action or view is made; the node owns only content, the ENet socket and a
+      Godot-free `DedicatedServer` (`src/Server/Dedicated/`) that it drives from `_Process` with a `Stopwatch` (ADR-0002;
+      `Engine.MaxFps` 120). No ClientRuntime, no local player. A `[server] status …` line every 10 s (tick mean / p99 /
+      max, players and connections, phase and shift, bytes down / up per client in those 10 s), a `[server] phase …` line
+      at each phase change, and at the end a `[server] final: …` line (mean / p50 / p99 / max, slow ticks) and a
+      `[server] traffic <name>: …` line per player who was there (`ServerRuntime` now counts every client's payload
+      bytes each way and its busiest second, by ticks: `TrafficMeter`, `ClientTraffic`).
+      - The Lobby with no host player was already built and is now tested on a server without a local client:
+        `SimWorld.UpdateHost` gives the host role to the longest present and hands it on; only the host starts.
+        `SimSettings.MaxPlayers` (`--max-players`) turns the next one away as `ServerFull`.
+      - **Idle shutdown** (doc 06 §6): `IdleShutdown` counts the transport's connections; with none, the process exits 0
+        after `--idle-shutdown` seconds (default 60; from boot when nobody has come; 0 = never); a connection during the
+        countdown calls it off. It and `emptyServerGraceSeconds` (an emptied run back to the Lobby) are independent: the
+        run's return does not touch the countdown (tested). SIGTERM / SIGINT (`PosixSignalRegistration`, the callback
+        only sets a flag) stop it at the next frame with the final lines, exit 0.
+      - **Crash dump** (doc 07 §7.2, not the Free Play SaveGame): a `RunSnapshot` (settings, seed, world, tick, phase,
+        shift, wallet, quota, per player name / carried summary / position / HP) taken at boot and again at each Payday;
+        a throw in the tick or the transport (caught explicitly around `Frame` and the flush: Godot swallows what
+        `_Process` throws) or an unhandled exception writes `<crash-dir>/crash-<UTC>.json` (that snapshot, one of the
+        moment if the world can still be read, the exception, the last 50 log lines, content hash, protocol version and
+        hash, the options), logs its path and exits 70. No load path. `--debug-crash-after=SECONDS` makes the tick throw,
+        for the smoke.
+      - **Export**: `export_presets.cfg` has a "Linux Dedicated Server" preset (dedicated-server export, .NET, the content
+        JSON packed); `tools/export-server.sh` exports it to `build-server/` (git-ignored) or, without the templates,
+        names the two missing files and the URL and exits 3. On the box the templates were downloaded once (1.2 GB; only
+        `linux_release.x86_64` / `linux_debug.x86_64` kept) and the export works in ~25 s; the exported server passes
+        `tools/dedicated-smoke.sh --server-binary=build-server/PerformativeMailServer.x86_64`. CI: a `dedicated-export`
+        job (templates cached like the Godot binary) runs `tools/ci.sh export` (export + that smoke).
+      - Clients join by direct IP (`--join=ADDRESS[:PORT]`, as before). **Steam relay is deferred**: the net stack has no
+        Steam code and none was added (doc 06 §2's GodotSteam path stays open).
+      - Tests: `DedicatedServerTests` (10: no player of its own, join and leave, the countdown from boot / from the last
+        leave / called off by a joiner / 0 = never, the run's return to the Lobby not touching it and a sane Lobby for the
+        next joiner, the host handed on and starting the run, `--max-players` refusal, the crash dump's file and contents
+        and the fail-fast, the Payday snapshot, the command line). `tools/dedicated-smoke.sh` (called by `tools/smoke.sh`,
+        about 80 s): the quick run with a bot that delivers and leaves and the idle shutdown's exit 0; the whole Lobby
+        (Generating, Prep, Delivery, started by the bot as the Lobby's host); the crash leg's dump and exit 70.
+
 ## How to build and check
 
 See "Commands" at the bottom (filled in as the tooling lands).
@@ -5119,6 +5170,44 @@ See "Commands" at the bottom (filled in as the tooling lands).
     a line still too wide shrinks down to 12 px rather than wrap, as the map's line does. The map's line in Prep stays
     one line: its panel has one row under the title.
 
+181. **The dedicated server's shape.** A node of its own (`DedicatedServerNode`), not a branch of `GameSession`: the
+    session is built around a local client (its `_Process` returns without one), and the server needs none of its
+    feed, profile, interaction or build controllers. Everything testable is Godot-free in `src/Server/Dedicated/`
+    (options, idle shutdown, snapshot, crash dump, the driver); the node feeds it a `Stopwatch` (ADR-0002: not the
+    frame's delta), flushes ENet and quits with its status. `Engine.MaxFps` is 120 rather than the bots' 60: an idle
+    frame costs microseconds and a tick then starts at most ~8 ms late instead of ~17. The command line is read strictly:
+    a bad `--port`, `--max-players` (1–8), `--idle-shutdown`, `--world` or `--seed` exits 2 with the reason, because a
+    server quietly on the default port is hard to find. The sim stays on the main thread (ADR-0002 §5 trigger recorded
+    in section 10, no amendment needed).
+
+182. **What "the last player leaves" counts.** Transport connections, the ones still knocking included: a joiner in the
+    countdown calls it off as soon as it connects, not after its Hello. A carrier who lost the connection mid-run (doc
+    06 §6: 120 s to come back) does not hold the server up: doc 06 says the server "continues while any player is
+    connected", and with `--idle-shutdown` above 120 a host who wants the grace can have it. `--idle-shutdown=0` turns
+    the shutdown off. It counts from boot while nobody has come (the brief's rule), so an unused server goes away too.
+    The run's own empty-server grace is untouched and separate.
+
+183. **The crash dump's contents and the exit status.** Exit 70 (EX_SOFTWARE), distinct from the game's 1–3. The
+    snapshot of doc 07 §7.2 is refreshed at each Payday and also taken at boot (a crash in shift 1 still names the
+    settings), and the dump adds a best-effort one of the moment (the world may be what broke: its own failure is
+    written down instead). The default folder is the user data folder's `crash/` (`--crash-dir` for another). The dump
+    is JSON (System.Text.Json, in the Server library) and has no reader in the game: it is for a person.
+
+184. **The export on the box.** The templates were fetched once (the allowance of one ~1 GB download), only the two Linux
+    x86_64 files kept and the archive deleted; `tools/export-server.sh` sets `MSBUILDDISABLENODEREUSE=1` because the
+    export's own `dotnet publish` hung on another session's MSBuild nodes. `application/run/flush_stdout_on_print` is on
+    in project.godot: a release export buffers stdout otherwise, and a server's log (and the smoke's wait for its port
+    line) must see each line as it is printed; debug builds flushed already, so the editor and the box's runs are as
+    before.
+
+185. **Steam relay deferred** (doc 06 §2, doc 12 M5 "Steam relay path and direct IP both exercised"): there is no Steam
+    code in the stack; only direct IP is exercised. Recorded, not built (out of this batch's scope).
+
+186. **Where the bandwidth is counted for a real run.** In `ServerRuntime` (every `Send` and every received packet, payload
+    bytes as design choice 146 reads doc 06 §4.2), not in a transport: it is the same for loopback, ENet and the
+    conditioner, and it stays with the server for the report after a client has gone. The busiest second is counted by
+    the server's ticks (30 to a second), so a loaded machine does not smear it.
+
 ## Commands
 
 All from the repo root. `-nodeReuse:false` avoids hangs on stale MSBuild nodes on this machine.
@@ -5192,7 +5281,16 @@ xvfb-run -a -s "-screen 0 1280x720x24" ~/.local/bin/godot --path . --rendering-d
 ~/.local/bin/godot --path . -- --join=192.168.1.20 --raid --playtest-package --playtest-mailbox   # a guest: all three go together
 ~/.local/bin/godot --path . -- --join=192.168.1.20 --raid --playtest-no-timer   # a guest brings a raid and stops the clock
 
-tools/ci.sh [content] [test] [smoke]   # what CI runs (.github/workflows/ci.yml), stage by stage; "CI OK"
+tools/ci.sh [content] [test] [smoke] [export] [loadtest]   # what CI runs (.github/workflows/ci.yml), stage by stage; "CI OK"
+# the dedicated server (no player of its own; design choices 181-186):
+~/.local/bin/godot --headless --path . -- --server [--port=24565] [--world=island|large | --map=ID] [--seed=N] [--max-players=8] \
+    [--idle-shutdown=60] [--quit-after=SECONDS] [--crash-dir=PATH] [--quick]
+#   exits 0 when nobody has been connected for --idle-shutdown seconds (0 = never), on SIGTERM / SIGINT and at --quit-after;
+#   70 after a crash, with <crash-dir>/crash-<UTC>.json (default crash-dir: ~/.local/share/godot/app_userdata/Performative Mail/crash)
+~/.local/bin/godot --path . -- --join=SERVER_IP[:PORT]            # play on it (the first to join is the Lobby's host)
+tools/dedicated-smoke.sh [seed] [--server-binary=PATH]           # its smoke alone (also part of tools/smoke.sh); "DEDICATED OK"
+tools/export-server.sh                                           # export build-server/PerformativeMailServer.x86_64 (exit 3: no export templates)
+build-server/PerformativeMailServer.x86_64 --headless -- --server --port=24565   # the exported server, same flags
 tools/soak.sh [players=8] [seconds=600] [seed]   # host + guests as separate headless bot processes over ENet; "SOAK OK"
                                                  # (also judges the host's tick times; give it 120 s or more — in less, a bot may not get to deliver)
 ```

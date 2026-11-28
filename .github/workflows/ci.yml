@@ -6,6 +6,9 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * *"
 
 env:
   DOTNET_NOLOGO: "1"
@@ -66,3 +69,89 @@ jobs:
           # A fresh checkout has no .godot/: import once, headless, before the first run.
           timeout 300 "$godot" --headless --path . --import || true
       - run: tools/ci.sh smoke
+
+  dedicated-export:
+    name: Dedicated server export
+    runs-on: ubuntu-latest
+    needs: [content]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Godot (.NET) ${{ env.GODOT_VERSION }}
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-mono-${{ env.GODOT_VERSION }}-linux-x86_64
+      - name: Download Godot
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          name="Godot_v${GODOT_VERSION}-stable_mono_linux_x86_64"
+          curl -fsSL -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/${name}.zip"
+          mkdir -p ~/godot
+          unzip -q /tmp/godot.zip -d ~/godot
+      # The .NET export templates are about 1.2 GB; only the two Linux ones are kept, and cached.
+      - name: Export templates ${{ env.GODOT_VERSION }}
+        id: templates-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/godot/export_templates/${{ env.GODOT_VERSION }}.stable.mono
+          key: godot-mono-templates-linux-${{ env.GODOT_VERSION }}
+      - name: Download the export templates
+        if: steps.templates-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -o /tmp/templates.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_mono_export_templates.tpz"
+          dir=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable.mono
+          mkdir -p "$dir"
+          unzip -q -j /tmp/templates.tpz 'templates/linux_release.x86_64' 'templates/linux_debug.x86_64' 'templates/version.txt' -d "$dir"
+          rm /tmp/templates.tpz
+      - name: Import the project
+        run: |
+          godot="$(find ~/godot -name 'Godot_v*_mono_linux.x86_64' -type f | head -1)"
+          chmod +x "$godot"
+          echo "GODOT=$godot" >> "$GITHUB_ENV"
+          dotnet build PerformativeMail.sln -nodeReuse:false -v quiet -nologo
+          timeout 300 "$godot" --headless --path . --import || true
+      - run: tools/ci.sh export
+
+  loadtest:
+    name: Bot load test (short)
+    # Nightly and on demand: 8 bot processes for ~2 minutes against a dedicated server (doc 12 M5).
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    needs: [content]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Godot (.NET) ${{ env.GODOT_VERSION }}
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-mono-${{ env.GODOT_VERSION }}-linux-x86_64
+      - name: Download Godot
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          name="Godot_v${GODOT_VERSION}-stable_mono_linux_x86_64"
+          curl -fsSL -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/${name}.zip"
+          mkdir -p ~/godot
+          unzip -q /tmp/godot.zip -d ~/godot
+      - name: Import the project
+        run: |
+          godot="$(find ~/godot -name 'Godot_v*_mono_linux.x86_64' -type f | head -1)"
+          chmod +x "$godot"
+          echo "GODOT=$godot" >> "$GITHUB_ENV"
+          dotnet build PerformativeMail.sln -nodeReuse:false -v quiet -nologo
+          timeout 300 "$godot" --headless --path . --import || true
+      - run: tools/ci.sh loadtest
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: loadtest-report
+          path: loadtest-results/

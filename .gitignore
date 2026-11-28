@@ -14,3 +14,5 @@ TestResults/
 # Local run artifacts
 /logs/
 *.log
+/build-server/
+/loadtest-results/

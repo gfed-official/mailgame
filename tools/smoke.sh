@@ -4,7 +4,7 @@
 # --playtest-package), and the debug world (--debug-world).
 # Exits 0 only if the game printed "SMOKE OK" each time and leaked nothing on its way out, and then
 # a bot played the generated Small Island town (doc 02) of the same seed to "BOT OK", and one the Large Island,
-# and a captain sailed the Large Island's far-town boat route.
+# and a captain sailed the Large Island's far-town boat route, and a bot played on a dedicated server (--server).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -150,3 +150,7 @@ run_smoke "$work/log-boat-route" "--profile=$work/profile-boat-route.json" --wor
 grep -q "^\[smoke\] boat route: the captain sailed the crate to" "$work/log-boat-route" || { echo "smoke: the boat route to the far town was not sailed" >&2; exit 1; }
 grep -q "^\[smoke\] boat route: the Payday card of shift 4 on the Large Island lies inside the screen" "$work/log-boat-route" || { echo "smoke: the Large Island's Payday card was not checked" >&2; exit 1; }
 echo "boat route OK"
+
+
+# The dedicated server (doc 07 §3, doc 06 §6, doc 12 M5): its own script, which CI also runs against the exported binary.
+SKIP_BUILD=1 tools/dedicated-smoke.sh "$SEED"

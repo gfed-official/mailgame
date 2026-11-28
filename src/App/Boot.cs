@@ -11,7 +11,8 @@ using PerformativeMail.Sim.Content;
 namespace PerformativeMail.App
 {
     /// <summary>
-    /// Entry point (scenes/Main.tscn). M0 has no menu: it loads content and hosts a listen server on
+    /// Entry point (scenes/Main.tscn). "--server" is the dedicated server (<see cref="DedicatedServerNode"/>,
+    /// its flags in <see cref="Server.Dedicated.DedicatedOptions"/>). M0 has no menu: it loads content and hosts a listen server on
     /// the test map, in the Lobby, or joins one. User arguments (after "--"): --seed=N, --name=X,
     /// --world=island (host: the seed's generated Small Island town, doc 02; --map=ID for a map by id),
     /// --quick (skip Lobby and Prep), --debug-world (the showcase map of design choice 119, everything
@@ -43,6 +44,12 @@ namespace PerformativeMail.App
 
         public override void _Ready()
         {
+            // "--server": the dedicated server (doc 07 §3) — no theme, profile, input actions or views.
+            if (Server.Dedicated.DedicatedOptions.Wanted(OS.GetCmdlineUserArgs()))
+            {
+                AddChild(new DedicatedServerNode { Name = "DedicatedServer" });
+                return;
+            }
             // The UI's faces into its theme before the first control is made (UI polish plan item 2).
             Client.UI.UiTheme.Load();
             uint seed = 1;

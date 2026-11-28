@@ -36,6 +36,10 @@ namespace PerformativeMail.Server
             /// <summary>Doc 06 §4.2: the newest snapshot it has decoded, and the newest with enemies in it (0: none).</summary>
             public uint AckTick, EnemyAckTick;
             public readonly List<SimEvent> Outbox = new List<SimEvent>();
+            /// <summary>Payload bytes to it and from it (design choice 146: what doc 06 §4.2's budget counts).</summary>
+            public readonly TrafficMeter Down = new TrafficMeter(), Up = new TrafficMeter();
+            public uint ConnectedTick, LeftTick;
+            public string Name => Player?.Name ?? $"connection {Connection}";
         }
 
         public SimWorld World { get; }
@@ -56,6 +60,8 @@ namespace PerformativeMail.Server
         public double MaxTickMs { get; private set; }
         /// <summary>Tick times after the warm-up: what the 2 ms budget of doc 12 is held against.</summary>
         public TickStats TickTimes { get; } = new TickStats();
+        /// <summary>Ticks after the warm-up over the slow-tick line's 5 ms (only the first 40 get a line).</summary>
+        public int SlowTicks { get; private set; }
         public Action<string>? Log;
 
         private readonly IServerTransport _transport;
@@ -63,6 +69,8 @@ namespace PerformativeMail.Server
         private readonly List<Client> _clientList = new List<Client>();
         /// <summary>Who lost their connection and may still come back, for the log's last word on them.</summary>
         private readonly List<Player> _away = new List<Player>();
+        /// <summary>Who has been here and gone, for the traffic report at the end of a run of the server.</summary>
+        private readonly List<Client> _departed = new List<Client>();
         private readonly NetWriter _writer = new NetWriter(1024);
         private readonly SnapshotMsg _snapshot = new SnapshotMsg();
         private readonly Stopwatch _stopwatch = new Stopwatch();
@@ -109,6 +117,7 @@ namespace PerformativeMail.Server
             LastTickMs = _stopwatch.Elapsed.TotalMilliseconds;
             if (LastTickMs > MaxTickMs) MaxTickMs = LastTickMs;
             TickTimes.Add(LastTickMs);
+            if (LastTickMs > SlowTickMs && TickTimes.Count > 0) SlowTicks++;
             if (LastTickMs > SlowTickMs && TickTimes.Count > 0 && _slowTicksLogged < MaxSlowTicksLogged)
             {
                 // Where the time went, and how much of it the collector took: enough to tell the game's cost from the machine's.
@@ -124,7 +133,7 @@ namespace PerformativeMail.Server
 
         public void OnClientConnected(int connectionId)
         {
-            var client = new Client { Connection = connectionId };
+            var client = new Client { Connection = connectionId, ConnectedTick = World.Tick };
             _clients[connectionId] = client;
             _clientList.Add(client);
         }
@@ -134,6 +143,7 @@ namespace PerformativeMail.Server
             if (!_clients.TryGetValue(connectionId, out var client)) return;
             _clients.Remove(connectionId);
             _clientList.Remove(client);
+            Depart(client);
             if (client.Player == null) return;
             // Doc 06 §6: out of a run under way nobody drops for good at once.
             if (World.Disconnect(client.Player.Id))
@@ -160,6 +170,7 @@ namespace PerformativeMail.Server
         public void OnClientData(int connectionId, NetChannel channel, byte[] data)
         {
             if (!_clients.TryGetValue(connectionId, out var client)) return;
+            client.Up.Add(data.Length, World.Tick);
             try
             {
                 var r = new NetReader(data);
@@ -279,7 +290,7 @@ namespace PerformativeMail.Server
             }
             _writer.Reset();
             welcome.Write(_writer);
-            _transport.Send(client.Connection, NetChannel.Bulk, _writer.ToArray());
+            Send(client, NetChannel.Bulk);
             World.SendBeltStates(player.Id);
             World.SendPipeStates(player.Id);
             World.SendVehicleFuel(player.Id);
@@ -303,12 +314,59 @@ namespace PerformativeMail.Server
         {
             _writer.Reset();
             RejectMsg.Write(_writer, reason);
-            _transport.Send(client.Connection, NetChannel.Reliable, _writer.ToArray());
+            Send(client, NetChannel.Reliable);
             _transport.Disconnect(client.Connection);
             _clients.Remove(client.Connection);
             _clientList.Remove(client);
+            Depart(client);
             Log?.Invoke($"rejected connection {client.Connection}: {reason}");
         }
+
+        /// <summary>What <see cref="_writer"/> holds goes to the client, counted.</summary>
+        private void Send(Client client, NetChannel channel)
+        {
+            byte[] data = _writer.ToArray();
+            client.Down.Add(data.Length, World.Tick);
+            _transport.Send(client.Connection, channel, data);
+        }
+
+        private void Depart(Client client)
+        {
+            client.LeftTick = World.Tick;
+            // A refused knock (the ENet warm-up, a wrong hash) said nothing worth a line of the report.
+            if (client.Player != null) _departed.Add(client);
+        }
+
+        /// <summary>Connections with a player now and before (who left), with their traffic: the bandwidth report of a server's run.</summary>
+        public List<ClientTraffic> TrafficReport()
+        {
+            var report = new List<ClientTraffic>(_departed.Count + _clientList.Count);
+            foreach (var c in _departed) report.Add(Traffic(c, c.LeftTick));
+            foreach (var c in _clientList) if (c.Player != null) report.Add(Traffic(c, World.Tick));
+            return report;
+        }
+
+        /// <summary>The traffic of the clients here now with a player, in the order they connected.</summary>
+        public List<ClientTraffic> CurrentTraffic()
+        {
+            var report = new List<ClientTraffic>(_clientList.Count);
+            foreach (var c in _clientList) if (c.Player != null) report.Add(Traffic(c, World.Tick));
+            return report;
+        }
+
+        /// <summary>Clients that said Hello and were let in, here now.</summary>
+        public int PlayerCount
+        {
+            get
+            {
+                int n = 0;
+                foreach (var c in _clientList) if (c.Player != null) n++;
+                return n;
+            }
+        }
+
+        private static ClientTraffic Traffic(Client c, uint until) => new ClientTraffic(
+            c.Connection, c.Name, c.Down.Bytes, c.Up.Bytes, c.Down.BusiestSecond, c.Up.BusiestSecond, until > c.ConnectedTick ? until - c.ConnectedTick : 0);
 
         // --- replication ------------------------------------------------------------------------
 
@@ -330,7 +388,7 @@ namespace PerformativeMail.Server
                 if (c.Outbox.Count == 0) continue;
                 _writer.Reset();
                 EventsMsg.Write(_writer, c.Outbox);
-                _transport.Send(c.Connection, NetChannel.Reliable, _writer.ToArray());
+                Send(c, NetChannel.Reliable);
                 c.Outbox.Clear();
             }
         }
@@ -404,7 +462,7 @@ namespace PerformativeMail.Server
                 _snapshot.EnemyBaseTick = _snapshot.EnemyBase != null ? c.EnemyAckTick : 0;
                 _writer.Reset();
                 _snapshot.Write(_writer);
-                _transport.Send(c.Connection, NetChannel.Unreliable, _writer.ToArray());
+                Send(c, NetChannel.Unreliable);
             }
         }
     }
