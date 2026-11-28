@@ -47,6 +47,8 @@ namespace PerformativeMail.Server
                 Up = new TrafficMeter(tick);
             }
             public string Name => Player?.Name ?? $"connection {Connection}";
+            /// <summary>Doc 06 §4.1: the belt segments (by head tile) within this client's interest as of the last look.</summary>
+            public bool[]? BeltInterest;
         }
 
         public SimWorld World { get; }
@@ -118,10 +120,19 @@ namespace PerformativeMail.Server
             _transport.Poll(this);
             Profile?.Mark(ServerTickProfile.Part.Poll);
             double polled = _stopwatch.Elapsed.TotalMilliseconds;
+            // Before the step: a segment come within a client's interest goes out whole ahead of this tick's moves and checksums of it.
+            if ((World.Tick + 1) % InterestEveryTicks == 0) UpdateBeltInterest();
             World.Step();
             double stepped = _stopwatch.Elapsed.TotalMilliseconds;
             if (_away.Count > 0) LogWhoDidNotComeBack();
             Profile?.Mark(ServerTickProfile.Part.Step);
+            // Compiled again this tick: the new segments' heads are looked at before their events go (their whole
+            // state is among them already: a compile sends every changed segment).
+            if (World.Belts.Compiles != _lookedAtCompiles)
+            {
+                _lookedAtCompiles = World.Belts.Compiles;
+                foreach (var c in _clientList) if (c.Player != null) LookAtBelts(c, entering: false);
+            }
             RouteEvents();
             Profile?.Mark(ServerTickProfile.Part.Events);
             // 20 Hz from a 30 Hz tick: two ticks out of three (doc 06 §3 "alternates 1/2 tick gaps").
@@ -305,6 +316,8 @@ namespace PerformativeMail.Server
             _writer.Reset();
             welcome.Write(_writer);
             Send(client, NetChannel.Bulk);
+            // What of the belts is in their interest is known before the segments go out whole: only those go (doc 06 §4.1).
+            LookAtBelts(client, entering: false);
             World.SendBeltStates(player.Id);
             World.SendPipeStates(player.Id);
             World.SendVehicleFuel(player.Id);
@@ -384,16 +397,90 @@ namespace PerformativeMail.Server
 
         // --- replication ------------------------------------------------------------------------
 
+        // --- belt interest (doc 06 §4.1) -------------------------------------------------------------
+
+        /// <summary>Doc 06 §4.1: "entities within 150 m of its player"; "interest updates are evaluated every 0.5 s per client".</summary>
+        public const float InterestMetres = 150f;
+        private const int InterestEveryTicks = 15;
+        /// <summary>Each segment's ground box, kept until the belts are compiled again.</summary>
+        private readonly List<(int Head, float X0, float Z0, float X1, float Z1)> _beltBoxes = new List<(int, float, float, float, float)>();
+        private int _beltBoxesCompile = -1;
+        private int _beltBoxesCount = -1;
+        private int _lookedAtCompiles = -1;
+
+        private void UpdateBeltInterest()
+        {
+            foreach (var c in _clientList)
+                if (c.Player != null) LookAtBelts(c, entering: true);
+        }
+
+        /// <summary>
+        /// Which segments have a part within 150 m of the client's carrier: their events go to it, the rest's do
+        /// not. A segment that has come within it is sent whole (doc 06 §4.1 "entering interest triggers a
+        /// LaneState full send"); one gone out of it is left as the client last saw it, and it is drawn far
+        /// (doc 07 §5) long before it is out. Only what goes over the wire changes; the client's belts work as before.
+        /// </summary>
+        private void LookAtBelts(Client c, bool entering)
+        {
+            var belts = World.Belts;
+            var map = World.Map;
+            if (c.Player == null) return;
+            c.BeltInterest ??= new bool[map.Cols * map.Rows];
+            if (_beltBoxesCompile != belts.Compiles || _beltBoxesCount != belts.Segments.Count)
+            {
+                _beltBoxesCompile = belts.Compiles;
+                _beltBoxesCount = belts.Segments.Count;
+                _beltBoxes.Clear();
+                foreach (var seg in belts.Segments)
+                {
+                    float x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue;
+                    foreach (int t in seg.Tiles)
+                    {
+                        float x = t % map.Cols * SimConstants.TileSize, z = t / map.Cols * SimConstants.TileSize;
+                        x0 = Math.Min(x0, x); z0 = Math.Min(z0, z);
+                        x1 = Math.Max(x1, x + SimConstants.TileSize); z1 = Math.Max(z1, z + SimConstants.TileSize);
+                    }
+                    _beltBoxes.Add((seg.Head, x0, z0, x1, z1));
+                }
+            }
+            float px = c.Player.Move.X, pz = c.Player.Move.Z;
+            for (int i = 0; i < _beltBoxes.Count; i++)
+            {
+                var (head, x0, z0, x1, z1) = _beltBoxes[i];
+                float dx = Math.Max(0f, Math.Max(x0 - px, px - x1)), dz = Math.Max(0f, Math.Max(z0 - pz, pz - z1));
+                bool inside = dx * dx + dz * dz <= InterestMetres * InterestMetres;
+                if (inside && !c.BeltInterest[head] && entering) World.SendBeltState(belts.Segments[i], c.Player.Id);
+                c.BeltInterest[head] = inside;
+            }
+        }
+
+        /// <summary>Whether a belt event is for this client: a segment's (by its head) only while it is within the client's interest.</summary>
+        private static bool BeltEventFor(Client c, SimEvent ev, int cols)
+        {
+            var interest = c.BeltInterest;
+            if (interest == null) return true;
+            switch (ev)
+            {
+                case BeltChecksumEvent e: return interest[e.Y * cols + e.X];
+                case BeltItemAddedEvent e: return interest[e.Y * cols + e.X];
+                case BeltStateEvent e: return interest[e.Y * cols + e.X];
+                // Out of one segment and into another: for whoever sees either, so neither's picture is left wrong.
+                case BeltItemMovedEvent e: return interest[e.Y * cols + e.X] || interest[e.FromY * cols + e.FromX];
+                default: return true;
+            }
+        }
+
         private void RouteEvents()
         {
             var events = World.Events;
             if (events.Count == 0) return;
+            int cols = World.Map.Cols;
             foreach (var ev in events)
             {
                 foreach (var c in _clientList)
                 {
                     if (c.Player == null) continue;
-                    if (ev.Audience.IsNone || ev.Audience == c.Player.Id) c.Outbox.Add(ev);
+                    if ((ev.Audience.IsNone || ev.Audience == c.Player.Id) && BeltEventFor(c, ev, cols)) c.Outbox.Add(ev);
                 }
             }
             events.Clear();
@@ -402,6 +489,7 @@ namespace PerformativeMail.Server
                 if (c.Outbox.Count == 0) continue;
                 _writer.Reset();
                 EventsMsg.Write(_writer, c.Outbox);
+                Profile?.CountEvents(c.Outbox);
                 Send(c, NetChannel.Reliable);
                 c.Outbox.Clear();
             }
@@ -411,6 +499,16 @@ namespace PerformativeMail.Server
         private readonly Dictionary<uint, (Dictionary<uint, PlayerQ> Players, Dictionary<ushort, EnemyQ> Enemies)> _sent =
             new Dictionary<uint, (Dictionary<uint, PlayerQ>, Dictionary<ushort, EnemyQ>)>();
         private readonly Queue<uint> _sentTicks = new Queue<uint>();
+        private readonly Stack<Dictionary<uint, PlayerQ>> _freePlayers = new Stack<Dictionary<uint, PlayerQ>>();
+        private readonly Stack<Dictionary<ushort, EnemyQ>> _freeEnemies = new Stack<Dictionary<ushort, EnemyQ>>();
+
+        private void Free((Dictionary<uint, PlayerQ> Players, Dictionary<ushort, EnemyQ> Enemies) sent)
+        {
+            sent.Players.Clear();
+            sent.Enemies.Clear();
+            _freePlayers.Push(sent.Players);
+            _freeEnemies.Push(sent.Enemies);
+        }
 
         /// <summary>A tick's sent lists, if still kept and nameable on the wire (its low 16 bits are not 0, which says none).</summary>
         private bool Baseline(uint tick, out (Dictionary<uint, PlayerQ> Players, Dictionary<ushort, EnemyQ> Enemies) sent)
@@ -447,13 +545,19 @@ namespace PerformativeMail.Server
             _snapshot.Tick = World.Tick;
             var global = World.GetGlobalState();
             // What every client is sent this tick, as the wire has it: the baselines of later snapshots.
-            var sentPlayers = new Dictionary<uint, PlayerQ>(_snapshot.Players.Count);
+            // The ring's dictionaries are used again once they fall off its end: a snapshot builds none.
+            var sentPlayers = _freePlayers.Count > 0 ? _freePlayers.Pop() : new Dictionary<uint, PlayerQ>(_snapshot.Players.Count);
             foreach (var p in _snapshot.Players) { var q = SnapshotMsg.Quantise(p); sentPlayers[q.Id] = q; }
-            var sentEnemies = new Dictionary<ushort, EnemyQ>(_snapshot.Enemies.Count);
+            var sentEnemies = _freeEnemies.Count > 0 ? _freeEnemies.Pop() : new Dictionary<ushort, EnemyQ>(_snapshot.Enemies.Count);
             foreach (var e in _snapshot.Enemies) { var q = SnapshotMsg.Quantise(e); sentEnemies[q.Id] = q; }
             if (!_sent.ContainsKey(World.Tick)) _sentTicks.Enqueue(World.Tick);
+            else Free(_sent[World.Tick]);
             _sent[World.Tick] = (sentPlayers, sentEnemies);
-            while (_sentTicks.Count > SnapshotDelta.RingLength) _sent.Remove(_sentTicks.Dequeue());
+            while (_sentTicks.Count > SnapshotDelta.RingLength)
+            {
+                uint old = _sentTicks.Dequeue();
+                if (_sent.Remove(old, out var gone)) Free(gone);
+            }
             Profile?.Mark(ServerTickProfile.Part.SnapshotBuild);
 
             foreach (var c in _clientList)
@@ -478,6 +582,7 @@ namespace PerformativeMail.Server
                 _writer.Reset();
                 _snapshot.Write(_writer);
                 Profile?.Mark(ServerTickProfile.Part.SnapshotEncode);
+                Profile?.CountSnapshot(_writer.Length);
                 Send(c, NetChannel.Unreliable);
                 Profile?.Mark(ServerTickProfile.Part.SnapshotSend);
             }

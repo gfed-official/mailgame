@@ -269,6 +269,34 @@ void fragment() {
         /// <summary>A bar over an enemy's head; each enemy has its own, set through the <c>hp</c> parameter (0..1).</summary>
         public static ShaderMaterial HealthBar() => new ShaderMaterial { Shader = Get("healthbar", HealthBarCode) };
 
+        /// <summary>
+        /// Doc 07 §5's "static busy-belt scrolling texture" for a belt drawn far (BeltLod): pale bands of
+        /// mail sliding along the tile's length (UV.x, the way the belt runs) over the rubber, by TIME
+        /// alone, so nothing is updated from the CPU.
+        /// </summary>
+        private const string BusyBeltCode = @"
+shader_type spatial;
+render_mode cull_disabled, shadows_disabled;
+uniform float speed = 1.0;
+void fragment() {
+    float along = fract(UV.x * 4.0 - TIME * speed);
+    float band = smoothstep(0.15, 0.25, along) * (1.0 - smoothstep(0.55, 0.65, along));
+    float lanes = step(0.12, UV.y) * step(UV.y, 0.44) + step(0.56, UV.y) * step(UV.y, 0.88);
+    ALBEDO = mix(vec3(0.10, 0.10, 0.11), vec3(0.83, 0.76, 0.62), band * lanes);
+    ROUGHNESS = 0.9;
+}
+";
+
+        /// <summary>The far belts' surface; one material for all, the bands' speed a Conveyor Belt's (2 m/s over a 2 m tile of four bands).</summary>
+        public static ShaderMaterial BusyBelt()
+        {
+            if (Materials.TryGetValue("busy_belt", out var m)) return m;
+            m = new ShaderMaterial { Shader = Get("busy_belt", BusyBeltCode) };
+            m.SetShaderParameter("speed", 4.0f);
+            Materials["busy_belt"] = m;
+            return m;
+        }
+
         private static readonly Dictionary<string, Shader> Compiled = new Dictionary<string, Shader>();
         private static readonly Dictionary<string, ShaderMaterial> Materials = new Dictionary<string, ShaderMaterial>();
 

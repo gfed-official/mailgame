@@ -3,9 +3,9 @@
 # "--join" processes over real ENet sockets, each a DeliveryBot, then a report of every figure next to
 # its target (tools/loadtest-report.py), printed and written to loadtest-results/<UTC stamp>/report.md.
 #   tools/loadtest.sh [players=8] [seconds=900] [seed=1] [--world=large|island] [--shift=5]
-#                     [--conditioner=RTT_MS:LOSS_PCT] [--factory=TILES[:ITEMS]] [--no-rerun]
-#   tools/loadtest.sh --short      the CI mode: 8 bots, 120 s, the Large Island, shift 5, the big factory
-#   tools/loadtest.sh --long       the manual mode: 8 bots, 900 s, the Large Island, shift 5, the big factory, 100 ms / 2 %
+#                     [--conditioner=RTT_MS:LOSS_PCT] [--factory=TILES[:ITEMS]] [--raiders=N] [--no-rerun]
+#   tools/loadtest.sh --short      the CI mode: 8 bots, 120 s, the Large Island, shift 5, the big factory, 40 raiders kept up
+#   tools/loadtest.sh --long       the manual mode: the same for 900 s at 100 ms / 2 %
 # --conditioner=100:2 puts doc 06 §9's conditioner on every bot's end of the wire: 50 ms each way (100 ms
 # round trip) with 10 ms of jitter, and 2 % of the unreliable packets lost each way (design choice 189).
 # A shift above 1 also asks for its raid at once and waives the quota, so the run stays in that shift's
@@ -23,12 +23,13 @@ export DOTNET_ROOT="${DOTNET_ROOT:-$(dirname "$(readlink -f "$DOTNET")")}"
 export PATH="$DOTNET_ROOT:$PATH"
 export MSBUILDDISABLENODEREUSE=1
 
-players=8 seconds=900 seed=1 world="" shift_n=1 conditioner="" factory="" rerun=1
+players=8 seconds=900 seed=1 world="" shift_n=1 conditioner="" factory="" raiders=0 rerun=1
 positional=0
 for arg in "$@"; do
     case "$arg" in
-        --short) players=8 seconds=120 world=large shift_n=5 factory=1500:5000 ;;
-        --long) players=8 seconds=900 world=large shift_n=5 factory=1500:5000 conditioner=100:2 ;;
+        --short) players=8 seconds=120 world=large shift_n=5 factory=1500:5000 raiders=40 ;;
+        --long) players=8 seconds=900 world=large shift_n=5 factory=1500:5000 raiders=40 conditioner=100:2 ;;
+        --raiders=*) raiders="${arg#--raiders=}" ;;
         --world=*) world="${arg#--world=}" ;;
         --shift=*) shift_n="${arg#--shift=}" ;;
         --conditioner=*) conditioner="${arg#--conditioner=}" ;;
@@ -51,6 +52,7 @@ cpus="$(nproc)"
 server_args=(--server --port=0 --quick "--seed=$seed" --idle-shutdown=15 "--quit-after=$((seconds + 900))" --net-timeout=300)
 [ -n "$world" ] && server_args+=("--world=$world")
 [ -n "$factory" ] && server_args+=("--playtest-factory=$factory")
+[ "$raiders" -gt 0 ] && server_args+=("--playtest-raiders=$raiders")
 bot_args=(--net-timeout=300)
 if [ "$shift_n" -gt 1 ]; then bot_args+=("--shift=$shift_n" --raid --no-quota); fi
 if [ -n "$conditioner" ]; then
@@ -59,7 +61,7 @@ if [ -n "$conditioner" ]; then
     [ "$loss" = "$conditioner" ] && loss=0
     bot_args+=("--net-latency=$((rtt / 2))" "--net-jitter=$((rtt / 10))" "--net-loss=$loss")
 fi
-config="$players bots, ${seconds} s, seed $seed, world ${world:-test_street}, shift $shift_n, factory ${factory:-none}, conditioner ${conditioner:-none}"
+config="$players bots, ${seconds} s, seed $seed, world ${world:-test_street}, shift $shift_n, factory ${factory:-none}, raiders kept at ${raiders}, conditioner ${conditioner:-none}"
 
 pids=()
 cleanup() { for p in "${pids[@]}"; do kill "$p" 2>/dev/null; done; }

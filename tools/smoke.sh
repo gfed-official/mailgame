@@ -73,6 +73,8 @@ grep -q "^\[smoke\] draft: rerolled with the button" "$work/log" || { echo "smok
 # Build mode (doc 09 §2.7): the full run builds by hand with what the land gave.
 grep -q "^\[smoke\] build: a Wooden Wall and a Chest built" "$work/log" || { echo "smoke: nothing was built in Build mode" >&2; exit 1; }
 grep -q "^\[smoke\] belts: a line of 5 Conveyor Belts dragged" "$work/log" || { echo "smoke: no belt was dragged out" >&2; exit 1; }
+# Doc 07 §5's belt far rendering (design choice 194): the line far from 100 m up, near again at the eyes.
+grep -q "^\[smoke\] belts: far rendering:" "$work/log" || { echo "smoke: the belt's far rendering was not checked" >&2; exit 1; }
 grep -q "^\[smoke\] outfeed: two belts dragged north" "$work/log" || { echo "smoke: the Intake's outfeed fed no belt" >&2; exit 1; }
 grep -q "^\[smoke\] splitter: built at" "$work/log" || { echo "smoke: no Splitter was built" >&2; exit 1; }
 # Hot reload (doc 07 §6): a changed number taken at once, a broken file turned away, the files back.

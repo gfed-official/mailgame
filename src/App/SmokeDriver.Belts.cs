@@ -177,6 +177,31 @@ namespace PerformativeMail.App
                     AimAtTile(_beltX1, _beltZ1);
                     Shot("belt-mail");
                     GD.Print($"[smoke] belts: a line of {BeltLine} Conveyor Belts dragged from ({_beltX0}, {_beltZ0}) to ({_beltX1}, {_beltZ1}) at the mailbox of {world.Map.GetDestination(_beltDest)!.Label}, three letters ridden to its end");
+                    Check(!_screen.BeltItems.IsFar(mine), "the belt beside the carrier is drawn far");
+                    _beltStep = 90;
+                    _beltFrames = 0;
+                    return true;
+                }
+
+                case 90:
+                {
+                    // Doc 07 §5 (design choice 194): seen from 100 m up the line is far — its letters hidden, the busy
+                    // surface on its tiles — and back at the carrier's eyes it is near again, all three drawn.
+                    var mine = world.Belts.SegmentAt(_beltX0, _beltZ0)!;
+                    if (_beltFrames == 1)
+                        _screen.BeltItems.EyeOverride = new Vector3(BuildRules.TileCentre(_beltX0), 100f, BuildRules.TileCentre(_beltZ0));
+                    if (_beltFrames == 4)
+                    {
+                        _screen.BeltItems.Refresh();
+                        Check(_screen.BeltItems.IsFar(mine) && _screen.BeltItems.Drawn == 0 && _screen.BeltItems.FarTiles >= BeltLine,
+                            $"from 100 m up the belt is {(_screen.BeltItems.IsFar(mine) ? "far" : "near")}, {_screen.BeltItems.Drawn} items drawn, {_screen.BeltItems.FarTiles} busy tiles");
+                        _screen.BeltItems.EyeOverride = null;
+                    }
+                    if (_beltFrames < 7) break;
+                    _screen.BeltItems.Refresh();
+                    Check(!_screen.BeltItems.IsFar(mine) && _screen.BeltItems.Drawn == 3 && _screen.BeltItems.FarTiles == 0,
+                        $"back at the eyes the belt is {(_screen.BeltItems.IsFar(mine) ? "far" : "near")}, {_screen.BeltItems.Drawn} items drawn, {_screen.BeltItems.FarTiles} busy tiles");
+                    GD.Print("[smoke] belts: far rendering: from 100 m up the line is the busy surface, its letters hidden, and near again at the eyes");
                     _beltStep = 40;
                     _beltFrames = 0;
                     return true;

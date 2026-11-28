@@ -495,6 +495,8 @@ namespace PerformativeMail.Sim
         public uint MailId;
         public ushort X, Y;
         public byte Lane;
+        /// <summary>The head of the segment it left: the server's, for doc 06 §4.1's belt interest; not on the wire.</summary>
+        public ushort FromX, FromY;
     }
 
     /// <summary>A piece of mail left the belts (doc 06 §4 LaneRemove): into a mailbox, or back to the Intake.</summary>

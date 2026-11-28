@@ -64,7 +64,10 @@ namespace PerformativeMail.App
             string? forcedEvent = null;
             string[]? forcedPerks = null;
             bool forceTips = false, boatRoute = false;
-            double netLatency = 0, netJitter = 0, netLoss = 0;
+            double netLatency = 0, netJitter = 0, netLoss = 0, perfSeconds = 60;
+            string? perfCapture = null;
+            FactoryPreset? factory = null;
+            int raidersAlive = 0;
             foreach (string arg in OS.GetCmdlineUserArgs())
             {
                 if (arg == "--smoke") smoke = true;
@@ -109,6 +112,13 @@ namespace PerformativeMail.App
                 else if (arg.StartsWith("--net-loss=", StringComparison.Ordinal) && double.TryParse(arg.Substring(11), NumberStyles.Float, CultureInfo.InvariantCulture, out double loss) && loss >= 0) netLoss = Math.Min(loss, 100);
                 else if (arg.StartsWith("--shots=", StringComparison.Ordinal) && arg.Length > 8) shots = arg.Substring(8);
                 else if (arg.StartsWith("--lookdev=", StringComparison.Ordinal) && arg.Length > 10) lookDev = arg.Substring(10);
+                // M5 story 3c: the client's frame times in a bot-played finale (design choice 195).
+                else if (arg.StartsWith("--perf-capture=", StringComparison.Ordinal) && arg.Length > 15) perfCapture = arg.Substring(15);
+                else if (arg == "--no-belt-lod") Client.Presentation.BeltItemsView.LodEnabled = false;
+                else if (arg.StartsWith("--perf-seconds=", StringComparison.Ordinal) && double.TryParse(arg.Substring(15), NumberStyles.Float, CultureInfo.InvariantCulture, out double ps) && ps > 0) perfSeconds = ps;
+                // The load presets of design choices 188 and 191, for a host as for --server.
+                else if (arg.StartsWith("--playtest-factory=", StringComparison.Ordinal) && FactoryPreset.TryParse(arg.Substring(19), out var fp)) factory = fp;
+                else if (arg.StartsWith("--playtest-raiders=", StringComparison.Ordinal) && int.TryParse(arg.Substring(19), out int ra) && ra >= 0) raidersAlive = Math.Min(ra, 48);
                 else if (arg.StartsWith("--lookdev-views=", StringComparison.Ordinal) && arg.Length > 16) lookDevViews = arg.Substring(16);
                 else if (arg.StartsWith("--seed=", StringComparison.Ordinal) && uint.TryParse(arg.Substring(7), out uint s)) seed = s;
                 else if (arg.StartsWith("--name=", StringComparison.Ordinal) && arg.Length > 7) name = arg.Substring(7);
@@ -185,7 +195,10 @@ namespace PerformativeMail.App
                         }
                     GD.Print($"[boot] playtest: the perks {string.Join(", ", forcedPerks)} first in every Draft");
                 }
-                session.StartHost(content, seed, profile, store, quickStart: (quick && !smoke) || debugWorld, listenPort: listen, mapId: mapId, forcedEvent: forcedEvent, forcedPerks: forcedPerks);
+                if (factory != null) GD.Print($"[boot] playtest: a factory of {factory}");
+                if (raidersAlive > 0) GD.Print($"[boot] playtest: {raidersAlive} raiders kept up through every Delivery");
+                session.StartHost(content, seed, profile, store, quickStart: (quick && !smoke) || debugWorld, listenPort: listen, mapId: mapId, forcedEvent: forcedEvent, forcedPerks: forcedPerks,
+                    factory: factory, raidersAlive: raidersAlive);
             }
             AddChild(session);
             BotDriver? botDriver = null;
@@ -205,6 +218,12 @@ namespace PerformativeMail.App
                 var screen = new GameScreen { Name = "Screen" };
                 screen.Setup(session, humanInput: !smoke && !bot && lookDev == null);
                 AddChild(screen);
+                if (perfCapture != null && !smoke)
+                {
+                    var capture = new PerfCapture { Name = "PerfCapture", Dir = perfCapture, Seconds = perfSeconds, Server = session.Server?.World };
+                    capture.Setup(screen);
+                    AddChild(capture);
+                }
                 if (lookDev != null && !smoke)
                 {
                     var tour = new LookDev { Name = "LookDev", Dir = lookDev, Extra = lookDevViews, Server = session.Server?.World };

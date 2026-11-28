@@ -210,9 +210,13 @@ namespace PerformativeMail.Sim.Automation
         private readonly List<SorterNode> _sorters = new List<SorterNode>();
         private readonly int _intakeTile;
         private int _fieldVersion = -1;
-        private string _signature = "";
+        /// <summary>The layout the segments were last compiled from: x, z, rotation, def of each belt-like construct.</summary>
+        private int[] _sig = Array.Empty<int>(), _sigNext = Array.Empty<int>();
+        private int _sigLength;
 
         public IReadOnlyList<BeltSegment> Segments => _segments;
+        /// <summary>Times the segments were compiled again (a benchmark's figure).</summary>
+        public int Compiles { get; private set; }
         /// <summary>Goes up with every compile that changed the segments.</summary>
         public int Version { get; private set; }
         /// <summary>Items riding all belts.</summary>
@@ -430,14 +434,24 @@ namespace PerformativeMail.Sim.Automation
         {
             if (_field.Version == _fieldVersion) return false;
             _fieldVersion = _field.Version;
-            var sig = new System.Text.StringBuilder();
+            // What the belts are made of: a hit on a construct moves the field's version too, and in a raid
+            // that is most ticks, so the last layout is kept as numbers and compared in place (no string a tick).
+            int len = 0;
             foreach (var c in _field.All)
                 if (IsBelt(c) || c.Def.Behaviour == BuildingBehaviour.Sorter || c.Def.Behaviour == BuildingBehaviour.Inserter
                     || c.Def.PipeRole == PipeRole.Inlet || c.Def.PipeRole == PipeRole.Outlet)
-                    sig.Append(c.Tx).Append(',').Append(c.Tz).Append(',').Append(c.Rotation).Append(',').Append(c.Def.Index).Append(';');
-            string signature = sig.ToString();
-            if (signature == _signature) return false;
-            _signature = signature;
+                {
+                    if (_sigNext.Length < len + 4) Array.Resize(ref _sigNext, Math.Max(64, _sigNext.Length * 2));
+                    _sigNext[len++] = c.Tx;
+                    _sigNext[len++] = c.Tz;
+                    _sigNext[len++] = c.Rotation;
+                    _sigNext[len++] = c.Def.Index;
+                }
+            // (An empty layout is where it starts, as the empty signature string was.)
+            if (len == _sigLength && _sigNext.AsSpan(0, len).SequenceEqual(_sig.AsSpan(0, len))) return false;
+            (_sig, _sigNext) = (_sigNext, _sig);
+            Compiles++;
+            _sigLength = len;
 
             var old = new List<BeltSegment>(_segments);
             var oldKeys = new Dictionary<int, string>();

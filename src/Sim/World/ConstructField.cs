@@ -117,6 +117,27 @@ namespace PerformativeMail.Sim.World
 
         /// <summary>In the order they were built.</summary>
         public IReadOnlyList<Construct> All => _all;
+
+        /// <summary>Bumped when something is built or taken down (not when it is hit): what <see cref="OfClass"/> is kept against.</summary>
+        private int _layout;
+        private readonly List<Construct>?[] _ofClass = new List<Construct>?[16];
+        private readonly int[] _ofClassLayout = new int[16];
+
+        /// <summary>
+        /// What stands of a raider's target class (doc 05 §2 targetPriority), in the order of <see cref="All"/>,
+        /// so a nearest-of-class search finds the same one, ties and all, without passing every construct.
+        /// Kept until the next build or take-down.
+        /// </summary>
+        public List<Construct> OfClass(EnemyTarget target)
+        {
+            int i = (int)target;
+            var list = _ofClass[i] ??= new List<Construct>();
+            if (_ofClassLayout[i] == _layout + 1) return list;
+            list.Clear();
+            foreach (var c in _all) if (EnemyDef.IsOf(target, c.Def)) list.Add(c);
+            _ofClassLayout[i] = _layout + 1;
+            return list;
+        }
         /// <summary>Goes up with everything a view would draw differently: built, gone, damaged.</summary>
         public int Version { get; private set; }
 
@@ -192,6 +213,7 @@ namespace PerformativeMail.Sim.World
                 _tiles[z * _map.Cols + x] = c;
             }
             _all.Add(c);
+            _layout++;
             Version++;
             return c;
         }
@@ -207,6 +229,7 @@ namespace PerformativeMail.Sim.World
                 if (_map.InBounds(x, z) && _tiles[z * _map.Cols + x] == c) _tiles[z * _map.Cols + x] = null;
             }
             _all.Remove(c);
+            _layout++;
             Version++;
             return true;
         }
@@ -216,6 +239,7 @@ namespace PerformativeMail.Sim.World
             if (_all.Count == 0 && _ruins.Count == 0) return;
             Array.Clear(_tiles, 0, _tiles.Length);
             _all.Clear();
+            _layout++;
             Array.Clear(_ruinTiles, 0, _ruinTiles.Length);
             _ruins.Clear();
             Version++;

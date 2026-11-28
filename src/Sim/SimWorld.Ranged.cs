@@ -54,9 +54,15 @@ namespace PerformativeMail.Sim
                     continue;
                 }
                 float best = e.Def.AggroRange;
-                foreach (var c in Constructs.All)
+                foreach (var c in Constructs.OfClass(target))
                 {
-                    if (!EnemyDef.IsOf(target, c.Def)) continue;
+                    if (c != going)
+                    {
+                        // Its body is within half a tile of its middle, so one whose middle is farther than that past
+                        // the best so far cannot be nearer: passed over without measuring it (the same choice, cheaper).
+                        float cdx = c.CentreX - e.X, cdz = c.CentreZ - e.Z, reach = best + c.Def.Radius + SimConstants.TileSize * 0.5f + 0.01f;
+                        if (cdx * cdx + cdz * cdz > reach * reach) continue;
+                    }
                     float d = Constructs.Distance(c, e.X, e.Z, out _, out _) - c.Def.Radius;
                     if (c == going && d <= leash) { best = d; built = c; continue; }
                     if (d > best || (built == going && built != null)) continue;

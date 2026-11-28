@@ -3470,6 +3470,51 @@ the sim off the main thread.
           40, and a burst every time a QuickStart run starts again (the factory's 1500 placements and 102 whole rings
           sent to everybody at once). Both are the game's; story 3 looks at them.
 
+- [x] **3. The performance pass** (design choices 193–197). Measured first, then fixed what the numbers named.
+      - **a) The server benchmark** `tools/bench.sh` (`tools/Bench`, Release; choice 193): the shift-5 finale on Large
+        Island seed 1, 8 DeliveryBot clients in lockstep, the 1504-tile factory of 4997 letters, 40 raiders kept up (48
+        at once with the raid's own), 8400 ticks after 300 of warm-up; per-phase cost and allocations, the snapshot's
+        build / encode / send, bytes sent by kind, collections, pauses, memory. `--alloc-types` samples what the server's
+        thread allocates by type.
+      - **BEFORE (Release, box load 3–8)**: tick mean **0.573 ms**, p50 0.520, p99 **1.561**, max 35.0; combat 0.437
+        ms of it (76 %), automation 0.097; allocated **29 357 B a tick** (23 851 in the sim step: automation 19 582,
+        inputs 2 025, combat 1 704), gen0 72 / gen1 5 / gen2 0, pauses 270 ms; 73 kbps down a client (lockstep, all of it).
+      - **b) Fixes** (choice 197; each with the tests, the belt fuzz, the replay and the M0 / M3 acceptance tests green
+        and the same world at the end of the bench: 1477 constructs, 4997 letters at most, 103 segments, 152 compiles):
+        - a raider's nearest construct of a class: **combat 0.437 → 0.087 ms a tick**, the whole tick mean 0.573 →
+          0.248 ms, p99 1.56 → 1.26 ms;
+        - the belts' and pipes' layout signature without a string: −2 KB a tick (automation 19.6 → 17.6 KB);
+        - the snapshot baselines' dictionaries pooled: snapshot build 1 486 → 83 B a tick;
+        - **belt interest** (doc 06 §4.1, choice 196): down a client in the bench 70.6 → 56.2 kbps (hand-offs 15.4 → 5.4,
+          checksums 4.4 → 1.6, whole states 3.9 → 2.6); on the real path (`--short`, Debug) 45.7 → 28.5 kbps mean
+          after the join, busiest second 426 → 41 kbps, resyncs 102 → 38 a client.
+      - **AFTER (Release, box load 6–7)**: tick mean **0.254 ms**, p50 0.187, p99 **1.292**, max 36.3; allocated **24 545
+        B a tick** (20 985 in the sim step), gen0 65 / gen1 2 / gen2 0, pauses 224 ms; managed peak 107 MB.
+      - **What still allocates in the tick** (ADR-0006 wants 0 in the sim step; reported, not stopped on): the belt
+        compile after every belt a raider breaks rebuilds every segment and its item list (~17.6 KB a tick averaged,
+        152 compiles in 8700 ticks); inputs 2.0 KB (the input queue); combat 0.8 KB; events are classes (SimEvent),
+        so every event is an object (~1 KB a tick out), and each send is a new `byte[]` (1.2 KB a tick: the transport
+        seam takes arrays and ENet copies them into its own packet).
+      - **The load test after the fixes** (`--short` with 40 raiders kept up, Debug): tick mean 1.20 ms, p99 5.36 ms;
+        RSS peak 261 MB; 0 desyncs; down **42.4 kbps** mean after the join (48 raiders at once, against doc 06's 40
+        kbps for 40), busiest second 72.7 kbps (≤ 80), join state 118 KB, up 5.0 kbps. What is left of the downstream
+        is the snapshot (48 raiders at 10 Hz and 8 carriers at 20 Hz: 31 kbps in the bench) and the bots' Intake
+        (its whole state each time a bot opens it: 13 kbps in the bench).
+      - **c) The client perf capture** (choice 195): `--perf-capture=DIR` with `--bot` (below), `tools/perf-compare.sh
+        a/perf.json b/perf.json`. Tested on the box under xvfb / llvmpipe (`--low`, 1280×720): it runs and writes both
+        files; its frame times (~450 ms in the finale) are a software renderer's and say nothing of a GPU.
+      - **d) Belt far rendering** (choice 194): beyond 60 m (a 56–64 m band) a segment's letters are hidden and its tiles
+        drawn with a scrolling busy-belt shader; the client's belt sim and its checksums are untouched. On llvmpipe the
+        capture showed the letters drawn down 50–100 % a view (the finale 1 798 → 694) and frame times a few percent
+        better or worse (the box's CPU rasterises ~5.6 M primitives a frame; a relative guide only). No other LOD or
+        visibility range was added: the box cannot show what a GPU's frame would gain, and doc 07 §5's house and prop
+        LODs would change the look far off (left for Evan's capture to call for). `BeltLodTests`; the smoke looks at
+        its belt line from 100 m up (far: letters hidden, busy surface on) and from the eyes again (near).
+      - **e) Unproven without a GPU**: doc 07 §8's ≤ 16.6 ms client frame in a shift-5 raid and doc 12 M5's p99 ≤ 20 ms
+        in a shift-5 finale with a 400-tile factory. Evan runs (on omarchy):
+        `godot --path . -- --perf-capture=/tmp/perf --bot --quick --solo --world=large --seed=1 --shift=5 --raid --no-quota --playtest-factory=1500:5000 --playtest-raiders=40`
+        and once more with `--no-belt-lod` into another folder, then `tools/perf-compare.sh` the two `perf.json`.
+
 ## How to build and check
 
 See "Commands" at the bottom (filled in as the tooling lands).
@@ -5299,6 +5344,53 @@ See "Commands" at the bottom (filled in as the tooling lands).
     `AGuestJoiningInPrep_GetsTheKitsItems_WithoutADesync` and `BotsJoiningAQuickRunUnderWay_SeeNoDesync` fail without
     it. `ClientRuntime.LastDesync` / `LastBeltMismatch` now say what the newest one was about (the bot's line prints them).
 
+193. **The server benchmark's shape** (`tools/bench.sh`, `tools/Bench`; ADR-0006 §8). A Release console host on Sim,
+    Server and Client (the bots are the DeliveryBot clients; no Godot): a ServerRuntime over the loopback hub, 8
+    clients in lockstep, the Large Island seed 1 at shift 5 (`RaidNow`, `NoQuota`), the 1500-tile factory, a raid kept
+    at 40, 8400 ticks after 300 of warm-up, no wall clock in any decision. Tiered compilation off and workstation GC
+    without concurrency (pinned, as §8 asks). The Sim reads no clock (ADR-0006): it tells an `IStepObserver` as each
+    phase of `Step` ends (doc 07 §4's inputs, players, vehicles, drivers, automation, combat, mail, run), and the bench
+    reads the clock and `GC.GetAllocatedBytesForCurrentThread` there; a world nobody watches pays a null check a phase.
+    `ServerTickProfile` splits the rest of a tick (poll, events out, snapshot build / encode / send) and counts the
+    bytes sent by what they carry. The clients tick on a thread of their own by strict turns with the server, so the
+    server thread's allocations (and `--alloc-types`, the runtime's AllocationTick samples by type) are the server's
+    alone; collection counts stay the process's. Every tick figure written down says Release (the bench) or Debug
+    (the game on the box).
+
+194. **The belts' far rendering** (doc 07 §5; `BeltLod`, `BeltItemsView`). Per segment, the distance from the camera to the
+    nearest point of its tiles' box (the camera's height above the ground counted): far once past 64 m, near again
+    inside 56 m (a band either side of 60 m, unit-tested not to flicker). A far segment's letters are not drawn and its
+    tiles get one quad each of a "busy belt" shader (pale bands sliding along the belt by TIME, one shared material),
+    laid again only when the far set changes; up close nothing changes. The client's belt sim, its checksums and its
+    resyncs are untouched: only what is drawn changes. `--no-belt-lod` draws every piece at any distance (for a
+    before/after capture); `BeltItemsView.EyeOverride` lets the smoke look from 100 m up.
+
+195. **The client perf capture** (`--perf-capture=DIR [--perf-seconds=60]`, `tools/perf-compare.sh`). With `--bot`, the
+    host's own bot plays; once the Delivery is under way with the factory up and 30 raiders in (or after 90 s), every
+    frame is timed for the given seconds through the player's own camera and HUD, then five fixed views (the ring
+    nearest the Post Office from near and from 100 m, the Post Office, the raid, the town from above) for 90 frames
+    each; frame mean / p50 / p95 / p99 / max, seconds with a frame over 20 ms (the worst five), draw calls, primitives,
+    objects, belt items drawn, video and texture memory, the adapter and resolution, into `perf.json` / `perf.md`. The
+    bot's 60 fps cap and vsync are off while it measures (a capped frame time is the cap). Under a software renderer
+    the report says so and holds each view 15 frames.
+
+196. **Belt interest** (doc 06 §4.1, open since M2). The server keeps, per client, which segments have a part within 150 m
+    of its carrier, looked at every 0.5 s (before the step, so a segment come within reach goes out whole ahead of that
+    tick's moves and checksums) and again at once after any compile (a new segment's events must not wait for the next
+    look; the compile itself sends every changed segment whole). A segment's checksums, added pieces and whole states
+    go only to clients that have it; a hand-off to whoever has either end (the event keeps the segment it left, off the
+    wire). Removals, pushes and the rest go to all. What leaves interest is left as the client last saw it: it is drawn
+    far (doc 07 §5) long before 150 m, and coming back sends it whole. `BeltInterestTests`.
+
+197. **The server fixes, and why each decides the same** (story 3b). (a) A raider's nearest construct of a class scanned
+    every construct per class it asks for, on every tick it had nothing to go for: `ConstructField.OfClass` keeps each
+    class's list in `All`'s order (rebuilt only on a build or a take-down), so the nearest, ties included, is the same
+    one; and a construct whose middle is more than half a tile plus the best so far away is passed over without
+    measuring (its body is within half a tile of its middle; a 1 cm margin covers rounding). (b) A hit on any construct
+    moves `ConstructField.Version`, and the belts and pipes then rebuilt a string of every belt-like construct to learn
+    that nothing changed; they keep the layout as numbers and compare in place (an empty layout is where it starts, as
+    the empty string was). (c) The snapshot baselines' dictionaries are taken from those that fall off the ring.
+
 ## Commands
 
 All from the repo root. `-nodeReuse:false` avoids hangs on stale MSBuild nodes on this machine.
@@ -5382,11 +5474,16 @@ tools/ci.sh [content] [test] [smoke] [export] [loadtest]   # what CI runs (.gith
 tools/dedicated-smoke.sh [seed] [--server-binary=PATH]           # its smoke alone (also part of tools/smoke.sh); "DEDICATED OK"
 tools/export-server.sh                                           # export build-server/PerformativeMailServer.x86_64 (exit 3: no export templates)
 build-server/PerformativeMailServer.x86_64 --headless -- --server --port=24565   # the exported server, same flags
-tools/loadtest.sh --short                          # a dedicated server and 8 bot processes, 120 s, Large Island shift 5, the factory; "LOADTEST OK"
+tools/loadtest.sh --short                          # a dedicated server and 8 bot processes, 120 s, Large Island shift 5, the factory, 40 raiders; "LOADTEST OK"
 tools/loadtest.sh --long                           # the same for 900 s at 100 ms / 2 % loss (doc 12 M5)
 tools/loadtest.sh [players=8] [seconds=900] [seed] [--world=large] [--shift=5] [--conditioner=100:2] [--factory=1500:5000] [--no-rerun]
 #   report: loadtest-results/<UTC>/report.md; the network conditioner alone: --net-latency=MS --net-jitter=MS --net-loss=PCT
 #   on --server and on --join; the load presets on --server: --playtest-factory=TILES[:ITEMS] --playtest-raiders=N
+tools/bench.sh [--ticks=8400] [--alloc-types] [--world=large|island|test] [--factory=1500:5000|none] [--raiders=40]   # the Release server benchmark; bench-results/<UTC>/
+# the client perf capture (a GPU's numbers: run it on a real machine; under llvmpipe it only shows it works):
+~/.local/bin/godot --path . -- --perf-capture=/tmp/perf --bot --quick --solo --world=large --seed=1 --shift=5 --raid --no-quota --playtest-factory=1500:5000 --playtest-raiders=40
+#   [--perf-seconds=60] [--no-belt-lod] [--low]; writes /tmp/perf/perf.json and perf.md, "PERF OK"
+tools/perf-compare.sh before/perf.json after/perf.json
 tools/soak.sh [players=8] [seconds=600] [seed]   # host + guests as separate headless bot processes over ENet; "SOAK OK"
                                                  # (also judges the host's tick times; give it 120 s or more — in less, a bot may not get to deliver)
 ```

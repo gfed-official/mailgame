@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using PerformativeMail.Sim;
+using PerformativeMail.Sim.Net;
 
 namespace PerformativeMail.Server
 {
@@ -36,6 +39,26 @@ namespace PerformativeMail.Server
 
         public void End() => Ticks++;
 
+        /// <summary>Payload bytes sent to all clients by what they carried: snapshots, and each kind of event (the Events message's header in "events header").</summary>
+        public readonly Dictionary<string, long> SentBytes = new Dictionary<string, long>();
+        private readonly NetWriter _scratch = new NetWriter(256);
+
+        public void CountSnapshot(int bytes) => Add("snapshot", bytes);
+
+        /// <summary>Each event written alone to learn its size (a benchmark's cost, never the game's).</summary>
+        public void CountEvents(List<SimEvent> events)
+        {
+            Add("events header", 3);
+            foreach (var ev in events)
+            {
+                _scratch.Reset();
+                EventCodec.Write(_scratch, ev);
+                Add(ev.GetType().Name, _scratch.Length);
+            }
+        }
+
+        private void Add(string kind, long bytes) => SentBytes[kind] = (SentBytes.TryGetValue(kind, out long b) ? b : 0) + bytes;
+
         public double Ms(int part) => Ticks == 0 ? 0 : Time[part] * 1000.0 / Stopwatch.Frequency / Ticks;
         public double BytesPerTick(int part) => Ticks == 0 ? 0 : (double)Bytes[part] / Ticks;
 
@@ -43,6 +66,7 @@ namespace PerformativeMail.Server
         {
             Array.Clear(Time, 0, Parts);
             Array.Clear(Bytes, 0, Parts);
+            SentBytes.Clear();
             Ticks = 0;
         }
     }

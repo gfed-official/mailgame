@@ -91,6 +91,9 @@ namespace PerformativeMail.Sim
             MailId = it.Mail.Id, Kind = it.Mail.Kind, AddressKey = it.Mail.Address.Key, Unit = it.Mail.Address.Unit, Lane = it.Lane, Pos = it.Pos,
         };
 
+        /// <summary>One segment whole to one player: it has come within their interest (doc 06 §4.1, the server's belt interest).</summary>
+        public void SendBeltState(BeltSegment s, EntityId player) => Events.Add(BeltState(s, player));
+
         /// <summary>Who joins (or comes back) gets every segment whole after the Welcome (doc 06 §4: entering interest).</summary>
         public void SendBeltStates(EntityId player)
         {
@@ -229,7 +232,7 @@ namespace PerformativeMail.Sim
         }
 
         void IBeltSink.Moved(BeltSegment from, BeltSegment to, in BeltItem item) =>
-            Events.Add(new BeltItemMovedEvent { MailId = item.Mail.Id, X = HeadX(to), Y = HeadZ(to), Lane = item.Lane });
+            Events.Add(new BeltItemMovedEvent { MailId = item.Mail.Id, X = HeadX(to), Y = HeadZ(to), Lane = item.Lane, FromX = HeadX(from), FromY = HeadZ(from) });
 
         /// <summary>A belt's end at a Depot: the piece goes into its grid if there is room, else it waits and the line backs up.</summary>
         bool IBeltSink.TryStore(BeltSegment segment, in BeltItem item)

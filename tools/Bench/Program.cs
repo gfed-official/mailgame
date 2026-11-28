@@ -28,6 +28,15 @@ namespace PerformativeMail.Tools.Bench
     /// </summary>
     public static class Program
     {
+        [System.Runtime.InteropServices.DllImport("libc", EntryPoint = "gettid")]
+        private static extern int GetTid();
+
+        private static long OsThreadId()
+        {
+            try { return GetTid(); }
+            catch (Exception) { return 0; }
+        }
+
         private sealed class PhaseClock : IStepObserver
         {
             public readonly long[] Time = new long[Enum.GetValues<StepPhase>().Length];
@@ -48,8 +57,34 @@ namespace PerformativeMail.Tools.Bench
             }
         }
 
+        /// <summary>The runtime's allocation samples (one about every 100 KB, with the type) by type: where the bytes go.</summary>
+        private sealed class AllocationTypes : System.Diagnostics.Tracing.EventListener
+        {
+            public readonly Dictionary<string, long> Bytes = new Dictionary<string, long>();
+            public volatile bool On;
+            /// <summary>The OS thread whose samples count (the server's); 0 = every thread.</summary>
+            public long Thread;
+
+            protected override void OnEventSourceCreated(System.Diagnostics.Tracing.EventSource source)
+            {
+                if (source.Name == "Microsoft-Windows-DotNETRuntime")
+                    EnableEvents(source, System.Diagnostics.Tracing.EventLevel.Verbose, (System.Diagnostics.Tracing.EventKeywords)0x1);
+            }
+
+            protected override void OnEventWritten(System.Diagnostics.Tracing.EventWrittenEventArgs e)
+            {
+                if (!On || e.EventName == null || !e.EventName.StartsWith("GCAllocationTick", StringComparison.Ordinal) || e.Payload == null) return;
+                int typeAt = e.PayloadNames!.IndexOf("TypeName"), amountAt = e.PayloadNames.IndexOf("AllocationAmount64");
+                if (typeAt < 0 || (Thread != 0 && e.OSThreadId != Thread)) return;
+                string type = e.Payload[typeAt]?.ToString() ?? "?";
+                long amount = amountAt >= 0 ? Convert.ToInt64(e.Payload[amountAt], CultureInfo.InvariantCulture) : 100_000;
+                lock (Bytes) Bytes[type] = Bytes.TryGetValue(type, out long b) ? b + amount : amount;
+            }
+        }
+
         public static int Main(string[] args)
         {
+            AllocationTypes? allocTypes = null;
             int ticks = 8400, warmup = 300, players = 8, shift = 5, raiders = 40;
             uint seed = 1;
             string map = LargeIslandGenerator.LargeIsland, factoryText = "1500:5000", outDir = "", label = "";
@@ -65,6 +100,7 @@ namespace PerformativeMail.Tools.Bench
                 else if (a.StartsWith("--factory=")) factoryText = Val();
                 else if (a.StartsWith("--out=")) outDir = Val();
                 else if (a.StartsWith("--label=")) label = Val();
+                else if (a == "--alloc-types") allocTypes = new AllocationTypes();
                 else if (a == "--world=large") map = LargeIslandGenerator.LargeIsland;
                 else if (a == "--world=island") map = WorldGenerator.SmallIsland;
                 else if (a == "--world=test") map = "test_street";
@@ -99,6 +135,24 @@ namespace PerformativeMail.Tools.Bench
                 bots.Add(new DeliveryBot(c));
             }
 
+            // The clients (and their bots' path-finding) tick on a thread of their own, by turns with the server,
+            // so what the server's thread allocates is the server's alone (same ticks in the same order: still deterministic).
+            if (allocTypes != null) allocTypes.Thread = OsThreadId();
+            var go = new System.Threading.SemaphoreSlim(0);
+            var done = new System.Threading.SemaphoreSlim(0);
+            bool stop = false;
+            var worker = new System.Threading.Thread(() =>
+            {
+                while (true)
+                {
+                    go.Wait();
+                    if (stop) break;
+                    foreach (var b in bots) b.Tick();
+                    foreach (var c in clients) c.Tick();
+                    done.Release();
+                }
+            }) { Name = "clients", IsBackground = true };
+            worker.Start();
             var samples = new double[ticks];
             long allocTotal = 0, allocStep = 0;
             int gen0 = 0, gen1 = 0, gen2 = 0;
@@ -116,13 +170,14 @@ namespace PerformativeMail.Tools.Bench
                     GC.Collect();
                     profile.Reset();
                     clock.On = true;
+                    if (allocTypes != null) allocTypes.On = true;
                     gen0 = GC.CollectionCount(0);
                     gen1 = GC.CollectionCount(1);
                     gen2 = GC.CollectionCount(2);
                     pause = GC.GetTotalPauseDuration();
                 }
-                foreach (var b in bots) b.Tick();
-                foreach (var c in clients) c.Tick();
+                go.Release();
+                done.Wait();
                 long before = GC.GetAllocatedBytesForCurrentThread();
                 long start = Stopwatch.GetTimestamp();
                 server.Tick();
@@ -137,6 +192,10 @@ namespace PerformativeMail.Tools.Bench
                 peakItems = Math.Max(peakItems, w.Belts.ItemCount);
                 if (t % 300 == 0) peakManaged = Math.Max(peakManaged, GC.GetTotalMemory(false));
             }
+            stop = true;
+            go.Release();
+            worker.Join();
+            if (allocTypes != null) allocTypes.On = false;
             gen0 = GC.CollectionCount(0) - gen0;
             gen1 = GC.CollectionCount(1) - gen1;
             gen2 = GC.CollectionCount(2) - gen2;
@@ -175,6 +234,7 @@ namespace PerformativeMail.Tools.Bench
                 ["beltItemsPeak"] = peakItems,
                 ["beltSegments"] = world.Belts.Segments.Count,
                 ["constructs"] = world.Constructs.All.Count,
+                ["beltCompiles"] = world.Belts.Compiles,
                 ["bytesDownPerClientPerSecond"] = traffic.Count == 0 ? 0 : traffic.Average(c => (double)c.BytesDown) / (warmup + ticks) * 30,
             };
             var phases = new Dictionary<string, object>();
@@ -199,14 +259,33 @@ namespace PerformativeMail.Tools.Bench
             text.AppendLine(FormattableString.Invariant($"  {ticks} ticks after {warmup} of warm-up; {result["machine"]}"));
             text.AppendLine(FormattableString.Invariant($"  server tick ({build}): mean {samples.Average():0.000} ms, p50 {Pct(0.5):0.000} ms, p99 {Pct(0.99):0.000} ms, max {sorted[^1]:0.00} ms"));
             text.AppendLine(FormattableString.Invariant($"  allocated per tick: {(double)allocTotal / ticks:0} B in all, {(double)allocStep / ticks:0} B in the sim step (ADR-0006 §8 wants 0 there)"));
-            text.AppendLine(FormattableString.Invariant($"  collections over the run (the process: server and the {players} in-process clients): gen0 {gen0}, gen1 {gen1}, gen2 {gen2}, pauses {pause.TotalMilliseconds:0.0} ms"));
+            text.AppendLine(FormattableString.Invariant($"  collections over the run (the process: the server and the {players} clients on their thread): gen0 {gen0}, gen1 {gen1}, gen2 {gen2}, pauses {pause.TotalMilliseconds:0.0} ms"));
             text.AppendLine(FormattableString.Invariant($"  memory: managed peak {peakManaged / 1048576.0:0} MB, working set {Environment.WorkingSet / 1048576.0:0} MB (server and clients in one process)"));
-            text.AppendLine(FormattableString.Invariant($"  world: raiders peak {peakEnemies} (mean {(double)enemySum / ticks:0.0}), belt items peak {peakItems}, {world.Belts.Segments.Count} belt segments, {world.Constructs.All.Count} constructs; {result["bytesDownPerClientPerSecond"]:0} B/s down a client"));
+            text.AppendLine(FormattableString.Invariant($"  world: raiders peak {peakEnemies} (mean {(double)enemySum / ticks:0.0}), belt items peak {peakItems}, {world.Belts.Segments.Count} belt segments, {world.Constructs.All.Count} constructs, {world.Belts.Compiles} belt compiles; {result["bytesDownPerClientPerSecond"]:0} B/s down a client"));
             text.AppendLine("  part                    ms/tick   B/tick");
             foreach (var kv in phases)
             {
                 var d = (Dictionary<string, double>)kv.Value;
                 text.AppendLine(FormattableString.Invariant($"  {kv.Key,-22} {d["ms"],8:0.0000} {d["bytesPerTick"],8:0}"));
+            }
+            text.AppendLine(FormattableString.Invariant($"  sent to a client, by what (B/s over the measured ticks, of {players} clients):"));
+            var sentPerClient = new Dictionary<string, double>();
+            foreach (var kv in profile.SentBytes.OrderByDescending(kv => kv.Value).Take(14))
+            {
+                double perSecond = kv.Value / (double)players / ticks * 30;
+                sentPerClient[kv.Key] = perSecond;
+                text.AppendLine(FormattableString.Invariant($"    {perSecond,10:0} B/s  {perSecond * 8 / 1000,6:0.0} kbps  {kv.Key}"));
+            }
+            double sentTotal = profile.SentBytes.Values.Sum() / (double)players / ticks * 30;
+            text.AppendLine(FormattableString.Invariant($"    {sentTotal,10:0} B/s  {sentTotal * 8 / 1000,6:0.0} kbps  in all"));
+            result["sentPerClientBytesPerSecond"] = sentPerClient;
+            result["sentPerClientKbps"] = sentTotal * 8 / 1000;
+            if (allocTypes != null)
+            {
+                text.AppendLine("  allocated by type on the server's thread (sampled about every 100 KB):");
+                lock (allocTypes.Bytes)
+                    foreach (var kv in allocTypes.Bytes.OrderByDescending(kv => kv.Value).Take(25))
+                        text.AppendLine(FormattableString.Invariant($"    {kv.Value / 1024.0 / ticks,10:0.00} KB/tick  {kv.Key}"));
             }
             Console.Write(text.ToString());
             if (outDir.Length > 0)
