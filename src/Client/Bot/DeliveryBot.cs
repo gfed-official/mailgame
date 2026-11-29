@@ -123,6 +123,16 @@ namespace PerformativeMail.Client.Bot
                 {
                     var intake = world.OpenContainer;
                     if (intake == null) { _step = Step.ToIntake; break; }
+                    // Mail no house of the map takes goes back across first: carried, it filled the trip, and the bot
+                    // went to and fro between the Intake and nowhere, the whole Intake sent to it twice a second.
+                    var from = world.Hotbar;
+                    var stray = Undeliverable(world, from);
+                    if (stray == null) stray = Undeliverable(world, from = world.Inventory);
+                    if (stray != null)
+                    {
+                        _awaiting = _client.QuickMove(from.Id, stray.EntryId);
+                        break;
+                    }
                     int carried = world.Hotbar.EntryCount + world.Inventory.EntryCount;
                     var next = carried < MaxStacksPerTrip ? FirstEntry(intake, _skip) : null;
                     if (next == null)
@@ -146,9 +156,9 @@ namespace PerformativeMail.Client.Bot
 
                 case Step.PickTarget:
                 {
-                    var entry = FirstEntry(world.Hotbar, null);
+                    var entry = FirstDeliverable(world, world.Hotbar);
                     var container = world.Hotbar;
-                    if (entry == null) { entry = FirstEntry(world.Inventory, null); container = world.Inventory; }
+                    if (entry == null) { entry = FirstDeliverable(world, world.Inventory); container = world.Inventory; }
                     if (entry == null) { _step = Step.ToIntake; _hasPath = false; break; }
                     var dest = world.Map.FindDestination(entry.Stack.Address);
                     _targetIsWrong = MisdeliverEvery > 0 && ++_stackCounter % MisdeliverEvery == 0;
@@ -270,6 +280,26 @@ namespace PerformativeMail.Client.Bot
             // A hold that was interrupted starts again.
             if (_step == Step.Hold) _step = Step.ToMailbox;
             return true;
+        }
+
+        /// <summary>The first mail stack with a house of the map to take it.</summary>
+        private static GridEntry? FirstDeliverable(ClientWorld world, GridContainer container)
+        {
+            GridEntry? best = null;
+            foreach (var e in container.Entries)
+            {
+                if (e.Stack.Kind != StackKind.Mail || world.Map.FindDestination(e.Stack.Address) == null) continue;
+                if (best == null || e.EntryId < best.EntryId) best = e;
+            }
+            return best;
+        }
+
+        /// <summary>A mail stack no house of the map takes, if one is carried.</summary>
+        private static GridEntry? Undeliverable(ClientWorld world, GridContainer container)
+        {
+            foreach (var e in container.Entries)
+                if (e.Stack.Kind == StackKind.Mail && world.Map.FindDestination(e.Stack.Address) == null) return e;
+            return null;
         }
 
         private static GridEntry? FirstEntry(GridContainer container, HashSet<uint>? skip)

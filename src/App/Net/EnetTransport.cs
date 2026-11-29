@@ -31,7 +31,8 @@ namespace PerformativeMail.App.Net
 
         public static void ApplyTimeout(ENetPacketPeer peer)
         {
-            if (TimeoutSeconds > 0) peer.SetTimeout(32, 5000, TimeoutSeconds * 1000);
+            // The minimum too: past it a peer that has gone unanswered for its retries is dropped, a freeze or not.
+            if (TimeoutSeconds > 0) peer.SetTimeout(32, TimeoutSeconds * 1000, TimeoutSeconds * 1000);
         }
 
         /// <summary>

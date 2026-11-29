@@ -3498,8 +3498,9 @@ the sim off the main thread.
       - **The load test after the fixes** (`--short` with 40 raiders kept up, Debug): tick mean 1.20 ms, p99 5.36 ms;
         RSS peak 261 MB; 0 desyncs; down **42.4 kbps** mean after the join (48 raiders at once, against doc 06's 40
         kbps for 40), busiest second 72.7 kbps (≤ 80), join state 118 KB, up 5.0 kbps. What is left of the downstream
-        is the snapshot (48 raiders at 10 Hz and 8 carriers at 20 Hz: 31 kbps in the bench) and the bots' Intake
-        (its whole state each time a bot opens it: 13 kbps in the bench).
+        is the snapshot (48 raiders at 10 Hz and 8 carriers at 20 Hz: 31 kbps in the bench) and the test bot's Intake
+        loop, fixed afterwards (choice 198: in the bench every client then gets 43.5–45 kbps with 48 raiders, Intake
+        states 24.8 → 1.7 kbps).
       - **c) The client perf capture** (choice 195): `--perf-capture=DIR` with `--bot` (below), `tools/perf-compare.sh
         a/perf.json b/perf.json`. Tested on the box under xvfb / llvmpipe (`--low`, 1280×720): it runs and writes both
         files; its frame times (~450 ms in the finale) are a software renderer's and say nothing of a GPU.
@@ -3514,6 +3515,46 @@ the sim off the main thread.
         in a shift-5 finale with a 400-tile factory. Evan runs (on omarchy):
         `godot --path . -- --perf-capture=/tmp/perf --bot --quick --solo --world=large --seed=1 --shift=5 --raid --no-quota --playtest-factory=1500:5000 --playtest-raiders=40`
         and once more with `--no-belt-lod` into another folder, then `tools/perf-compare.sh` the two `perf.json`.
+
+#### M5 (dedicated server and performance only) — where it stands
+
+- **Done**: the dedicated server (`--server`, its CLI, idle shutdown, signals, the crash dump, the Linux dedicated
+  export and its CI job), the bot load test over it (`tools/loadtest.sh --short / --long`, the conditioner on the real
+  path, the factory and raid presets, the report, a nightly CI job), and the performance pass (the Release benchmark,
+  four server fixes, belt interest, the client perf capture, the belts' far rendering). No story was stopped and no
+  ADR amendment was needed: the sim stays on the main thread in whole ticks (ADR-0002's trigger recorded above), the
+  conditioner sits behind the transport seam (ADR-0011), the profiling hooks read no clock in the Sim and allocate
+  nothing (ADR-0006), and the HUD is as it was (ADR-0018).
+- **Deliberately not done** (out of this slice): accessibility, localisation / string tables, the gamepad pass, the Free
+  Play toggle and SaveGame, server replay recording, telemetry, crash-rate gates, Steam relay, host migration, new
+  gameplay, new art, any HUD change, a leaderboard.
+- **The numbers** (box: 8 shared CPUs, no GPU): server tick in the Release benchmark mean 0.573 → 0.254 ms, p99 1.56 →
+  1.29 ms (doc 07 §8: ≤ 8 ms); the 15-minute load test at 100 ms / 2 % (Debug, before the fixes) tick mean 1.46 ms, p99
+  6.46 ms, RSS ≤ 273 MB (≤ 512), zero desyncs and bad packets on 8 clients; per-client downstream after the fixes 28.5
+  kbps with the raid as it comes, 42.4 kbps with 48 raiders kept up (doc 06: ≤ 40 for 40 raiders) — the one target
+  still (narrowly) missed; the 15-minute run after the fixes is below.
+- **The one thing for Evan to check on his machine**: the client perf capture (section 3e's command, with and without
+  `--no-belt-lod`, then `tools/perf-compare.sh`), against doc 07 §8's 16.6 ms and doc 12 M5's p99 ≤ 20 ms. Nothing here
+  claims a frame-time target was met.
+
+#### M5 leftovers (found or left in this slice)
+
+- **Raider interest** (doc 06 §4.1: raiders outside 150 m not replicated) would take most of the remaining downstream,
+  but the HUD's "Raid · N raiders left" and the map's raider marks are counted from the client's list: it needs a count
+  in the global block first, a design decision (it changes what a far player knows).
+- **The belt loop quirks** (choice 188): a loop's head is a corner, which `EntryLane` takes for a side feed, so a loop's
+  mail all ends in one lane; and its seam passes a letter only every half second. Left alone (no behaviour change here).
+- **A loop's checksum is order-dependent**, so a client a tick off at a wrap asks for one resync per loop (about once per
+  ring per client at the start); within doc 12 M2's rate.
+- **The belt compile rebuilds every segment** when one belt changes (a raider breaks one): ~120–240 KB a compile, the
+  biggest allocation left in the tick; an incremental compile is the fix.
+- **Other per-tick allocations** (ADR-0006): SimEvent classes, a `byte[]` per send, the input queue; see section 3.
+- **The Intake's whole state on every opening**: a client that opens it again gets it whole, however little changed;
+  with a big backlog that is many KB an opening (the test bot's loop of choice 198 made it 230 kbps). A delta against
+  what the client last held would do; not built here.
+- **House and prop LODs** (doc 07 §5's 3 LODs), visibility ranges: not added without a GPU capture to call for them;
+  the box's capture shows ~5.6 M primitives a frame on the Large Island at `--low`.
+- **Steam relay**: no Steam code in the stack.
 
 ## How to build and check
 
@@ -5388,7 +5429,19 @@ See "Commands" at the bottom (filled in as the tooling lands).
     one; and a construct whose middle is more than half a tile plus the best so far away is passed over without
     measuring (its body is within half a tile of its middle; a 1 cm margin covers rounding). (b) A hit on any construct
     moves `ConstructField.Version`, and the belts and pipes then rebuilt a string of every belt-like construct to learn
-    that nothing changed; they keep the layout as numbers and compare in place (an empty layout is where it starts, as
+    that nothing changed; they keep the layout as numbers and compare in place (an empty
+
+198. **The load test's bot looped at the Intake** (found by the per-client bytes of the bench: one client at 230 kbps,
+    the others at 44). A DeliveryBot carrying mail no house of the map takes chose it as its target, found no house,
+    went back to the Intake, could take nothing (its trip was full), closed it and chose the same stack again, every few
+    ticks, and every open sent it the Intake whole; over a long run with the quota waived the backlog grows and so did
+    the bytes (62.6 kbps a client averaged over 15 minutes in the bench). The bot now carries back across what no
+    house takes and only targets stacks with a house (`DeliveryBotTests`, fails without it). The game is unchanged; that
+    a player's every opening of the Intake sends its whole state stays noted (M5 leftovers). And `--net-timeout` now
+    sets ENet's minimum timeout too (with only the maximum raised, a peer whose retries ran out during a 100 s freeze
+    was still dropped after 5 s: one bot of the first after-fix long run).
+
+ layout is where it starts, as
     the empty string was). (c) The snapshot baselines' dictionaries are taken from those that fall off the ring.
 
 ## Commands

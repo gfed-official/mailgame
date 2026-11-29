@@ -354,6 +354,7 @@ namespace PerformativeMail.Server
         {
             byte[] data = _writer.ToArray();
             client.Down.Add(data.Length, World.Tick);
+            Profile?.CountClient(client.Connection, data.Length);
             _transport.Send(client.Connection, channel, data);
         }
 

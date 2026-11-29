@@ -279,6 +279,9 @@ namespace PerformativeMail.Tools.Bench
             double sentTotal = profile.SentBytes.Values.Sum() / (double)players / ticks * 30;
             text.AppendLine(FormattableString.Invariant($"    {sentTotal,10:0} B/s  {sentTotal * 8 / 1000,6:0.0} kbps  in all"));
             result["sentPerClientBytesPerSecond"] = sentPerClient;
+            text.Append("  each client, kbps:");
+            foreach (var kv in profile.SentByClient.OrderBy(kv => kv.Key)) text.Append(FormattableString.Invariant($" {kv.Value * 8.0 / 1000 / ticks * 30:0.0}"));
+            text.AppendLine();
             result["sentPerClientKbps"] = sentTotal * 8 / 1000;
             if (allocTypes != null)
             {
