@@ -3532,7 +3532,15 @@ the sim off the main thread.
   1.29 ms (doc 07 §8: ≤ 8 ms); the 15-minute load test at 100 ms / 2 % (Debug, before the fixes) tick mean 1.46 ms, p99
   6.46 ms, RSS ≤ 273 MB (≤ 512), zero desyncs and bad packets on 8 clients; per-client downstream after the fixes 28.5
   kbps with the raid as it comes, 42.4 kbps with 48 raiders kept up (doc 06: ≤ 40 for 40 raiders) — the one target
-  still (narrowly) missed; the 15-minute run after the fixes is below.
+  still (narrowly) missed in the short run with 48 raiders.
+- **The 15-minute load test after every fix** (`--long`: 8 bots, Large Island shift 5, 1504-tile factory, 40 raiders kept
+  up (48 at once), 100 ms / 2 % on every bot; Debug build, the box at load 7–13): server tick mean **1.13 ms**, p50 0.90,
+  p99 **5.62 ms**, max 173 ms; RSS 183 → 271 MB (peak 271); **0 container desyncs, 0 bad packets** on all 8 clients over
+  ~27 000 ticks; belt resyncs ≤ 50 a client (≤ 1530 allowed); per client down **39.3–40.2 kbps** mean after the join (≤
+  40: met), join state ≤ 121 KB, up 7.1 kbps; all 8 BOT OK. Still missed: the **busiest second, ~860 kbps on every
+  client at the same moments**; it fits the QuickStart run starting again after shift 5's Results, when the factory
+  preset puts its 1504 belts and rings up in one tick (~107 KB to each client, the size of a join state) — the preset's
+  doing, not play's, but not proven here (the meter does not say when its busiest second was).
 - **The one thing for Evan to check on his machine**: the client perf capture (section 3e's command, with and without
   `--no-belt-lod`, then `tools/perf-compare.sh`), against doc 07 §8's 16.6 ms and doc 12 M5's p99 ≤ 20 ms. Nothing here
   claims a frame-time target was met.
