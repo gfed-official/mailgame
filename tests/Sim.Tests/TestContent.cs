@@ -1,9 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using PerformativeMail.Sim.Content;
+using PerformativeMail.Sim.Core;
+using PerformativeMail.Sim.Inventory;
 using PerformativeMail.Sim.Mail;
 using PerformativeMail.Sim.Players;
 using PerformativeMail.Sim.World;
+using Xunit;
 
 namespace PerformativeMail.Sim.Tests
 {
@@ -32,6 +36,14 @@ namespace PerformativeMail.Sim.Tests
 
     public static class SimDriver
     {
+        /// <summary>Method names no test file may declare for itself, with what to call instead (SharedHelperTests).</summary>
+        public static readonly IReadOnlyDictionary<string, string> NoLocalCopies = new Dictionary<string, string>
+        {
+            [nameof(RunUntil)] = "SimDriver.RunUntil",
+            [nameof(MailIn)] = "SimDriver.MailIn",
+            ["Centre"] = "BuildRules.TileCentre",
+        };
+
         /// <summary>Puts a player somewhere without walking (tests only).</summary>
         public static void Teleport(Player p, float x, float z)
         {
@@ -82,5 +94,18 @@ namespace PerformativeMail.Sim.Tests
         {
             for (int i = 0; i < ticks; i++) world.Step();
         }
+
+        /// <summary>Steps until <paramref name="done"/>, calling <paramref name="each"/> after every tick; fails if that takes longer than <paramref name="maxSeconds"/>.</summary>
+        public static void RunUntil(SimWorld world, Func<bool> done, int maxSeconds, Action? each = null)
+        {
+            for (int i = 0; i < maxSeconds * SimConstants.TickRate && !done(); i++)
+            {
+                world.Step();
+                each?.Invoke();
+            }
+            Assert.True(done(), $"still in {world.Run.Phase} of shift {world.Run.Shift} after {maxSeconds} s");
+        }
+
+        public static int MailIn(GridContainer c) => c.Entries.Where(e => e.Stack.Kind == StackKind.Mail).Sum(e => e.Stack.Mail.Count);
     }
 }
