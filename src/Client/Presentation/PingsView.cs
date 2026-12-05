@@ -32,9 +32,6 @@ namespace PerformativeMail.Client.Presentation
             _ => new Color("ffbf47"),
         };
 
-        /// <summary>The marker of a ping, if it is drawn.</summary>
-        public Node3D? MarkerOf(PingEvent ping) => _shown.TryGetValue(ping, out var n) ? n : null;
-
         public override void _Process(double delta)
         {
             var world = _client?.World;

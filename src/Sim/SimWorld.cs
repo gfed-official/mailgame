@@ -317,10 +317,6 @@ namespace PerformativeMail.Sim
         public void Submit(EntityId playerId, in SimRequest request) =>
             _requests.Add(new PendingRequest { Player = playerId, Request = request });
 
-        /// <summary>Full states of the containers a player always sees (their body containers).</summary>
-        public List<ContainerState> GetOwnContainerStates(Player player) =>
-            new List<ContainerState> { player.Hotbar.Snapshot(), player.Inventory.Snapshot() };
-
         public GlobalState GetGlobalState() => new GlobalState
         {
             Shift = (byte)Run.Shift,

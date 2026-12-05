@@ -26,7 +26,6 @@ namespace PerformativeMail.Client.UI
         /// or a TV's overscan can eat the outermost pixels.
         /// </summary>
         public const float SafeMargin = 28f;
-        private const float BarWidth = 420f;
         private const float TrackerWidth = 330f;
         private static readonly Color QuotaColour = new Color("f0a020");
         private static readonly Color HealthColour = new Color("e5484d");
@@ -77,7 +76,6 @@ namespace PerformativeMail.Client.UI
         public string HealthText => _hp.Text;
         /// <summary>How full the health and stamina bars are drawn, 0..1.</summary>
         public float HealthShown => _healthBar.Value;
-        public float StaminaShown => _staminaBar.Value;
         /// <summary>The raid's tracker row while there is a raid, else empty.</summary>
         public string RaidText => _raid.Visible ? _raid.Text : "";
         public string PostOfficeText => _postOffice.Visible ? _postOffice.Text : "";
@@ -137,8 +135,6 @@ namespace PerformativeMail.Client.UI
         public Control[] TopRow => new Control[] { _phase, _quota, _wallet, _rank };
         /// <summary>The top left group from the top down, as far as it is shown: the shift's line, clock bar, gold, quota line and bar. No two of them may touch (nit 14).</summary>
         public Control[] TopStack => new Control[] { _phase, _timeBar, _wallet, _quota, _quotaBar }.Where(c => c.Visible).ToArray();
-        /// <summary>The hint's line on the top row (or under the plate).</summary>
-        public Control HintLine => _hint;
         /// <summary>The shift's line on the top plate.</summary>
         public Control PhaseLine => _phase;
         public Control TopPlate => _topPlate;
@@ -1265,12 +1261,6 @@ namespace PerformativeMail.Client.UI
             _hintLow = size < 0 && text.Length > 0;
             _hint.AddThemeFontSizeOverride("font_size", size < 0 ? TopCorner.HintSize : size);
         }
-
-        /// <summary>The hint's font size this frame, px.</summary>
-        public int HintFontSize => _hint.GetThemeFontSize("font_size");
-
-        /// <summary>The hint stands under the corner's plate this frame: its words fit the top row at no size.</summary>
-        public bool HintLow => _hintLow;
 
         private const float EarnPopSeconds = 1.1f, EarnPopRise = 10f;
         private int _shownWallet;

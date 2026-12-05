@@ -94,7 +94,6 @@ namespace PerformativeMail.Sim.Content
         public bool TryVehicle(string id, out VehicleDef vehicle) => _vehiclesById.TryGetValue(id, out vehicle!);
         public KitDef Kit(string id) => _kitsById[id];
         public StampDef Stamp(string id) => _stampsById[id];
-        public ShopItemDef? FindShopItem(string id) => _shopById.TryGetValue(id, out var d) ? d : null;
         public BuildingDef Building(string id) => _buildingsById[id];
         public WorldMap Map(string id) => _maps[id];
 

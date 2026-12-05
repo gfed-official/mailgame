@@ -42,7 +42,6 @@ namespace PerformativeMail.Sim.Mail
 
         public int BacklogCount => _backlog.Count;
         public uint MailSpawnedTotal => _nextMailId - 1;
-        public int BatchesPerShift => _batchCount;
 
         /// <summary>
         /// Doc 05 §6 (the Cursed Mail stamp): the part of the mail spawned cursed, in permille (0: none —

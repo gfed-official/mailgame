@@ -63,9 +63,8 @@ namespace PerformativeMail.Client.Presentation
         /// <summary>Those of them that hurt at least one raider.</summary>
         public int BlastsThatHit { get; private set; }
         public int LootViewCount => _loot.Count;
-        /// <summary>Raiders' arrows drawn so far, and in the air right now (doc 05 §2 Archer).</summary>
+        /// <summary>Raiders' arrows drawn so far (doc 05 §2 Archer).</summary>
         public int ArrowsDrawn { get; private set; }
-        public int ArrowsFlying => _arrows.Count;
         /// <summary>Stones loosed from a Slingshot drawn so far, and those that struck a raider (doc 05 §1.2).</summary>
         public int SlingStonesDrawn { get; private set; }
         public int SlingStonesThatHit { get; private set; }

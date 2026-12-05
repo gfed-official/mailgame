@@ -40,7 +40,6 @@ namespace PerformativeMail.Client
         public int Cap => Look >> 4 & 0x0F;
         /// <summary>Ready flag of the Lobby and Prep, from the newest snapshot.</summary>
         public bool Ready { get; internal set; }
-        public bool HasSamples => _count > 0;
         /// <summary>Health in 255ths from the newest snapshot; 0 = down.</summary>
         public byte Hp { get; private set; } = 255;
         public bool Dead => Hp == 0;

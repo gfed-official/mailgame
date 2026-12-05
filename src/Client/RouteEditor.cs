@@ -36,9 +36,6 @@ namespace PerformativeMail.Client
             return list;
         }
 
-        /// <summary>The stop a house is (by itself, not by its street or district); −1 for none.</summary>
-        public int StopOf(DestinationDef house) => Stops().IndexOf(new MailFilter(FilterKind.Address, house.Id));
-
         /// <summary>A house clicked: the next empty stop, if the console may call there. The stop it is, or −1.</summary>
         public int AddHouse(DestinationDef house) => Add(new MailFilter(FilterKind.Address, house.Id));
 

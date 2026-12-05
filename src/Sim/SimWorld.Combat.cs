@@ -1073,9 +1073,6 @@ namespace PerformativeMail.Sim
             }
         }
 
-        /// <summary>The leads of the raid under way, by the pulse they come with (design choice 141).</summary>
-        public IReadOnlyList<IReadOnlyList<EnemyDef>> RaidLeads => _raidLeads;
-
         /// <summary>
         /// Design choice 141: a pulse's share of doc 05 §3.2's budget (budget / 6) never bought a
         /// Tank (150), and seldom a Giant (60), for a team of four or fewer. The shift's leads

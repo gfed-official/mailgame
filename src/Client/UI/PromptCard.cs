@@ -45,8 +45,6 @@ namespace PerformativeMail.Client.UI
 
         /// <summary>The whole text, as <see cref="HudText.Card"/> put it.</summary>
         public string Text { get; private set; } = "";
-        /// <summary>The size the words are drawn at, fitted to the room (18 down to 12).</summary>
-        public int DrawnSize => _size;
         /// <summary>The face the rows are drawn in.</summary>
         public Font BodyFont => _rows[0].Verb.GetThemeFont("font");
 

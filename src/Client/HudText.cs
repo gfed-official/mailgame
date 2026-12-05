@@ -1846,9 +1846,6 @@ namespace PerformativeMail.Client
             return $"{PlayerName(world, p.Player)} pinged: {PingName(p.Kind)}   ·   {MathF.Sqrt(dx * dx + dz * dz).ToString("F0", CultureInfo.InvariantCulture)} m away";
         }
 
-        /// <summary>The ping wheel's hint while it is up.</summary>
-        public const string PingWheelHint = "Move the mouse to a word, let go of the middle button to ping it   ·   let go in the middle: Look here";
-
         /// <summary>The event feed's line for a driver's news; empty for what is not news.</summary>
         public static string DriverNews(ClientWorld world, DriverEvent d, DriverEvent? was)
         {

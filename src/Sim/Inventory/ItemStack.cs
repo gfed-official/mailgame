@@ -122,8 +122,6 @@ namespace PerformativeMail.Sim.Inventory
             W = w; H = h; MaxStack = maxStack; Category = category; Weight = weight; CarryByHand = carryByHand;
         }
 
-        public int Area => W * H;
-
         public static StackShape Of(ContentDb content, ItemStack stack) => Of(content, stack.Kind, stack.DefIndex);
 
         public static StackShape Of(ContentDb content, StackKind kind, ushort defIndex)

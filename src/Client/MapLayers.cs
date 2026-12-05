@@ -134,9 +134,6 @@ namespace PerformativeMail.Client
                         ? world.Map.GetDestination(h) : null;
         }
 
-        /// <summary>Forgets the planned routes: the next <see cref="Update"/> plans them at once.</summary>
-        public void Replan() => _routeAge = double.MaxValue;
-
         private readonly List<(float X, float Z)> _leg = new List<(float X, float Z)>();
 
         private void PlanCrews(ClientWorld world)
