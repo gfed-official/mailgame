@@ -305,6 +305,41 @@ namespace PerformativeMail.Net.Tests
         }
 
         [Fact]
+        public void AQuickRelaunch_BeforeTheOldConnectionIsSeenToDrop_IsLetBackIn()
+        {
+            // Design choice 203 (playtest 58092c2's rejoin race): killed and started again 10 s later, the old connection
+            // had not timed out yet, and the join was refused as RunInProgress until it did.
+            var s = new Session(quickStart: false);
+            var ada = s.Join("Ada", AdaAccount);
+            var bo = s.Join("Bo", BoAccount);
+            s.StartDelivery();
+            EntityId id = bo.World.LocalId;
+            s.Teleport(id, 50f, 28f);
+            uint letter = s.GiveLetter(id);
+            // The process is gone without a word: its connection stays open on the server's side.
+            s.Seats.Remove(bo);
+            s.Run(15);
+            Assert.False(s.Truth(id).Away);
+            // Too soon (half a second of silence is a hiccup, not a death): still refused.
+            var hasty = s.Join("Bo", BoAccount);
+            Assert.Equal(RejectReason.RunInProgress, hasty.Client.RejectReason);
+            s.Seats.Remove(hasty);
+            s.Run(30);
+
+            var back = s.Join("Bo", BoAccount);
+            Assert.Equal(ClientState.Joined, back.Client.State);
+            Assert.Equal(id, back.World.LocalId);
+            Assert.Equal(2, s.Sim.Players.Count);
+            Assert.False(s.Truth(id).Away);
+            Assert.Contains("Bo came back before the old connection was seen to drop: it is let go", s.Log);
+            Assert.Contains("Bo is back as Player#2", s.Log);
+            Assert.True(HasMail(back.World.Hotbar, letter));
+            Assert.Equal(2, ada.World.PresentCount);
+            s.Run(60);
+            Assert.Equal(0, ada.Client.BadPackets + back.Client.BadPackets + ada.Client.ContainerDesyncs + back.Client.ContainerDesyncs);
+        }
+
+        [Fact]
         public void NotBackInTwoMinutes_TheHostReadsThatTheyDidNotComeBack_AndTheirPocketsAreABag()
         {
             var s = new Session();

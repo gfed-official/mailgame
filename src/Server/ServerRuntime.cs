@@ -40,6 +40,8 @@ namespace PerformativeMail.Server
             public readonly TrafficMeter Down, Up;
             public readonly uint ConnectedTick;
             public uint LeftTick;
+            /// <summary>The server's <see cref="_ticksRun"/> when it last heard from it.</summary>
+            public uint LastHeardTick;
             public Client(uint tick)
             {
                 ConnectedTick = tick;
@@ -86,6 +88,10 @@ namespace PerformativeMail.Server
         private readonly SnapshotMsg _snapshot = new SnapshotMsg();
         private readonly Stopwatch _stopwatch = new Stopwatch();
         private double _accumulator;
+        /// <summary>Ticks run, paused or not: how long a connection has been silent is counted in them.</summary>
+        private uint _ticksRun;
+        /// <summary>A client sends its inputs every tick; a second without a word from it is a dead connection.</summary>
+        private const int SilentTicks = SimConstants.TickRate;
 
         /// <summary>A tick this slow after the warm-up is worth a log line (the first few only).</summary>
         private const double SlowTickMs = 5.0;
@@ -115,6 +121,7 @@ namespace PerformativeMail.Server
         /// <summary>One server tick: network in → sim step → events and snapshots out.</summary>
         public void Tick()
         {
+            _ticksRun++;
             _stopwatch.Restart();
             Profile?.Begin();
             _transport.Poll(this);
@@ -196,6 +203,7 @@ namespace PerformativeMail.Server
         {
             if (!_clients.TryGetValue(connectionId, out var client)) return;
             client.Up.Add(data.Length, World.Tick);
+            client.LastHeardTick = _ticksRun;
             try
             {
                 var r = new NetReader(data);
@@ -238,6 +246,21 @@ namespace PerformativeMail.Server
             if (name.Length > MaxNameLength) name = name.Substring(0, MaxNameLength);
             // Somebody who lost their connection in this run is let back into any phase of it (doc 06 §6).
             var player = World.FindAway(hello.Account);
+            // The rejoin race (design choice 203): a quick relaunch knocks before the server has noticed its old
+            // connection is dead. Where the join would be refused, the seat of that account takes the new connection.
+            if (player == null && !World.AcceptsPlayers && !World.Paused && hello.Account != 0)
+            {
+                foreach (var old in _clientList)
+                {
+                    // A connection still talking is somebody playing (a twin of the account is still turned away).
+                    if (old == client || old.Player?.Account != hello.Account || _ticksRun - old.LastHeardTick < SilentTicks) continue;
+                    Log?.Invoke($"{old.Player.Name} came back before the old connection was seen to drop: it is let go");
+                    _transport.Disconnect(old.Connection);
+                    OnClientDisconnected(old.Connection);
+                    break;
+                }
+                player = World.FindAway(hello.Account);
+            }
             bool back = player != null;
             if (player != null) World.Reconnect(player);
             else
