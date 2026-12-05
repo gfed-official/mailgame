@@ -3637,6 +3637,35 @@ slow frame never drew the tracer), the three belt loop bugs, and the rejoin race
 it (the turret with 5 green shots runs). No other open bug in this file is a bug rather than a design question (raider
 interest, house / prop LODs, the factory preset's restart burst in `--long`: left). Tests 741 + 295 → 744 + 298.
 
+#### B. The code cut
+
+**Code cut plan** (measured after part A at c8a7691: 48,355 tokei code lines in src/**/*.cs; Sim 19,643, Server 1,504,
+Client 17,843, App 9,365; the target is 24,121). Fable was asked once, read-only, for a ranked map (its answer: fifteen
+concrete cuts worth ~3,300–4,000 lines, "perhaps 6,000–8,000" pushing the same patterns everywhere, and **50 % not
+reachable without changing behaviour or the rules of this batch**: the Sim and Client are mostly bespoke rules,
+hand-placed meshes that are the look, and player-facing strings with no second copy; only the codecs and the harness
+have a mirror structure that halves). A dead-symbol sweep agrees the code is lean: ~20 members referenced nowhere.
+Ranked by lines saved and risk (each its own commits, ci green on each):
+
+| # | Cut | Est. lines | Risk |
+|---|---|---|---|
+| 1 | Dead members (the sweep) | ~60 | low |
+| 2 | One symmetric codec (`EventCodec`, `Messages`, `ContainerCodec`, `GlobalCodec`): each type's fields stated once for write and read; the bytes unchanged | 500–600 | low |
+| 3 | The harness: one base for `SmokeDriver` / `DebugWorldDriver` / `BoatRouteSmoke` (check, fail, shot, finish, watchdog), and step helpers for the smoke partials' wait / check / next-step plumbing; every check kept | 1,100–1,400 | medium |
+| 4 | `ContentDb`: one list loader and one id table instead of nineteen loader blocks and fifteen accessor triples; every error text kept | 220–260 | low |
+| 5 | `HudText`: refusal tables with a shared default, card builders deduplicated; every string the same (HudTextTests pin them) | 200–250 | low |
+| 6 | `ClientWorld` / `SimWorld` rules the client re-implements (perk caps, team stats, run events, shop prices): one Godot-free copy in Sim | 250–300 | medium |
+| 7 | Presentation: material palettes and the mesh helpers repeated in each view moved into `MeshKit` (same parameters, same look) | 180–220 | low |
+| 8 | UI panels' plates / labels; Hud tracker rows and probes; ClientRuntime's request builder; Boot's flag parsing; forecast duplication; the belt / pipe layout signature | 400–600 | low–med |
+
+Expected total about 3,000–4,000 lines (to ~44,500, −7 to −8 %); the target of 24,121 is out of reach under the batch's
+rules (see the stop note at the end of this section when it is written).
+
+| Step | Commit | src LOC | Tests (Sim / Net) |
+|---|---|---|---|
+| baseline | 58092c2 | 48,242 | 741 / 295 |
+| after part A | c8a7691 | 48,355 | 744 / 298 |
+
 ## How to build and check
 
 See "Commands" at the bottom (filled in as the tooling lands).
