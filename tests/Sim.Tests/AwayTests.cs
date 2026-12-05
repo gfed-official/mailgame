@@ -36,12 +36,6 @@ namespace PerformativeMail.Sim.Tests
             return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
         }
 
-        private static void RunUntil(SimWorld world, Func<bool> done, int maxSeconds)
-        {
-            for (int i = 0; i < maxSeconds * Tps && !done(); i++) world.Step();
-            Assert.True(done(), $"still in {world.Run.Phase} of shift {world.Run.Shift} after {maxSeconds} s");
-        }
-
         private void StartDelivery(SimWorld world, Player host)
         {
             if (world.Run.Phase == RunPhase.Lobby) Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
@@ -384,9 +378,9 @@ namespace PerformativeMail.Sim.Tests
             MeetTheQuota(world, a);
             // The clock is shorter than the grace: c is still away at the Payday and in the Prep.
             SimDriver.Teleport(c, 50f, 28f);
-            RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 241);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 241);
             c.AwayUntilTick = world.Tick + 100 * Tps;
-            RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 21);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 21);
             Assert.True(c.Away);
             Assert.Equal(QuotaFormula.Quota(Db.Balance, 2, 2), world.Run.Quota);
 
@@ -410,7 +404,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(2, world.Run.Shift);
             world.Disconnect(b.Id);
             world.Disconnect(c.Id);
-            RunUntil(world, () => world.Raid == RaidState.Active, 30);
+            SimDriver.RunUntil(world, () => world.Raid == RaidState.Active, 30);
             Assert.Equal(SimWorld.WaveBudget(Db.Waves, 2, 3, world.Economy.Complaint), world.RaidBudget, 6);
         }
 
@@ -506,9 +500,9 @@ namespace PerformativeMail.Sim.Tests
             var b = world.AddPlayer("b", account: 22)!;
             StartDelivery(world, a);
             MeetTheQuota(world, a);
-            RunUntil(world, () => world.Run.Phase == RunPhase.Delivery && world.Run.PhaseEndTick - world.Tick < 10 * Tps, 241);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Delivery && world.Run.PhaseEndTick - world.Tick < 10 * Tps, 241);
             world.Disconnect(b.Id);
-            RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 11);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 11);
             world.Events.Clear();
             world.Reconnect(b);
             var summary = Assert.Single(world.Events.OfType<ShiftSummaryEvent>());
@@ -516,11 +510,11 @@ namespace PerformativeMail.Sim.Tests
             Assert.Same(world.Run.LastSummary, summary.Summary);
 
             // Shift 2 misses its quota: the run ends in the Results.
-            RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 21);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 21);
             StartDelivery(world, a);
-            RunUntil(world, () => world.Run.Phase == RunPhase.Delivery && world.Run.PhaseEndTick - world.Tick < 10 * Tps, 271);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Delivery && world.Run.PhaseEndTick - world.Tick < 10 * Tps, 271);
             world.Disconnect(b.Id);
-            RunUntil(world, () => world.Run.Phase == RunPhase.Results, 40);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Results, 40);
             world.Events.Clear();
             world.Reconnect(b);
             var results = Assert.Single(world.Events.OfType<RunResultsEvent>());

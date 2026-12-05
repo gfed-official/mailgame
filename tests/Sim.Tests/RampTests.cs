@@ -7,6 +7,7 @@ using PerformativeMail.Sim.Players;
 using PerformativeMail.Sim.Run;
 using PerformativeMail.Sim.World;
 using Xunit;
+using static PerformativeMail.Sim.Run.BuildRules;
 
 namespace PerformativeMail.Sim.Tests
 {
@@ -39,8 +40,6 @@ namespace PerformativeMail.Sim.Tests
             return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
         }
 
-        private static float Centre(int t) => BuildRules.TileCentre(t);
-
         private (SimWorld World, Player Host) InPrep()
         {
             var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
@@ -55,7 +54,7 @@ namespace PerformativeMail.Sim.Tests
         /// <summary>Builds from beside the tile, a step off the column the line runs down.</summary>
         private OpResult Put(SimWorld world, Player p, BuildingDef def, int tx, int tz, int rotation)
         {
-            SimDriver.Teleport(p, Centre(tx) + 1.6f, Centre(tz));
+            SimDriver.Teleport(p, TileCentre(tx) + 1.6f, TileCentre(tz));
             return Request(world, p, SimRequest.PlaceConstruct(0, def.Index, tx, tz, rotation));
         }
 
@@ -105,7 +104,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.Ok, Put(world, host, Elevated, x + 1, StreetZ0, 1));
             // Taken down by its second tile, it goes from both, and gives all of it back in Prep.
             int planks = host.Inventory.Entries.Where(e => e.Stack.Kind == StackKind.Item && e.Stack.DefIndex == Db.Item("plank").Index).Sum(e => e.Stack.Count);
-            SimDriver.Teleport(host, Centre(x) + 1.6f, Centre(StreetZ0 - 2));
+            SimDriver.Teleport(host, TileCentre(x) + 1.6f, TileCentre(StreetZ0 - 2));
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.RemoveConstruct(0, x, StreetZ0 - 2)));
             Assert.Null(world.Constructs.At(x, StreetZ0 - 3));
             Assert.Null(world.Constructs.At(x, StreetZ0 - 2));
@@ -190,9 +189,9 @@ namespace PerformativeMail.Sim.Tests
             int x = CrossingColumn(world);
             Assert.Equal(OpResult.Ok, Put(world, host, Elevated, x, StreetZ0, 0));
             var c = MoveConstants.From(Db);
-            var s = new PlayerMoveState { X = Centre(x), Z = Centre(StreetZ0), Grounded = true };
+            var s = new PlayerMoveState { X = TileCentre(x), Z = TileCentre(StreetZ0), Grounded = true };
             for (int i = 0; i < 30; i++) PlayerMovement.Step(ref s, new PlayerInput(), world.Map, 1f, c, world.Constructs);
-            Assert.Equal((Centre(x), Centre(StreetZ0)), (s.X, s.Z));
+            Assert.Equal((TileCentre(x), TileCentre(StreetZ0)), (s.X, s.Z));
             Assert.Equal(world.Map.HeightAt(s.X, s.Z), s.Y, 3);
         }
     }

@@ -9,6 +9,7 @@ using PerformativeMail.Sim.Players;
 using PerformativeMail.Sim.Run;
 using PerformativeMail.Sim.World;
 using Xunit;
+using static PerformativeMail.Sim.Run.BuildRules;
 
 namespace PerformativeMail.Sim.Tests
 {
@@ -43,12 +44,6 @@ namespace PerformativeMail.Sim.Tests
             return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
         }
 
-        private static void RunUntil(SimWorld world, Func<bool> done, int maxSeconds)
-        {
-            for (int i = 0; i < maxSeconds * Tps && !done(); i++) world.Step();
-            Assert.True(done(), $"still in {world.Run.Phase} of shift {world.Run.Shift} after {maxSeconds} s");
-        }
-
         /// <summary>A run in its first Prep, the host one tile west of (22, 15) with Logs in the inventory.</summary>
         private (SimWorld World, Player Host) InPrep(int logs = 0, uint seed = 7)
         {
@@ -56,12 +51,10 @@ namespace PerformativeMail.Sim.Tests
             var host = world.AddPlayer("host")!;
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
             Assert.Equal(RunPhase.Prep, world.Run.Phase);
-            SimDriver.Teleport(host, Centre(Tx - 1), Centre(Tz));
+            SimDriver.Teleport(host, TileCentre(Tx - 1), TileCentre(Tz));
             GiveLogs(world, host, logs);
             return (world, host);
         }
-
-        private static float Centre(int t) => BuildRules.TileCentre(t);
 
         private static void GiveLogs(SimWorld world, Player p, int logs)
         {
@@ -103,7 +96,7 @@ namespace PerformativeMail.Sim.Tests
             SimDriver.StepTicks(world, 15);
             var entry = carrier.Hotbar.Entries.Single(e => e.Stack.Kind == StackKind.Mail);
             Assert.Equal(OpResult.Ok, Request(world, carrier, SimRequest.Deliver(0, carrier.Hotbar.Id, entry.EntryId, home.Id)));
-            RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 310);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 310);
             SimDriver.Teleport(carrier, x, z);
             SimDriver.StepTicks(world, 15);
         }
@@ -225,7 +218,7 @@ namespace PerformativeMail.Sim.Tests
                 (placed.Player, placed.Building, placed.X, placed.Y, placed.Rotation, placed.Hp, placed.ContainerId));
             var wall = world.Constructs.At(Tx, Tz)!;
             Assert.Equal((Wall, 300, true, 0u), (wall.Def, wall.Hp, wall.AlongZ, wall.ContainerId));
-            Assert.Equal((Centre(Tx), Centre(Tz)), (wall.X, wall.Z));
+            Assert.Equal((TileCentre(Tx), TileCentre(Tz)), (wall.X, wall.Z));
             Assert.Equal(4, Logs(host));
 
             Assert.Equal(OpResult.Ok, Place(world, host, Chest, Tx, Tz + 1, rotation: 3));
@@ -240,7 +233,7 @@ namespace PerformativeMail.Sim.Tests
             // The chest is a chest: it opens, takes things and gives them back.
             var box = world.GetContainer(chest.ContainerId)!;
             Assert.Equal("chest", box.Def.Id);
-            SimDriver.Teleport(host, Centre(Tx - 1), Centre(Tz + 1));
+            SimDriver.Teleport(host, TileCentre(Tx - 1), TileCentre(Tz + 1));
             SimDriver.StepTicks(world, 15);
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Open(0, box.Id)));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("stone"), 5)));
@@ -269,12 +262,12 @@ namespace PerformativeMail.Sim.Tests
         {
             var world = NewWorld();
             var host = world.AddPlayer("host")!;
-            SimDriver.Teleport(host, Centre(Tx - 1), Centre(Tz));
+            SimDriver.Teleport(host, TileCentre(Tx - 1), TileCentre(Tz));
             GiveLogs(world, host, 20);
             Assert.Equal(OpResult.WrongPhase, Place(world, host, Wall, Tx, Tz));
 
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
-            SimDriver.Teleport(host, Centre(Tx - 1), Centre(Tz));
+            SimDriver.Teleport(host, TileCentre(Tx - 1), TileCentre(Tz));
             SimDriver.StepTicks(world, 15);
             Assert.Equal(OpResult.Ok, Place(world, host, Wall, Tx, Tz));
             IntoDelivery(world, host);
@@ -286,7 +279,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(2, world.Constructs.All.Count);
 
             // What is built stands into the next shift.
-            RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 30);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 30);
             Assert.Equal(2, world.Run.Shift);
             Assert.Equal(2, world.Constructs.All.Count);
             world.DamagePlayer(host, 10000f);
@@ -341,23 +334,23 @@ namespace PerformativeMail.Sim.Tests
             var (world, host) = InPrep(logs: 30);
 
             // 8.5 m to the middle of the tile, from where the carrier was these last ticks.
-            SimDriver.Teleport(host, Centre(Tx - 1) - 0.6f, Centre(Tz));
+            SimDriver.Teleport(host, TileCentre(Tx - 1) - 0.6f, TileCentre(Tz));
             SimDriver.StepTicks(world, 15);
             Assert.Equal(OpResult.OutOfRange, Place(world, host, Wall, Tx + 3, Tz));
-            SimDriver.Teleport(host, Centre(Tx - 1), Centre(Tz));
+            SimDriver.Teleport(host, TileCentre(Tx - 1), TileCentre(Tz));
             Assert.Equal(OpResult.Ok, Place(world, host, Wall, Tx + 3, Tz));
             SimDriver.StepTicks(world, 15);
 
             // Not onto the tile the carrier stands on, nor onto one their shoulder reaches over.
             Assert.Equal(OpResult.Occupied, Place(world, host, Wall, Tx - 1, Tz));
-            SimDriver.Teleport(host, Centre(Tx - 1) + 0.8f, Centre(Tz));
+            SimDriver.Teleport(host, TileCentre(Tx - 1) + 0.8f, TileCentre(Tz));
             SimDriver.StepTicks(world, 15);
             Assert.Equal(OpResult.Occupied, Place(world, host, Wall, Tx, Tz));
-            SimDriver.Teleport(host, Centre(Tx - 1) + 0.5f, Centre(Tz));
+            SimDriver.Teleport(host, TileCentre(Tx - 1) + 0.5f, TileCentre(Tz));
             Assert.Equal(OpResult.Ok, Place(world, host, Wall, Tx, Tz));
 
             // Nor onto a raider.
-            var raider = world.SpawnEnemy(Db.Enemy("barbarian"), Centre(Tx + 1), Centre(Tz))!;
+            var raider = world.SpawnEnemy(Db.Enemy("barbarian"), TileCentre(Tx + 1), TileCentre(Tz))!;
             Assert.Equal(OpResult.Occupied, Place(world, host, Wall, Tx + 1, Tz));
             world.DamageEnemy(raider, 10000f, host);
             Assert.Equal(OpResult.Ok, Place(world, host, Wall, Tx + 1, Tz));
@@ -399,7 +392,7 @@ namespace PerformativeMail.Sim.Tests
             var mate = world.AddPlayer("mate")!;
             Assert.Equal(OpResult.Ok, Place(world, host, Wall, Tx, Tz));
             Assert.Equal(OpResult.OutOfRange, Remove(world, mate, Tx, Tz));
-            SimDriver.Teleport(mate, Centre(Tx + 2), Centre(Tz));
+            SimDriver.Teleport(mate, TileCentre(Tx + 2), TileCentre(Tz));
             SimDriver.StepTicks(world, 15);
             Assert.Equal(OpResult.Ok, Remove(world, mate, Tx, Tz));
             Assert.Equal((0, 3), (Logs(host), Logs(mate)));
@@ -473,29 +466,29 @@ namespace PerformativeMail.Sim.Tests
             var (world, host) = InPrep(logs: 3);
             Assert.Equal(OpResult.Ok, Place(world, host, Wall, Tx, Tz, rotation: 1));
             float r = (float)Db.Balance.GetDouble("playerRadius");
-            float face = Centre(Tx) - Wall.Radius - r;
+            float face = TileCentre(Tx) - Wall.Radius - r;
 
             // Straight at it, and at it towards either end.
-            foreach (float z in new[] { Centre(Tz), Centre(Tz) - 0.7f, Centre(Tz) + 0.7f })
+            foreach (float z in new[] { TileCentre(Tz), TileCentre(Tz) - 0.7f, TileCentre(Tz) + 0.7f })
             {
-                SimDriver.Teleport(host, Centre(Tx - 1), z);
+                SimDriver.Teleport(host, TileCentre(Tx - 1), z);
                 Walk(world, host, 1f, 0f, 60);
                 Assert.InRange(host.Move.X, face - 0.02f, face + 0.02f);
                 Assert.InRange(host.Move.Z, z - 0.02f, z + 0.02f);
             }
 
             // At its very end a walker slides off its round corner and is past: one wall is no fence.
-            SimDriver.Teleport(host, Centre(Tx - 1), Centre(Tz) - 0.95f);
+            SimDriver.Teleport(host, TileCentre(Tx - 1), TileCentre(Tz) - 0.95f);
             Walk(world, host, 1f, 0f, 60);
-            Assert.True(host.Move.X > Centre(Tx) + 1f, $"x {host.Move.X}");
+            Assert.True(host.Move.X > TileCentre(Tx) + 1f, $"x {host.Move.X}");
 
             // Along it there is nothing in the way, and past its tile neither.
-            SimDriver.Teleport(host, Centre(Tx) - 0.7f, Centre(Tz) - 0.9f);
+            SimDriver.Teleport(host, TileCentre(Tx) - 0.7f, TileCentre(Tz) - 0.9f);
             Walk(world, host, 0f, 1f, 20);
-            Assert.True(host.Move.Z > Centre(Tz) + 0.9f, $"z {host.Move.Z}");
-            SimDriver.Teleport(host, Centre(Tx - 1), Centre(Tz + 1));
+            Assert.True(host.Move.Z > TileCentre(Tz) + 0.9f, $"z {host.Move.Z}");
+            SimDriver.Teleport(host, TileCentre(Tx - 1), TileCentre(Tz + 1));
             Walk(world, host, 1f, 0f, 60);
-            Assert.True(host.Move.X > Centre(Tx) + 1f, $"x {host.Move.X}");
+            Assert.True(host.Move.X > TileCentre(Tx) + 1f, $"x {host.Move.X}");
         }
 
         [Fact]
@@ -519,9 +512,9 @@ namespace PerformativeMail.Sim.Tests
 
             // Nobody slips through between the two: from the west along the seam of the two tiles.
             float r = (float)Db.Balance.GetDouble("playerRadius");
-            SimDriver.Teleport(host, Centre(Tx - 1), Centre(Tz) + 1f);
+            SimDriver.Teleport(host, TileCentre(Tx - 1), TileCentre(Tz) + 1f);
             Walk(world, host, 1f, 0f, 60);
-            Assert.InRange(host.Move.X, Centre(Tx) - Wall.Radius - r - 0.05f, Centre(Tx) - Wall.Radius - r + 0.05f);
+            Assert.InRange(host.Move.X, TileCentre(Tx) - Wall.Radius - r - 0.05f, TileCentre(Tx) - Wall.Radius - r + 0.05f);
         }
 
         [Fact]
@@ -531,15 +524,15 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.Ok, Place(world, host, Chest, Tx, Tz));
             float r = (float)Db.Balance.GetDouble("playerRadius");
             Walk(world, host, 1f, 0f, 60);
-            Assert.InRange(host.Move.X, Centre(Tx) - Chest.Radius - r - 0.02f, Centre(Tx) - Chest.Radius - r + 0.02f);
+            Assert.InRange(host.Move.X, TileCentre(Tx) - Chest.Radius - r - 0.02f, TileCentre(Tx) - Chest.Radius - r + 0.02f);
 
             // Round it there is room on its own tile.
-            SimDriver.Teleport(host, Centre(Tx - 1), Centre(Tz) + 0.9f);
+            SimDriver.Teleport(host, TileCentre(Tx - 1), TileCentre(Tz) + 0.9f);
             Walk(world, host, 1f, 0f, 60);
-            Assert.True(host.Move.X > Centre(Tx) + 1f, $"x {host.Move.X}");
+            Assert.True(host.Move.X > TileCentre(Tx) + 1f, $"x {host.Move.X}");
 
             // Above its lid a body is not pushed out of it.
-            float x = Centre(Tx), z = Centre(Tz);
+            float x = TileCentre(Tx), z = TileCentre(Tz);
             Assert.False(world.Constructs.Push(ref x, ref z, Chest.Height, r, carrier: true));
             Assert.True(world.Constructs.Push(ref x, ref z, Chest.Height - 0.1f, r, carrier: true));
         }
@@ -549,14 +542,14 @@ namespace PerformativeMail.Sim.Tests
         {
             var (world, host) = InPrep(logs: 30);
             var path = new List<(float X, float Z)>();
-            float fromX = Centre(Tx), fromZ = Centre(Tz - 1), toX = Centre(Tx), toZ = Centre(Tz + 1);
+            float fromX = TileCentre(Tx), fromZ = TileCentre(Tz - 1), toX = TileCentre(Tx), toZ = TileCentre(Tz + 1);
             Assert.True(TilePathfinder.Find(world.Map, fromX, fromZ, toX, toZ, path, null, world.Constructs));
             Assert.Equal(2, path.Count);
 
             Assert.Equal(OpResult.Ok, Place(world, host, Wall, Tx, Tz));
             Assert.True(world.Constructs.Blocks(Tx, Tz));
             Assert.True(TilePathfinder.Find(world.Map, fromX, fromZ, toX, toZ, path, null, world.Constructs));
-            Assert.DoesNotContain((Centre(Tx), Centre(Tz)), path);
+            Assert.DoesNotContain((TileCentre(Tx), TileCentre(Tz)), path);
             // Round the end of the wall, and not across its corner.
             Assert.Equal(4, path.Count);
             // Whoever does not ask about the constructs is told the old way.
@@ -573,7 +566,7 @@ namespace PerformativeMail.Sim.Tests
         private void WallIn(SimWorld world, Player host)
         {
             Assert.True(world.Map.IsNavBlocked(Tx + 1, Tz + 2));
-            SimDriver.Teleport(host, Centre(Tx), Centre(Tz + 1));
+            SimDriver.Teleport(host, TileCentre(Tx), TileCentre(Tz + 1));
             SimDriver.StepTicks(world, 15);
             foreach (var (tx, tz, rot) in new[]
             {
@@ -587,13 +580,13 @@ namespace PerformativeMail.Sim.Tests
         {
             var (world, host) = InPrep(logs: 3);
             IntoDelivery(world, host);
-            SimDriver.Teleport(host, Centre(Tx), Centre(Tz + 1));
+            SimDriver.Teleport(host, TileCentre(Tx), TileCentre(Tz + 1));
             SimDriver.StepTicks(world, 15);
             Assert.Equal(OpResult.Ok, Place(world, host, Wall, Tx, Tz));
             var wall = world.Constructs.At(Tx, Tz)!;
-            world.SpawnEnemy(Db.Enemy("barbarian"), Centre(Tx), Centre(Tz - 1));
+            world.SpawnEnemy(Db.Enemy("barbarian"), TileCentre(Tx), TileCentre(Tz - 1));
 
-            RunUntil(world, () => host.Hp < host.MaxHp, 8);
+            SimDriver.RunUntil(world, () => host.Hp < host.MaxHp, 8);
             Assert.Equal(Wall.Hp, wall.Hp);
         }
 
@@ -603,7 +596,7 @@ namespace PerformativeMail.Sim.Tests
             var (world, host) = InPrep(logs: 21);
             IntoDelivery(world, host);
             WallIn(world, host);
-            var raider = world.SpawnEnemy(Db.Enemy("barbarian"), Centre(Tx), Centre(Tz - 1))!;
+            var raider = world.SpawnEnemy(Db.Enemy("barbarian"), TileCentre(Tx), TileCentre(Tz - 1))!;
 
             int blows = 0;
             Construct? struck = null;
@@ -634,7 +627,7 @@ namespace PerformativeMail.Sim.Tests
             IntoDelivery(world, host);
             WallIn(world, host);
             var def = Db.Enemy("barbarian");
-            for (int i = 0; i < 3; i++) world.SpawnEnemy(def, Centre(Tx) - 0.9f + i * 0.9f, Centre(Tz - 1));
+            for (int i = 0; i < 3; i++) world.SpawnEnemy(def, TileCentre(Tx) - 0.9f + i * 0.9f, TileCentre(Tz - 1));
 
             int fellAt = -1;
             ConstructRemovedEvent? fell = null;
@@ -653,7 +646,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(host.MaxHp, host.Hp);
 
             // The way is open now.
-            RunUntil(world, () => host.Hp < host.MaxHp, 8);
+            SimDriver.RunUntil(world, () => host.Hp < host.MaxHp, 8);
         }
 
         [Fact]
@@ -664,12 +657,12 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.Ok, Place(world, host, Wall, Tx, Tz));
             var wall = world.Constructs.At(Tx, Tz)!;
             // Right behind it, within a raider's reach from the street side.
-            SimDriver.Teleport(host, Centre(Tx), Centre(Tz) + 0.8f);
-            var raider = world.SpawnEnemy(Db.Enemy("barbarian"), Centre(Tx), Centre(Tz) - 0.8f)!;
+            SimDriver.Teleport(host, TileCentre(Tx), TileCentre(Tz) + 0.8f);
+            var raider = world.SpawnEnemy(Db.Enemy("barbarian"), TileCentre(Tx), TileCentre(Tz) - 0.8f)!;
             Assert.Same(wall, world.Constructs.Between(raider.X, raider.Z, host.Move.X, host.Move.Z));
             Assert.Null(world.Constructs.Between(raider.X, raider.Z, raider.X + 3f, raider.Z - 2f));
 
-            RunUntil(world, () => wall.Hp < Wall.Hp, 3);
+            SimDriver.RunUntil(world, () => wall.Hp < Wall.Hp, 3);
             Assert.Equal(host.MaxHp, host.Hp);
             SimDriver.StepTicks(world, 3 * Tps);
             Assert.True(wall.Hp <= Wall.Hp - 3 * (int)raider.Damage, $"wall at {wall.Hp}");
@@ -723,7 +716,7 @@ namespace PerformativeMail.Sim.Tests
             IntoDelivery(world, host);
 
             // Nothing delivered: the quota is missed and the run is over.
-            RunUntil(world, () => world.Run.Phase == RunPhase.Results, 400);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Results, 400);
             Assert.Equal(2, world.Constructs.All.Count);
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.ContinueRun(0)));
             Assert.Equal(RunPhase.Lobby, world.Run.Phase);

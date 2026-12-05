@@ -9,6 +9,7 @@ using PerformativeMail.Sim.Players;
 using PerformativeMail.Sim.Run;
 using PerformativeMail.Sim.World;
 using Xunit;
+using static PerformativeMail.Sim.Run.BuildRules;
 
 namespace PerformativeMail.Sim.Tests
 {
@@ -39,15 +40,13 @@ namespace PerformativeMail.Sim.Tests
             return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
         }
 
-        private static float Centre(int t) => BuildRules.TileCentre(t);
-
         private (SimWorld World, Player Host) InPrep(int planks = 20, int ingots = 20)
         {
             var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
             var host = world.AddPlayer("host")!;
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
             Assert.Equal(RunPhase.Prep, world.Run.Phase);
-            SimDriver.Teleport(host, Centre(9), Centre(Row) + 1f);
+            SimDriver.Teleport(host, TileCentre(9), TileCentre(Row) + 1f);
             if (planks > 0) Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("plank"), planks)));
             if (ingots > 0) Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("iron_ingot"), ingots)));
             return (world, host);
@@ -96,7 +95,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal((6, Row, 4, 8f), (s.Head % world.Map.Cols, s.Head / world.Map.Cols, s.Tiles.Count, s.Length));
             Assert.Equal(BeltEndKind.None, s.End);
             // Laid where the carrier stands: it lies flat.
-            SimDriver.Teleport(host, Centre(10), Centre(Row));
+            SimDriver.Teleport(host, TileCentre(10), TileCentre(Row));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("plank"), 2)));
             Assert.Equal(OpResult.Ok, Line(world, host, 10, Row, 11, Row, 0));
             world.Step();
@@ -375,7 +374,7 @@ namespace PerformativeMail.Sim.Tests
             // The tile north of the Intake's, the belt facing north, away from the counter.
             Assert.Equal((6, 8), (belts.OutfeedX, belts.OutfeedZ));
             Assert.Equal(OpResult.Ok, BuildRules.CheckTile(world.Map, world.Constructs, 6, 8));
-            SimDriver.Teleport(host, Centre(8), Centre(7) + 1f);
+            SimDriver.Teleport(host, TileCentre(8), TileCentre(7) + 1f);
             var to = NumberOne(world);
             var other = world.Map.Destinations.First(d => d.Address.Number == 2);
             // Turned the wrong way, nothing comes.
@@ -429,7 +428,7 @@ namespace PerformativeMail.Sim.Tests
         public void ASplitter_HandsMailFrontLeftRight_InTurn_SkippingAWayThatIsFull()
         {
             var (world, host) = InPrep();
-            SimDriver.Teleport(host, Centre(10), Centre(5));
+            SimDriver.Teleport(host, TileCentre(10), TileCentre(5));
             Assert.Equal(OpResult.Ok, Line(world, host, 8, 5, 9, 5, 0));
             Assert.Equal(OpResult.Ok, Put(world, host, "splitter", 10, 5, 0));
             Assert.Equal(OpResult.Ok, Put(world, host, "belt_mk1", 11, 5, 0));
@@ -485,7 +484,7 @@ namespace PerformativeMail.Sim.Tests
         public void AMerger_TakesItsInputsInTurn_OntoItsOneOutput()
         {
             var (world, host) = InPrep();
-            SimDriver.Teleport(host, Centre(10), Centre(5));
+            SimDriver.Teleport(host, TileCentre(10), TileCentre(5));
             Assert.Equal(OpResult.Ok, Put(world, host, "belt_mk1", 9, 5, 0));
             Assert.Equal(OpResult.Ok, Put(world, host, "belt_mk1", 10, 4, 1));
             Assert.Equal(OpResult.Ok, Put(world, host, "belt_mk1", 10, 6, 3));
@@ -545,7 +544,7 @@ namespace PerformativeMail.Sim.Tests
         {
             var (world, host) = InPrep();
             Assert.Equal(OpResult.Ok, world.GrantPerk(host, Db.Perk("presort")));
-            SimDriver.Teleport(host, Centre(8), Centre(7) + 1f);
+            SimDriver.Teleport(host, TileCentre(8), TileCentre(7) + 1f);
             var larch = NumberOne(world).Address;
             var elsewhere = new AddressId(larch.District, larch.Street + 1, 3);
             // Oldest first would be 901, 902, 903, 904; a street at a time it is 901, 903, then the other street's.

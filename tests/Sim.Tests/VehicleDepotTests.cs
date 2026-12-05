@@ -57,8 +57,6 @@ namespace PerformativeMail.Sim.Tests
         private OpResult Place(SimWorld world, Player p, BuildingDef def, int tx, int tz, int rotation) =>
             Request(world, p, SimRequest.PlaceConstruct(0, def.Index, tx, tz, rotation));
 
-        private static int MailIn(GridContainer c) => c.Entries.Where(e => e.Stack.Kind == StackKind.Mail).Sum(e => e.Stack.Mail.Count);
-
         [Fact]
         public void TheVehicleDepot_IsContent_NineTiles_BehindTheMotorPool_OnTheStorageKey()
         {
@@ -126,7 +124,7 @@ namespace PerformativeMail.Sim.Tests
                 SimDriver.StepTicks(world, 15);
             }
             SimDriver.StepTicks(world, 2 * Tps);
-            Assert.Equal(2, MailIn(truck.Cargo));
+            Assert.Equal(2, SimDriver.MailIn(truck.Cargo));
             Assert.Equal(0, world.Belts.ItemCount);
 
             // An inserter from a chest behind it, its front on the loading face.
@@ -140,7 +138,7 @@ namespace PerformativeMail.Sim.Tests
             var chest = w2.GetContainer(w2.Constructs.At(12, 22)!.ContainerId)!;
             for (int i = 0; i < 2; i++) Assert.True(w2.Give(chest, ItemStack.OfMail(TestContent.Mail("letter", address, _nextMail++, 1))));
             SimDriver.StepTicks(w2, 3 * Tps);
-            Assert.Equal((0, 2), (MailIn(chest), MailIn(t2.Cargo)));
+            Assert.Equal((0, 2), (SimDriver.MailIn(chest), SimDriver.MailIn(t2.Cargo)));
         }
 
         [Fact]

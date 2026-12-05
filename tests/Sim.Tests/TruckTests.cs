@@ -65,8 +65,6 @@ namespace PerformativeMail.Sim.Tests
             return truck;
         }
 
-        private static int MailIn(GridContainer c) => c.Entries.Where(e => e.Stack.Kind == StackKind.Mail).Sum(e => e.Stack.Mail.Count);
-
         [Fact]
         public void TheContentHasTheTruckOfTheDocs()
         {
@@ -167,7 +165,7 @@ namespace PerformativeMail.Sim.Tests
                 SimDriver.StepTicks(world, 10);
             }
             SimDriver.StepTicks(world, 3 * Tps);
-            Assert.Equal(3, MailIn(truck.Cargo));
+            Assert.Equal(3, SimDriver.MailIn(truck.Cargo));
             Assert.Equal(0, world.Belts.ItemCount);
 
             // Ridden, it is not loaded: the next piece waits at the end.
@@ -192,7 +190,7 @@ namespace PerformativeMail.Sim.Tests
             var chest = w2.GetContainer(w2.Constructs.At(10, 22)!.ContainerId)!;
             for (int i = 0; i < 2; i++) Assert.True(w2.Give(chest, ItemStack.OfMail(TestContent.Mail("letter", address, _nextMail++, 1))));
             SimDriver.StepTicks(w2, 3 * Tps);
-            Assert.Equal((0, 2), (MailIn(chest), MailIn(t2.Cargo)));
+            Assert.Equal((0, 2), (SimDriver.MailIn(chest), SimDriver.MailIn(t2.Cargo)));
         }
     }
 }

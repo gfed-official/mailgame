@@ -7,6 +7,7 @@ using PerformativeMail.Sim.Players;
 using PerformativeMail.Sim.Run;
 using PerformativeMail.Sim.World;
 using Xunit;
+using static PerformativeMail.Sim.Run.BuildRules;
 
 namespace PerformativeMail.Sim.Tests
 {
@@ -34,8 +35,6 @@ namespace PerformativeMail.Sim.Tests
             return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
         }
 
-        private static float Centre(int t) => BuildRules.TileCentre(t);
-
         /// <summary>Ticks of a carrier standing still: the server moves a player by their inputs, one a tick.</summary>
         private static void Stand(SimWorld world, Player p, int ticks)
         {
@@ -53,7 +52,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("plank"), 20)));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("iron_ingot"), 20)));
-            SimDriver.Teleport(host, Centre(8), Centre(Row) + 1.2f);
+            SimDriver.Teleport(host, TileCentre(8), TileCentre(Row) + 1.2f);
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceLine(0, Db.Building("belt_mk1").Index, x0, Row, x1, Row, 0)));
             world.Step();
             return (world, host);
@@ -63,18 +62,18 @@ namespace PerformativeMail.Sim.Tests
         public void ACarrierOnABelt_IsCarriedTheWayItRuns_AtItsSpeed_StandingOnIt()
         {
             var (world, host) = WithALine();
-            float ground = world.Map.HeightAt(Centre(5), Centre(Row));
-            SimDriver.Teleport(host, Centre(5), Centre(Row));
+            float ground = world.Map.HeightAt(TileCentre(5), TileCentre(Row));
+            SimDriver.Teleport(host, TileCentre(5), TileCentre(Row));
             Stand(world, host, 1);
             float x = host.Move.X;
             Assert.Equal(ground + BeltNetwork.SurfaceHeight, host.Move.Y, 3);
             Stand(world, host, Tps);
             // No input: 2 m in a second, east along the line, still on it.
             Assert.InRange(host.Move.X - x, 1.95f, 2.05f);
-            Assert.Equal(Centre(Row), host.Move.Z, 3);
+            Assert.Equal(TileCentre(Row), host.Move.Z, 3);
             // Off the end it stands on the ground again, and nothing carries it.
             Stand(world, host, 3 * Tps);
-            Assert.True(host.Move.X > Centre(8) + 1f, $"stopped at {host.Move.X}");
+            Assert.True(host.Move.X > TileCentre(8) + 1f, $"stopped at {host.Move.X}");
             float off = host.Move.X;
             Stand(world, host, Tps);
             Assert.Equal(off, host.Move.X, 3);
@@ -86,7 +85,7 @@ namespace PerformativeMail.Sim.Tests
         {
             var (world, _) = WithALine();
             var c = MoveConstants.From(Db);
-            var a = new PlayerMoveState { X = Centre(5), Z = Centre(Row), Grounded = true };
+            var a = new PlayerMoveState { X = TileCentre(5), Z = TileCentre(Row), Grounded = true };
             var b = a;
             var input = new PlayerInput { MoveX = PlayerInput.QuantizeAxis(0.3f) };
             for (int i = 0; i < 40; i++)
@@ -96,7 +95,7 @@ namespace PerformativeMail.Sim.Tests
             }
             Assert.Equal((a.X, a.Y, a.Z), (b.X, b.Y, b.Z));
             // Walking with the belt: the walk and the belt add up.
-            Assert.True(a.X - Centre(5) > 40 * SimConstants.TickDt * (2f + 0.3f * c.WalkSpeed) - 0.05f, $"at {a.X}");
+            Assert.True(a.X - TileCentre(5) > 40 * SimConstants.TickDt * (2f + 0.3f * c.WalkSpeed) - 0.05f, $"at {a.X}");
         }
 
         [Fact]
@@ -126,7 +125,7 @@ namespace PerformativeMail.Sim.Tests
 
             // Out of reach, or no belt: nothing.
             Assert.Equal(OpResult.BadRequest, Request(world, host, SimRequest.PushBelt(0, 7, Row + 1)));
-            SimDriver.Teleport(host, Centre(20), Centre(Row) + 1.2f);
+            SimDriver.Teleport(host, TileCentre(20), TileCentre(Row) + 1.2f);
             SimDriver.StepTicks(world, 15);
             Assert.Equal(OpResult.OutOfRange, Request(world, host, SimRequest.PushBelt(0, 7, Row)));
             Assert.Equal(0, seg.PushTicks);
