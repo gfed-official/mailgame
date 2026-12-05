@@ -30,9 +30,10 @@ namespace PerformativeMail.Sim
 
         /// <summary>
         /// One tick of a melee raider of a targetPriority (the siege Giant, the Hog Rider) that is
-        /// not winding up or fleeing: at the first of its priority, struck from its attackRange.
+        /// not winding up or fleeing: at the first of its priority, struck from its attackRange. One that
+        /// <paramref name="pushes"/> (the Tank) shoves what is built in its way instead of striking it.
         /// </summary>
-        private void StepPriorityMelee(Enemy e, float dt)
+        private void StepPriorityMelee(Enemy e, float dt, bool pushes = false)
         {
             if (!ChooseTarget(e, dt, out var target, out var built)) return;
             TargetPoint(e, target, built!, out float gx, out float gz, out float dist);
@@ -48,7 +49,7 @@ namespace PerformativeMail.Sim
                 return;
             }
             if (target == null && built == null) PostOfficeGoal(e.X, e.Z, out gx, out gz);
-            if (StrikeWhatBlocks(e, gx, gz)) return;
+            if (pushes ? PushWhatBlocks(e, gx, gz) : StrikeWhatBlocks(e, gx, gz)) return;
             Walk(e, gx, gz, e.Speed * dt);
         }
     }

@@ -163,18 +163,7 @@ namespace PerformativeMail.Sim.Mail
         /// </summary>
         public MailItem SpawnOne(MailKindDef kind, DestinationDef dest, int shift)
         {
-            var mix = _content.MailMix;
-            double shiftMult = 1.0 + mix.ShiftMultiplierPerShift * (shift - 1);
-            double distMult = 1.0 + mix.DistanceMultiplierPerDistrict * (dest.Address.District - 1);
-            var item = new MailItem
-            {
-                Id = _nextMailId,
-                Kind = kind.Index,
-                Address = UnitByTurn(dest, _nextMailId++),
-                Value = (ushort)Math.Min(ushort.MaxValue, Math.Round(kind.BaseValue * distMult * shiftMult)),
-                SpawnShift = (byte)shift,
-                DeadlineShift = (byte)(shift + kind.DeadlineOffsetShifts),
-            };
+            var item = Priced(kind, dest, shift, 1.0);
             Curse(ref item);
             Prioritize(ref item);
             ReturnToIntake(item);
@@ -187,20 +176,30 @@ namespace PerformativeMail.Sim.Mail
         /// </summary>
         public MailItem SpawnBulk(MailKindDef kind, DestinationDef dest, int shift, double valueMult)
         {
+            var item = Priced(kind, dest, shift, valueMult);
+            ReturnToIntake(item);
+            return item;
+        }
+
+        /// <summary>
+        /// The next piece of a kind for a destination (its unit by turn, unless <paramref name="address"/>), priced as a batch
+        /// would price it times <paramref name="valueMult"/>.
+        /// </summary>
+        private MailItem Priced(MailKindDef kind, DestinationDef dest, int shift, double valueMult, AddressId? address = null)
+        {
             var mix = _content.MailMix;
             double shiftMult = 1.0 + mix.ShiftMultiplierPerShift * (shift - 1);
             double distMult = 1.0 + mix.DistanceMultiplierPerDistrict * (dest.Address.District - 1);
-            var item = new MailItem
+            uint id = _nextMailId++;
+            return new MailItem
             {
-                Id = _nextMailId,
+                Id = id,
                 Kind = kind.Index,
-                Address = UnitByTurn(dest, _nextMailId++),
+                Address = address ?? UnitByTurn(dest, id),
                 Value = (ushort)Math.Min(ushort.MaxValue, Math.Round(kind.BaseValue * distMult * shiftMult * valueMult)),
                 SpawnShift = (byte)shift,
                 DeadlineShift = (byte)(shift + kind.DeadlineOffsetShifts),
             };
-            ReturnToIntake(item);
-            return item;
         }
 
         /// <summary>
@@ -214,19 +213,9 @@ namespace PerformativeMail.Sim.Mail
             CollectEligible(kind);
             if (_eligible.Count == 0) return null;
             var (dest, address) = Weighted(_eligible, rng);
-            var mix = _content.MailMix;
-            double shiftMult = 1.0 + mix.ShiftMultiplierPerShift * (shift - 1);
-            double distMult = 1.0 + mix.DistanceMultiplierPerDistrict * (dest.Address.District - 1);
-            return new MailItem
-            {
-                Id = _nextMailId++,
-                Kind = kind.Index,
-                Address = address,
-                Value = (ushort)Math.Min(ushort.MaxValue, Math.Round(kind.BaseValue * distMult * shiftMult * valueMult)),
-                SpawnShift = (byte)shift,
-                DeadlineShift = (byte)(shift + kind.DeadlineOffsetShifts),
-                Flags = MailFlags.Lost,
-            };
+            var item = Priced(kind, dest, shift, valueMult, address);
+            item.Flags = MailFlags.Lost;
+            return item;
         }
 
         /// <summary>Puts an existing item back into the Intake (or the backlog), e.g. when its carrier leaves.</summary>

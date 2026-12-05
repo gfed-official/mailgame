@@ -24,22 +24,7 @@ namespace PerformativeMail.Sim
         private void StepPusher(Enemy e, float dt)
         {
             CrushUnder(e);
-            if (!ChooseTarget(e, dt, out var target, out var built)) return;
-            TargetPoint(e, target, built!, out float gx, out float gz, out float dist);
-            if (dist <= e.Def.AttackRange + e.Radius)
-            {
-                Face(e, gx, gz);
-                if (Tick < e.NextAttackTick) return;
-                e.State = EnemyState.Windup;
-                e.StateEndTick = Tick + _combat.WindupTicks;
-                e.NextAttackTick = Tick + SimConstants.SecondsToTicks(e.Def.AttackRate);
-                e.StrikeTx = built?.Tx ?? (target == null ? PostOfficeStrike : -1);
-                e.StrikeTz = built?.Tz ?? 0;
-                return;
-            }
-            if (target == null && built == null) PostOfficeGoal(e.X, e.Z, out gx, out gz);
-            if (PushWhatBlocks(e, gx, gz)) return;
-            Walk(e, gx, gz, e.Speed * dt);
+            StepPriorityMelee(e, dt, pushes: true);
         }
 
         /// <summary>Doc 05 §2 "destroys belts in path": a belt, a splitter, a merger or a pipe under it is crushed (they stop no walker).</summary>
