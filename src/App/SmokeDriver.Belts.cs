@@ -5,6 +5,7 @@ using PerformativeMail.Client;
 using PerformativeMail.Client.Presentation;
 using PerformativeMail.Sim;
 using PerformativeMail.Sim.Automation;
+using PerformativeMail.Sim.Content;
 using PerformativeMail.Sim.Core;
 using PerformativeMail.Sim.Inventory;
 using PerformativeMail.Sim.Mail;
@@ -59,6 +60,68 @@ namespace PerformativeMail.App
                 }
             }
             return false;
+        }
+
+        /// <summary>
+        /// A frame of building at a tile in Build mode, aimed at it: on frame <paramref name="frame"/> the ghost must be
+        /// green with "Build NAME" for the prompt (and <paramref name="more"/>), and it is pressed; true that frame.
+        /// <paramref name="built"/> is what stands there once no request is pending; null before.
+        /// </summary>
+        private bool PlaceAt(int x, int z, int frame, string name, out Construct? built, Func<bool>? more = null, string? shot = null, bool held = false)
+        {
+            var build = _session.Build;
+            var hud = _screen.Hud;
+            AimAtTile(x, z);
+            built = _session.Client.World!.Constructs.At(x, z);
+            if (built != null)
+            {
+                if (_session.Client.PendingRequestCount > 0) built = null;
+                return false;
+            }
+            if (_beltFrames != frame) return false;
+            build.Update(1.0 / 30.0, false, false);
+            hud.Refresh();
+            Check(build.Ghost.State == OpResult.Ok && hud.PromptText.StartsWith("Build " + name, StringComparison.Ordinal) && (more?.Invoke() ?? true),
+                $"the {name}'s ghost at ({x}, {z}) is {build.Ghost.State} ({build.Ghost.Tx}, {build.Ghost.Tz}), the prompt \"{hud.PromptText}\"");
+            if (shot != null) Shot(shot);
+            build.Update(1.0 / 30.0, true, false, placeHeld: held);
+            if (held) build.Update(1.0 / 30.0, false, false, placeHeld: false);
+            return true;
+        }
+
+        /// <summary>
+        /// The first tile on the rings <paramref name="r0"/>..<paramref name="r1"/> round the host's (the nearest ring first)
+        /// that <paramref name="fits"/>, into (_splitX, _splitZ); false and a failure for none.
+        /// </summary>
+        private bool FindNear(int r0, int r1, Func<int, int, bool> fits, string none)
+        {
+            var me = _session.Client.World!.Local;
+            int hx = (int)MathF.Floor(me.X / SimConstants.TileSize), hz = (int)MathF.Floor(me.Z / SimConstants.TileSize);
+            for (int r = r0; r <= r1; r++)
+                for (int dz = -r; dz <= r; dz++)
+                    for (int dx = -r; dx <= r; dx++)
+                        if ((Math.Abs(dx) == r || Math.Abs(dz) == r) && fits(hx + dx, hz + dz))
+                        {
+                            (_splitX, _splitZ) = (hx + dx, hz + dz);
+                            return true;
+                        }
+            _splitX = -1;
+            Fail(none);
+            return false;
+        }
+
+        /// <summary>The building fits at the tile unturned, with an open tile of free ground behind its input for the host.</summary>
+        private static bool OpenBehind(WorldMap map, ClientWorld world, BuildingDef def, int x, int z) =>
+            BuildRules.CheckPlacement(map, world.Constructs, def, x, z, 0) == OpResult.Ok
+            && BuildRules.CheckTile(map, world.Constructs, x - 1, z) == OpResult.Ok && FreeGround(map, BuildRules.TileCentre(x - 1), BuildRules.TileCentre(z), -1);
+
+        /// <summary>A letter of this shift for the belt's house.</summary>
+        private MailItem BeltLetter(uint id)
+        {
+            var server = _session.Server!.World;
+            var kind = server.Content.MailKind("letter");
+            var dest = server.Map.GetDestination(_beltDest)!;
+            return new MailItem { Id = id, Kind = kind.Index, Address = dest.Address, Value = (ushort)kind.BaseValue, SpawnShift = (byte)server.Run.Shift, DeadlineShift = (byte)(server.Run.Shift + 1) };
         }
 
         /// <summary>A frame of Prep. Returns true while the belt is being laid.</summary>
@@ -159,10 +222,8 @@ namespace PerformativeMail.App
                     // One a third of a second onto the head, two lanes of it.
                     if (_beltFrames % 10 == 1 && _beltFrames < 30)
                     {
-                        var dest = world.Map.GetDestination(_beltDest)!;
-                        var kind = world.Content.MailKind("letter");
                         uint n = (uint)(_beltFrames / 10);
-                        var mail = new MailItem { Id = 990001 + n, Kind = kind.Index, Address = dest.Address, Value = (ushort)kind.BaseValue, SpawnShift = (byte)server.Run.Shift, DeadlineShift = (byte)(server.Run.Shift + 1) };
+                        var mail = BeltLetter(990001 + n);
                         Check(seg != null && server.PutOnBelt(seg, mail), $"no room on the belt for letter {n + 1}");
                     }
                     // 10 m at 2 m/s: they back up at the shut mailbox, the same on both ends.
@@ -306,10 +367,8 @@ namespace PerformativeMail.App
                     Shot("outfeed-drag");
                     build.Update(1.0 / 30.0, false, false, placeHeld: false);
                     // Mail for the outfeed to give, whatever the Intake has already.
-                    var dest = world.Map.GetDestination(_beltDest)!;
-                    var kind = world.Content.MailKind("letter");
                     for (uint i = 0; i < 2; i++)
-                        Check(server.Give(server.Intake, ItemStack.OfMail(new MailItem { Id = 990011 + i, Kind = kind.Index, Address = dest.Address, Value = (ushort)kind.BaseValue, SpawnShift = (byte)server.Run.Shift, DeadlineShift = (byte)(server.Run.Shift + 1) })),
+                        Check(server.Give(server.Intake, ItemStack.OfMail(BeltLetter(990011 + i))),
                             "no room in the Intake for a letter");
                     _outfeedIntake += 2;
                     _beltStep = 7;
@@ -352,18 +411,7 @@ namespace PerformativeMail.App
                     var player = server.GetPlayer(world.LocalId)!;
                     Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("plank"), 1)), "no room for a Plank");
                     Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("iron_ingot"), 2)), "no room for two Iron Ingots");
-                    int hx = (int)MathF.Floor(world.Local.X / SimConstants.TileSize), hz = (int)MathF.Floor(world.Local.Z / SimConstants.TileSize);
-                    _splitX = -1;
-                    for (int r = 2; r <= 3 && _splitX < 0; r++)
-                        for (int dz = -r; dz <= r && _splitX < 0; dz++)
-                            for (int dx = -r; dx <= r && _splitX < 0; dx++)
-                                if ((Math.Abs(dx) == r || Math.Abs(dz) == r) && BuildRules.CheckTile(world.Map, world.Constructs, hx + dx, hz + dz) == OpResult.Ok)
-                                    (_splitX, _splitZ) = (hx + dx, hz + dz);
-                    if (_splitX < 0)
-                    {
-                        Fail("no open tile near the Intake for the Splitter");
-                        return false;
-                    }
+                    if (!FindNear(2, 3, (x, z) => BuildRules.CheckTile(world.Map, world.Constructs, x, z) == OpResult.Ok, "no open tile near the Intake for the Splitter")) return false;
                     int key = splitter.Key;
                     Check(build.PressKey(key) && build.Recipe == splitter, $"key {key + 1} in Build mode is not the Splitter");
                     _beltStep = 9;
@@ -373,21 +421,8 @@ namespace PerformativeMail.App
 
                 case 9:
                 {
-                    AimAtTile(_splitX, _splitZ);
-                    var built = world.Constructs.At(_splitX, _splitZ);
-                    if (built == null)
-                    {
-                        if (_beltFrames == 6)
-                        {
-                            build.Update(1.0 / 30.0, false, false);
-                            hud.Refresh();
-                            Check(build.Ghost.State == OpResult.Ok && hud.PromptText.StartsWith("Build Splitter", StringComparison.Ordinal), $"the Splitter's ghost is {build.Ghost.State}, the prompt \"{hud.PromptText}\"");
-                            build.Update(1.0 / 30.0, true, false);
-                            return true;
-                        }
-                        break;
-                    }
-                    if (client.PendingRequestCount > 0) break;
+                    if (PlaceAt(_splitX, _splitZ, 6, "Splitter", out var built)) return true;
+                    if (built == null) break;
                     view.Refresh();
                     Check(built.Def.Id == "splitter" && server.Constructs.At(_splitX, _splitZ)?.Def.Id == "splitter" && world.Belts.SegmentAt(_splitX, _splitZ) != null,
                         $"the Splitter at ({_splitX}, {_splitZ}) is a {built.Def.Id}, on the server {server.Constructs.At(_splitX, _splitZ)?.Def.Id}");
@@ -407,20 +442,14 @@ namespace PerformativeMail.App
                     Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("plank"), 5)), "no room for five Planks");
                     Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("iron_ingot"), 3)), "no room for three Iron Ingots");
                     var ramp = world.Content.Building("belt_mk1_ramp");
-                    int hx = (int)MathF.Floor(world.Local.X / SimConstants.TileSize), hz = (int)MathF.Floor(world.Local.Z / SimConstants.TileSize);
-                    _splitX = -1;
-                    for (int r = 2; r <= 3 && _splitX < 0; r++)
-                        for (int dz = -r; dz <= r && _splitX < 0; dz++)
-                            for (int dx = -r; dx <= r && _splitX < 0; dx++)
-                                for (int rot = 0; rot < 4 && _splitX < 0; rot++)
-                                    if ((Math.Abs(dx) == r || Math.Abs(dz) == r) && BuildRules.CheckPlacement(world.Map, world.Constructs, ramp, hx + dx, hz + dz, rot) == OpResult.Ok
-                                        && BuildRules.InRange(hx + dx + 2 * BeltNetwork.Dirs[rot].Dx, hz + dz + 2 * BeltNetwork.Dirs[rot].Dz, world.Local.X, world.Local.Z, 7f))
-                                        (_splitX, _splitZ, _rampRot) = (hx + dx, hz + dz, rot);
-                    if (_splitX < 0)
+                    bool RampFits(int x, int z)
                     {
-                        Fail("no two open tiles near the Intake for the Belt Ramp");
+                        for (_rampRot = 0; _rampRot < 4; _rampRot++)
+                            if (BuildRules.CheckPlacement(world.Map, world.Constructs, ramp, x, z, _rampRot) == OpResult.Ok
+                                && BuildRules.InRange(x + 2 * BeltNetwork.Dirs[_rampRot].Dx, z + 2 * BeltNetwork.Dirs[_rampRot].Dz, world.Local.X, world.Local.Z, 7f)) return true;
                         return false;
                     }
+                    if (!FindNear(2, 3, RampFits, "no two open tiles near the Intake for the Belt Ramp")) return false;
                     var belt0 = world.Content.Recipes.First(r => r.Building.Id == "belt_mk1");
                     Check(build.PressKey(belt0.Key), "the belt's key did not take");
                     for (int i = 0; i < 4 && build.Recipe?.Building != ramp; i++) build.Cycle(1);
@@ -433,22 +462,8 @@ namespace PerformativeMail.App
 
                 case 11:
                 {
-                    AimAtTile(_splitX, _splitZ);
-                    var built = world.Constructs.At(_splitX, _splitZ);
-                    if (built == null)
-                    {
-                        if (_beltFrames == 6)
-                        {
-                            build.Update(1.0 / 30.0, false, false);
-                            hud.Refresh();
-                            Check(build.Ghost.State == OpResult.Ok && hud.PromptText.StartsWith("Build Belt Ramp", StringComparison.Ordinal) && hud.PromptText.Contains("up a level", StringComparison.Ordinal),
-                                $"the Belt Ramp's ghost is {build.Ghost.State}, the prompt \"{hud.PromptText}\"");
-                            build.Update(1.0 / 30.0, true, false);
-                            return true;
-                        }
-                        break;
-                    }
-                    if (client.PendingRequestCount > 0) break;
+                    if (PlaceAt(_splitX, _splitZ, 6, "Belt Ramp", out var built, more: () => hud.PromptText.Contains("up a level", StringComparison.Ordinal))) return true;
+                    if (built == null) break;
                     var (x2, z2) = built.TileAt(1);
                     view.Refresh();
                     Check(built.Def.Id == "belt_mk1_ramp" && world.Constructs.At(x2, z2) == built && server.Constructs.At(x2, z2)?.Def.Id == "belt_mk1_ramp"
@@ -468,19 +483,8 @@ namespace PerformativeMail.App
                     if (client.PendingRequestCount > 0 || server.Constructs.At(_splitX, _splitZ) != null) break;
                     // An Elevated Belt on the street (doc 04 §1.1, the crossing), standing on it.
                     var map = world.Map;
-                    int hx = (int)MathF.Floor(world.Local.X / SimConstants.TileSize), hz = (int)MathF.Floor(world.Local.Z / SimConstants.TileSize);
-                    _splitX = -1;
-                    for (int r = 0; r <= 12 && _splitX < 0; r++)
-                        for (int dz = -r; dz <= r && _splitX < 0; dz++)
-                            for (int dx = -r; dx <= r && _splitX < 0; dx++)
-                                if ((Math.Abs(dx) == r || Math.Abs(dz) == r) && map.GetTile(hx + dx, hz + dz) == TileType.Street
-                                    && map.GetTile(hx + dx + 1, hz + dz) == TileType.Street && BuildRules.CheckTile(map, world.Constructs, hx + dx, hz + dz, onStreet: true) == OpResult.Ok)
-                                    (_splitX, _splitZ) = (hx + dx, hz + dz);
-                    if (_splitX < 0)
-                    {
-                        Fail("no street near the Intake for the Elevated Belt");
-                        return false;
-                    }
+                    if (!FindNear(0, 12, (x, z) => map.GetTile(x, z) == TileType.Street && map.GetTile(x + 1, z) == TileType.Street
+                        && BuildRules.CheckTile(map, world.Constructs, x, z, onStreet: true) == OpResult.Ok, "no street near the Intake for the Elevated Belt")) return false;
                     var player = server.GetPlayer(world.LocalId)!;
                     player.Move.X = BuildRules.TileCentre(_splitX + 1) + 0.5f;
                     player.Move.Z = BuildRules.TileCentre(_splitZ);
@@ -494,23 +498,8 @@ namespace PerformativeMail.App
 
                 case 13:
                 {
-                    AimAtTile(_splitX, _splitZ);
-                    var built = world.Constructs.At(_splitX, _splitZ);
-                    if (built == null)
-                    {
-                        if (_beltFrames == 10)
-                        {
-                            build.Update(1.0 / 30.0, false, false);
-                            hud.Refresh();
-                            Check(build.Ghost.State == OpResult.Ok && hud.PromptText.StartsWith("Build Elevated Belt", StringComparison.Ordinal),
-                                $"the Elevated Belt's ghost on the street at ({_splitX}, {_splitZ}) is {build.Ghost.State} ({build.Ghost.Tx}, {build.Ghost.Tz}), the prompt \"{hud.PromptText}\"");
-                            build.Update(1.0 / 30.0, true, false, placeHeld: true);
-                            build.Update(1.0 / 30.0, false, false, placeHeld: false);
-                            return true;
-                        }
-                        break;
-                    }
-                    if (client.PendingRequestCount > 0) break;
+                    if (PlaceAt(_splitX, _splitZ, 10, "Elevated Belt", out var built, held: true)) return true;
+                    if (built == null) break;
                     view.Refresh();
                     Check(built.Def.Id == "belt_mk1_elevated" && world.Map.GetTile(_splitX, _splitZ) == TileType.Street && server.Constructs.At(_splitX, _splitZ)?.Def.Id == "belt_mk1_elevated",
                         $"on the street at ({_splitX}, {_splitZ}) stands a {built.Def.Id}, on the server {server.Constructs.At(_splitX, _splitZ)?.Def.Id}");
@@ -564,22 +553,7 @@ namespace PerformativeMail.App
                     var sorter = world.Content.Recipes.First(r => r.Building.Id == "address_sorter_mk1");
                     // Four open tiles, the host on open ground just behind its input.
                     var map = world.Map;
-                    int hx = (int)MathF.Floor(world.Local.X / SimConstants.TileSize), hz = (int)MathF.Floor(world.Local.Z / SimConstants.TileSize);
-                    _splitX = -1;
-                    for (int r = 2; r <= 10 && _splitX < 0; r++)
-                        for (int dz = -r; dz <= r && _splitX < 0; dz++)
-                            for (int dx = -r; dx <= r && _splitX < 0; dx++)
-                            {
-                                int x = hx + dx, z = hz + dz;
-                                if ((Math.Abs(dx) != r && Math.Abs(dz) != r) || BuildRules.CheckPlacement(map, world.Constructs, sorter.Building, x, z, 0) != OpResult.Ok) continue;
-                                if (BuildRules.CheckTile(map, world.Constructs, x - 1, z) != OpResult.Ok || !FreeGround(map, BuildRules.TileCentre(x - 1), BuildRules.TileCentre(z), -1)) continue;
-                                (_splitX, _splitZ) = (x, z);
-                            }
-                    if (_splitX < 0)
-                    {
-                        Fail("no four open tiles near the Post Office for the Address Sorter");
-                        return false;
-                    }
+                    if (!FindNear(2, 10, (x, z) => OpenBehind(map, world, sorter.Building, x, z), "no four open tiles near the Post Office for the Address Sorter")) return false;
                     var player = server.GetPlayer(world.LocalId)!;
                     player.Move.X = BuildRules.TileCentre(_splitX - 1) - 0.4f;
                     player.Move.Z = BuildRules.TileCentre(_splitZ);
@@ -593,24 +567,8 @@ namespace PerformativeMail.App
 
                 case 17:
                 {
-                    AimAtTile(_splitX, _splitZ);
-                    var built = world.Constructs.At(_splitX, _splitZ);
-                    if (built == null)
-                    {
-                        if (_beltFrames == 8)
-                        {
-                            build.Update(1.0 / 30.0, false, false);
-                            hud.Refresh();
-                            view.Refresh();
-                            Check(build.Ghost.State == OpResult.Ok && hud.PromptText.StartsWith("Build Address Sorter", StringComparison.Ordinal) && view.GhostGreen,
-                                $"the Address Sorter's ghost at ({_splitX}, {_splitZ}) is {build.Ghost.State} ({build.Ghost.Tx}, {build.Ghost.Tz}), the prompt \"{hud.PromptText}\"");
-                            Shot("sorter-ghost");
-                            build.Update(1.0 / 30.0, true, false);
-                            return true;
-                        }
-                        break;
-                    }
-                    if (client.PendingRequestCount > 0) break;
+                    if (PlaceAt(_splitX, _splitZ, 8, "Address Sorter", out var built, more: () => { view.Refresh(); return view.GhostGreen; }, shot: "sorter-ghost")) return true;
+                    if (built == null) break;
                     view.Refresh();
                     bool four = Enumerable.Range(0, built.Def.TileCount).All(i => world.Constructs.At(built.TileAt(i).Tx, built.TileAt(i).Tz) == built
                         && server.Constructs.At(built.TileAt(i).Tx, built.TileAt(i).Tz)?.Def == built.Def);
@@ -730,10 +688,8 @@ namespace PerformativeMail.App
                     Check(built.Def.Id == "inserter" && built.Facing == BeltNetwork.OutfeedRotation, $"on the outfeed stands a {built.Def.Id} turned {built.Facing}");
                     Check(client.PlaceConstruct(belt, belts.OutfeedX, belts.OutfeedZ - 1, BeltNetwork.OutfeedRotation) != 0, "the belt beyond the Inserter was not asked for");
                     // Mail for it to take, whatever the Intake has already.
-                    var dest = world.Map.GetDestination(_beltDest)!;
-                    var kind = world.Content.MailKind("letter");
                     for (uint i = 0; i < 2; i++)
-                        Check(server.Give(server.Intake, ItemStack.OfMail(new MailItem { Id = 990021 + i, Kind = kind.Index, Address = dest.Address, Value = (ushort)kind.BaseValue, SpawnShift = (byte)server.Run.Shift, DeadlineShift = (byte)(server.Run.Shift + 1) })),
+                        Check(server.Give(server.Intake, ItemStack.OfMail(BeltLetter(990021 + i))),
                             "no room in the Intake for a letter");
                     _beltStep = 25;
                     _beltFrames = 0;
@@ -813,10 +769,8 @@ namespace PerformativeMail.App
                     if (built == null || client.PendingRequestCount > 0) break;
                     Check(built.Def.Id == "inserter_long" && built.Facing == BeltNetwork.OutfeedRotation, $"past the outfeed stands a {built.Def.Id} turned {built.Facing}");
                     Check(client.PlaceConstruct(belt, belts.OutfeedX, belts.OutfeedZ - 3, BeltNetwork.OutfeedRotation) != 0, "the belt two past the Long Inserter was not asked for");
-                    var dest = world.Map.GetDestination(_beltDest)!;
-                    var kind = world.Content.MailKind("letter");
                     for (uint i = 0; i < 2; i++)
-                        Check(server.Give(server.Intake, ItemStack.OfMail(new MailItem { Id = 990031 + i, Kind = kind.Index, Address = dest.Address, Value = (ushort)kind.BaseValue, SpawnShift = (byte)server.Run.Shift, DeadlineShift = (byte)(server.Run.Shift + 1) })),
+                        Check(server.Give(server.Intake, ItemStack.OfMail(BeltLetter(990031 + i))),
                             "no room in the Intake for a letter");
                     _beltStep = 53;
                     _beltFrames = 0;
@@ -920,10 +874,8 @@ namespace PerformativeMail.App
                     Check(client.PlaceConstruct(Of("pipe_junction"), ox, oz - 4, 0) != 0, "the junction was not asked for");
                     Check(client.PlaceConstruct(Of("pipe"), ox - 1, oz - 4, 2) != 0, "the pipe west was not asked for");
                     Check(client.PlaceConstruct(Of("pipe_outlet"), ox - 2, oz - 4, 2) != 0, "the outlet was not asked for");
-                    var dest = world.Map.GetDestination(_beltDest)!;
-                    var kind = world.Content.MailKind("letter");
                     for (uint i = 0; i < 2; i++)
-                        Check(server.Give(server.Intake, ItemStack.OfMail(new MailItem { Id = 990041 + i, Kind = kind.Index, Address = dest.Address, Value = (ushort)kind.BaseValue, SpawnShift = (byte)server.Run.Shift, DeadlineShift = (byte)(server.Run.Shift + 1) })),
+                        Check(server.Give(server.Intake, ItemStack.OfMail(BeltLetter(990041 + i))),
                             "no room in the Intake for a letter");
                     _beltStep = 64;
                     _beltFrames = 0;
@@ -1155,22 +1107,7 @@ namespace PerformativeMail.App
                     Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("iron_ingot"), 4)), "no room for four Iron Ingots");
                     var depot = world.Content.Building("depot");
                     var map = world.Map;
-                    int hx = (int)MathF.Floor(world.Local.X / SimConstants.TileSize), hz = (int)MathF.Floor(world.Local.Z / SimConstants.TileSize);
-                    _splitX = -1;
-                    for (int r = 2; r <= 10 && _splitX < 0; r++)
-                        for (int dz = -r; dz <= r && _splitX < 0; dz++)
-                            for (int dx = -r; dx <= r && _splitX < 0; dx++)
-                            {
-                                int x = hx + dx, z = hz + dz;
-                                if ((Math.Abs(dx) != r && Math.Abs(dz) != r) || BuildRules.CheckPlacement(map, world.Constructs, depot, x, z, 0) != OpResult.Ok) continue;
-                                if (BuildRules.CheckTile(map, world.Constructs, x - 1, z) != OpResult.Ok || !FreeGround(map, BuildRules.TileCentre(x - 1), BuildRules.TileCentre(z), -1)) continue;
-                                (_splitX, _splitZ) = (x, z);
-                            }
-                    if (_splitX < 0)
-                    {
-                        Fail("no four open tiles near the Post Office for the Depot");
-                        return false;
-                    }
+                    if (!FindNear(2, 10, (x, z) => OpenBehind(map, world, depot, x, z), "no four open tiles near the Post Office for the Depot")) return false;
                     player.Move.X = BuildRules.TileCentre(_splitX - 1) - 0.4f;
                     player.Move.Z = BuildRules.TileCentre(_splitZ);
                     var chestKey = world.Content.Recipes.First(r => r.Building.Id == "chest").Key;
@@ -1185,22 +1122,8 @@ namespace PerformativeMail.App
 
                 case 28:
                 {
-                    AimAtTile(_splitX, _splitZ);
-                    var built = world.Constructs.At(_splitX, _splitZ);
-                    if (built == null)
-                    {
-                        if (_beltFrames == 8)
-                        {
-                            build.Update(1.0 / 30.0, false, false);
-                            hud.Refresh();
-                            Check(build.Ghost.State == OpResult.Ok && hud.PromptText.StartsWith("Build Depot", StringComparison.Ordinal),
-                                $"the Depot's ghost at ({_splitX}, {_splitZ}) is {build.Ghost.State}, the prompt \"{hud.PromptText}\"");
-                            build.Update(1.0 / 30.0, true, false);
-                            return true;
-                        }
-                        break;
-                    }
-                    if (client.PendingRequestCount > 0) break;
+                    if (PlaceAt(_splitX, _splitZ, 8, "Depot", out var built)) return true;
+                    if (built == null) break;
                     Check(built.Def.Id == "depot" && world.Constructs.At(_splitX + 1, _splitZ + 1) == built && built.ContainerId != 0,
                         $"the Depot at ({_splitX}, {_splitZ}) is a {built.Def.Id} on {(world.Constructs.At(_splitX + 1, _splitZ + 1) == built ? "four" : "fewer")} tiles");
                     // Out of Build mode, E opens it like a chest.
@@ -1291,22 +1214,7 @@ namespace PerformativeMail.App
                     Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("iron_ingot"), 4)), "no room for four Iron Ingots");
                     var vd = world.Content.Building("vehicle_depot");
                     var map = world.Map;
-                    int hx = (int)MathF.Floor(world.Local.X / SimConstants.TileSize), hz = (int)MathF.Floor(world.Local.Z / SimConstants.TileSize);
-                    _splitX = -1;
-                    for (int r = 2; r <= 12 && _splitX < 0; r++)
-                        for (int dz = -r; dz <= r && _splitX < 0; dz++)
-                            for (int dx = -r; dx <= r && _splitX < 0; dx++)
-                            {
-                                int x = hx + dx, z = hz + dz;
-                                if ((Math.Abs(dx) != r && Math.Abs(dz) != r) || BuildRules.CheckPlacement(map, world.Constructs, vd, x, z, 0) != OpResult.Ok) continue;
-                                if (BuildRules.CheckTile(map, world.Constructs, x - 1, z) != OpResult.Ok || !FreeGround(map, BuildRules.TileCentre(x - 1), BuildRules.TileCentre(z), -1)) continue;
-                                (_splitX, _splitZ) = (x, z);
-                            }
-                    if (_splitX < 0)
-                    {
-                        Fail("no nine open tiles near the Post Office for the Vehicle Depot");
-                        return false;
-                    }
+                    if (!FindNear(2, 12, (x, z) => OpenBehind(map, world, vd, x, z), "no nine open tiles near the Post Office for the Vehicle Depot")) return false;
                     player.Move.X = BuildRules.TileCentre(_splitX - 1) - 0.4f;
                     player.Move.Z = BuildRules.TileCentre(_splitZ);
                     if (!build.Active) Check(build.Toggle(), $"B did not put Build mode up for the Vehicle Depot ({build.Refused})");
@@ -1322,23 +1230,8 @@ namespace PerformativeMail.App
 
                 case 34:
                 {
-                    AimAtTile(_splitX, _splitZ);
-                    var built = world.Constructs.At(_splitX, _splitZ);
-                    if (built == null)
-                    {
-                        if (_beltFrames == 8)
-                        {
-                            build.Update(1.0 / 30.0, false, false);
-                            hud.Refresh();
-                            Check(build.Ghost.State == OpResult.Ok && hud.PromptText.StartsWith("Build Vehicle Depot", StringComparison.Ordinal),
-                                $"the Vehicle Depot's ghost at ({_splitX}, {_splitZ}) is {build.Ghost.State}, the prompt \"{hud.PromptText}\"");
-                            Shot("vehicle-depot-ghost");
-                            build.Update(1.0 / 30.0, true, false);
-                            return true;
-                        }
-                        break;
-                    }
-                    if (client.PendingRequestCount > 0) break;
+                    if (PlaceAt(_splitX, _splitZ, 8, "Vehicle Depot", out var built, shot: "vehicle-depot-ghost")) return true;
+                    if (built == null) break;
                     Check(built.Def.Id == "vehicle_depot" && world.Constructs.At(_splitX + 2, _splitZ + 2) == built,
                         $"the Vehicle Depot at ({_splitX}, {_splitZ}) is a {built.Def.Id}, not on nine tiles");
                     Check(build.Toggle() == false, "B did not put Build mode down at the Vehicle Depot");

@@ -3667,7 +3667,8 @@ rules (see the stop note at the end of this section when it is written).
 | after part A | c8a7691 | 48,355 | 744 / 298 |
 | 1 dead members | 92a34ff | 48,335 | 744 / 298 |
 | 2 one symmetric codec (`NetIo`); `WireGoldenTests` pins every event and message byte for byte | 7c33e29 | 47,924 | 744 / 300 |
-| 3 methods that were one returning `switch` statement are switch expressions (10) | (this) | 47,894 | 744 / 300 |
+| 3 methods that were one returning `switch` statement are switch expressions (10) | c904605 | 47,894 | 744 / 300 |
+| 4 the belt smoke leg's six build-at-a-tile blocks, six ring searches and five letters each one helper (`PlaceAt`, `FindNear`, `BeltLetter`); every check kept | (this) | 47,772 | 744 / 300 |
 
 ## How to build and check
 
