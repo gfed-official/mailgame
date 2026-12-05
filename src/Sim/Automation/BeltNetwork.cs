@@ -700,7 +700,13 @@ namespace PerformativeMail.Sim.Automation
                 }
                 SortItems(s);
             }
-            if (sink == null) return;
+            if (sink == null)
+            {
+                // A client wraps a ring nothing else feeds as the server does: no event says so (design choice 204).
+                foreach (var s in _segments)
+                    if (IsRing(s)) WrapRing(s);
+                return;
+            }
             foreach (var s in _segments) HandOff(s, sink, tick);
             foreach (var node in _sorters) StepSorter(node, sink, tick);
         }
@@ -733,21 +739,15 @@ namespace PerformativeMail.Sim.Automation
                 bool gone = false;
                 switch (s.End)
                 {
+                    case BeltEndKind.Belt when IsRing(s):
+                        WrapRing(s);
+                        return;
                     case BeltEndKind.Belt when s.Next != null:
                     {
                         var next = s.Next;
                         byte lane = EntryLane(s, next, it.Lane);
-                        if (next == s && s.Items.Count > 1)
-                        {
-                            // Round a loop it stays where it is, its front now at the head: the rearmost of its lane
-                            // must be clear of the head, not a letter's length past it (design choice 201: that let
-                            // a ring's seam pass a letter only every 2 lengths, half a second at 2 m/s).
-                            float rear = s.Length;
-                            for (int k = 0; k < s.Items.Count; k++)
-                                if (k != i && SharesLane(s.Items[k].Lane, lane)) rear = Math.Min(rear, s.Items[k].Pos - s.Items[k].Length);
-                            if (rear < -1e-4f) break;
-                        }
-                        else if (next != s && !next.HasRoom(lane, it.Length)) break;
+                        if (next == s && !RoomRound(s, i, lane)) break;
+                        if (next != s && !next.HasRoom(lane, it.Length)) break;
                         // A merger (doc 04 §2.3) takes its inputs in turn: another's turn holds this one
                         // back if that one has mail waiting at its end.
                         int input = next.Ins.IndexOf(s);
@@ -901,6 +901,37 @@ namespace PerformativeMail.Sim.Automation
             next.Items.Add(it);
             SortItems(next);
             sink.Moved(s, next, it);
+        }
+
+        /// <summary>A loop no other segment feeds (its head is no merger): both ends wrap its letters alike.</summary>
+        private static bool IsRing(BeltSegment s) => s.Next == s && s.Ins.Count == 0 && s.End == BeltEndKind.Belt;
+
+        /// <summary>
+        /// Round a loop a letter stays where it is, its front now at the head: the rearmost of its lane must be clear
+        /// of the head, not a letter's length past it (design choice 201: that let a ring's seam pass a letter only
+        /// every 2 lengths, half a second at 2 m/s).
+        /// </summary>
+        private static bool RoomRound(BeltSegment s, int i, byte lane)
+        {
+            float rear = s.Length;
+            for (int k = 0; k < s.Items.Count; k++)
+                if (k != i && SharesLane(s.Items[k].Lane, lane)) rear = Math.Min(rear, s.Items[k].Pos - s.Items[k].Length);
+            return rear >= -1e-4f;
+        }
+
+        /// <summary>A ring's front letters (one a lane at most) that have room round go on at its head, in their lanes.</summary>
+        private static void WrapRing(BeltSegment s)
+        {
+            for (int i = 0; i < s.Items.Count && i < 2; i++)
+            {
+                var it = s.Items[i];
+                if (it.Pos < s.Length - 1e-4f) break;
+                if (!RoomRound(s, i, it.Lane)) break;
+                s.Items.RemoveAt(i--);
+                it.Pos = 0f;
+                s.Items.Add(it);
+                SortItems(s);
+            }
         }
 
         /// <summary>True if a segment has mail at its very end.</summary>

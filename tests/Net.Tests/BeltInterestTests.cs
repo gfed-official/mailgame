@@ -145,5 +145,45 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(0, client.ContainerDesyncs);
             Assert.Equal(0, client.BeltResyncsRequested);
         }
+
+        [Fact]
+        public void ARing_IsWrappedOnBothEnds_WithNoEventForIt_AndNoResync()
+        {
+            // Design choices 201 and 204: a ring's wrap is the same on both ends, so nothing goes for it, and its checksum
+            // does not care where the seam is (a client a tick off at a wrap asked for a resync a ring).
+            Assert.True(FactoryPreset.TryParse("56:120", out var factory));
+            var hub = new LoopbackHub();
+            var server = new ServerRuntime(Shared.Content, new SimSettings { Seed = 1, MapId = LargeIslandGenerator.LargeIsland, QuickStart = true, Raids = false, Factory = factory }, hub);
+            var client = new ClientRuntime(Shared.Content, hub.CreateClient(), "Ada");
+            int moved = 0;
+            client.EventReceived += ev => { if (ev is BeltItemMovedEvent) moved++; };
+            for (int t = 0; t < 30 * 3; t++) { client.Tick(); server.Tick(); }
+            var w = server.World;
+            var rings = w.Belts.Segments.Where(s => s.Next == s).ToList();
+            Assert.Equal(2, rings.Count);
+            moved = 0;
+            var wrapped = new HashSet<uint>();
+            var pos = rings.SelectMany(r => r.Items).ToDictionary(i => i.Mail.Id, i => i.Pos);
+            for (int t = 0; t < 30 * 20; t++)
+            {
+                client.Tick();
+                server.Tick();
+                foreach (var it in rings.SelectMany(r => r.Items))
+                {
+                    if (it.Pos < pos[it.Mail.Id] - 1f) wrapped.Add(it.Mail.Id);
+                    pos[it.Mail.Id] = it.Pos;
+                }
+            }
+            Assert.True(wrapped.Count > 50, $"{wrapped.Count} letters went round");
+            Assert.Equal(0, moved);
+            foreach (var r in rings)
+            {
+                var mirror = client.World!.Belts.SegmentByHead(r.Head)!;
+                Assert.Equal(r.Items.Select(i => (i.Mail.Id, i.Lane)).OrderBy(i => i), mirror.Items.Select(i => (i.Mail.Id, i.Lane)).OrderBy(i => i));
+                Assert.Equal(Sim.Automation.BeltNetwork.Checksum(r), Sim.Automation.BeltNetwork.Checksum(mirror));
+            }
+            Assert.Equal(0, client.BeltResyncsRequested);
+            Assert.Equal(0, client.ContainerDesyncs);
+        }
     }
 }

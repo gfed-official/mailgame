@@ -3586,7 +3586,7 @@ done" list, raider interest (a design decision for Evan), house / prop LODs, any
         kbps), in all **5590 → 4642 B/s** (44.7 → 37.1 kbps); every other kind unchanged (BeltItemMoved 671, BeltState
         322, ContainerState 226, BeltChecksum 199 B/s).
       - `loadtest --short` (Debug, box): worst client's mean down **40.5–41.7 → 32.5–35.9 kbps** (≤ 40), busiest second
-        **94.7–159 → 66–70 kbps** (≤ 80) over five runs with the fix. Left of the busiest second: the Intake's whole
+        **94.7–159 → 66–70 kbps** (≤ 80) over five runs with these two fixes (final numbers below). Left of the busiest second: the Intake's whole
         state on an opening (~2.6 KB) and a compile's changed segments after a raider breaks a belt.
       - Tests: `CodecTests.ASnapshotDeltaCodedAgainstAnAckedOne_CarriesOnlyWhatChanged` (the sizes, and the escapes),
         `BeltInterestTests.ManyRingsComingNearAtOnce_GoWholeOverSeveralLooks_EachBeforeAnyOfItsEvents` (fails without
@@ -3606,6 +3606,36 @@ done" list, raider interest (a design decision for Evan), house / prop LODs, any
       so where the seam is does not count (`ALoopsChecksum_IsTheSame_WhereverItsSeamIs`; a client a tick off at a wrap
       asked for one resync a ring). The load test's factory still fills one lane of each ring (95 letters a 28-tile
       ring), so it measures the same factory.
+
+- [x] **The rejoin race** (playtest 58092c2, design choice 203): a client killed and started again within seconds was
+      refused as `RunInProgress` until the server noticed its dead connection (up to ENet's timeout). Where a join
+      would be refused, a connection of the same account that has said nothing for a second (a live client sends its
+      inputs every tick) is let go and the seat goes to the new one as a reconnect; a twin of a live account and a
+      stranger are still turned away (`AwayFlowTests.TheSeatIsOnlyForItsAccount…` unchanged).
+      `AwayFlowTests.AQuickRelaunch_BeforeTheOldConnectionIsSeenToDrop_IsLetBackIn` (fails without it).
+- [x] **A ring's wraps on the wire** (design choice 204, found by the load test after the seam fix: the ring's letters now
+      go round twice as fast, and every wrap was a `BeltItemMovedEvent` to every client in interest, the worst client
+      back up to 39 kbps). A ring nothing else feeds is wrapped by the client's belt step as by the server's, and no
+      event goes for it (protocol `m5.2`); with the checksum indifferent to the seam the two ends never disagree for it.
+      `BeltInterestTests.ARing_IsWrappedOnBothEnds_WithNoEventForIt_AndNoResync`.
+- **N26 after all of part A** (bench, Release, 8 clients, the factory and 40 raiders; bytes a client a second):
+  | kind | 58092c2 | after |
+  |---|---|---|
+  | snapshot | 3928 | 2966 |
+  | BeltItemMovedEvent | 671 | 0 (below the list's 14th) |
+  | BeltStateEvent | 322 | 316 |
+  | ContainerStateEvent | 226 | 227 |
+  | BeltChecksumEvent | 199 | 198 |
+  | in all | 5590 (44.7 kbps) | 3949 (31.6 kbps) |
+
+  `tools/loadtest.sh --short` (Debug, box), two runs: **LOADTEST OK** both; worst client's mean down **26.2 / 27.1
+  kbps** (58092c2: 40.5 / 41.7), busiest second **68.9 / 59.0 kbps** (94.7 / 135.3), belt resyncs asked **0** (39),
+  0 desyncs, server tick p99 4.1 / 4.6 ms.
+
+**Bug fix pass, done** (part A): N26 (snapshot ids, belt interest spread, ring wraps), the turret flake (a game bug: a
+slow frame never drew the tracer), the three belt loop bugs, and the rejoin race; each with a test that fails without
+it (the turret with 5 green shots runs). No other open bug in this file is a bug rather than a design question (raider
+interest, house / prop LODs, the factory preset's restart burst in `--long`: left). Tests 741 + 295 → 744 + 298.
 
 ## How to build and check
 
@@ -5518,6 +5548,15 @@ See "Commands" at the bottom (filled in as the tooling lands).
 
 202. **A turret shot is drawn on at least one frame.** The tracer and muzzle flash show while the shot is under 0.1 s old
     by the client's clock or until the first frame has drawn it, whichever is later; on a fast machine nothing changes.
+
+203. **The rejoin race: a silent connection of the same account gives its seat up.** Only where the join would be refused
+    (a run under way, the world not paused, an account that is not 0), and only for a connection the server has not
+    heard from for 30 ticks (counted in ticks run, paused or not). A live twin is still refused, so the existing rule
+    "the account opens nothing more while its seat is taken" holds for anybody playing.
+
+204. **No event for a ring's wrap.** A loop whose head is not a merger (`Ins` empty) is wrapped by `BeltNetwork.Step`
+    on the client too (the same rule: the rearmost of the lane clear of the head); the server sends nothing for it.
+    A merger-fed loop still goes by events (its turn-taking state is the server's).
 
 ## Commands
 
