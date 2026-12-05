@@ -49,7 +49,7 @@ namespace PerformativeMail.Sim.Tests
                 Assert.True(moved * 2 > rings[i].Items.Count, $"ring {i}: {moved} of {rings[i].Items.Count} moved");
             }
             Assert.Equal(1300, world.Belts.ItemCount - world.Belts.Segments.Where(s => s.Next != s).Sum(s => s.Items.Count));
-            // A minute on, still all in the one lane they were put in: none was pushed onto the other at the seam.
+            // A minute on, still all in the one lane they were put in.
             Assert.All(rings, r => Assert.Single(r.Items.Select(it => it.Lane).Distinct()));
         }
 
@@ -59,7 +59,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(FactoryPreset.TryParse("56:5000", out var preset));
             var world = World(LargeIslandGenerator.LargeIsland, preset);
             Assert.Equal(2, world.FactoryRings);
-            // 28 belts of 2 m, one lane of 0.5 m letters (a loop's seam is a side feed), 85 % full: 95 a ring.
+            // 28 belts of 2 m, one lane of 0.5 m letters (the preset fills one), 85 % full: 95 a ring.
             Assert.Equal(2 * 95, world.FactoryItemsTarget);
         }
 

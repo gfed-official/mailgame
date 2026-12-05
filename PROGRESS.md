@@ -3592,6 +3592,21 @@ done" list, raider interest (a design decision for Evan), house / prop LODs, any
         `BeltInterestTests.ManyRingsComingNearAtOnce_GoWholeOverSeveralLooks_EachBeforeAnyOfItsEvents` (fails without
         the budget).
 
+- [x] **The turret flake** (`--debug-world --shots`, ~1 run in 3: "Turret range: no tracer at a raider in view";
+      design choice 202). The game's: the client stamps a turret shot with its own clock when the event comes and
+      draws the flash and tracer while the shot is under 3 ticks old, but a frame on a slow machine runs several client
+      ticks, so by the time the view looked the shot had aged out and was never drawn (on llvmpipe under load the frames
+      are 0.1–0.5 s). A shot's flash and tracer are now drawn for its tenth of a second and at least on the first frame
+      after it came. Proved by 5 consecutive green `--debug-world --shots` runs under xvfb (SHOTS OK ×5).
+- [x] **The belt loop bugs** (design choice 201), each with a test that fails without its fix (`BeltTests`): a loop's
+      seam keeps a letter's lane (`EntryLane` took the loop's corner head for a side feed:
+      `RoundALoop_EveryLetterKeepsItsLane`); the seam passes letters as close as they ride (it wanted a letter's length
+      clear past the head, so a full ring passed one every 0.5 s: `ALoopsSeam_PassesLettersAsCloseAsTheyRide`, 14
+      letters on an 8 m ring now wrap 3.5 a second, before 2); a loop's checksum reads each lane from its lowest mail id,
+      so where the seam is does not count (`ALoopsChecksum_IsTheSame_WhereverItsSeamIs`; a client a tick off at a wrap
+      asked for one resync a ring). The load test's factory still fills one lane of each ring (95 letters a 28-tile
+      ring), so it measures the same factory.
+
 ## How to build and check
 
 See "Commands" at the bottom (filled in as the tooling lands).
@@ -5493,6 +5508,16 @@ See "Commands" at the bottom (filled in as the tooling lands).
     under 80 kbps beside a 24 kbps snapshot; a whole factory (~3000 letters in range) then takes ~25 s to come in. A
     compile lets into interest only the segments it changed (`BeltSegment.ChangedIn`), as their state is among its
     events; before, any segment walked near since the last look was let in without its state.
+
+201. **The belt loop's seam.** Round a loop (a segment whose `Next` is itself) a letter is the same run: its lane is
+    kept (`EntryLane` returns it as it is for `from == to`); it needs only the rearmost letter of its lane clear of the
+    head (rear ≥ 0), as it does not move, only its position's origin does; and the checksum reads each lane from its
+    lowest mail id round, the same order otherwise, so it is the same on server and client whatever the wrap point. A
+    seam between two segments still asks a letter's length of room past the next head (`HasRoom`), as it did: not a
+    reported bug, and a change there would change every belt line's throughput.
+
+202. **A turret shot is drawn on at least one frame.** The tracer and muzzle flash show while the shot is under 0.1 s old
+    by the client's clock or until the first frame has drawn it, whichever is later; on a fast machine nothing changes.
 
 ## Commands
 

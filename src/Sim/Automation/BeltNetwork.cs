@@ -739,11 +739,13 @@ namespace PerformativeMail.Sim.Automation
                         byte lane = EntryLane(s, next, it.Lane);
                         if (next == s && s.Items.Count > 1)
                         {
-                            // Round a loop: the lane behind it must have room for it at the head.
+                            // Round a loop it stays where it is, its front now at the head: the rearmost of its lane
+                            // must be clear of the head, not a letter's length past it (design choice 201: that let
+                            // a ring's seam pass a letter only every 2 lengths, half a second at 2 m/s).
                             float rear = s.Length;
                             for (int k = 0; k < s.Items.Count; k++)
                                 if (k != i && SharesLane(s.Items[k].Lane, lane)) rear = Math.Min(rear, s.Items[k].Pos - s.Items[k].Length);
-                            if (rear < it.Length - 1e-4f) break;
+                            if (rear < -1e-4f) break;
                         }
                         else if (next != s && !next.HasRoom(lane, it.Length)) break;
                         // A merger (doc 04 §2.3) takes its inputs in turn: another's turn holds this one
@@ -911,7 +913,8 @@ namespace PerformativeMail.Sim.Automation
         /// </summary>
         public byte EntryLane(BeltSegment from, BeltSegment to, byte lane)
         {
-            if (lane == LaneBoth) return lane;
+            // Round a loop's seam it is the same run (design choice 201): its head is a corner, not a side feed.
+            if (lane == LaneBoth || from == to) return lane;
             var head = BeltOn(to.Head);
             int f = DirTo(from.Tiles[from.Tiles.Count - 1], to.Head);
             if (head == null || f < 0) return lane;
@@ -1029,15 +1032,30 @@ namespace PerformativeMail.Sim.Automation
         /// <summary>
         /// What the server and a client compare (doc 06 §4 LaneChecksum): the count, and a hash of
         /// the items lane by lane in their order. Positions are left out: a client's lag behind the
-        /// server's tick moves them, not which mail is where.
+        /// server's tick moves them, not which mail is where. Round a loop the order has no first:
+        /// each lane is read from its lowest mail id on, so where the seam happens to be does not
+        /// count (design choice 201).
         /// </summary>
         public static uint Checksum(BeltSegment s)
         {
             var h = Fnv32.Create();
-            h.Add(s.Items.Count);
+            var items = s.Items;
+            h.Add(items.Count);
             for (byte lane = 0; lane <= LaneBoth; lane++)
-                foreach (var it in s.Items)
+            {
+                int start = 0;
+                if (s.Next == s)
+                {
+                    uint lowest = uint.MaxValue;
+                    for (int i = 0; i < items.Count; i++)
+                        if (items[i].Lane == lane && items[i].Mail.Id < lowest) { lowest = items[i].Mail.Id; start = i; }
+                }
+                for (int k = 0; k < items.Count; k++)
+                {
+                    var it = items[(start + k) % items.Count];
                     if (it.Lane == lane) { h.Add((int)it.Mail.Id); h.Add(lane); }
+                }
+            }
             return h.Value;
         }
 

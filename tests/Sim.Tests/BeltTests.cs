@@ -288,6 +288,85 @@ namespace PerformativeMail.Sim.Tests
             Assert.NotEqual(before, s.Items.Single().Pos);
         }
     
+        /// <summary>The 2 × 2 ring of <see cref="ALoopOfBelts_IsOneSegment_ThatFeedsItself"/>, 8 m round.</summary>
+        private (SimWorld World, BeltSegment Ring) Ring()
+        {
+            var (world, host) = InPrep();
+            Assert.Equal(OpResult.Ok, Line(world, host, 8, Row - 1, 8, Row - 1, 0));
+            Assert.Equal(OpResult.Ok, Line(world, host, 9, Row - 1, 9, Row - 1, 1));
+            Assert.Equal(OpResult.Ok, Line(world, host, 9, Row, 9, Row, 2));
+            Assert.Equal(OpResult.Ok, Line(world, host, 8, Row, 8, Row, 3));
+            world.Step();
+            var s = world.Belts.Segments.Single();
+            Assert.Same(s, s.Next);
+            return (world, s);
+        }
+
+        /// <summary>Letters on a ring's lane, a little apart, from the head on.</summary>
+        private void Fill(SimWorld world, BeltSegment s, byte lane, int count, float spacing)
+        {
+            for (int k = 0; k < count; k++)
+            {
+                var mail = Letter(world, NumberOne(world));
+                world.Belts.Add(s, new BeltItem { Mail = mail, Pos = s.Length - 0.01f - k * spacing, Lane = lane, Length = Db.MailKinds[mail.Kind].BeltLength });
+            }
+        }
+
+        [Fact]
+        public void RoundALoop_EveryLetterKeepsItsLane()
+        {
+            // Design choice 201: the loop's head is a corner, which was taken for a side feed: all its mail ended in one lane.
+            var (world, s) = Ring();
+            Fill(world, s, BeltNetwork.LaneLeft, 4, 1.5f);
+            Fill(world, s, BeltNetwork.LaneRight, 4, 1.5f);
+            var lanes = s.Items.ToDictionary(it => it.Mail.Id, it => it.Lane);
+            SimDriver.StepTicks(world, 20 * Tps);
+            Assert.Equal(8, s.Items.Count);
+            Assert.All(s.Items, it => Assert.Equal(lanes[it.Mail.Id], it.Lane));
+        }
+
+        [Fact]
+        public void ALoopsSeam_PassesLettersAsCloseAsTheyRide()
+        {
+            // Design choice 201: the seam wanted a letter's length clear past the head, so a full ring passed one letter every
+            // 0.5 s (two lengths at 2 m/s). 14 letters on 8 m of one lane go round as fast as the belt runs them: 3.5 a second.
+            var (world, s) = Ring();
+            Fill(world, s, BeltNetwork.LaneLeft, 14, 0.55f);
+            var pos = s.Items.ToDictionary(it => it.Mail.Id, it => it.Pos);
+            int wraps = 0;
+            for (int t = 0; t < 10 * Tps; t++)
+            {
+                world.Step();
+                foreach (var it in s.Items)
+                {
+                    if (it.Pos < pos[it.Mail.Id] - 1f) wraps++;
+                    pos[it.Mail.Id] = it.Pos;
+                }
+            }
+            Assert.InRange(wraps, 30, 36);
+        }
+
+        [Fact]
+        public void ALoopsChecksum_IsTheSame_WhereverItsSeamIs()
+        {
+            // Design choice 201: the order round a ring has no first; a client a tick off at a wrap asked for a resync.
+            var (world, s) = Ring();
+            Fill(world, s, BeltNetwork.LaneLeft, 5, 1.2f);
+            Fill(world, s, BeltNetwork.LaneRight, 3, 2f);
+            uint hash = BeltNetwork.Checksum(s);
+            var orders = new System.Collections.Generic.HashSet<string>();
+            for (int t = 0; t < 10 * Tps; t++)
+            {
+                world.Step();
+                orders.Add(string.Join(",", s.Items.Select(it => it.Mail.Id)));
+                Assert.Equal(hash, BeltNetwork.Checksum(s));
+            }
+            Assert.True(orders.Count > 4, "the ring did not go round");
+            // What is on it still counts: one letter fewer is another hash.
+            world.Belts.RemoveMail(s.Items[0].Mail.Id);
+            Assert.NotEqual(hash, BeltNetwork.Checksum(s));
+        }
+
         [Fact]
         public void TheIntakesOutfeed_FeedsABeltFacingAway_OldestMailFirst_AndOnlyThatOne()
         {

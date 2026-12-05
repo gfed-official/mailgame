@@ -157,14 +157,13 @@ namespace PerformativeMail.Sim
 
         /// <summary>
         /// Letters evenly spaced round a ring, sent to the clients as the segment's whole state. All in
-        /// one lane: a loop's head is always a corner tile, which the belts take as a side feed (doc
-        /// 04 §2.1), so whatever comes round goes into the lane on that side, and a second lane would
-        /// empty into it until the ring stood still. Put on at the head instead, a piece at a time, the
-        /// letters would leave gaps too small for another long before the share is on.
+        /// one lane, as when a loop's seam still pushed its mail into one (design choices 188, 201): the
+        /// load test's factory stays the one it has measured. Put on at the head instead, a piece at a
+        /// time, the letters would leave gaps too small for another long before the share is on.
         /// </summary>
         private void FillRing(BeltSegment ring, int count, Content.MailKindDef letter)
         {
-            byte lane = Belts.EntryLane(ring, ring, BeltNetwork.LaneLeft);
+            const byte lane = BeltNetwork.LaneLeft;
             var items = new List<BeltItem>(count);
             float spacing = count > 0 ? ring.Length / count : 0;
             for (int j = 0; j < count; j++)
