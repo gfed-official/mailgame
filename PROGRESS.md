@@ -3659,7 +3659,7 @@ Ranked by lines saved and risk (each its own commits, ci green on each):
 | 8 | UI panels' plates / labels; Hud tracker rows and probes; ClientRuntime's request builder; Boot's flag parsing; forecast duplication; the belt / pipe layout signature | 400–600 | low–med |
 
 Expected total about 3,000–4,000 lines (to ~44,500, −7 to −8 %); the target of 24,121 is out of reach under the batch's
-rules (see the stop note at the end of this section when it is written).
+rules. What was landed and why it stopped there: "Bug fix pass and code cut — where it stands" below.
 
 | Step | Commit | src LOC | Tests (Sim / Net) |
 |---|---|---|---|
@@ -3670,7 +3670,49 @@ rules (see the stop note at the end of this section when it is written).
 | 3 methods that were one returning `switch` statement are switch expressions (10) | c904605 | 47,894 | 744 / 300 |
 | 4 the belt smoke leg's six build-at-a-tile blocks, six ring searches and five letters each one helper (`PlaceAt`, `FindNear`, `BeltLetter`); every check kept | 0487565 | 47,772 | 744 / 300 |
 | 5 `ContentDb`: eight definition lists read by one `LoadAll` (files → parse → unique id → kept); every error text the same | 2183756 | 47,744 | 744 / 300 |
-| 6 Sim pairs: the Tank's step is the priority melee step that pushes (`StepPriorityMelee(pushes)`); `MailSpawner`'s three pricings of a piece are one `Priced` (the same arithmetic: × 1.0 is exact) | (this) | 47,713 | 744 / 300 |
+| 6 Sim pairs: the Tank's step is the priority melee step that pushes (`StepPriorityMelee(pushes)`); `MailSpawner`'s three pricings of a piece are one `Priced` (the same arithmetic: × 1.0 is exact) | 56b72ad | 47,713 | 744 / 300 |
+
+#### Bug fix pass and code cut — where it stands (stopped short of the target, 2026-12-05)
+
+- **Bugs fixed** (part A, each with a test that fails without it; the turret with 5 green shots runs):
+  - **N26**, per-client download: snapshot ids in a byte (choice 199), whole belt states into interest at most 64
+    letters a look, nearest first (choice 200), a ring's wraps simulated on both ends with no event (choice 204).
+    Bench (Release) bytes a client: snapshot 3928 → 2966 B/s, BeltItemMoved 671 → 0, in all **44.7 → 31.6 kbps**.
+    `loadtest --short` (Debug): worst mean down **40.5 / 41.7 → 26.2 / 27.1 kbps** (and 28.2 at the end of part B),
+    busiest second **94.7 / 135.3 → 68.9 / 59.0 kbps** (58.4 at the end), belt resyncs 39 → 0, LOADTEST OK three times.
+  - **The turret flake**: the game's, a slow frame never drew the tracer (choice 202).
+  - **The belt loop**: lanes kept round a loop's seam, letters through it as close as they ride, a checksum
+    indifferent to the seam (choice 201).
+  - **The rejoin race**: a silent same-account connection gives its seat up to a quick relaunch (choice 203).
+- **LOC** (tokei code lines, src/**/*.cs): **48,242 → 47,713 (−529, −1.1 %)**; part A added 113 (the fixes), part B
+  cut 642. By folder: Sim 19,573 → 19,167, Server 1,461 → 1,504 (the rejoin race, belt interest), Client 17,843 →
+  17,799, App 9,365 → 9,243. **The target (24,121) was not reached and is not reachable under this batch's rules.**
+- **Tests**: Sim 741 → 744, Net 295 → 300 (all added: `BeltTests` +3, `BeltInterestTests` +2, `AwayFlowTests` +1,
+  `WireGoldenTests` +2); none merged or removed, so no assertion moved (no consolidation map needed). Tests 28,376
+  → 28,803 code lines (only the new tests; no production code moved there). ci (content, test, smoke) green on every
+  commit; `--debug-world --shots` SHOTS OK at the end (pictures against part A's: ≤ 1.5 % of pixels differ, moving mail
+  and raiders); `loadtest --short` LOADTEST OK at the end.
+- **Why the cut stopped at 1 %** (measured, not guessed): a normalised clone scan of every 6-line window finds only
+  ~1,160 of 48,000 lines repeated anywhere; a dead-symbol sweep found ~20 members referenced nowhere (removed); Fable's
+  read-only map put fifteen concrete cuts at 3,300–4,000 lines and its own ceiling at 12–16 % ("50 % is not reachable
+  under the stated constraints"), and its biggest items turned out smaller on contact: the smoke's step plumbing is
+  ~80 step changes, not hundreds (the 8,500 harness lines are bespoke checks, each asserting something); the
+  presentation's material lines are one a material; the client's rule copies work on other types and already share
+  `ShopRules`; `ContentDb`'s blocks save a few lines each once their parse is a lambda. What would make the number
+  move, and why it was not done:
+  - **Allman → K&R braces** would "cut" ~5,300 lines (10,691 lines are a lone brace): formatting, not code — gaming.
+  - **Dropping smoke legs or checks**: the coverage rule; the harness must run inside Godot, so it cannot move to tests.
+  - **One-line event classes, shader text in .gdshader files, attribute-bound JSON for the defs**: line packing or
+    moving code into data, both excluded.
+  - **Merging Sim / Server / Client, or the transport seam**: Accepted ADRs (0001, 0011); no cut here needed that,
+    so **no ADR amendment was proposed**.
+  - Left as candidates (each under ~80 lines, some with risk): the two island generators' shared lot and frontage code
+    (the map hash is on the wire: needs golden hashes first), a base class for the three harness nodes (~25 lines),
+    the belt / pipe layout signature, `Boot`'s flag parsing.
+- **For Evan to check on his machine**: a GPU frame-time capture (section 10's command, with and without
+  `--no-belt-lod`, then `tools/perf-compare.sh`): presentation code changed only in the turret's flash (choice 202) and
+  `CharacterModel.Enemy`'s form, but nothing here measured a GPU frame. And a quick relaunch after a kill should now
+  be let back in within a second or two (choice 203).
 
 ## How to build and check
 
