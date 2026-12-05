@@ -37,7 +37,7 @@ namespace PerformativeMail.Sim.Net
         /// changes the protocol hash and makes old builds fail the connect check (doc 06 §2).
         /// </summary>
         private const string Schema =
-            "m5.2;BeltMoved:none round a ring no other segment feeds (both ends wrap it);m5.1;Snapshot:player id a seat byte,enemy id a step byte;m4.10;MailForecast:u8 shift,u16 n,{u16 kind,u8 district,u16 count};m4.9;Driver:+u8 toPort,u16 portX,u16 portY;m4.8;tile x,y u16 in requests, events and the welcome's constructs (the Large Island is 260 wide);m4.7;Player:+u8 look with the kit;Summary:+u8 n,{u16 dest,u16 count};Global:+mode in the flags (practice 4, daily 8),u16 dailyDay,u16 events;" +
+            "m5.3;PlaceLine:to is x1 | y1 << 16 (u16 each);m5.2;BeltMoved:none round a ring no other segment feeds (both ends wrap it);m5.1;Snapshot:player id a seat byte,enemy id a step byte;m4.10;MailForecast:u8 shift,u16 n,{u16 kind,u8 district,u16 count};m4.9;Driver:+u8 toPort,u16 portX,u16 portY;m4.8;tile x,y u16 in requests, events and the welcome's constructs (the Large Island is 260 wide);m4.7;Player:+u8 look with the kit;Summary:+u8 n,{u16 dest,u16 count};Global:+mode in the flags (practice 4, daily 8),u16 dailyDay,u16 events;" +
             "Hello:u32 hash,str name,u8 playtest,u8 startShift,u64 account,u8 rank,u32 startWallet;Playtest:noTimer,atMailbox,noQuota,raidNow,packages,materials,allStamps;" +
             "Inputs:u8 n,u16 ack,u16 enemyAck,u32 firstSeq,u16 view,{i8 mx,i8 mz,u16 yaw,u8 buttons,u8 held};" +
             "Buttons:sprint,jump,interact,attack,alt;" +
@@ -77,7 +77,7 @@ namespace PerformativeMail.Sim.Net
             "Results:u8 outcome,u8 shifts,u8 firstShift,u8 lastShift,u8 quotaWaived,i32 earned,i32 score,i32 deliveries,i32 misdeliveries,i32 constructsLost,u8 n,{u32 id,u16 deliveries,u16 misdeliveries,i32 earned,i32 xp,u16 kills,u16 built,i32 damage};" +
             "Entry:u32 id,u8 x,u8 y,u8 w,u8 h,u8 rot,u8 kind,u16 def,(mail:u32 addr,u8 unit,u16 n,{u32 id,u16 value,u8 spawn,u8 deadline,u8 flags,[priority:u32 due]}|item:i32 count);ContainerState:u32 id,u16 def,u8 extraRows,u32 version,u32 hash,u16 n,{entry};Forecast:u8 shift,u16 n,{u16 street,u16 count};RunEvent:u8 event,u8 shift,u8 stage,u8 street,i32 amount;RunEventStages:fired,ended,paid,fizzled,coming";
 
-        /// <summary>The newest schema step ("m5.2"): the protocol version a person reads; the hash is what is checked.</summary>
+        /// <summary>The newest schema step ("m5.3"): the protocol version a person reads; the hash is what is checked.</summary>
         public static string Version => Schema.Substring(0, Schema.IndexOf(';'));
 
         /// <summary>32-bit hash of the message schema plus the content data hash.</summary>

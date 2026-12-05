@@ -53,7 +53,7 @@ namespace PerformativeMail.Sim
         /// <summary>
         /// Prep or Delivery: a line of ContentDb.Buildings[<see cref="SimRequest.DestId"/>] (doc 04
         /// §1.1 drag placement) from (<see cref="SimRequest.X"/>, <see cref="SimRequest.Y"/>) to the
-        /// tile packed in <see cref="SimRequest.ToContainer"/> (x | y &lt;&lt; 8) along a row or a column,
+        /// tile packed in <see cref="SimRequest.ToContainer"/> (x | y &lt;&lt; 16) along a row or a column,
         /// each turned <see cref="SimRequest.Count"/> quarter turns. Every tile is judged by itself.
         /// </summary>
         PlaceLine = 21,
@@ -214,7 +214,7 @@ namespace PerformativeMail.Sim
             new SimRequest
             {
                 RequestId = reqId, Kind = RequestKind.PlaceLine, DestId = (ushort)building, X = (ushort)x0, Y = (ushort)z0,
-                ToContainer = (uint)(x1 & 0xFF) | (uint)(z1 & 0xFF) << 8, Count = (ushort)rotation,
+                ToContainer = (uint)(ushort)x1 | (uint)(ushort)z1 << 16, Count = (ushort)rotation,
             };
 
         public static SimRequest BeltResync(uint reqId, int headX, int headZ) =>

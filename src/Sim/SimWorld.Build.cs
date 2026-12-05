@@ -37,7 +37,7 @@ namespace PerformativeMail.Sim
         {
             var verdict = CheckPlace(player, r, out var def);
             if (verdict != OpResult.Ok) return verdict;
-            int x1 = (int)(r.ToContainer & 0xFF), z1 = (int)((r.ToContainer >> 8) & 0xFF);
+            int x1 = (ushort)r.ToContainer, z1 = (ushort)(r.ToContainer >> 16);
             if (!BuildRules.LineTiles(r.X, r.Y, x1, z1, _lineScratch)) return OpResult.BadRequest;
             OpResult first = OpResult.Ok;
             int built = 0;

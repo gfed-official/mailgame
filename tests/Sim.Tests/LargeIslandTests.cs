@@ -242,6 +242,16 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(wall, world.Constructs.At(tx, tz)?.Def);
             var placed = world.Events.OfType<ConstructPlacedEvent>().Single();
             Assert.Equal((tx, tz), ((int)placed.X, (int)placed.Y));
+
+            // A dragged line's end tile past column 255 too.
+            bool Open(int x, int z) => BuildRules.CheckPlacement(map, world.Constructs, wall, x, z, 0) == OpResult.Ok;
+            var (lx, lz) = Enumerable.Range(0, map.Rows).SelectMany(z => Enumerable.Range(256, map.Cols - 257).Select(x => (x, z)))
+                .First(t => Open(t.x, t.z) && Open(t.x + 1, t.z));
+            SimDriver.Teleport(host, BuildRules.TileCentre(lx - 2), BuildRules.TileCentre(lz));
+            SimDriver.StepTicks(world, 12);
+            Assert.Equal(OpResult.Ok, Request(SimRequest.PlaceLine(0, wall.Index, lx, lz, lx + 1, lz, 0)));
+            Assert.Equal(wall, world.Constructs.At(lx, lz)?.Def);
+            Assert.Equal(wall, world.Constructs.At(lx + 1, lz)?.Def);
         }
 
         [Fact]
