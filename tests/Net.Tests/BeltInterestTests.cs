@@ -90,5 +90,60 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(0, client.ContainerDesyncs);
             Assert.Equal(0, client.BeltResyncsRequested);
         }
+
+        [Fact]
+        public void ManyRingsComingNearAtOnce_GoWholeOverSeveralLooks_EachBeforeAnyOfItsEvents()
+        {
+            // Design choice 200: the one-second spike of N26 was every ring of a factory sent whole in one look.
+            Assert.True(FactoryPreset.TryParse("1500:3000", out var factory));
+            var hub = new LoopbackHub();
+            var server = new ServerRuntime(Shared.Content, new SimSettings { Seed = 1, MapId = LargeIslandGenerator.LargeIsland, QuickStart = true, Raids = false, Factory = factory }, hub);
+            var client = new ClientRuntime(Shared.Content, hub.CreateClient(), "Ada");
+            var w = server.World;
+            int cols = 0;
+            var stateTicks = new Dictionary<int, uint>();
+            var lettersAtTick = new Dictionary<uint, int>();
+            var eventBeforeState = new List<int>();
+            client.EventReceived += ev =>
+            {
+                if (ev is BeltStateEvent s)
+                {
+                    int head = s.Y * cols + s.X;
+                    stateTicks.TryAdd(head, w.Tick);
+                    lettersAtTick[w.Tick] = lettersAtTick.GetValueOrDefault(w.Tick) + s.Items.Count;
+                }
+                if (ev is BeltChecksumEvent c && !stateTicks.ContainsKey(c.Y * cols + c.X)) eventBeforeState.Add(c.Y * cols + c.X);
+            };
+            for (int t = 0; t < 30 * 5; t++) { client.Tick(); server.Tick(); }
+            cols = w.Map.Cols;
+            var me = w.Players.Single();
+            var rings = w.Belts.Segments.Where(s => s.Next == s).ToList();
+            var far = rings.Where(r => Distance(w, r, me.Move.X, me.Move.Z) > ServerRuntime.InterestMetres + 10).ToList();
+            // Stand where the most far rings are near.
+            var spot = far.Select(r => r.Tiles[0]).OrderByDescending(t => far.Count(o => Distance(w, o, (t % cols + 0.5f) * SimConstants.TileSize, (t / cols + 0.5f) * SimConstants.TileSize) < 60)).First();
+            me.Move.X = (spot % cols + 0.5f) * SimConstants.TileSize;
+            me.Move.Z = (spot / cols + 0.5f) * SimConstants.TileSize - 6f;
+            var coming = far.Where(r => Distance(w, r, me.Move.X, me.Move.Z) <= ServerRuntime.InterestMetres - 10).ToList();
+            Assert.True(coming.Sum(r => r.Items.Count) > 3 * 64, $"only {coming.Sum(r => r.Items.Count)} letters come near");
+            stateTicks.Clear();
+            lettersAtTick.Clear();
+            eventBeforeState.Clear();
+            uint from = w.Tick;
+            for (int t = 0; t < 30 * 30; t++) { client.Tick(); server.Tick(); }
+            // The nearest first: a ring nearer than another came no later, and the nearest at the first look.
+            var byDistance = coming.OrderBy(r => Distance(w, r, me.Move.X, me.Move.Z)).ToList();
+            Assert.True(stateTicks[byDistance[0].Head] <= from + 15);
+            for (int i = 1; i < byDistance.Count; i++) Assert.True(stateTicks[byDistance[i - 1].Head] <= stateTicks[byDistance[i].Head]);
+            // All of them came, over more than one look, none of the looks much over the budget (a ring at most past it).
+            Assert.All(coming, r => Assert.True(stateTicks.ContainsKey(r.Head)));
+            Assert.True(coming.Select(r => stateTicks[r.Head]).Distinct().Count() > 1);
+            int biggestRing = coming.Max(r => r.Items.Count);
+            Assert.All(lettersAtTick.Values, n => Assert.True(n < 64 + biggestRing, $"{n} letters in one look"));
+            Assert.DoesNotContain(eventBeforeState, h => coming.Any(r => r.Head == h));
+            foreach (var r in coming)
+                Assert.Equal(r.Items.Select(i => i.Mail.Id).OrderBy(i => i), client.World!.Belts.SegmentByHead(r.Head)!.Items.Select(i => i.Mail.Id).OrderBy(i => i));
+            Assert.Equal(0, client.ContainerDesyncs);
+            Assert.Equal(0, client.BeltResyncsRequested);
+        }
     }
 }

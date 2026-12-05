@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using PerformativeMail.Sim.Core;
 
 namespace PerformativeMail.Sim.Net
 {
@@ -58,7 +59,7 @@ namespace PerformativeMail.Sim.Net
                 if (p.Kit != o.Kit || p.Look != o.Look) mask |= PKit;
             }
             else mask = PPosFull | PYaw | PHeld | PFlags | PHp | PRide | PKit;
-            w.U32(p.Id);
+            WritePlayerId(w, p.Id);
             w.U8(mask);
             if ((mask & PPosSmall) != 0) { var ob = b!.Value; w.I8((sbyte)(p.X - ob.X)); w.I8((sbyte)(p.Y - ob.Y)); w.I8((sbyte)(p.Z - ob.Z)); }
             if ((mask & PPosFull) != 0) { w.I32(p.X); w.I16((short)p.Y); w.I32(p.Z); }
@@ -73,7 +74,7 @@ namespace PerformativeMail.Sim.Net
         /// <summary>Reads one player; false when it is a delta against a baseline without it (the snapshot cannot be decoded).</summary>
         public static bool ReadPlayer(NetReader r, IReadOnlyDictionary<uint, PlayerQ>? baseline, out PlayerQ p)
         {
-            uint id = r.U32();
+            uint id = ReadPlayerId(r);
             byte mask = r.U8();
             bool whole = (mask & (PPosFull | PYaw | PHeld | PFlags | PHp | PRide | PKit)) == (PPosFull | PYaw | PHeld | PFlags | PHp | PRide | PKit);
             bool known = false;
@@ -91,7 +92,44 @@ namespace PerformativeMail.Sim.Net
             return known || whole;
         }
 
-        public static void WriteEnemy(NetWriter w, in EnemyQ e, EnemyQ? b)
+        /// <summary>
+        /// A player's id is its seat (design choice 199): one byte for a seat below 255, else 255 and the whole id.
+        /// </summary>
+        private static void WritePlayerId(NetWriter w, uint id)
+        {
+            var e = new EntityId(id);
+            if (e.Class == EntityClass.Player && e.Counter < 255) { w.U8((byte)e.Counter); return; }
+            w.U8(255);
+            w.U32(id);
+        }
+
+        private static uint ReadPlayerId(NetReader r)
+        {
+            byte seat = r.U8();
+            return seat < 255 ? new EntityId(EntityClass.Player, seat).Value : r.U32();
+        }
+
+        /// <summary>
+        /// An enemy's id as the step from the one before it in the list (design choice 199): one byte for a
+        /// step of 1 to 255 (the list goes by spawn order), else 0 and the 16 bits.
+        /// </summary>
+        private static void WriteEnemyId(NetWriter w, ushort id, ref ushort prev)
+        {
+            ushort step = (ushort)(id - prev);
+            prev = id;
+            if (step >= 1 && step <= 255) { w.U8((byte)step); return; }
+            w.U8(0);
+            w.U16(id);
+        }
+
+        private static ushort ReadEnemyId(NetReader r, ref ushort prev)
+        {
+            byte step = r.U8();
+            prev = step != 0 ? (ushort)(prev + step) : r.U16();
+            return prev;
+        }
+
+        public static void WriteEnemy(NetWriter w, in EnemyQ e, EnemyQ? b, ref ushort prev)
         {
             byte mask;
             if (b is { } o)
@@ -104,7 +142,7 @@ namespace PerformativeMail.Sim.Net
                 if (e.Hp != o.Hp) mask |= EHp;
             }
             else mask = EPacked | EPosFull | EYaw | EHp;
-            w.U16(e.Id);
+            WriteEnemyId(w, e.Id, ref prev);
             w.U8(mask);
             if ((mask & EPacked) != 0) w.U8(e.Packed);
             if ((mask & EPosSmall) != 0) { var ob = b!.Value; w.I8((sbyte)(e.X - ob.X)); w.I8((sbyte)(e.Z - ob.Z)); }
@@ -113,9 +151,9 @@ namespace PerformativeMail.Sim.Net
             if ((mask & EHp) != 0) w.U8(e.Hp);
         }
 
-        public static bool ReadEnemy(NetReader r, IReadOnlyDictionary<ushort, EnemyQ>? baseline, out EnemyQ e)
+        public static bool ReadEnemy(NetReader r, IReadOnlyDictionary<ushort, EnemyQ>? baseline, ref ushort prev, out EnemyQ e)
         {
-            ushort id = r.U16();
+            ushort id = ReadEnemyId(r, ref prev);
             byte mask = r.U8();
             bool whole = (mask & (EPacked | EPosFull | EYaw | EHp)) == (EPacked | EPosFull | EYaw | EHp);
             bool known = false;

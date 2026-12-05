@@ -3564,6 +3564,34 @@ the sim off the main thread.
   the box's capture shows ~5.6 M primitives a frame on the Large Island at `--low`.
 - **Steam relay**: no Steam code in the stack.
 
+### 11. Bug fix pass and code cut (Evan, 2026-12-04: "do a bug fix pass on the repo, ensure everything works with 50% less code")
+
+Part A fixes the known bugs (each with a test that fails without it); part B cuts the production code (src/**/*.cs,
+48,242 tokei code lines at 58092c2) toward half with no behaviour change. Out of it: everything of section 10's "not
+done" list, raider interest (a design decision for Evan), house / prop LODs, any HUD change (ADR-0018).
+
+#### A. Bug fixes
+
+- [x] **N26, the per-client download** (design choices 199, 200). The snapshot was already delta-coded against the
+      client's acked baseline (choice 146); what was left was ids: a player's `u32` id is now its seat in a byte, an
+      enemy's `u16` id the step from the one before it in the list in a byte (escapes for anything else; protocol
+      `m5.1`, the hash bumped, both ends changed together). The receiver's own movement state still goes as exact
+      floats, so prediction and reconciliation are unchanged. The one-second spike was belt states: walking into the
+      factory brought up to ~10.5 KB of whole rings into one second (a temporary per-second, per-kind log on the
+      server showed it: `BeltStateEvent=10575` of a 16.8 KB second); now at most 64 letters of segments come into a
+      client's interest a look (every 0.5 s), the nearest first, and a segment not yet sent stays out of interest
+      (none of its events go) until a look sends it. A compile now lets into interest only the segments it changed
+      (whose whole state is among its events), not every segment the carrier has walked near since the last look.
+      - bench (Release, 8 clients, factory, 40 raiders), bytes a client: snapshot **3928 → 2980 B/s** (31.4 → 23.8
+        kbps), in all **5590 → 4642 B/s** (44.7 → 37.1 kbps); every other kind unchanged (BeltItemMoved 671, BeltState
+        322, ContainerState 226, BeltChecksum 199 B/s).
+      - `loadtest --short` (Debug, box): worst client's mean down **40.5–41.7 → 32.5–35.9 kbps** (≤ 40), busiest second
+        **94.7–159 → 66–70 kbps** (≤ 80) over five runs with the fix. Left of the busiest second: the Intake's whole
+        state on an opening (~2.6 KB) and a compile's changed segments after a raider breaks a belt.
+      - Tests: `CodecTests.ASnapshotDeltaCodedAgainstAnAckedOne_CarriesOnlyWhatChanged` (the sizes, and the escapes),
+        `BeltInterestTests.ManyRingsComingNearAtOnce_GoWholeOverSeveralLooks_EachBeforeAnyOfItsEvents` (fails without
+        the budget).
+
 ## How to build and check
 
 See "Commands" at the bottom (filled in as the tooling lands).
@@ -5451,6 +5479,20 @@ See "Commands" at the bottom (filled in as the tooling lands).
 
  layout is where it starts, as
     the empty string was). (c) The snapshot baselines' dictionaries are taken from those that fall off the ring.
+
+199. **N26: ids in the snapshot in a byte.** A player's id is its seat (`EntityClass.Player`, counter < 255) in one
+    byte, 255 and the whole `u32` otherwise; an enemy's is the step from the previous enemy of the list (the world's
+    list goes by spawn order) in one byte, 0 and the `u16` otherwise. Chosen over a coarser quantisation (it would
+    change how raiders move on screen) and over a delta of the receiver's own state (it must stay exact, and the ids
+    alone met the target): −24 B a snapshot (−950 B/s a client in the bench).
+
+200. **N26: whole belt states into interest at most 64 letters a look, the nearest first.** A segment come within 150 m
+    and not yet sent stays out of the client's interest (none of its moves, adds or checksums go) until a look sends it
+    whole, so it is never seen half; the nearest go first, so what is drawn with its letters (within 60 m, doc 07 §5)
+    comes at once and only far rings, drawn as a busy band, wait. 64 letters (~1 KB) a look keeps the worst second
+    under 80 kbps beside a 24 kbps snapshot; a whole factory (~3000 letters in range) then takes ~25 s to come in. A
+    compile lets into interest only the segments it changed (`BeltSegment.ChangedIn`), as their state is among its
+    events; before, any segment walked near since the last look was let in without its state.
 
 ## Commands
 

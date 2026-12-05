@@ -115,6 +115,8 @@ namespace PerformativeMail.Sim.Automation
         public uint NextInsertTick;
         /// <summary>The lane the next item put on at the head goes to.</summary>
         public byte NextLane;
+        /// <summary>The <see cref="BeltNetwork.Compiles"/> that made it new or changed it (its whole state went out then); -1: none.</summary>
+        public int ChangedIn = -1;
 
         /// <summary>A splitter: the segments it hands on to, front, left, right; the next to try.</summary>
         public readonly List<BeltSegment> Outs = new List<BeltSegment>();
@@ -622,7 +624,11 @@ namespace PerformativeMail.Sim.Automation
                     SetFrontier(frontier, it.Lane, it.Pos - it.Length);
                 }
                 ItemCount += s.Items.Count;
-                if (changed != null && (!oldKeys.TryGetValue(s.Head, out var key) || key != Key(s))) changed.Add(s);
+                if (changed != null && (!oldKeys.TryGetValue(s.Head, out var key) || key != Key(s)))
+                {
+                    s.ChangedIn = Compiles;
+                    changed.Add(s);
+                }
             }
             Version++;
             return true;

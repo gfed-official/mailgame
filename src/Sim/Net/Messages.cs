@@ -37,7 +37,7 @@ namespace PerformativeMail.Sim.Net
         /// changes the protocol hash and makes old builds fail the connect check (doc 06 §2).
         /// </summary>
         private const string Schema =
-            "m4.10;MailForecast:u8 shift,u16 n,{u16 kind,u8 district,u16 count};m4.9;Driver:+u8 toPort,u16 portX,u16 portY;m4.8;tile x,y u16 in requests, events and the welcome's constructs (the Large Island is 260 wide);m4.7;Player:+u8 look with the kit;Summary:+u8 n,{u16 dest,u16 count};Global:+mode in the flags (practice 4, daily 8),u16 dailyDay,u16 events;" +
+            "m5.1;Snapshot:player id a seat byte,enemy id a step byte;m4.10;MailForecast:u8 shift,u16 n,{u16 kind,u8 district,u16 count};m4.9;Driver:+u8 toPort,u16 portX,u16 portY;m4.8;tile x,y u16 in requests, events and the welcome's constructs (the Large Island is 260 wide);m4.7;Player:+u8 look with the kit;Summary:+u8 n,{u16 dest,u16 count};Global:+mode in the flags (practice 4, daily 8),u16 dailyDay,u16 events;" +
             "Hello:u32 hash,str name,u8 playtest,u8 startShift,u64 account,u8 rank,u32 startWallet;Playtest:noTimer,atMailbox,noQuota,raidNow,packages,materials,allStamps;" +
             "Inputs:u8 n,u16 ack,u16 enemyAck,u32 firstSeq,u16 view,{i8 mx,i8 mz,u16 yaw,u8 buttons,u8 held};" +
             "Buttons:sprint,jump,interact,attack,alt;" +
@@ -49,8 +49,8 @@ namespace PerformativeMail.Sim.Net
             "u16 constructs,{u8 building,u8 x,u8 y,u8 rot,u16 hp,u32 container,u8 nf,{u16 filter}},u8 vehicles,{u32 id,u8 def,f32 x,f32 z,f32 heading,u32 cargo,u32 rider};" +
             "Reject:u8 reason;" +
             "Snapshot:u32 tick,u32 ack,u8 flags,[own:f32 x,f32 y,f32 z,f32 vy,u8 moveflags,f32 speed,f32 fatigue,f32 hp,[riding:u8 ride,f32 rideSpeed,f32 headX,f32 headZ]]," +
-            "u16 playerBase,u8 n,{u32 id,u8 mask,[i8 dx,i8 dy,i8 dz],[i32 xcm,i16 ycm,i32 zcm],[u16 yaw],[u8 held,u8 tool],[u8 flags],[u8 hp],[u8 ride,u8 heading],[u8 kit]}," +
-            "[enemies:u16 enemyBase,u8 n,{u16 id,u8 mask,[u8 kindMegaState],[i8 dx,i8 dz],[u16 x2cm,u16 z2cm],[u8 yaw],[u8 hp]}],[global],[npcVehicles:u8 n,{u32 id,i32 xcm,i32 zcm,u8 heading}];" +
+            "u16 playerBase,u8 n,{u8 seat|255 u32 id,u8 mask,[i8 dx,i8 dy,i8 dz],[i32 xcm,i16 ycm,i32 zcm],[u16 yaw],[u8 held,u8 tool],[u8 flags],[u8 hp],[u8 ride,u8 heading],[u8 kit]}," +
+            "[enemies:u16 enemyBase,u8 n,{u8 idStep|0 u16 id,u8 mask,[u8 kindMegaState],[i8 dx,i8 dz],[u16 x2cm,u16 z2cm],[u8 yaw],[u8 hp]}],[global],[npcVehicles:u8 n,{u32 id,i32 xcm,i32 zcm,u8 heading}];" +
             "MoveFlags:grounded,winded,dead,becalmed,riding,jumpHeld,airJumped;PlayerFlags:ready,protected,away;PlayerHp:0 dead,1..255;SnapFlags:own,global,enemies,npcVehicles;" +
             "Global:u8 shift,u8 phase,u32 end,i32 quota,i32 earnings,i32 wallet,u8 complaint,u16 backlog,u16 deliveries,u16 misdeliveries,u8 outcome,u32 host,u8 raid,i8 raidEdgeA,i8 raidEdgeB,u8 playtest,u16 poHp,u8 stamps,u8 events,u8 eventStreet;GlobalPlaytest:clockStopped,quotaWaived;" +
             "Events:u16 n,{u8 type,...};" +
@@ -77,7 +77,7 @@ namespace PerformativeMail.Sim.Net
             "Results:u8 outcome,u8 shifts,u8 firstShift,u8 lastShift,u8 quotaWaived,i32 earned,i32 score,i32 deliveries,i32 misdeliveries,i32 constructsLost,u8 n,{u32 id,u16 deliveries,u16 misdeliveries,i32 earned,i32 xp,u16 kills,u16 built,i32 damage};" +
             "Entry:u32 id,u8 x,u8 y,u8 w,u8 h,u8 rot,u8 kind,u16 def,(mail:u32 addr,u8 unit,u16 n,{u32 id,u16 value,u8 spawn,u8 deadline,u8 flags,[priority:u32 due]}|item:i32 count);ContainerState:u32 id,u16 def,u8 extraRows,u32 version,u32 hash,u16 n,{entry};Forecast:u8 shift,u16 n,{u16 street,u16 count};RunEvent:u8 event,u8 shift,u8 stage,u8 street,i32 amount;RunEventStages:fired,ended,paid,fizzled,coming";
 
-        /// <summary>The newest schema step ("m4.10"): the protocol version a person reads; the hash is what is checked.</summary>
+        /// <summary>The newest schema step ("m5.1"): the protocol version a person reads; the hash is what is checked.</summary>
         public static string Version => Schema.Substring(0, Schema.IndexOf(';'));
 
         /// <summary>32-bit hash of the message schema plus the content data hash.</summary>
@@ -604,10 +604,11 @@ namespace PerformativeMail.Sim.Net
             {
                 w.U16(EnemyBase != null ? (ushort)EnemyBaseTick : (ushort)0);
                 w.U8((byte)Enemies.Count);
+                ushort prev = 0;
                 foreach (var e in Enemies)
                 {
                     var q = Quantise(e);
-                    SnapshotDelta.WriteEnemy(w, q, EnemyBase != null && EnemyBase.TryGetValue(q.Id, out var b) ? b : null);
+                    SnapshotDelta.WriteEnemy(w, q, EnemyBase != null && EnemyBase.TryGetValue(q.Id, out var b) ? b : null, ref prev);
                 }
             }
             if (HasGlobal) GlobalCodec.Write(w, Global);
@@ -660,9 +661,10 @@ namespace PerformativeMail.Sim.Net
                 IReadOnlyDictionary<ushort, EnemyQ>? enemies = null;
                 if (m.EnemyBaseTick != 0 && (baselines == null || !baselines.TryEnemies(m.EnemyBaseTick, out enemies))) m.Undecodable = true;
                 n = r.U8();
+                ushort prev = 0;
                 for (int i = 0; i < n; i++)
                 {
-                    if (!SnapshotDelta.ReadEnemy(r, enemies, out var q)) m.Undecodable = true;
+                    if (!SnapshotDelta.ReadEnemy(r, enemies, ref prev, out var q)) m.Undecodable = true;
                     m.EnemiesQ.Add(q);
                     m.Enemies.Add(Of(q));
                 }

@@ -130,8 +130,8 @@ namespace PerformativeMail.Server
             // state is among them already: a compile sends every changed segment).
             if (World.Belts.Compiles != _lookedAtCompiles)
             {
+                foreach (var c in _clientList) if (c.Player != null) LookAtBelts(c, BeltLook.Compiled);
                 _lookedAtCompiles = World.Belts.Compiles;
-                foreach (var c in _clientList) if (c.Player != null) LookAtBelts(c, entering: false);
             }
             RouteEvents();
             Profile?.Mark(ServerTickProfile.Part.Events);
@@ -317,7 +317,7 @@ namespace PerformativeMail.Server
             welcome.Write(_writer);
             Send(client, NetChannel.Bulk);
             // What of the belts is in their interest is known before the segments go out whole: only those go (doc 06 §4.1).
-            LookAtBelts(client, entering: false);
+            LookAtBelts(client, BeltLook.Join);
             World.SendBeltStates(player.Id);
             World.SendPipeStates(player.Id);
             World.SendVehicleFuel(player.Id);
@@ -403,6 +403,23 @@ namespace PerformativeMail.Server
         /// <summary>Doc 06 §4.1: "entities within 150 m of its player"; "interest updates are evaluated every 0.5 s per client".</summary>
         public const float InterestMetres = 150f;
         private const int InterestEveryTicks = 15;
+        /// <summary>
+        /// Letters of segments come within a client's interest sent whole at one look, at most (design choice 200):
+        /// walking into a factory sends its rings over a few looks, the nearest first, not ~10 KB in one second.
+        /// At least one segment goes each look; the rest stay out of interest (none of their events go) until a
+        /// later look sends them.
+        /// </summary>
+        private const int BeltEnterItemsPerLook = 64;
+
+        private enum BeltLook
+        {
+            /// <summary>Every half second: a segment come within interest goes whole, within <see cref="BeltEnterItemsPerLook"/>.</summary>
+            Enter,
+            /// <summary>The join: every segment within it goes whole right after (<see cref="SimWorld.SendBeltStates"/>).</summary>
+            Join,
+            /// <summary>After a compile: only a changed segment (its whole state is among the compile's events) comes in.</summary>
+            Compiled,
+        }
         /// <summary>Each segment's ground box, kept until the belts are compiled again.</summary>
         private readonly List<(int Head, float X0, float Z0, float X1, float Z1)> _beltBoxes = new List<(int, float, float, float, float)>();
         private int _beltBoxesCompile = -1;
@@ -412,7 +429,7 @@ namespace PerformativeMail.Server
         private void UpdateBeltInterest()
         {
             foreach (var c in _clientList)
-                if (c.Player != null) LookAtBelts(c, entering: true);
+                if (c.Player != null) LookAtBelts(c, BeltLook.Enter);
         }
 
         /// <summary>
@@ -421,7 +438,7 @@ namespace PerformativeMail.Server
         /// LaneState full send"); one gone out of it is left as the client last saw it, and it is drawn far
         /// (doc 07 §5) long before it is out. Only what goes over the wire changes; the client's belts work as before.
         /// </summary>
-        private void LookAtBelts(Client c, bool entering)
+        private void LookAtBelts(Client c, BeltLook look)
         {
             var belts = World.Belts;
             var map = World.Map;
@@ -445,15 +462,36 @@ namespace PerformativeMail.Server
                 }
             }
             float px = c.Player.Move.X, pz = c.Player.Move.Z;
+            _entering.Clear();
             for (int i = 0; i < _beltBoxes.Count; i++)
             {
                 var (head, x0, z0, x1, z1) = _beltBoxes[i];
                 float dx = Math.Max(0f, Math.Max(x0 - px, px - x1)), dz = Math.Max(0f, Math.Max(z0 - pz, pz - z1));
-                bool inside = dx * dx + dz * dz <= InterestMetres * InterestMetres;
-                if (inside && !c.BeltInterest[head] && entering) World.SendBeltState(belts.Segments[i], c.Player.Id);
+                float d2 = dx * dx + dz * dz;
+                bool inside = d2 <= InterestMetres * InterestMetres;
+                if (inside && !c.BeltInterest[head])
+                {
+                    if (look == BeltLook.Compiled) inside = belts.Segments[i].ChangedIn > _lookedAtCompiles;
+                    // Sent below, the nearest first, as many as the budget takes.
+                    else if (look == BeltLook.Enter) { _entering.Add((d2, i)); inside = false; }
+                }
                 c.BeltInterest[head] = inside;
             }
+            if (_entering.Count == 0) return;
+            _entering.Sort(NearerFirst);
+            int budget = BeltEnterItemsPerLook;
+            foreach (var (_, i) in _entering)
+            {
+                if (budget <= 0) break;
+                var seg = belts.Segments[i];
+                budget -= Math.Max(1, seg.Items.Count);
+                World.SendBeltState(seg, c.Player.Id);
+                c.BeltInterest[seg.Head] = true;
+            }
         }
+
+        private readonly List<(float D2, int Segment)> _entering = new List<(float, int)>();
+        private static readonly Comparison<(float D2, int Segment)> NearerFirst = (a, b) => a.D2 != b.D2 ? a.D2.CompareTo(b.D2) : a.Segment.CompareTo(b.Segment);
 
         /// <summary>Whether a belt event is for this client: a segment's (by its head) only while it is within the client's interest.</summary>
         private static bool BeltEventFor(Client c, SimEvent ev, int cols)

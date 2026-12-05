@@ -689,7 +689,8 @@ namespace PerformativeMail.Net.Tests
             next.Enemies.Add(new EnemySnap { Id = 9, Kind = 1, X = 5f, Z = 6f, Yaw = 0f, Hp = 255 });
             var w2 = new NetWriter();
             next.Write(w2);
-            int header = 1 + 4 + 4 + 1, player = 4 + 1 + 3 + 2, enemies = 2 + 1 + (2 + 1 + 2) + (2 + 1) + (2 + 1 + 1 + 4 + 1 + 1);
+            // A player's id is its seat in a byte, an enemy's the step from the one before it in a byte (design choice 199).
+            int header = 1 + 4 + 4 + 1, player = 1 + 1 + 3 + 2, enemies = 2 + 1 + (1 + 1 + 2) + (1 + 1) + (1 + 1 + 1 + 4 + 1 + 1);
             Assert.Equal(header + 2 + 1 + player + enemies, w2.ToArray().Length);
             var back = SnapshotMsg.Read(Body(w2, MsgType.Snapshot), kept);
             Assert.False(back.Undecodable);
@@ -708,6 +709,17 @@ namespace PerformativeMail.Net.Tests
             // Against a baseline the reader does not have, nothing of it may be used.
             Assert.True(SnapshotMsg.Read(Body(w2, MsgType.Snapshot), new Kept()).Undecodable);
             Assert.True(SnapshotMsg.Read(Body(w2, MsgType.Snapshot)).Undecodable);
+
+            // What does not fit a byte goes whole: an id that is not a seat, enemy ids out of order or far apart.
+            var odd = new SnapshotMsg { Tick = 108, HasEnemies = true };
+            odd.Players.Add(new PlayerSnap { Id = new EntityId(EntityClass.Player, 300), X = 1f });
+            odd.Players.Add(new PlayerSnap { Id = new EntityId(EntityClass.Vehicle, 2), X = 2f });
+            foreach (ushort id in new ushort[] { 9, 3, 1000, 1001, 65535, 0 }) odd.Enemies.Add(new EnemySnap { Id = id, X = id % 100, Hp = 1 });
+            var w3 = new NetWriter();
+            odd.Write(w3);
+            var oddBack = SnapshotMsg.Read(Body(w3, MsgType.Snapshot));
+            Assert.Equal(odd.Players.Select(p => p.Id), oddBack.Players.Select(p => p.Id));
+            Assert.Equal(odd.Enemies.Select(e => e.Id), oddBack.Enemies.Select(e => e.Id));
         }
 
         [Fact]
