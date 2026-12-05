@@ -136,16 +136,27 @@ namespace PerformativeMail.Sim.Content
                 return text;
             }
 
+            // The definitions of the files, in order: each parsed (null: refused, its error said), then kept if its id is new.
+            List<T> LoadAll<T>(IEnumerable<string> files, Dictionary<string, T> byId, Func<T, string> idOf, Func<JsonCtx, JsonElement, int, T?> parse) where T : class
+            {
+                var list = new List<T>();
+                foreach (string file in files)
+                {
+                    var ctx = new JsonCtx(file, errorList);
+                    foreach (var e in ReadArray(ctx, Read(file)))
+                        if (parse(ctx, e, list.Count) is { } def && AddUnique(ctx, byId, idOf(def), def)) list.Add(def);
+                }
+                return list;
+            }
+
             // --- destination types -------------------------------------------------------------
             {
-                var ctx = new JsonCtx("mail/destinations.json", errors);
-                var list = new List<DestinationTypeDef>();
-                foreach (var e in ReadArray(ctx, Read(ctx.File)))
+                var list = LoadAll(new[] { "mail/destinations.json" }, db._destTypesById, d => d.Id, (ctx, e, index) =>
                 {
                     var def = new DestinationTypeDef
                     {
                         Id = J.Str(ctx, e, "id"),
-                        Index = (byte)list.Count,
+                        Index = (byte)index,
                         InsertRate = (float)J.Num(ctx, e, "insertRate"),
                         ManualInsertHold = (float)J.Num(ctx, e, "manualInsertHold"),
                         MaxAutomatedFeeders = J.Int(ctx, e, "maxAutomatedFeeders", 1),
@@ -154,23 +165,20 @@ namespace PerformativeMail.Sim.Content
                     };
                     if (def.InsertRate <= 0) ctx.Error($"'{def.Id}': insertRate must be > 0");
                     if (def.ManualInsertHold < 0) ctx.Error($"'{def.Id}': manualInsertHold must be >= 0");
-                    if (!AddUnique(ctx, db._destTypesById, def.Id, def)) continue;
-                    list.Add(def);
-                }
+                    return def;
+                });
                 db.DestinationTypes = list;
             }
 
             // --- mail kinds ----------------------------------------------------------------------
             {
-                var ctx = new JsonCtx("mail/kinds.json", errors);
-                var list = new List<MailKindDef>();
-                foreach (var e in ReadArray(ctx, Read(ctx.File)))
+                var list = LoadAll(new[] { "mail/kinds.json" }, db._mailKindsById, d => d.Id, (ctx, e, index) =>
                 {
                     int[] grid = J.IntArray(ctx, e, "grid", 2);
                     var def = new MailKindDef
                     {
                         Id = J.Str(ctx, e, "id"),
-                        Index = (ushort)list.Count,
+                        Index = (ushort)index,
                         Name = J.Str(ctx, e, "name"),
                         GridW = grid[0],
                         GridH = grid[1],
@@ -192,17 +200,14 @@ namespace PerformativeMail.Sim.Content
                     foreach (string dest in def.AcceptedBy)
                         if (!db._destTypesById.ContainsKey(dest))
                             ctx.Error($"'{def.Id}': acceptedBy references unknown destination type '{dest}'");
-                    if (!AddUnique(ctx, db._mailKindsById, def.Id, def)) continue;
-                    list.Add(def);
-                }
+                    return def;
+                });
                 db.MailKinds = list;
             }
 
             // --- containers and items ------------------------------------------------------------
             {
-                var ctx = new JsonCtx("items/containers.json", errors);
-                var list = new List<ContainerDef>();
-                foreach (var e in ReadArray(ctx, Read(ctx.File)))
+                var list = LoadAll(new[] { "items/containers.json" }, db._containersById, d => d.Id, (ctx, e, index) =>
                 {
                     int[] grid = J.IntArray(ctx, e, "grid", 2);
                     var reserved = new List<(int X, int Y)>();
@@ -220,7 +225,7 @@ namespace PerformativeMail.Sim.Content
                         HandCarried = J.Bool(ctx, e, "handCarried", false),
                         ReservedCells = reserved,
                         Id = J.Str(ctx, e, "id"),
-                        Index = (ushort)list.Count,
+                        Index = (ushort)index,
                         Cols = grid[0],
                         Rows = grid[1],
                         View = J.Str(ctx, e, "view", grid[0] * grid[1] > 160 ? "manifest" : "grid"),
@@ -229,9 +234,8 @@ namespace PerformativeMail.Sim.Content
                     };
                     if (def.Cols <= 0 || def.Rows <= 0 || def.Cols > 255 || def.Rows > 255)
                         ctx.Error($"'{def.Id}': grid sizes must be in 1..255");
-                    if (!AddUnique(ctx, db._containersById, def.Id, def)) continue;
-                    list.Add(def);
-                }
+                    return def;
+                });
                 db.Containers = list;
             }
             {
@@ -482,126 +486,120 @@ namespace PerformativeMail.Sim.Content
 
             // --- enemies and waves ---------------------------------------------------------------
             {
-                var list = new List<EnemyDef>();
-                foreach (string file in source.ListJson("enemies"))
+                var list = LoadAll(source.ListJson("enemies"), db._enemiesById, d => d.Id, (ctx, e, index) =>
                 {
-                    var ctx = new JsonCtx(file, errors);
-                    foreach (var e in ReadArray(ctx, Read(file)))
+                    int[] coins = J.Has(e, "coins") ? J.IntArray(ctx, e, "coins", 2) : new int[2];
+                    var drops = new List<EnemyDrop>();
+                    string id = J.Str(ctx, e, "id");
+                    if (e.TryGetProperty("drops", out var dropsEl) && dropsEl.ValueKind == JsonValueKind.Array)
                     {
-                        int[] coins = J.Has(e, "coins") ? J.IntArray(ctx, e, "coins", 2) : new int[2];
-                        var drops = new List<EnemyDrop>();
-                        string id = J.Str(ctx, e, "id");
-                        if (e.TryGetProperty("drops", out var dropsEl) && dropsEl.ValueKind == JsonValueKind.Array)
+                        foreach (var d in dropsEl.EnumerateArray())
                         {
-                            foreach (var d in dropsEl.EnumerateArray())
-                            {
-                                if (d.ValueKind != JsonValueKind.Object) { ctx.Error($"'{id}': drops must be objects"); continue; }
-                                string item = J.Str(ctx, d, "item");
-                                double chance = J.Num(ctx, d, "chance");
-                                int count = J.Int(ctx, d, "count", 1);
-                                if (!db._itemsById.TryGetValue(item, out var itemDef)) { ctx.Error($"'{id}': drop references unknown item '{item}'"); continue; }
-                                if (chance < 0 || chance > 1) ctx.Error($"'{id}': drop chance of '{item}' must be in 0..1");
-                                if (count < 1 || count > 255) ctx.Error($"'{id}': drop count of '{item}' must be in 1..255");
-                                drops.Add(new EnemyDrop(itemDef, (int)Math.Round(chance * 1000), count));
-                            }
+                            if (d.ValueKind != JsonValueKind.Object) { ctx.Error($"'{id}': drops must be objects"); continue; }
+                            string item = J.Str(ctx, d, "item");
+                            double chance = J.Num(ctx, d, "chance");
+                            int count = J.Int(ctx, d, "count", 1);
+                            if (!db._itemsById.TryGetValue(item, out var itemDef)) { ctx.Error($"'{id}': drop references unknown item '{item}'"); continue; }
+                            if (chance < 0 || chance > 1) ctx.Error($"'{id}': drop chance of '{item}' must be in 0..1");
+                            if (count < 1 || count > 255) ctx.Error($"'{id}': drop count of '{item}' must be in 1..255");
+                            drops.Add(new EnemyDrop(itemDef, (int)Math.Round(chance * 1000), count));
                         }
-                        var traits = EnemyTraits.None;
-                        foreach (string t in J.StrArray(ctx, e, "traits", optional: true))
-                        {
-                            int bit = Array.IndexOf(EnemyDef.TraitNames, t);
-                            if (bit < 0) ctx.Error($"'{id}': unknown trait '{t}' (the set is {string.Join(", ", EnemyDef.TraitNames)})");
-                            else traits |= (EnemyTraits)(1 << bit);
-                        }
-                        var priority = new List<EnemyTarget>();
-                        foreach (string t in J.StrArray(ctx, e, "targetPriority", optional: true))
-                        {
-                            int k = Array.IndexOf(EnemyDef.TargetNames, t);
-                            if (k < 0) ctx.Error($"'{id}': unknown target '{t}' in targetPriority (the set is {string.Join(", ", EnemyDef.TargetNames)})");
-                            else if (priority.Contains((EnemyTarget)k)) ctx.Error($"'{id}': '{t}' is twice in targetPriority");
-                            else priority.Add((EnemyTarget)k);
-                        }
-                        if (priority.Count == 0) priority.Add(EnemyTarget.Player);
-                        float keepDistance = 0f, blastRadius = 0f, structureDamage = 0f, provokeRange = 0f, provokeSeconds = 0f, altitude = 0f, bombRadius = 0f, pickaxeMult = 1f;
-                        if (e.TryGetProperty("traitParams", out var traitParams))
-                        {
-                            if (traitParams.ValueKind != JsonValueKind.Object) ctx.Error($"'{id}': traitParams must be an object");
-                            else
-                            {
-                                foreach (var param in traitParams.EnumerateObject())
-                                    if (Array.IndexOf(TraitParamNames, param.Name) < 0) ctx.Error($"'{id}': unknown trait param '{param.Name}'");
-                                keepDistance = (float)J.Num(ctx, traitParams, "keepDistance", 0);
-                                blastRadius = (float)J.Num(ctx, traitParams, "blastRadius", 0);
-                                structureDamage = (float)J.Num(ctx, traitParams, "structureDamage", 0);
-                                provokeRange = (float)J.Num(ctx, traitParams, "provokeRange", 0);
-                                provokeSeconds = (float)J.Num(ctx, traitParams, "provokeSeconds", 0);
-                                altitude = (float)J.Num(ctx, traitParams, "altitude", 0);
-                                bombRadius = (float)J.Num(ctx, traitParams, "bombRadius", 0);
-                                pickaxeMult = (float)J.Num(ctx, traitParams, "pickaxeMult", 1);
-                            }
-                        }
-                        var def = new EnemyDef
-                        {
-                            Traits = traits,
-                            TargetPriority = priority,
-                            KeepDistance = keepDistance,
-                            BlastRadius = blastRadius,
-                            StructureDamage = structureDamage,
-                            ProvokeRange = provokeRange,
-                            ProvokeSeconds = provokeSeconds,
-                            Altitude = altitude,
-                            BombRadius = bombRadius,
-                            PickaxeMult = pickaxeMult,
-                            Id = id,
-                            Index = (byte)list.Count,
-                            Name = J.Str(ctx, e, "name"),
-                            Hp = (float)J.Num(ctx, e, "hp"),
-                            Damage = (float)J.Num(ctx, e, "damage"),
-                            AttackRate = (float)J.Num(ctx, e, "attackRate"),
-                            AttackRange = (float)J.Num(ctx, e, "attackRange"),
-                            Speed = (float)J.Num(ctx, e, "speed"),
-                            AggroRange = (float)J.Num(ctx, e, "aggroRange", 15),
-                            Radius = (float)J.Num(ctx, e, "radius", 0.4),
-                            Scale = (float)J.Num(ctx, e, "scale", 1),
-                            Cost = J.Int(ctx, e, "cost"),
-                            UnlockShift = J.Int(ctx, e, "unlockShift", 1),
-                            CoinsMin = coins[0],
-                            CoinsMax = coins[1],
-                            Drops = drops,
-                        };
-                        if (def.Hp <= 0) ctx.Error($"'{def.Id}': hp must be > 0");
-                        if (def.Damage < 0) ctx.Error($"'{def.Id}': damage must be >= 0");
-                        if (def.AttackRate <= 0) ctx.Error($"'{def.Id}': attackRate must be > 0");
-                        if (def.AttackRange <= 0) ctx.Error($"'{def.Id}': attackRange must be > 0");
-                        if (def.Speed <= 0) ctx.Error($"'{def.Id}': speed must be > 0");
-                        if (def.Radius <= 0 || def.Radius > WorldMap.WalkerReach)
-                            ctx.Error($"'{def.Id}': radius must be in (0, {WorldMap.WalkerReach}] (the widest body the props are indexed for)");
-                        if (def.Scale <= 0) ctx.Error($"'{def.Id}': scale must be > 0");
-                        if (def.Cost <= 0) ctx.Error($"'{def.Id}': cost must be > 0");
-                        // Doc 05 §2 Archer: "Ranged 15 m. Keeps 10 m distance".
-                        if (def.Ranged && (def.KeepDistance <= 0 || def.KeepDistance >= def.AttackRange))
-                            ctx.Error($"'{def.Id}': a ranged enemy needs traitParams.keepDistance in (0, attackRange)");
-                        if (!def.Ranged && def.KeepDistance != 0) ctx.Error($"'{def.Id}': keepDistance is for a ranged enemy");
-                        // Doc 05 §2 Wall Breaker: "150 to walls/gates/belts, 20 otherwise; explodes (r = 1.5 m)".
-                        if (def.Suicide != (def.BlastRadius > 0f) || def.Suicide != (def.StructureDamage > 0f))
-                            ctx.Error($"'{def.Id}': a suicide enemy, and only one, has traitParams.blastRadius and traitParams.structureDamage > 0");
-                        // Doc 05 §2 Giant: "Ignores players unless attacked by one within 5 m for 3 s".
-                        if (def.Siege != (def.ProvokeRange > 0f) || def.Siege != (def.ProvokeSeconds > 0f))
-                            ctx.Error($"'{def.Id}': a siege enemy, and only one, has traitParams.provokeRange and traitParams.provokeSeconds > 0");
-                        // Doc 05 §2 Balloon: "30 AoE r=2 m … Airborne (6 m)".
-                        if (def.Airborne != (def.Altitude > 0f) || def.Airborne != (def.BombRadius > 0f))
-                            ctx.Error($"'{def.Id}': an airborne enemy, and only one, has traitParams.altitude and traitParams.bombRadius > 0");
-                        // Only those that walk up and strike go for the Post Office.
-                        if (priority.Contains(EnemyTarget.PostOffice) && (def.Ranged || def.Suicide || def.Airborne))
-                            ctx.Error($"'{def.Id}': a ranged, suicide or airborne enemy cannot have 'po' in its targetPriority");
-                        if (def.PickaxeMult < 1f) ctx.Error($"'{def.Id}': traitParams.pickaxeMult must be at least 1");
-                        if (def.AggroRange < def.AttackRange) ctx.Error($"'{def.Id}': aggroRange must be at least its attackRange");
-                        if (def.CoinsMin < 0 || def.CoinsMax < def.CoinsMin) ctx.Error($"'{def.Id}': coins must be [min, max] with 0 <= min <= max");
-                        // The snapshot packs the kind into four bits.
-                        if (list.Count >= 16) { ctx.Error($"'{def.Id}': more than 16 enemy kinds"); continue; }
-                        if (!AddUnique(ctx, db._enemiesById, def.Id, def)) continue;
-                        list.Add(def);
                     }
-                }
+                    var traits = EnemyTraits.None;
+                    foreach (string t in J.StrArray(ctx, e, "traits", optional: true))
+                    {
+                        int bit = Array.IndexOf(EnemyDef.TraitNames, t);
+                        if (bit < 0) ctx.Error($"'{id}': unknown trait '{t}' (the set is {string.Join(", ", EnemyDef.TraitNames)})");
+                        else traits |= (EnemyTraits)(1 << bit);
+                    }
+                    var priority = new List<EnemyTarget>();
+                    foreach (string t in J.StrArray(ctx, e, "targetPriority", optional: true))
+                    {
+                        int k = Array.IndexOf(EnemyDef.TargetNames, t);
+                        if (k < 0) ctx.Error($"'{id}': unknown target '{t}' in targetPriority (the set is {string.Join(", ", EnemyDef.TargetNames)})");
+                        else if (priority.Contains((EnemyTarget)k)) ctx.Error($"'{id}': '{t}' is twice in targetPriority");
+                        else priority.Add((EnemyTarget)k);
+                    }
+                    if (priority.Count == 0) priority.Add(EnemyTarget.Player);
+                    float keepDistance = 0f, blastRadius = 0f, structureDamage = 0f, provokeRange = 0f, provokeSeconds = 0f, altitude = 0f, bombRadius = 0f, pickaxeMult = 1f;
+                    if (e.TryGetProperty("traitParams", out var traitParams))
+                    {
+                        if (traitParams.ValueKind != JsonValueKind.Object) ctx.Error($"'{id}': traitParams must be an object");
+                        else
+                        {
+                            foreach (var param in traitParams.EnumerateObject())
+                                if (Array.IndexOf(TraitParamNames, param.Name) < 0) ctx.Error($"'{id}': unknown trait param '{param.Name}'");
+                            keepDistance = (float)J.Num(ctx, traitParams, "keepDistance", 0);
+                            blastRadius = (float)J.Num(ctx, traitParams, "blastRadius", 0);
+                            structureDamage = (float)J.Num(ctx, traitParams, "structureDamage", 0);
+                            provokeRange = (float)J.Num(ctx, traitParams, "provokeRange", 0);
+                            provokeSeconds = (float)J.Num(ctx, traitParams, "provokeSeconds", 0);
+                            altitude = (float)J.Num(ctx, traitParams, "altitude", 0);
+                            bombRadius = (float)J.Num(ctx, traitParams, "bombRadius", 0);
+                            pickaxeMult = (float)J.Num(ctx, traitParams, "pickaxeMult", 1);
+                        }
+                    }
+                    var def = new EnemyDef
+                    {
+                        Traits = traits,
+                        TargetPriority = priority,
+                        KeepDistance = keepDistance,
+                        BlastRadius = blastRadius,
+                        StructureDamage = structureDamage,
+                        ProvokeRange = provokeRange,
+                        ProvokeSeconds = provokeSeconds,
+                        Altitude = altitude,
+                        BombRadius = bombRadius,
+                        PickaxeMult = pickaxeMult,
+                        Id = id,
+                        Index = (byte)index,
+                        Name = J.Str(ctx, e, "name"),
+                        Hp = (float)J.Num(ctx, e, "hp"),
+                        Damage = (float)J.Num(ctx, e, "damage"),
+                        AttackRate = (float)J.Num(ctx, e, "attackRate"),
+                        AttackRange = (float)J.Num(ctx, e, "attackRange"),
+                        Speed = (float)J.Num(ctx, e, "speed"),
+                        AggroRange = (float)J.Num(ctx, e, "aggroRange", 15),
+                        Radius = (float)J.Num(ctx, e, "radius", 0.4),
+                        Scale = (float)J.Num(ctx, e, "scale", 1),
+                        Cost = J.Int(ctx, e, "cost"),
+                        UnlockShift = J.Int(ctx, e, "unlockShift", 1),
+                        CoinsMin = coins[0],
+                        CoinsMax = coins[1],
+                        Drops = drops,
+                    };
+                    if (def.Hp <= 0) ctx.Error($"'{def.Id}': hp must be > 0");
+                    if (def.Damage < 0) ctx.Error($"'{def.Id}': damage must be >= 0");
+                    if (def.AttackRate <= 0) ctx.Error($"'{def.Id}': attackRate must be > 0");
+                    if (def.AttackRange <= 0) ctx.Error($"'{def.Id}': attackRange must be > 0");
+                    if (def.Speed <= 0) ctx.Error($"'{def.Id}': speed must be > 0");
+                    if (def.Radius <= 0 || def.Radius > WorldMap.WalkerReach)
+                        ctx.Error($"'{def.Id}': radius must be in (0, {WorldMap.WalkerReach}] (the widest body the props are indexed for)");
+                    if (def.Scale <= 0) ctx.Error($"'{def.Id}': scale must be > 0");
+                    if (def.Cost <= 0) ctx.Error($"'{def.Id}': cost must be > 0");
+                    // Doc 05 §2 Archer: "Ranged 15 m. Keeps 10 m distance".
+                    if (def.Ranged && (def.KeepDistance <= 0 || def.KeepDistance >= def.AttackRange))
+                        ctx.Error($"'{def.Id}': a ranged enemy needs traitParams.keepDistance in (0, attackRange)");
+                    if (!def.Ranged && def.KeepDistance != 0) ctx.Error($"'{def.Id}': keepDistance is for a ranged enemy");
+                    // Doc 05 §2 Wall Breaker: "150 to walls/gates/belts, 20 otherwise; explodes (r = 1.5 m)".
+                    if (def.Suicide != (def.BlastRadius > 0f) || def.Suicide != (def.StructureDamage > 0f))
+                        ctx.Error($"'{def.Id}': a suicide enemy, and only one, has traitParams.blastRadius and traitParams.structureDamage > 0");
+                    // Doc 05 §2 Giant: "Ignores players unless attacked by one within 5 m for 3 s".
+                    if (def.Siege != (def.ProvokeRange > 0f) || def.Siege != (def.ProvokeSeconds > 0f))
+                        ctx.Error($"'{def.Id}': a siege enemy, and only one, has traitParams.provokeRange and traitParams.provokeSeconds > 0");
+                    // Doc 05 §2 Balloon: "30 AoE r=2 m … Airborne (6 m)".
+                    if (def.Airborne != (def.Altitude > 0f) || def.Airborne != (def.BombRadius > 0f))
+                        ctx.Error($"'{def.Id}': an airborne enemy, and only one, has traitParams.altitude and traitParams.bombRadius > 0");
+                    // Only those that walk up and strike go for the Post Office.
+                    if (priority.Contains(EnemyTarget.PostOffice) && (def.Ranged || def.Suicide || def.Airborne))
+                        ctx.Error($"'{def.Id}': a ranged, suicide or airborne enemy cannot have 'po' in its targetPriority");
+                    if (def.PickaxeMult < 1f) ctx.Error($"'{def.Id}': traitParams.pickaxeMult must be at least 1");
+                    if (def.AggroRange < def.AttackRange) ctx.Error($"'{def.Id}': aggroRange must be at least its attackRange");
+                    if (def.CoinsMin < 0 || def.CoinsMax < def.CoinsMin) ctx.Error($"'{def.Id}': coins must be [min, max] with 0 <= min <= max");
+                    // The snapshot packs the kind into four bits.
+                    if (index >= 16) { ctx.Error($"'{def.Id}': more than 16 enemy kinds"); return null; }
+                    return def;
+                });
                 db.Enemies = list;
             }
             {
@@ -859,111 +857,99 @@ namespace PerformativeMail.Sim.Content
 
             // --- vehicles --------------------------------------------------------------------------
             {
-                var list = new List<VehicleDef>();
-                foreach (string file in source.ListJson("vehicles"))
+                var list = LoadAll(source.ListJson("vehicles"), db._vehiclesById, d => d.Id, (ctx, e, index) =>
                 {
-                    var ctx = new JsonCtx(file, errors);
-                    foreach (var e in ReadArray(ctx, Read(file)))
+                    string id = J.Str(ctx, e, "id");
+                    string cargoId = J.Str(ctx, e, "cargo");
+                    if (!db._containersById.TryGetValue(cargoId, out var cargo)) { ctx.Error($"'{id}': unknown cargo container '{cargoId}'"); return null; }
+                    var def = new VehicleDef
                     {
-                        string id = J.Str(ctx, e, "id");
-                        string cargoId = J.Str(ctx, e, "cargo");
-                        if (!db._containersById.TryGetValue(cargoId, out var cargo)) { ctx.Error($"'{id}': unknown cargo container '{cargoId}'"); continue; }
-                        var def = new VehicleDef
-                        {
-                            Id = id,
-                            Index = (byte)list.Count,
-                            Name = J.Str(ctx, e, "name"),
-                            Description = J.Str(ctx, e, "description", ""),
-                            Cargo = cargo,
-                            Seats = J.Int(ctx, e, "seats", 1),
-                            Hp = (float)J.Num(ctx, e, "hp"),
-                            RoadSpeed = (float)J.Num(ctx, e, "roadSpeed", 0),
-                            OffRoadSpeed = (float)J.Num(ctx, e, "offRoadSpeed", 0),
-                            WaterSpeed = (float)J.Num(ctx, e, "waterSpeed", 0),
-                            Acceleration = (float)J.Num(ctx, e, "acceleration"),
-                            Braking = (float)J.Num(ctx, e, "braking"),
-                            CoastDeceleration = (float)J.Num(ctx, e, "coastDeceleration"),
-                            TurnRate = (float)(J.Num(ctx, e, "turnRateDegrees") * Math.PI / 180.0),
-                            Radius = (float)J.Num(ctx, e, "radius"),
-                            Length = (float)J.Num(ctx, e, "length", 2.0 * J.Num(ctx, e, "radius")),
-                            FuelSecondsPerCan = (float)J.Num(ctx, e, "fuelSecondsPerCan", 0),
-                            TankSeconds = (float)J.Num(ctx, e, "tankSeconds", 0),
-                            LoadingFace = J.Bool(ctx, e, "loadingFace", false),
-                        };
-                        // The rider is the driver (doc 04 §3.1); a second seat waits for passengers and NPC drivers.
-                        if (def.Seats != 1 && def.Seats != 2) ctx.Error($"'{id}': seats must be 1 or 2");
-                        if (def.Length < 2f * def.Radius - 1e-4f || def.Length > 6f) ctx.Error($"'{id}': length must be in [2 x radius, 6]");
-                        if (def.FuelSecondsPerCan < 0f || (def.FuelSecondsPerCan > 0f ? def.TankSeconds < def.FuelSecondsPerCan : def.TankSeconds != 0f))
-                            ctx.Error($"'{id}': a vehicle that burns fuel has fuelSecondsPerCan > 0 and tankSeconds >= it; one that does not, neither");
-                        if (def.Hp <= 0f) ctx.Error($"'{id}': hp must be > 0");
-                        if (def.OnWater ? def.RoadSpeed != 0f || def.OffRoadSpeed != 0f : def.OffRoadSpeed <= 0f || def.RoadSpeed < def.OffRoadSpeed || def.WaterSpeed < 0f)
-                            ctx.Error($"'{id}': speeds must be 0 < offRoadSpeed <= roadSpeed, or a boat's waterSpeed > 0 alone");
-                        if (def.Acceleration <= 0f || def.Braking <= 0f || def.CoastDeceleration <= 0f) ctx.Error($"'{id}': acceleration, braking and coastDeceleration must be > 0");
-                        if (def.TurnRate <= 0f) ctx.Error($"'{id}': turnRateDegrees must be > 0");
-                        if (def.Radius <= 0f || def.Radius > 0.5f) ctx.Error($"'{id}': radius must be in (0, 0.5]");
-                        if (cargo.HandCarried) ctx.Error($"'{id}': its cargo '{cargoId}' is a hand-carried container");
-                        // The player's movement state names the ridden vehicle in a byte, 0 for none.
-                        if (list.Count >= byte.MaxValue - 1) { ctx.Error($"'{id}': too many vehicles"); continue; }
-                        if (!AddUnique(ctx, db._vehiclesById, def.Id, def)) continue;
-                        list.Add(def);
-                    }
-                }
+                        Id = id,
+                        Index = (byte)index,
+                        Name = J.Str(ctx, e, "name"),
+                        Description = J.Str(ctx, e, "description", ""),
+                        Cargo = cargo,
+                        Seats = J.Int(ctx, e, "seats", 1),
+                        Hp = (float)J.Num(ctx, e, "hp"),
+                        RoadSpeed = (float)J.Num(ctx, e, "roadSpeed", 0),
+                        OffRoadSpeed = (float)J.Num(ctx, e, "offRoadSpeed", 0),
+                        WaterSpeed = (float)J.Num(ctx, e, "waterSpeed", 0),
+                        Acceleration = (float)J.Num(ctx, e, "acceleration"),
+                        Braking = (float)J.Num(ctx, e, "braking"),
+                        CoastDeceleration = (float)J.Num(ctx, e, "coastDeceleration"),
+                        TurnRate = (float)(J.Num(ctx, e, "turnRateDegrees") * Math.PI / 180.0),
+                        Radius = (float)J.Num(ctx, e, "radius"),
+                        Length = (float)J.Num(ctx, e, "length", 2.0 * J.Num(ctx, e, "radius")),
+                        FuelSecondsPerCan = (float)J.Num(ctx, e, "fuelSecondsPerCan", 0),
+                        TankSeconds = (float)J.Num(ctx, e, "tankSeconds", 0),
+                        LoadingFace = J.Bool(ctx, e, "loadingFace", false),
+                    };
+                    // The rider is the driver (doc 04 §3.1); a second seat waits for passengers and NPC drivers.
+                    if (def.Seats != 1 && def.Seats != 2) ctx.Error($"'{id}': seats must be 1 or 2");
+                    if (def.Length < 2f * def.Radius - 1e-4f || def.Length > 6f) ctx.Error($"'{id}': length must be in [2 x radius, 6]");
+                    if (def.FuelSecondsPerCan < 0f || (def.FuelSecondsPerCan > 0f ? def.TankSeconds < def.FuelSecondsPerCan : def.TankSeconds != 0f))
+                        ctx.Error($"'{id}': a vehicle that burns fuel has fuelSecondsPerCan > 0 and tankSeconds >= it; one that does not, neither");
+                    if (def.Hp <= 0f) ctx.Error($"'{id}': hp must be > 0");
+                    if (def.OnWater ? def.RoadSpeed != 0f || def.OffRoadSpeed != 0f : def.OffRoadSpeed <= 0f || def.RoadSpeed < def.OffRoadSpeed || def.WaterSpeed < 0f)
+                        ctx.Error($"'{id}': speeds must be 0 < offRoadSpeed <= roadSpeed, or a boat's waterSpeed > 0 alone");
+                    if (def.Acceleration <= 0f || def.Braking <= 0f || def.CoastDeceleration <= 0f) ctx.Error($"'{id}': acceleration, braking and coastDeceleration must be > 0");
+                    if (def.TurnRate <= 0f) ctx.Error($"'{id}': turnRateDegrees must be > 0");
+                    if (def.Radius <= 0f || def.Radius > 0.5f) ctx.Error($"'{id}': radius must be in (0, 0.5]");
+                    if (cargo.HandCarried) ctx.Error($"'{id}': its cargo '{cargoId}' is a hand-carried container");
+                    // The player's movement state names the ridden vehicle in a byte, 0 for none.
+                    if (index >= byte.MaxValue - 1) { ctx.Error($"'{id}': too many vehicles"); return null; }
+                    return def;
+                });
                 db.Vehicles = list;
             }
 
             var kitBlueprints = new List<(KitDef Kit, string Blueprint, JsonCtx Ctx)>();
             // --- kits ----------------------------------------------------------------------------
             {
-                var list = new List<KitDef>();
-                foreach (string file in source.ListJson("kits"))
+                var list = LoadAll(source.ListJson("kits"), db._kitsById, d => d.Id, (ctx, e, index) =>
                 {
-                    var ctx = new JsonCtx(file, errors);
-                    foreach (var e in ReadArray(ctx, Read(file)))
+                    string id = J.Str(ctx, e, "id");
+                    List<KitStack> Stacks(string key)
                     {
-                        string id = J.Str(ctx, e, "id");
-                        List<KitStack> Stacks(string key)
+                        var stacks = new List<KitStack>();
+                        if (!e.TryGetProperty(key, out var arr) || arr.ValueKind != JsonValueKind.Array)
                         {
-                            var stacks = new List<KitStack>();
-                            if (!e.TryGetProperty(key, out var arr) || arr.ValueKind != JsonValueKind.Array)
-                            {
-                                ctx.Error($"'{id}': missing '{key}' array");
-                                return stacks;
-                            }
-                            foreach (var s in arr.EnumerateArray())
-                            {
-                                string itemId = J.Str(ctx, s, "item");
-                                int count = J.Int(ctx, s, "count");
-                                if (!db._itemsById.TryGetValue(itemId, out var item)) { ctx.Error($"'{id}': {key} names unknown item '{itemId}'"); continue; }
-                                if (count < 1 || count > item.MaxStack) { ctx.Error($"'{id}': {key} '{itemId}' count must be 1..{item.MaxStack} (one stack)"); continue; }
-                                stacks.Add(new KitStack(item, count));
-                            }
+                            ctx.Error($"'{id}': missing '{key}' array");
                             return stacks;
                         }
-                        var vehicles = new List<VehicleDef>();
-                        foreach (string vehicleId in J.StrArray(ctx, e, "teamVehicles", optional: true))
+                        foreach (var s in arr.EnumerateArray())
                         {
-                            if (db._vehiclesById.TryGetValue(vehicleId, out var vehicle)) vehicles.Add(vehicle);
-                            else ctx.Error($"'{id}': teamVehicles names unknown vehicle '{vehicleId}'");
+                            string itemId = J.Str(ctx, s, "item");
+                            int count = J.Int(ctx, s, "count");
+                            if (!db._itemsById.TryGetValue(itemId, out var item)) { ctx.Error($"'{id}': {key} names unknown item '{itemId}'"); continue; }
+                            if (count < 1 || count > item.MaxStack) { ctx.Error($"'{id}': {key} '{itemId}' count must be 1..{item.MaxStack} (one stack)"); continue; }
+                            stacks.Add(new KitStack(item, count));
                         }
-                        var def = new KitDef
-                        {
-                            Id = id,
-                            Index = (byte)list.Count,
-                            Name = J.Str(ctx, e, "name"),
-                            Description = J.Str(ctx, e, "description", ""),
-                            Rank = J.Int(ctx, e, "rank", 1),
-                            Personal = Stacks("personal"),
-                            Team = Stacks("team"),
-                            TeamVehicles = vehicles,
-                        };
-                        foreach (string bp in J.StrArray(ctx, e, "teamBlueprints", optional: true)) kitBlueprints.Add((def, bp, ctx));
-                        if (def.Rank < 1) ctx.Error($"'{id}': rank must be >= 1");
-                        if (list.Count == 0 && def.Rank != 1) ctx.Error($"'{id}': the first kit is the default and must be open from rank 1");
-                        if (list.Count >= byte.MaxValue) { ctx.Error($"'{id}': too many kits"); continue; }
-                        if (!AddUnique(ctx, db._kitsById, def.Id, def)) continue;
-                        list.Add(def);
+                        return stacks;
                     }
-                }
+                    var vehicles = new List<VehicleDef>();
+                    foreach (string vehicleId in J.StrArray(ctx, e, "teamVehicles", optional: true))
+                    {
+                        if (db._vehiclesById.TryGetValue(vehicleId, out var vehicle)) vehicles.Add(vehicle);
+                        else ctx.Error($"'{id}': teamVehicles names unknown vehicle '{vehicleId}'");
+                    }
+                    var def = new KitDef
+                    {
+                        Id = id,
+                        Index = (byte)index,
+                        Name = J.Str(ctx, e, "name"),
+                        Description = J.Str(ctx, e, "description", ""),
+                        Rank = J.Int(ctx, e, "rank", 1),
+                        Personal = Stacks("personal"),
+                        Team = Stacks("team"),
+                        TeamVehicles = vehicles,
+                    };
+                    foreach (string bp in J.StrArray(ctx, e, "teamBlueprints", optional: true)) kitBlueprints.Add((def, bp, ctx));
+                    if (def.Rank < 1) ctx.Error($"'{id}': rank must be >= 1");
+                    if (index == 0 && def.Rank != 1) ctx.Error($"'{id}': the first kit is the default and must be open from rank 1");
+                    if (index >= byte.MaxValue) { ctx.Error($"'{id}': too many kits"); return null; }
+                    return def;
+                });
                 if (list.Count == 0) errors.Add("kits: no starting kit (doc 03 §4.4 needs the default Land kit)");
                 db.Kits = list;
             }
@@ -1015,88 +1001,82 @@ namespace PerformativeMail.Sim.Content
 
             // --- postage stamps (doc 01 §6, doc 08 §2.12) ---------------------------------------
             {
-                var list = new List<StampDef>();
-                foreach (string file in source.ListJson("stamps"))
+                var list = LoadAll(source.ListJson("stamps"), db._stampsById, d => d.Id, (ctx, e, index) =>
                 {
-                    var ctx = new JsonCtx(file, errors);
-                    foreach (var e in ReadArray(ctx, Read(file)))
+                    string id = J.Str(ctx, e, "id");
+                    var rules = new List<StampRule>();
+                    foreach (string rule in J.StrArray(ctx, e, "rules", optional: true))
                     {
-                        string id = J.Str(ctx, e, "id");
-                        var rules = new List<StampRule>();
-                        foreach (string rule in J.StrArray(ctx, e, "rules", optional: true))
+                        switch (rule)
                         {
-                            switch (rule)
-                            {
-                                case "cursed_mail": rules.Add(StampRule.CursedMail); break;
-                                case "heavy_load": rules.Add(StampRule.HeavyLoad); break;
-                                case "double_raids": rules.Add(StampRule.DoubleRaids); break;
-                                default: ctx.Error($"'{id}': unknown rule '{rule}' (known: cursed_mail, heavy_load, double_raids)"); break;
-                            }
+                            case "cursed_mail": rules.Add(StampRule.CursedMail); break;
+                            case "heavy_load": rules.Add(StampRule.HeavyLoad); break;
+                            case "double_raids": rules.Add(StampRule.DoubleRaids); break;
+                            default: ctx.Error($"'{id}': unknown rule '{rule}' (known: cursed_mail, heavy_load, double_raids)"); break;
                         }
-                        var stampMods = new List<StatModifier>();
-                        if (e.TryGetProperty("modifiers", out var smEl))
-                        {
-                            if (smEl.ValueKind != JsonValueKind.Array) ctx.Error($"'{id}': 'modifiers' must be an array");
-                            else
-                                foreach (var m in smEl.EnumerateArray())
-                                {
-                                    if (m.ValueKind != JsonValueKind.Object) { ctx.Error($"'{id}': modifiers must be objects"); continue; }
-                                    string statName = J.Str(ctx, m, "stat");
-                                    string op = J.Str(ctx, m, "op");
-                                    double value = J.Num(ctx, m, "value");
-                                    if (!Stats.TryParse(statName, out var stat)) { ctx.Error($"'{id}': unknown stat '{statName}'"); continue; }
-                                    if (op != "mul" && op != "add") { ctx.Error($"'{id}': modifier op must be 'mul' or 'add', not '{op}'"); continue; }
-                                    if (op == "mul" && value < 0) ctx.Error($"'{id}': the multiplier on {stat} must not be negative");
-                                    stampMods.Add(new StatModifier(stat, op == "mul" ? ModifierOp.Mul : ModifierOp.Add, (float)value));
-                                }
-                        }
-                        if (rules.Count == 0 && stampMods.Count == 0) ctx.Error($"'{id}': a stamp without a rule or a modifier does nothing");
-                        float chance = 0f, valueMult = 1f;
-                        if (e.TryGetProperty("params", out var ps) && ps.ValueKind == JsonValueKind.Object)
-                        {
-                            chance = (float)J.Num(ctx, ps, "chance", 0);
-                            valueMult = (float)J.Num(ctx, ps, "valueMult", 1);
-                        }
-                        var raid = new List<(EnemyDef, int)>();
-                        if (e.TryGetProperty("miniRaid", out var mr) && mr.ValueKind == JsonValueKind.Array)
-                            foreach (var m in mr.EnumerateArray())
-                            {
-                                string enemyId = J.Str(ctx, m, "enemy");
-                                int count = J.Int(ctx, m, "count");
-                                if (!db._enemiesById.TryGetValue(enemyId, out var enemy)) { ctx.Error($"'{id}': miniRaid names unknown enemy '{enemyId}'"); continue; }
-                                if (count < 1) { ctx.Error($"'{id}': miniRaid '{enemyId}' count must be >= 1"); continue; }
-                                raid.Add((enemy, count));
-                            }
-                        var def = new StampDef
-                        {
-                            Id = id,
-                            Index = (byte)list.Count,
-                            Name = J.Str(ctx, e, "name"),
-                            Description = J.Str(ctx, e, "description", ""),
-                            Tier = J.Int(ctx, e, "tier", 1),
-                            Code = J.Str(ctx, e, "code"),
-                            Daily = J.Bool(ctx, e, "daily", false),
-                            ScoreMult = (float)J.Num(ctx, e, "scoreMult"),
-                            Rules = rules,
-                            Modifiers = stampMods,
-                            CursedChance = chance,
-                            CursedValueMult = valueMult,
-                            MiniRaid = raid,
-                        };
-                        if (def.ScoreMult < 1f) ctx.Error($"'{id}': scoreMult must be >= 1");
-                        if (def.Tier < 1 || def.Tier > 3) ctx.Error($"'{id}': tier must be 1..3");
-                        // Doc 01 §5.3: the seed string's stamps, "PM1-SMALL-7F3A9C21-CM.DR".
-                        if (def.Code.Length != 2 || def.Code[0] < 'A' || def.Code[0] > 'Z' || def.Code[1] < 'A' || def.Code[1] > 'Z') ctx.Error($"'{id}': code must be two capital letters");
-                        foreach (var other in list)
-                            if (other.Code == def.Code) ctx.Error($"'{id}': code '{def.Code}' is '{other.Id}'s too");
-                        bool cursed = rules.Contains(StampRule.CursedMail);
-                        if (cursed && (chance <= 0f || chance > 1f || valueMult < 1f || raid.Count == 0)) ctx.Error($"'{id}': cursed_mail wants params.chance in (0, 1], params.valueMult >= 1 and a miniRaid");
-                        if (!cursed && (chance > 0f || raid.Count > 0)) ctx.Error($"'{id}': params.chance and miniRaid are cursed_mail's");
-                        if (list.Count >= StampDef.MaxStamps) { ctx.Error($"'{id}': too many stamps (at most {StampDef.MaxStamps})"); continue; }
-                        if (!AddUnique(ctx, db._stampsById, def.Id, def)) continue;
-                        list.Add(def);
                     }
-                }
+                    var stampMods = new List<StatModifier>();
+                    if (e.TryGetProperty("modifiers", out var smEl))
+                    {
+                        if (smEl.ValueKind != JsonValueKind.Array) ctx.Error($"'{id}': 'modifiers' must be an array");
+                        else
+                            foreach (var m in smEl.EnumerateArray())
+                            {
+                                if (m.ValueKind != JsonValueKind.Object) { ctx.Error($"'{id}': modifiers must be objects"); continue; }
+                                string statName = J.Str(ctx, m, "stat");
+                                string op = J.Str(ctx, m, "op");
+                                double value = J.Num(ctx, m, "value");
+                                if (!Stats.TryParse(statName, out var stat)) { ctx.Error($"'{id}': unknown stat '{statName}'"); continue; }
+                                if (op != "mul" && op != "add") { ctx.Error($"'{id}': modifier op must be 'mul' or 'add', not '{op}'"); continue; }
+                                if (op == "mul" && value < 0) ctx.Error($"'{id}': the multiplier on {stat} must not be negative");
+                                stampMods.Add(new StatModifier(stat, op == "mul" ? ModifierOp.Mul : ModifierOp.Add, (float)value));
+                            }
+                    }
+                    if (rules.Count == 0 && stampMods.Count == 0) ctx.Error($"'{id}': a stamp without a rule or a modifier does nothing");
+                    float chance = 0f, valueMult = 1f;
+                    if (e.TryGetProperty("params", out var ps) && ps.ValueKind == JsonValueKind.Object)
+                    {
+                        chance = (float)J.Num(ctx, ps, "chance", 0);
+                        valueMult = (float)J.Num(ctx, ps, "valueMult", 1);
+                    }
+                    var raid = new List<(EnemyDef, int)>();
+                    if (e.TryGetProperty("miniRaid", out var mr) && mr.ValueKind == JsonValueKind.Array)
+                        foreach (var m in mr.EnumerateArray())
+                        {
+                            string enemyId = J.Str(ctx, m, "enemy");
+                            int count = J.Int(ctx, m, "count");
+                            if (!db._enemiesById.TryGetValue(enemyId, out var enemy)) { ctx.Error($"'{id}': miniRaid names unknown enemy '{enemyId}'"); continue; }
+                            if (count < 1) { ctx.Error($"'{id}': miniRaid '{enemyId}' count must be >= 1"); continue; }
+                            raid.Add((enemy, count));
+                        }
+                    var def = new StampDef
+                    {
+                        Id = id,
+                        Index = (byte)index,
+                        Name = J.Str(ctx, e, "name"),
+                        Description = J.Str(ctx, e, "description", ""),
+                        Tier = J.Int(ctx, e, "tier", 1),
+                        Code = J.Str(ctx, e, "code"),
+                        Daily = J.Bool(ctx, e, "daily", false),
+                        ScoreMult = (float)J.Num(ctx, e, "scoreMult"),
+                        Rules = rules,
+                        Modifiers = stampMods,
+                        CursedChance = chance,
+                        CursedValueMult = valueMult,
+                        MiniRaid = raid,
+                    };
+                    if (def.ScoreMult < 1f) ctx.Error($"'{id}': scoreMult must be >= 1");
+                    if (def.Tier < 1 || def.Tier > 3) ctx.Error($"'{id}': tier must be 1..3");
+                    // Doc 01 §5.3: the seed string's stamps, "PM1-SMALL-7F3A9C21-CM.DR".
+                    if (def.Code.Length != 2 || def.Code[0] < 'A' || def.Code[0] > 'Z' || def.Code[1] < 'A' || def.Code[1] > 'Z') ctx.Error($"'{id}': code must be two capital letters");
+                    foreach (var other in db._stampsById.Values)
+                        if (other.Code == def.Code) ctx.Error($"'{id}': code '{def.Code}' is '{other.Id}'s too");
+                    bool cursed = rules.Contains(StampRule.CursedMail);
+                    if (cursed && (chance <= 0f || chance > 1f || valueMult < 1f || raid.Count == 0)) ctx.Error($"'{id}': cursed_mail wants params.chance in (0, 1], params.valueMult >= 1 and a miniRaid");
+                    if (!cursed && (chance > 0f || raid.Count > 0)) ctx.Error($"'{id}': params.chance and miniRaid are cursed_mail's");
+                    if (index >= StampDef.MaxStamps) { ctx.Error($"'{id}': too many stamps (at most {StampDef.MaxStamps})"); return null; }
+                    return def;
+                });
                 db.Stamps = list;
             }
 
@@ -1509,109 +1489,103 @@ namespace PerformativeMail.Sim.Content
 
             // --- run events (doc 10 §6, doc 01 §3.3) -----------------------------------------------
             {
-                var list = new List<RunEventDef>();
-                foreach (string file in source.ListJson("events"))
+                var list = LoadAll(source.ListJson("events"), db._runEventsById, d => d.Id, (ctx, e, index) =>
                 {
-                    var ctx = new JsonCtx(file, errors);
-                    foreach (var e in ReadArray(ctx, Read(file)))
+                    string id = J.Str(ctx, e, "id");
+                    RunEventTrigger trigger;
+                    switch (J.Str(ctx, e, "trigger"))
                     {
-                        string id = J.Str(ctx, e, "id");
-                        RunEventTrigger trigger;
-                        switch (J.Str(ctx, e, "trigger"))
-                        {
-                            case "prep": trigger = RunEventTrigger.Prep; break;
-                            case "delivery_start": trigger = RunEventTrigger.DeliveryStart; break;
-                            case "delivery": trigger = RunEventTrigger.Delivery; break;
-                            case "payday": trigger = RunEventTrigger.Payday; break;
-                            case "complaint": trigger = RunEventTrigger.Complaint; break;
-                            case var t: ctx.Error($"'{id}': unknown trigger '{t}' (known: prep, delivery_start, delivery, payday, complaint)"); continue;
-                        }
-                        var rules = new List<RunEventRule>();
-                        foreach (string rule in J.StrArray(ctx, e, "rules", optional: true))
-                        {
-                            switch (rule)
-                            {
-                                case "street_festival": rules.Add(RunEventRule.StreetFestival); break;
-                                case "lost_parcels": rules.Add(RunEventRule.LostParcels); break;
-                                case "wildfire": rules.Add(RunEventRule.Wildfire); break;
-                                case "overtime": rules.Add(RunEventRule.Overtime); break;
-                                case "neighbourhood_watch": rules.Add(RunEventRule.NeighbourhoodWatch); break;
-                                case "mega_parcels": rules.Add(RunEventRule.MegaParcels); break;
-                                case "bulk_drop": rules.Add(RunEventRule.BulkDrop); break;
-                                case "sea_fog": rules.Add(RunEventRule.SeaFog); break;
-                                default: ctx.Error($"'{id}': unknown rule '{rule}' (known: street_festival, lost_parcels, wildfire, overtime, neighbourhood_watch, mega_parcels, bulk_drop, sea_fog)"); break;
-                            }
-                        }
-                        var mods = new List<StatModifier>();
-                        if (e.TryGetProperty("modifiers", out var mEl))
-                        {
-                            if (mEl.ValueKind != JsonValueKind.Array) ctx.Error($"'{id}': 'modifiers' must be an array");
-                            else
-                                foreach (var m in mEl.EnumerateArray())
-                                {
-                                    if (m.ValueKind != JsonValueKind.Object) { ctx.Error($"'{id}': modifiers must be objects"); continue; }
-                                    string statName = J.Str(ctx, m, "stat");
-                                    string op = J.Str(ctx, m, "op");
-                                    double value = J.Num(ctx, m, "value");
-                                    if (!Stats.TryParse(statName, out var stat)) { ctx.Error($"'{id}': unknown stat '{statName}'"); continue; }
-                                    if (op != "mul" && op != "add") { ctx.Error($"'{id}': modifier op must be 'mul' or 'add', not '{op}'"); continue; }
-                                    if (op == "mul" && value < 0) ctx.Error($"'{id}': the multiplier on {stat} must not be negative");
-                                    mods.Add(new StatModifier(stat, op == "mul" ? ModifierOp.Mul : ModifierOp.Add, (float)value));
-                                }
-                        }
-                        if (rules.Count == 0 && mods.Count == 0) ctx.Error($"'{id}': an event without a rule or a modifier does nothing");
-                        var ps = new Dictionary<string, double>(StringComparer.Ordinal);
-                        if (e.TryGetProperty("params", out var pEl))
-                        {
-                            if (pEl.ValueKind != JsonValueKind.Object) ctx.Error($"'{id}': 'params' must be an object");
-                            else
-                                foreach (var prop in pEl.EnumerateObject())
-                                {
-                                    if (prop.Value.ValueKind != JsonValueKind.Number) { ctx.Error($"'{id}': params.{prop.Name} must be a number"); continue; }
-                                    ps[prop.Name] = prop.Value.GetDouble();
-                                }
-                        }
-                        var kinds = new List<MailKindDef>();
-                        foreach (string k in J.StrArray(ctx, e, "kinds", optional: true))
-                            if (db._mailKindsById.TryGetValue(k, out var kind)) kinds.Add(kind);
-                            else ctx.Error($"'{id}': unknown mail kind '{k}'");
-                        var buildings = new List<BuildingDef>();
-                        foreach (string b in J.StrArray(ctx, e, "buildings", optional: true))
-                            if (db._buildingsById.TryGetValue(b, out var building)) buildings.Add(building);
-                            else ctx.Error($"'{id}': unknown building '{b}'");
-                        var def = new RunEventDef
-                        {
-                            Id = id,
-                            Index = (byte)list.Count,
-                            Name = J.Str(ctx, e, "name"),
-                            Description = J.Str(ctx, e, "description", ""),
-                            Trigger = trigger,
-                            MinShift = J.Int(ctx, e, "minShift", 2),
-                            Weight = J.Int(ctx, e, "weight", 1),
-                            OncePerRun = J.Bool(ctx, e, "oncePerRun", false),
-                            NeedsDock = J.Bool(ctx, e, "needsDock", false),
-                            Maps = J.StrArray(ctx, e, "maps", optional: true),
-                            Rules = rules,
-                            Modifiers = mods,
-                            Params = ps,
-                            Kinds = kinds,
-                            Buildings = buildings,
-                        };
-                        if (def.MinShift < 2) ctx.Error($"'{id}': minShift must be >= 2 (doc 10 §6: from shift 2)");
-                        if (def.Weight < 1 && trigger != RunEventTrigger.Complaint) ctx.Error($"'{id}': weight must be >= 1");
-                        if (trigger == RunEventTrigger.Complaint && def.Param("complaint") <= 0) ctx.Error($"'{id}': a complaint trigger wants params.complaint > 0");
-                        if (rules.Contains(RunEventRule.StreetFestival) && (def.Param("valueMult") < 1 || kinds.Count == 0)) ctx.Error($"'{id}': street_festival wants params.valueMult >= 1 and kinds");
-                        if (rules.Contains(RunEventRule.LostParcels) && (def.Param("count") < 1 || def.Param("valueMult") < 1 || kinds.Count != 1)) ctx.Error($"'{id}': lost_parcels wants params.count >= 1, params.valueMult >= 1 and one kind");
-                        if (rules.Contains(RunEventRule.Wildfire) && (def.Param("seconds") <= 0 || def.Param("damagePerSecond") <= 0 || buildings.Count == 0)) ctx.Error($"'{id}': wildfire wants params.seconds, params.damagePerSecond and buildings");
-                        if (rules.Contains(RunEventRule.Overtime) && (def.Param("seconds") <= 0 || def.Param("shortfall") <= 0 || trigger != RunEventTrigger.Payday)) ctx.Error($"'{id}': overtime wants params.seconds, params.shortfall and the payday trigger");
-                        if (rules.Contains(RunEventRule.NeighbourhoodWatch) && def.Param("bonus") <= 0) ctx.Error($"'{id}': neighbourhood_watch wants params.bonus > 0");
-                        if (rules.Contains(RunEventRule.MegaParcels) && def.Param("parcels") < 1) ctx.Error($"'{id}': mega_parcels wants params.parcels >= 1");
-                        if (rules.Contains(RunEventRule.BulkDrop) && (def.Param("valueMult") < 1 || kinds.Count != 1 || !def.NeedsDock)) ctx.Error($"'{id}': bulk_drop wants params.valueMult >= 1, one kind and needsDock");
-                        if (list.Count >= RunEventDef.MaxEvents) { ctx.Error($"'{id}': too many events (at most {RunEventDef.MaxEvents})"); continue; }
-                        if (!AddUnique(ctx, db._runEventsById, def.Id, def)) continue;
-                        list.Add(def);
+                        case "prep": trigger = RunEventTrigger.Prep; break;
+                        case "delivery_start": trigger = RunEventTrigger.DeliveryStart; break;
+                        case "delivery": trigger = RunEventTrigger.Delivery; break;
+                        case "payday": trigger = RunEventTrigger.Payday; break;
+                        case "complaint": trigger = RunEventTrigger.Complaint; break;
+                        case var t: ctx.Error($"'{id}': unknown trigger '{t}' (known: prep, delivery_start, delivery, payday, complaint)"); return null;
                     }
-                }
+                    var rules = new List<RunEventRule>();
+                    foreach (string rule in J.StrArray(ctx, e, "rules", optional: true))
+                    {
+                        switch (rule)
+                        {
+                            case "street_festival": rules.Add(RunEventRule.StreetFestival); break;
+                            case "lost_parcels": rules.Add(RunEventRule.LostParcels); break;
+                            case "wildfire": rules.Add(RunEventRule.Wildfire); break;
+                            case "overtime": rules.Add(RunEventRule.Overtime); break;
+                            case "neighbourhood_watch": rules.Add(RunEventRule.NeighbourhoodWatch); break;
+                            case "mega_parcels": rules.Add(RunEventRule.MegaParcels); break;
+                            case "bulk_drop": rules.Add(RunEventRule.BulkDrop); break;
+                            case "sea_fog": rules.Add(RunEventRule.SeaFog); break;
+                            default: ctx.Error($"'{id}': unknown rule '{rule}' (known: street_festival, lost_parcels, wildfire, overtime, neighbourhood_watch, mega_parcels, bulk_drop, sea_fog)"); break;
+                        }
+                    }
+                    var mods = new List<StatModifier>();
+                    if (e.TryGetProperty("modifiers", out var mEl))
+                    {
+                        if (mEl.ValueKind != JsonValueKind.Array) ctx.Error($"'{id}': 'modifiers' must be an array");
+                        else
+                            foreach (var m in mEl.EnumerateArray())
+                            {
+                                if (m.ValueKind != JsonValueKind.Object) { ctx.Error($"'{id}': modifiers must be objects"); continue; }
+                                string statName = J.Str(ctx, m, "stat");
+                                string op = J.Str(ctx, m, "op");
+                                double value = J.Num(ctx, m, "value");
+                                if (!Stats.TryParse(statName, out var stat)) { ctx.Error($"'{id}': unknown stat '{statName}'"); continue; }
+                                if (op != "mul" && op != "add") { ctx.Error($"'{id}': modifier op must be 'mul' or 'add', not '{op}'"); continue; }
+                                if (op == "mul" && value < 0) ctx.Error($"'{id}': the multiplier on {stat} must not be negative");
+                                mods.Add(new StatModifier(stat, op == "mul" ? ModifierOp.Mul : ModifierOp.Add, (float)value));
+                            }
+                    }
+                    if (rules.Count == 0 && mods.Count == 0) ctx.Error($"'{id}': an event without a rule or a modifier does nothing");
+                    var ps = new Dictionary<string, double>(StringComparer.Ordinal);
+                    if (e.TryGetProperty("params", out var pEl))
+                    {
+                        if (pEl.ValueKind != JsonValueKind.Object) ctx.Error($"'{id}': 'params' must be an object");
+                        else
+                            foreach (var prop in pEl.EnumerateObject())
+                            {
+                                if (prop.Value.ValueKind != JsonValueKind.Number) { ctx.Error($"'{id}': params.{prop.Name} must be a number"); continue; }
+                                ps[prop.Name] = prop.Value.GetDouble();
+                            }
+                    }
+                    var kinds = new List<MailKindDef>();
+                    foreach (string k in J.StrArray(ctx, e, "kinds", optional: true))
+                        if (db._mailKindsById.TryGetValue(k, out var kind)) kinds.Add(kind);
+                        else ctx.Error($"'{id}': unknown mail kind '{k}'");
+                    var buildings = new List<BuildingDef>();
+                    foreach (string b in J.StrArray(ctx, e, "buildings", optional: true))
+                        if (db._buildingsById.TryGetValue(b, out var building)) buildings.Add(building);
+                        else ctx.Error($"'{id}': unknown building '{b}'");
+                    var def = new RunEventDef
+                    {
+                        Id = id,
+                        Index = (byte)index,
+                        Name = J.Str(ctx, e, "name"),
+                        Description = J.Str(ctx, e, "description", ""),
+                        Trigger = trigger,
+                        MinShift = J.Int(ctx, e, "minShift", 2),
+                        Weight = J.Int(ctx, e, "weight", 1),
+                        OncePerRun = J.Bool(ctx, e, "oncePerRun", false),
+                        NeedsDock = J.Bool(ctx, e, "needsDock", false),
+                        Maps = J.StrArray(ctx, e, "maps", optional: true),
+                        Rules = rules,
+                        Modifiers = mods,
+                        Params = ps,
+                        Kinds = kinds,
+                        Buildings = buildings,
+                    };
+                    if (def.MinShift < 2) ctx.Error($"'{id}': minShift must be >= 2 (doc 10 §6: from shift 2)");
+                    if (def.Weight < 1 && trigger != RunEventTrigger.Complaint) ctx.Error($"'{id}': weight must be >= 1");
+                    if (trigger == RunEventTrigger.Complaint && def.Param("complaint") <= 0) ctx.Error($"'{id}': a complaint trigger wants params.complaint > 0");
+                    if (rules.Contains(RunEventRule.StreetFestival) && (def.Param("valueMult") < 1 || kinds.Count == 0)) ctx.Error($"'{id}': street_festival wants params.valueMult >= 1 and kinds");
+                    if (rules.Contains(RunEventRule.LostParcels) && (def.Param("count") < 1 || def.Param("valueMult") < 1 || kinds.Count != 1)) ctx.Error($"'{id}': lost_parcels wants params.count >= 1, params.valueMult >= 1 and one kind");
+                    if (rules.Contains(RunEventRule.Wildfire) && (def.Param("seconds") <= 0 || def.Param("damagePerSecond") <= 0 || buildings.Count == 0)) ctx.Error($"'{id}': wildfire wants params.seconds, params.damagePerSecond and buildings");
+                    if (rules.Contains(RunEventRule.Overtime) && (def.Param("seconds") <= 0 || def.Param("shortfall") <= 0 || trigger != RunEventTrigger.Payday)) ctx.Error($"'{id}': overtime wants params.seconds, params.shortfall and the payday trigger");
+                    if (rules.Contains(RunEventRule.NeighbourhoodWatch) && def.Param("bonus") <= 0) ctx.Error($"'{id}': neighbourhood_watch wants params.bonus > 0");
+                    if (rules.Contains(RunEventRule.MegaParcels) && def.Param("parcels") < 1) ctx.Error($"'{id}': mega_parcels wants params.parcels >= 1");
+                    if (rules.Contains(RunEventRule.BulkDrop) && (def.Param("valueMult") < 1 || kinds.Count != 1 || !def.NeedsDock)) ctx.Error($"'{id}': bulk_drop wants params.valueMult >= 1, one kind and needsDock");
+                    if (index >= RunEventDef.MaxEvents) { ctx.Error($"'{id}': too many events (at most {RunEventDef.MaxEvents})"); return null; }
+                    return def;
+                });
                 db.RunEvents = list;
             }
 
