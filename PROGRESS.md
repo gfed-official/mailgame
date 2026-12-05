@@ -3666,7 +3666,8 @@ rules (see the stop note at the end of this section when it is written).
 | baseline | 58092c2 | 48,242 | 741 / 295 |
 | after part A | c8a7691 | 48,355 | 744 / 298 |
 | 1 dead members | 92a34ff | 48,335 | 744 / 298 |
-| 2 one symmetric codec (`NetIo`); `WireGoldenTests` pins every event and message byte for byte | (this) | 47,924 | 744 / 300 |
+| 2 one symmetric codec (`NetIo`); `WireGoldenTests` pins every event and message byte for byte | 7c33e29 | 47,924 | 744 / 300 |
+| 3 methods that were one returning `switch` statement are switch expressions (10) | (this) | 47,894 | 744 / 300 |
 
 ## How to build and check
 

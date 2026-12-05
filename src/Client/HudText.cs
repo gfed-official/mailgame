@@ -1078,15 +1078,12 @@ namespace PerformativeMail.Client
             $"Raid incoming from {RaidFrom(world.Map, world.Global.RaidEdgeA, world.Global.RaidEdgeB, streets: false)}";
 
         /// <summary>The line across the view while a raid gathers, and when it breaks off.</summary>
-        public static string RaidBanner(ClientWorld world)
+        public static string RaidBanner(ClientWorld world) => world.Raid switch
         {
-            switch (world.Raid)
-            {
-                case RaidState.Warning: return $"{RaidIncoming(world)}   ·   {Clock(world.RaidSecondsLeft)}";
-                case RaidState.Fleeing: return "The raiders are running for the gate";
-                default: return "";
-            }
-        }
+            RaidState.Warning => $"{RaidIncoming(world)}   ·   {Clock(world.RaidSecondsLeft)}",
+            RaidState.Fleeing => "The raiders are running for the gate",
+            _ => "",
+        };
 
         /// <summary>The raid's row among the trackers: the countdown, then how many are left.</summary>
         public static string RaidTracker(ClientWorld world)
@@ -1506,26 +1503,23 @@ namespace PerformativeMail.Client
         }
 
         /// <summary>Why the counter, or the hand, did not do what was asked.</summary>
-        public static string ShopRefused(OpResult result)
+        public static string ShopRefused(OpResult result) => result switch
         {
-            switch (result)
-            {
-                case OpResult.CantAfford: return "Not enough gold in the wallet";
-                case OpResult.DoesNotFit: return "No room in your pockets";
-                case OpResult.ShopLocked: return "The shop does not sell that yet";
-                case OpResult.AlreadyOwned: return "The team owns it already";
-                case OpResult.OnePerCarrier: return "The team has one for each of you already";
-                case OpResult.NoParking: return "No room to park it by the counter";
-                case OpResult.WrongPhase: return "The counter is closed";
-                case OpResult.OutOfRange: return "Too far from the counter";
-                case OpResult.NotSellable: return "The shop does not buy that";
-                case OpResult.FullHealth: return "You are at full health";
-                case OpResult.NotUsable: return "That is not something to use";
-                case OpResult.Dead: return "Not while you are down";
-                case OpResult.RateLimited: return "Too fast — slow down";
-                default: return "That cannot be done now";
-            }
-        }
+            OpResult.CantAfford => "Not enough gold in the wallet",
+            OpResult.DoesNotFit => "No room in your pockets",
+            OpResult.ShopLocked => "The shop does not sell that yet",
+            OpResult.AlreadyOwned => "The team owns it already",
+            OpResult.OnePerCarrier => "The team has one for each of you already",
+            OpResult.NoParking => "No room to park it by the counter",
+            OpResult.WrongPhase => "The counter is closed",
+            OpResult.OutOfRange => "Too far from the counter",
+            OpResult.NotSellable => "The shop does not buy that",
+            OpResult.FullHealth => "You are at full health",
+            OpResult.NotUsable => "That is not something to use",
+            OpResult.Dead => "Not while you are down",
+            OpResult.RateLimited => "Too fast — slow down",
+            _ => "That cannot be done now",
+        };
 
         /// <summary>The event feed's line for a purchase: the money was everybody's.</summary>
         public static string ShopBought(ClientWorld world, EntityId player, ShopItemDef def, int price)
@@ -1571,19 +1565,16 @@ namespace PerformativeMail.Client
         }
 
         /// <summary>Why a swing at a node came to nothing, where the prompt had not said so already.</summary>
-        public static string HarvestRefused(OpResult result)
+        public static string HarvestRefused(OpResult result) => result switch
         {
-            switch (result)
-            {
-                case OpResult.NeedsTool: return "That takes a tool in the hand";
-                case OpResult.Depleted: return "There is nothing left of it";
-                case OpResult.DoesNotFit: return "No room in your pockets";
-                case OpResult.WrongPhase: return "Not now: the land is worked in Prep and during Delivery";
-                case OpResult.OutOfRange: return "Too far away";
-                case OpResult.Dead: return "Not while you are down";
-                default: return "";
-            }
-        }
+            OpResult.NeedsTool => "That takes a tool in the hand",
+            OpResult.Depleted => "There is nothing left of it",
+            OpResult.DoesNotFit => "No room in your pockets",
+            OpResult.WrongPhase => "Not now: the land is worked in Prep and during Delivery",
+            OpResult.OutOfRange => "Too far away",
+            OpResult.Dead => "Not while you are down",
+            _ => "",
+        };
 
         // --- building by hand (doc 04 §1, doc 09 §2.7) --------------------------------------------
 
@@ -2008,27 +1999,24 @@ namespace PerformativeMail.Client
         }
 
         /// <summary>Why a recipe cannot go on a tile (doc 09 §2.7: "On street", "Missing 2 Iron Ingot").</summary>
-        public static string PlaceReason(ClientWorld world, RecipeDef recipe, OpResult state)
+        public static string PlaceReason(ClientWorld world, RecipeDef recipe, OpResult state) => state switch
         {
-            switch (state)
-            {
-                case OpResult.OnStreet: return "On the street: it stays open for the mail";
-                case OpResult.Blocked: return "Something stands there";
-                case OpResult.Occupied: return "Somebody is in the way";
-                case OpResult.OutOfRange: return "Too far away";
-                case OpResult.MissingMaterials: return Missing(world, recipe);
-                case OpResult.NeedsBlueprint: return $"Needs the {recipe.Blueprint?.Name ?? "blueprint"} from the shop";
-                case OpResult.RecipeLocked: return $"From shift {recipe.UnlockShift.ToString(CultureInfo.InvariantCulture)}";
-                case OpResult.WrongPhase: return BuildClosed;
-                case OpResult.Dead: return "Not while you are down";
-                case OpResult.DepotLimit: return "One Vehicle Depot for every two carriers stands already";
-                case OpResult.NotOnWater: return recipe.Building.Deck ? "A Pier goes out over shallow water" : recipe.Building.OnWater ? "A boat goes on the water" : "Not on the water";
-                case OpResult.NotFromShore: return "A Pier is built out from the shore or another pier";
-                case OpResult.NotOnSeep: return "An Oil Pump stands on an oil seep";
-                case OpResult.OnePerCarrier: return $"One {recipe.Building.Name} for each carrier is on the water already";
-                default: return "Cannot be built here";
-            }
-        }
+            OpResult.OnStreet => "On the street: it stays open for the mail",
+            OpResult.Blocked => "Something stands there",
+            OpResult.Occupied => "Somebody is in the way",
+            OpResult.OutOfRange => "Too far away",
+            OpResult.MissingMaterials => Missing(world, recipe),
+            OpResult.NeedsBlueprint => $"Needs the {recipe.Blueprint?.Name ?? "blueprint"} from the shop",
+            OpResult.RecipeLocked => $"From shift {recipe.UnlockShift.ToString(CultureInfo.InvariantCulture)}",
+            OpResult.WrongPhase => BuildClosed,
+            OpResult.Dead => "Not while you are down",
+            OpResult.DepotLimit => "One Vehicle Depot for every two carriers stands already",
+            OpResult.NotOnWater => recipe.Building.Deck ? "A Pier goes out over shallow water" : recipe.Building.OnWater ? "A boat goes on the water" : "Not on the water",
+            OpResult.NotFromShore => "A Pier is built out from the shore or another pier",
+            OpResult.NotOnSeep => "An Oil Pump stands on an oil seep",
+            OpResult.OnePerCarrier => $"One {recipe.Building.Name} for each carrier is on the water already",
+            _ => "Cannot be built here",
+        };
 
         public const string BuildClosed = "Building is done in Prep and during Delivery";
 
@@ -2141,21 +2129,18 @@ namespace PerformativeMail.Client
         }
 
         /// <summary>Why a build or a take-down came to nothing, where the prompt had not said so already.</summary>
-        public static string BuildRefused(OpResult result)
+        public static string BuildRefused(OpResult result) => result switch
         {
-            switch (result)
-            {
-                case OpResult.Occupied: return "Somebody stepped in the way";
-                case OpResult.Blocked: return "Something stands there now";
-                case OpResult.OnePerCarrier: return "One boat of the kind for each carrier already";
-                case OpResult.MissingMaterials: return "You do not have the materials";
-                case OpResult.NotEmpty: return "Empty the chest first";
-                case OpResult.DoesNotFit: return "No room in your pockets";
-                case OpResult.OutOfRange: return "Too far away";
-                case OpResult.WrongPhase: return BuildClosed;
-                default: return "";
-            }
-        }
+            OpResult.Occupied => "Somebody stepped in the way",
+            OpResult.Blocked => "Something stands there now",
+            OpResult.OnePerCarrier => "One boat of the kind for each carrier already",
+            OpResult.MissingMaterials => "You do not have the materials",
+            OpResult.NotEmpty => "Empty the chest first",
+            OpResult.DoesNotFit => "No room in your pockets",
+            OpResult.OutOfRange => "Too far away",
+            OpResult.WrongPhase => BuildClosed,
+            _ => "",
+        };
 
         /// <summary>The shift a house's district opens in (doc 01 §1.2): its mail comes from then on.</summary>
         public static int DistrictOpensAt(WorldMap map, DestinationDef dest, int early = 0)
@@ -2225,18 +2210,15 @@ namespace PerformativeMail.Client
         private static string FuelNote(ClientVehicle v) => !v.Def.Fuelled ? "" : v.Fuel <= 0f ? Dot + "the tank is dry" : Dot + FuelText(v);
 
         /// <summary>Why the tank was not filled.</summary>
-        public static string RefuelRefused(OpResult result)
+        public static string RefuelRefused(OpResult result) => result switch
         {
-            switch (result)
-            {
-                case OpResult.TankFull: return "The tank takes no more";
-                case OpResult.NoOilCan: return "No Oil Can in your pockets";
-                case OpResult.OutOfRange: return "Too far away to refuel it";
-                case OpResult.Dead: return "Not while you are down";
-                case OpResult.BadRequest: return "It is not there any more";
-                default: return "";
-            }
-        }
+            OpResult.TankFull => "The tank takes no more",
+            OpResult.NoOilCan => "No Oil Can in your pockets",
+            OpResult.OutOfRange => "Too far away to refuel it",
+            OpResult.Dead => "Not while you are down",
+            OpResult.BadRequest => "It is not there any more",
+            _ => "",
+        };
 
         /// <summary>"Stone x2": what rebuilding a ruin of the building takes (doc 05 §5).</summary>
         public static string RuinCost(BuildingDef def)
@@ -2264,19 +2246,16 @@ namespace PerformativeMail.Client
         }
 
         /// <summary>Why a ruin was not rebuilt or cleared.</summary>
-        public static string RuinRefused(OpResult result)
+        public static string RuinRefused(OpResult result) => result switch
         {
-            switch (result)
-            {
-                case OpResult.WrongPhase: return "A ruin is rebuilt in Prep; in Delivery it can only be cleared away";
-                case OpResult.MissingMaterials: return "Not enough in your pockets to rebuild it";
-                case OpResult.OutOfRange: return "Too far away";
-                case OpResult.Occupied: return "Somebody stands in the way";
-                case OpResult.Dead: return "Not while you are down";
-                case OpResult.BadRequest: return "It is not there any more";
-                default: return "";
-            }
-        }
+            OpResult.WrongPhase => "A ruin is rebuilt in Prep; in Delivery it can only be cleared away",
+            OpResult.MissingMaterials => "Not enough in your pockets to rebuild it",
+            OpResult.OutOfRange => "Too far away",
+            OpResult.Occupied => "Somebody stands in the way",
+            OpResult.Dead => "Not while you are down",
+            OpResult.BadRequest => "It is not there any more",
+            _ => "",
+        };
 
         /// <summary>"2×": how many times as often an operated turret fires.</summary>
         private static string Rate(float rate) => rate.ToString("0.#", CultureInfo.InvariantCulture) + "×";
@@ -2289,33 +2268,27 @@ namespace PerformativeMail.Client
         }
 
         /// <summary>Why the turret's controls were not had.</summary>
-        public static string OperateRefused(OpResult result)
+        public static string OperateRefused(OpResult result) => result switch
         {
-            switch (result)
-            {
-                case OpResult.Manned: return "Somebody is at its controls";
-                case OpResult.OutOfRange: return "Too far away to take its controls";
-                case OpResult.AlreadyRiding: return "Not from a saddle";
-                case OpResult.Dead: return "Not while you are down";
-                case OpResult.BadRequest: return "It is not there any more";
-                default: return "";
-            }
-        }
+            OpResult.Manned => "Somebody is at its controls",
+            OpResult.OutOfRange => "Too far away to take its controls",
+            OpResult.AlreadyRiding => "Not from a saddle",
+            OpResult.Dead => "Not while you are down",
+            OpResult.BadRequest => "It is not there any more",
+            _ => "",
+        };
 
         /// <summary>Why the saddle was not had.</summary>
-        public static string MountRefused(OpResult result)
+        public static string MountRefused(OpResult result) => result switch
         {
-            switch (result)
-            {
-                case OpResult.Ridden: return "Somebody is on it";
-                case OpResult.OutOfRange: return "Too far away to get on";
-                case OpResult.AlreadyRiding: return "You are in a saddle already";
-                case OpResult.NoFuel: return "Out of fuel: an Oil Can in the hand fills it";
-                case OpResult.Dead: return "Not while you are down";
-                case OpResult.BadRequest: return "It is not there any more";
-                default: return "";
-            }
-        }
+            OpResult.Ridden => "Somebody is on it",
+            OpResult.OutOfRange => "Too far away to get on",
+            OpResult.AlreadyRiding => "You are in a saddle already",
+            OpResult.NoFuel => "Out of fuel: an Oil Can in the hand fills it",
+            OpResult.Dead => "Not while you are down",
+            OpResult.BadRequest => "It is not there any more",
+            _ => "",
+        };
 
         /// <summary>The event feed's line for a blueprint the team has bought: what it can build now.</summary>
         public static string BlueprintBought(ClientWorld world, ShopItemDef blueprint)

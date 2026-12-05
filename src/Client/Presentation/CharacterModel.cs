@@ -174,20 +174,17 @@ namespace PerformativeMail.Client.Presentation
         }
 
         /// <summary>The enemy the content calls <paramref name="id"/>; an unknown one is drawn as a raider.</summary>
-        public static CharacterModel Enemy(string id, bool mega)
+        public static CharacterModel Enemy(string id, bool mega) => id switch
         {
-            switch (id)
-            {
-                case "swarmling": return Swarmling(mega);
-                case "giant": return Giant(mega);
-                case "archer": return Archer(mega);
-                case "wall_breaker": return WallBreaker(mega);
-                case "hog_rider": return HogRider(mega);
-                case "balloon": return Balloon(mega);
-                case "tank": return Tank(mega);
-                default: return Raider(mega);
-            }
-        }
+            "swarmling" => Swarmling(mega),
+            "giant" => Giant(mega),
+            "archer" => Archer(mega),
+            "wall_breaker" => WallBreaker(mega),
+            "hog_rider" => HogRider(mega),
+            "balloon" => Balloon(mega),
+            "tank" => Tank(mega),
+            _ => Raider(mega),
+        };
 
         /// <summary>The helmeted dark-red raider of the video, club in hand.</summary>
         public static CharacterModel Raider(bool mega)
