@@ -371,7 +371,7 @@ namespace PerformativeMail.Net.Tests
             // Drawn from east to west: the belts run west.
             LookAt(host, 9, Row);
             build.Update(Dt, true, false, placeHeld: true);
-            Assert.Equal(1, build.Ghost.Line!.Count);
+            Assert.Single(build.Ghost.Line!);
             LookAt(host, 5, Row);
             build.Update(Dt, false, false, placeHeld: true);
             Assert.Equal(5, build.Ghost.Line!.Count);

@@ -81,7 +81,7 @@ namespace PerformativeMail.Net.Tests
                 return dismissed;
             });
             Assert.Equal(new[] { TipTracker.Belt }, left);
-            Assert.True(again.TipsDone.Contains(TipTracker.Belt));
+            Assert.Contains(TipTracker.Belt, again.TipsDone);
             Assert.Null(second.Tips.Current);
             Assert.False(second.Tips.Dismiss());
         }
