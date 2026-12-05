@@ -3665,6 +3665,8 @@ rules (see the stop note at the end of this section when it is written).
 |---|---|---|---|
 | baseline | 58092c2 | 48,242 | 741 / 295 |
 | after part A | c8a7691 | 48,355 | 744 / 298 |
+| 1 dead members | 92a34ff | 48,335 | 744 / 298 |
+| 2 one symmetric codec (`NetIo`); `WireGoldenTests` pins every event and message byte for byte | (this) | 47,924 | 744 / 300 |
 
 ## How to build and check
 
@@ -5586,6 +5588,14 @@ See "Commands" at the bottom (filled in as the tooling lands).
 204. **No event for a ring's wrap.** A loop whose head is not a merger (`Ins` empty) is wrapped by `BeltNetwork.Step`
     on the client too (the same rule: the rearmost of the lane clear of the head); the server sends nothing for it.
     A merger-fed loop still goes by events (its turn-taking state is the server's).
+
+205. **One symmetric codec.** `NetIo` (a struct over the writer or the reader) writes a field or reads it into the same
+    place, so each event's layout is its `SimEvent.Io` and each message's one private `Io`, stated once for both ends;
+    `EventCodec` keeps the type byte and a factory. The bytes are unchanged: `WireGoldenTests` fills every event and
+    message field by field, compares the hash of what is written with what c8a7691 wrote, and reads it back to the same
+    bytes (no protocol bump). `InputsMsg` and `SnapshotMsg` stay hand-written (their deltas and implied fields). A
+    count read is checked against what is left of the message for every two-byte list now (it threw a little later
+    on such a malformed packet before; the packet is dropped either way).
 
 ## Commands
 

@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace PerformativeMail.Sim.Net
@@ -142,5 +144,188 @@ namespace PerformativeMail.Sim.Net
             if ((long)n * minBytesPerElement > Remaining) throw new NetFormatException("list count exceeds message size");
             return n;
         }
+    }
+}
+
+namespace PerformativeMail.Sim.Net
+{
+    /// <summary>
+    /// One pass over a message's fields that writes them, or reads them into the same fields: each layout is
+    /// stated once, for both ends (design choice 205). A struct over the writer or the reader; it allocates nothing.
+    /// </summary>
+    public readonly struct NetIo
+    {
+        private readonly NetWriter? _w;
+        private readonly NetReader? _r;
+
+        public NetIo(NetWriter w) => _w = w;
+        public NetIo(NetReader r) => _r = r;
+
+        public bool Reading => _r != null;
+        /// <summary>The reader, when reading (for a count checked against what is left).</summary>
+        public NetReader? Reader => _r;
+
+        public delegate void Item<T>(NetIo io, ref T value);
+
+        public NetIo U8(ref byte v)
+        {
+            if (_w != null) _w.U8(v);
+            else v = _r!.U8();
+            return this;
+        }
+
+        public NetIo I8(ref sbyte v)
+        {
+            if (_w != null) _w.I8(v);
+            else v = _r!.I8();
+            return this;
+        }
+
+        public NetIo Bool(ref bool v)
+        {
+            if (_w != null) _w.Bool(v);
+            else v = _r!.Bool();
+            return this;
+        }
+
+        public NetIo U16(ref ushort v)
+        {
+            if (_w != null) _w.U16(v);
+            else v = _r!.U16();
+            return this;
+        }
+
+        public NetIo I16(ref short v)
+        {
+            if (_w != null) _w.I16(v);
+            else v = _r!.I16();
+            return this;
+        }
+
+        public NetIo U32(ref uint v)
+        {
+            if (_w != null) _w.U32(v);
+            else v = _r!.U32();
+            return this;
+        }
+
+        public NetIo I32(ref int v)
+        {
+            if (_w != null) _w.I32(v);
+            else v = _r!.I32();
+            return this;
+        }
+
+        public NetIo U64(ref ulong v)
+        {
+            if (_w != null) _w.U64(v);
+            else v = _r!.U64();
+            return this;
+        }
+
+        public NetIo F32(ref float v)
+        {
+            if (_w != null) _w.F32(v);
+            else v = _r!.F32();
+            return this;
+        }
+
+        public NetIo Str(ref string v)
+        {
+            if (_w != null) _w.Str(v);
+            else v = _r!.Str();
+            return this;
+        }
+
+        public NetIo Id(ref Core.EntityId v)
+        {
+            uint x = v.Value;
+            U32(ref x);
+            v = new Core.EntityId(x);
+            return this;
+        }
+
+        /// <summary>An enum in one byte (its low byte written; read back as 0..255, as a cast of the byte would).</summary>
+        public NetIo E8<T>(ref T v) where T : unmanaged, Enum
+        {
+            int size = Unsafe.SizeOf<T>();
+            byte b = size == 1 ? Unsafe.As<T, byte>(ref v) : size == 2 ? (byte)Unsafe.As<T, ushort>(ref v) : (byte)Unsafe.As<T, uint>(ref v);
+            U8(ref b);
+            if (!Reading) return this;
+            if (size == 1) Unsafe.As<T, byte>(ref v) = b;
+            else if (size == 2) Unsafe.As<T, ushort>(ref v) = b;
+            else Unsafe.As<T, uint>(ref v) = b;
+            return this;
+        }
+
+        /// <summary>A small int in one byte.</summary>
+        public NetIo Small(ref int v)
+        {
+            byte b = (byte)v;
+            U8(ref b);
+            if (Reading) v = b;
+            return this;
+        }
+
+        public NetIo Address(ref World.AddressId a)
+        {
+            uint key = a.Key;
+            byte unit = a.Unit;
+            U32(ref key).U8(ref unit);
+            a = new World.AddressId(key, unit);
+            return this;
+        }
+
+        /// <summary>An array with a one-byte count.</summary>
+        public NetIo Array8<T>(ref T[] a, Item<T> item)
+        {
+            byte n = (byte)a.Length;
+            U8(ref n);
+            if (Reading) a = new T[n];
+            for (int i = 0; i < n; i++) item(this, ref a[i]);
+            return this;
+        }
+
+        /// <summary>A list with a one-byte count (at most 255 written).</summary>
+        public NetIo List8<T>(List<T> list, Item<T> item)
+        {
+            byte n = (byte)Math.Min(list.Count, byte.MaxValue);
+            U8(ref n);
+            return Items(list, n, item);
+        }
+
+        /// <summary>A list with a two-byte count; read, a count longer than what is left of the message is refused.</summary>
+        public NetIo List16<T>(List<T> list, Item<T> item, int minBytes = 1)
+        {
+            ushort n = (ushort)list.Count;
+            if (_r != null) n = (ushort)_r.Count16(minBytes);
+            else _w!.U16(n);
+            return Items(list, n, item);
+        }
+
+        private NetIo Items<T>(List<T> list, int n, Item<T> item)
+        {
+            if (_r != null)
+            {
+                list.Clear();
+                for (int i = 0; i < n; i++)
+                {
+                    T v = default!;
+                    item(this, ref v);
+                    list.Add(v);
+                }
+                return this;
+            }
+            for (int i = 0; i < n; i++)
+            {
+                T v = list[i];
+                item(this, ref v);
+            }
+            return this;
+        }
+
+        public static readonly Item<byte> Byte = (NetIo io, ref byte v) => io.U8(ref v);
+        public static readonly Item<ushort> UShort = (NetIo io, ref ushort v) => io.U16(ref v);
+        public static readonly Item<uint> UInt = (NetIo io, ref uint v) => io.U32(ref v);
     }
 }

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using PerformativeMail.Sim.Combat;
 using PerformativeMail.Sim.Core;
 using PerformativeMail.Sim.Inventory;
+using PerformativeMail.Sim.Net;
 using PerformativeMail.Sim.Run;
 
 namespace PerformativeMail.Sim
@@ -13,6 +14,9 @@ namespace PerformativeMail.Sim
     public abstract class SimEvent
     {
         public EntityId Audience;
+
+        /// <summary>Its fields on the wire, in their order (the audience is not sent: the server routes by it; design choice 205).</summary>
+        public abstract void Io(NetIo io);
     }
 
     public sealed class PlayerJoinedEvent : SimEvent
@@ -20,11 +24,15 @@ namespace PerformativeMail.Sim
         public EntityId Player;
         public string Name = "";
         public byte Slot;
+
+        public override void Io(NetIo io) => io.Id(ref Player).Str(ref Name).U8(ref Slot);
     }
 
     public sealed class PlayerLeftEvent : SimEvent
     {
         public EntityId Player;
+
+        public override void Io(NetIo io) => io.Id(ref Player);
     }
 
     /// <summary>A player lost their connection during a run: they stand where they stood until the tick (doc 06 §6).</summary>
@@ -32,30 +40,40 @@ namespace PerformativeMail.Sim
     {
         public EntityId Player;
         public uint UntilTick;
+
+        public override void Io(NetIo io) => io.Id(ref Player).U32(ref UntilTick);
     }
 
     /// <summary>The player who was away has reconnected in time.</summary>
     public sealed class PlayerBackEvent : SimEvent
     {
         public EntityId Player;
+
+        public override void Io(NetIo io) => io.Id(ref Player);
     }
 
     /// <summary>Full container contents, sent when a player opens a container.</summary>
     public sealed class ContainerStateEvent : SimEvent
     {
         public ContainerState State = null!;
+
+        public override void Io(NetIo io) => State = ContainerCodec.State(io, State);
     }
 
     /// <summary>One versioned container mutation, sent to every viewer of the container.</summary>
     public sealed class ContainerDeltaEvent : SimEvent
     {
         public ContainerDelta Delta = null!;
+
+        public override void Io(NetIo io) => Delta = ContainerCodec.Delta(io, Delta);
     }
 
     /// <summary>The server closed the player's external container (walked out of range, container gone).</summary>
     public sealed class ContainerClosedEvent : SimEvent
     {
         public uint ContainerId;
+
+        public override void Io(NetIo io) => io.U32(ref ContainerId);
     }
 
     /// <summary>Verdict on a client request; a rejection rolls back the client's optimistic preview.</summary>
@@ -63,6 +81,8 @@ namespace PerformativeMail.Sim
     {
         public uint RequestId;
         public OpResult Result;
+
+        public override void Io(NetIo io) => io.U32(ref RequestId).E8(ref Result);
     }
 
     public sealed class MailSpawnedEvent : SimEvent
@@ -71,6 +91,8 @@ namespace PerformativeMail.Sim
         public uint FirstMailId;
         public ushort Count;
         public ushort Backlog;
+
+        public override void Io(NetIo io) => io.U32(ref FirstMailId).U16(ref Count).U16(ref Backlog);
     }
 
     public sealed class DeliveredEvent : SimEvent
@@ -82,6 +104,8 @@ namespace PerformativeMail.Sim
         public ushort Kind;
         /// <summary>Who put it in when no carrier did (<see cref="Player"/> none): a belt or an inserter.</summary>
         public DeliveryMachine Machine;
+
+        public override void Io(NetIo io) => io.U32(ref MailId).U16(ref DestId).U16(ref Paid).Id(ref Player).U16(ref Kind).E8(ref Machine);
     }
 
     /// <summary>What made a delivery that is nobody's (design choice 94 g).</summary>
@@ -106,6 +130,8 @@ namespace PerformativeMail.Sim
         public ushort Penalty;
         public EntityId Player;
         public ushort Kind;
+
+        public override void Io(NetIo io) => io.U32(ref MailId).U16(ref DestId).U16(ref Penalty).Id(ref Player).U16(ref Kind);
     }
 
     public sealed class PhaseChangedEvent : SimEvent
@@ -118,6 +144,8 @@ namespace PerformativeMail.Sim
         public uint PhaseEndTick;
         public int Quota;
         public RunOutcome Outcome;
+
+        public override void Io(NetIo io) => io.U8(ref Shift).E8(ref Phase).U32(ref Tick).U32(ref PhaseEndTick).I32(ref Quota).E8(ref Outcome);
     }
 
     /// <summary>The solo pause went on or off (doc 01 §1); <see cref="Tick"/> is the tick the server stands on.</summary>
@@ -125,18 +153,24 @@ namespace PerformativeMail.Sim
     {
         public bool Paused;
         public uint Tick;
+
+        public override void Io(NetIo io) => io.Bool(ref Paused).U32(ref Tick);
     }
 
     /// <summary>Payday payload (doc 01 §2.4), sent just before the PhaseChanged into Payday.</summary>
     public sealed class ShiftSummaryEvent : SimEvent
     {
         public ShiftSummary Summary = null!;
+
+        public override void Io(NetIo io) => Summary = EventCodec.Summary(io, Summary);
     }
 
     /// <summary>Results payload (doc 08 §3.2), sent just before the PhaseChanged into Results.</summary>
     public sealed class RunResultsEvent : SimEvent
     {
         public RunResults Results = null!;
+
+        public override void Io(NetIo io) => Results = EventCodec.Results(io, Results);
     }
 
     public enum Weapon : byte { Hammer = 0, Cannon = 1 }
@@ -150,6 +184,8 @@ namespace PerformativeMail.Sim
         public ushort Yaw;
         /// <summary>Hammer: enemies hit.</summary>
         public byte Hits;
+
+        public override void Io(NetIo io) => io.Id(ref Player).E8(ref Weapon).F32(ref X).F32(ref Z).U16(ref Yaw).U8(ref Hits);
     }
 
     /// <summary>A cannon package went off.</summary>
@@ -157,6 +193,8 @@ namespace PerformativeMail.Sim
     {
         public float X, Z;
         public byte Hits;
+
+        public override void Io(NetIo io) => io.F32(ref X).F32(ref Z).U8(ref Hits);
     }
 
     public enum EnemyShotKind : byte
@@ -178,6 +216,8 @@ namespace PerformativeMail.Sim
         public float FromX, FromZ, ToX, ToZ;
         /// <summary>It struck a construct, not a carrier.</summary>
         public bool AtConstruct;
+
+        public override void Io(NetIo io) => io.E8(ref Kind).F32(ref FromX).F32(ref FromZ).F32(ref ToX).F32(ref ToZ).Bool(ref AtConstruct);
     }
 
     /// <summary>An enemy fell. The snapshots simply stop listing it; this is for the effect and the loot card.</summary>
@@ -188,6 +228,8 @@ namespace PerformativeMail.Sim
         public bool Mega;
         public float X, Z;
         public EntityId Killer;
+
+        public override void Io(NetIo io) => io.Id(ref Enemy).U8(ref Kind).Bool(ref Mega).F32(ref X).F32(ref Z).Id(ref Killer);
     }
 
     /// <summary>What lies on the ground where an enemy fell.</summary>
@@ -199,6 +241,8 @@ namespace PerformativeMail.Sim
         public bool Mega;
         public ushort Coins;
         public List<LootItem> Items = new List<LootItem>();
+
+        public override void Io(NetIo io) => io.U32(ref LootId).F32(ref X).F32(ref Z).U8(ref EnemyKind).Bool(ref Mega).U16(ref Coins).List8(Items, EventCodec.Loot);
     }
 
     /// <summary>A player took (part of) a loot bundle; <see cref="Gone"/> when nothing is left of it.</summary>
@@ -209,12 +253,16 @@ namespace PerformativeMail.Sim
         public ushort Coins;
         public List<LootItem> Items = new List<LootItem>();
         public bool Gone;
+
+        public override void Io(NetIo io) => io.U32(ref LootId).Id(ref Player).U16(ref Coins).List8(Items, EventCodec.Loot).Bool(ref Gone);
     }
 
     /// <summary>The loot bundle despawned untaken (or the phase swept it away).</summary>
     public sealed class LootGoneEvent : SimEvent
     {
         public uint LootId;
+
+        public override void Io(NetIo io) => io.U32(ref LootId);
     }
 
     public sealed class RaidChangedEvent : SimEvent
@@ -224,6 +272,8 @@ namespace PerformativeMail.Sim
         public uint Tick;
         /// <summary>The raid's ways in (indices into the map's spawn edges), −1 for none.</summary>
         public sbyte EdgeA = -1, EdgeB = -1;
+
+        public override void Io(NetIo io) => io.E8(ref Raid).U32(ref Tick).I8(ref EdgeA).I8(ref EdgeB);
     }
 
     public sealed class PlayerDiedEvent : SimEvent
@@ -232,6 +282,8 @@ namespace PerformativeMail.Sim
         public uint RespawnTick;
         /// <summary>Enemy kind that did it.</summary>
         public byte Killer;
+
+        public override void Io(NetIo io) => io.Id(ref Player).U32(ref RespawnTick).U8(ref Killer);
     }
 
     public sealed class PlayerRespawnedEvent : SimEvent
@@ -239,6 +291,8 @@ namespace PerformativeMail.Sim
         public EntityId Player;
         /// <summary>The protection they stand up with ends by this tick; 0: none.</summary>
         public uint ProtectedUntilTick;
+
+        public override void Io(NetIo io) => io.Id(ref Player).U32(ref ProtectedUntilTick);
     }
 
     /// <summary>A carrier went down with things on them: the bag that lies there now (doc 01 §2.2).</summary>
@@ -248,6 +302,8 @@ namespace PerformativeMail.Sim
         public EntityId Owner;
         public float X, Z;
         public uint DespawnTick;
+
+        public override void Io(NetIo io) => io.U32(ref ContainerId).Id(ref Owner).F32(ref X).F32(ref Z).U32(ref DespawnTick);
     }
 
     /// <summary>A bag is gone: emptied by hand, or <see cref="Returned"/> when its time was up.</summary>
@@ -257,6 +313,8 @@ namespace PerformativeMail.Sim
         public bool Returned;
         /// <summary>Mail items that went back to the Intake.</summary>
         public ushort Mail;
+
+        public override void Io(NetIo io) => io.U32(ref ContainerId).Bool(ref Returned).U16(ref Mail);
     }
 
     /// <summary>
@@ -271,6 +329,8 @@ namespace PerformativeMail.Sim
         public bool Reroll;
         /// <summary>How many rerolls the player has left in the run.</summary>
         public byte RerollsLeft;
+
+        public override void Io(NetIo io) => io.List8(Perks, NetIo.Byte).Bool(ref Reroll).U8(ref RerollsLeft);
     }
 
     /// <summary>A perk was taken: a personal one is <see cref="Player"/>'s, a team perk everybody's through them.</summary>
@@ -286,6 +346,8 @@ namespace PerformativeMail.Sim
         public byte Card = NoCard;
         /// <summary>The Draft's clock ran out and the server chose for them.</summary>
         public bool Auto;
+
+        public override void Io(NetIo io) => io.Id(ref Player).U8(ref Perk).U8(ref Card).Bool(ref Auto);
     }
 
     /// <summary>
@@ -296,6 +358,8 @@ namespace PerformativeMail.Sim
     {
         public byte Shift;
         public List<byte> Specials = new List<byte>();
+
+        public override void Io(NetIo io) => io.U8(ref Shift).List8(Specials, NetIo.Byte);
     }
 
     /// <summary>Somebody bought at the shop, out of the team wallet.</summary>
@@ -305,6 +369,8 @@ namespace PerformativeMail.Sim
         /// <summary>Index into ContentDb.ShopItems.</summary>
         public byte Item;
         public ushort Price;
+
+        public override void Io(NetIo io) => io.Id(ref Player).U8(ref Item).U16(ref Price);
     }
 
     /// <summary>Somebody sold to the shop; the money is the team's.</summary>
@@ -315,6 +381,8 @@ namespace PerformativeMail.Sim
         public ushort Item;
         public ushort Count;
         public int Paid;
+
+        public override void Io(NetIo io) => io.Id(ref Player).U16(ref Item).U16(ref Count).I32(ref Paid);
     }
 
     /// <summary>A swing at a resource node landed (doc 02 §3.9): what it gave, and what the node has left.</summary>
@@ -327,6 +395,8 @@ namespace PerformativeMail.Sim
         /// <summary>Index into ContentDb.Items.</summary>
         public ushort Item;
         public byte Count;
+
+        public override void Io(NetIo io) => io.Id(ref Player).U16(ref Node).U8(ref HitsLeft).U16(ref Item).U8(ref Count);
     }
 
     /// <summary>
@@ -336,6 +406,8 @@ namespace PerformativeMail.Sim
     public sealed class NodesRegrownEvent : SimEvent
     {
         public bool All;
+
+        public override void Io(NetIo io) => io.Bool(ref All);
     }
 
     /// <summary>A carrier built something on a tile (doc 04 §1).</summary>
@@ -349,6 +421,8 @@ namespace PerformativeMail.Sim
         public ushort Hp;
         /// <summary>The container of a chest; 0 for what holds nothing.</summary>
         public uint ContainerId;
+
+        public override void Io(NetIo io) => io.Id(ref Player).U8(ref Building).U16(ref X).U16(ref Y).U8(ref Rotation).U16(ref Hp).U32(ref ContainerId);
     }
 
     /// <summary>
@@ -360,6 +434,8 @@ namespace PerformativeMail.Sim
         public ushort X, Y;
         public EntityId Player;
         public bool Destroyed;
+
+        public override void Io(NetIo io) => io.U16(ref X).U16(ref Y).Id(ref Player).Bool(ref Destroyed);
     }
 
     /// <summary>
@@ -376,6 +452,8 @@ namespace PerformativeMail.Sim
         public bool Rebuilt;
         /// <summary>Who rebuilt or cleared it; None for a ruin left by the raiders.</summary>
         public EntityId Player;
+
+        public override void Io(NetIo io) => io.U16(ref X).U16(ref Y).U8(ref Building).U8(ref Rotation).Bool(ref Gone).Bool(ref Rebuilt).Id(ref Player);
     }
 
     /// <summary>
@@ -387,6 +465,8 @@ namespace PerformativeMail.Sim
         public ushort FromX, FromY, X, Y;
         /// <summary>The kind of the raider that shoved it.</summary>
         public byte Enemy;
+
+        public override void Io(NetIo io) => io.U16(ref FromX).U16(ref FromY).U16(ref X).U16(ref Y).U8(ref Enemy);
     }
 
     /// <summary>A raider's blow landed on the Post Office (doc 05 §5): the HP it has left, and the kind of raider.</summary>
@@ -394,6 +474,8 @@ namespace PerformativeMail.Sim
     {
         public ushort Hp;
         public byte Enemy;
+
+        public override void Io(NetIo io) => io.U16(ref Hp).U8(ref Enemy);
     }
 
     /// <summary>
@@ -406,6 +488,8 @@ namespace PerformativeMail.Sim
         public EntityId Player;
         public ushort Kind;
         public byte Raiders;
+
+        public override void Io(NetIo io) => io.U16(ref DestId).Id(ref Player).U16(ref Kind).U8(ref Raiders);
     }
 
     public enum SlingHit : byte { None = 0, Ground = 1, Air = 2 }
@@ -420,6 +504,8 @@ namespace PerformativeMail.Sim
         public float FromX, FromZ, ToX, ToZ;
         public SlingHit Hit;
         public byte Loaded;
+
+        public override void Io(NetIo io) => io.Id(ref Player).F32(ref FromX).F32(ref FromZ).F32(ref ToX).F32(ref ToZ).E8(ref Hit).U8(ref Loaded);
     }
 
     /// <summary>Doc 05 §2.1 "Announced on the HUD when spawned (\"Mega Giant sighted, north\")": a raid's Mega came in by <see cref="Edge"/>.</summary>
@@ -428,6 +514,8 @@ namespace PerformativeMail.Sim
         public EntityId Enemy;
         public byte Kind;
         public sbyte Edge;
+
+        public override void Io(NetIo io) => io.Id(ref Enemy).U8(ref Kind).I8(ref Edge);
     }
 
     /// <summary>Doc 05 §2.1: a felled Mega of <see cref="Enemy"/>'s kind dropped a Lost Parcel, in the bag <see cref="Bag"/>.</summary>
@@ -440,6 +528,8 @@ namespace PerformativeMail.Sim
         public World.AddressId Address;
         public ushort Value;
         public uint Bag;
+
+        public override void Io(NetIo io) => io.U8(ref Enemy).U16(ref Kind).Address(ref Address).U16(ref Value).U32(ref Bag);
     }
 
     /// <summary>
@@ -451,6 +541,8 @@ namespace PerformativeMail.Sim
         public ushort X, Y;
         public EntityId Player;
         public bool PostOffice;
+
+        public override void Io(NetIo io) => io.U16(ref X).U16(ref Y).Id(ref Player).Bool(ref PostOffice);
     }
 
     /// <summary>A raider's blow landed on a construct (or a hammer mended it): the HP it has left.</summary>
@@ -458,6 +550,8 @@ namespace PerformativeMail.Sim
     {
         public ushort X, Y;
         public ushort Hp;
+
+        public override void Io(NetIo io) => io.U16(ref X).U16(ref Y).U16(ref Hp);
     }
 
     /// <summary>One item of a <see cref="BeltStateEvent"/>: what a client needs to draw it.</summary>
@@ -480,6 +574,8 @@ namespace PerformativeMail.Sim
         public ushort X, Y;
         public uint Tick;
         public readonly List<BeltItemInfo> Items = new List<BeltItemInfo>();
+
+        public override void Io(NetIo io) => io.U16(ref X).U16(ref Y).U32(ref Tick).List16(Items, EventCodec.BeltItem);
     }
 
     /// <summary>A piece of mail put on a segment's head (doc 06 §4 LaneInsert): from the Intake's outfeed, a splitter.</summary>
@@ -487,6 +583,8 @@ namespace PerformativeMail.Sim
     {
         public ushort X, Y;
         public BeltItemInfo Item;
+
+        public override void Io(NetIo io) => EventCodec.BeltItem(io.U16(ref X).U16(ref Y), ref Item);
     }
 
     /// <summary>A piece of mail went from a segment's end onto the head of the segment headed at (X, Y), in its lane.</summary>
@@ -497,12 +595,16 @@ namespace PerformativeMail.Sim
         public byte Lane;
         /// <summary>The head of the segment it left: the server's, for doc 06 §4.1's belt interest; not on the wire.</summary>
         public ushort FromX, FromY;
+
+        public override void Io(NetIo io) => io.U32(ref MailId).U16(ref X).U16(ref Y).U8(ref Lane);
     }
 
     /// <summary>A piece of mail left the belts (doc 06 §4 LaneRemove): into a mailbox, or back to the Intake.</summary>
     public sealed class BeltItemRemovedEvent : SimEvent
     {
         public uint MailId;
+
+        public override void Io(NetIo io) => io.U32(ref MailId);
     }
 
     /// <summary>Every 2 s per segment (doc 06 §4 LaneChecksum): the count and <see cref="Automation.BeltNetwork.Checksum"/>.</summary>
@@ -511,6 +613,8 @@ namespace PerformativeMail.Sim
         public ushort X, Y;
         public ushort Count;
         public uint Hash;
+
+        public override void Io(NetIo io) => io.U16(ref X).U16(ref Y).U16(ref Count).U32(ref Hash);
     }
 
     /// <summary>
@@ -523,6 +627,8 @@ namespace PerformativeMail.Sim
         /// <summary><see cref="Automation.MailFilter.Encode"/> of each.</summary>
         public readonly List<ushort> Filters = new List<ushort>();
         public EntityId Player;
+
+        public override void Io(NetIo io) => io.U16(ref X).U16(ref Y).Id(ref Player).List8(Filters, NetIo.UShort);
     }
 
     /// <summary>
@@ -536,6 +642,8 @@ namespace PerformativeMail.Sim
         public ushort Sorted, Overflowed;
         /// <summary>Per output (a sorter's last is its overflow): pieces of the Intake's mail it would take.</summary>
         public readonly List<ushort> Matches = new List<ushort>();
+
+        public override void Io(NetIo io) => io.U16(ref X).U16(ref Y).U8(ref Buffered).U16(ref Sorted).U16(ref Overflowed).List8(Matches, NetIo.UShort);
     }
 
     /// <summary>The inserter on (X, Y) moved a piece of mail of a kind (doc 04 §2.5): the clients swing its arm.</summary>
@@ -543,6 +651,8 @@ namespace PerformativeMail.Sim
     {
         public ushort X, Y;
         public ushort Kind;
+
+        public override void Io(NetIo io) => io.U16(ref X).U16(ref Y).U16(ref Kind);
     }
 
     /// <summary>
@@ -555,6 +665,12 @@ namespace PerformativeMail.Sim
     {
         public BeltItemInfo Item;
         public ushort FromX, FromY, OutX, OutY;
+
+        public override void Io(NetIo io)
+        {
+            EventCodec.BeltItem(io, ref Item);
+            io.U16(ref FromX).U16(ref FromY).U16(ref OutX).U16(ref OutY);
+        }
     }
 
     /// <summary>
@@ -565,6 +681,8 @@ namespace PerformativeMail.Sim
     public sealed class VehicleRemovedEvent : SimEvent
     {
         public EntityId Vehicle;
+
+        public override void Io(NetIo io) => io.Id(ref Vehicle);
     }
 
     /// <summary>What a Vehicle Depot's NPC driver does now (doc 04 §3.2): sent when it changes, and to a joiner.</summary>
@@ -587,6 +705,8 @@ namespace PerformativeMail.Sim
         /// <summary>A captain's leg to another Small Port (design choice 175): that port's tile.</summary>
         public bool ToPort;
         public ushort PortX, PortY;
+
+        public override void Io(NetIo io) => io.U16(ref X).U16(ref Y).E8(ref State).Id(ref Vehicle).U16(ref House).U8(ref Houses).U8(ref At).U16(ref Delivered).Id(ref Player).Bool(ref ToPort).U16(ref PortX).U16(ref PortY);
     }
 
     /// <summary>A carrier's ping (doc 09 §2.6): a mark for everyone at (X, Z) until <see cref="ExpiresTick"/>.</summary>
@@ -596,6 +716,8 @@ namespace PerformativeMail.Sim
         public float X, Z;
         public PingKind Kind;
         public uint ExpiresTick;
+
+        public override void Io(NetIo io) => io.Id(ref Player).F32(ref X).F32(ref Z).E8(ref Kind).U32(ref ExpiresTick);
     }
 
     /// <summary>
@@ -607,6 +729,8 @@ namespace PerformativeMail.Sim
     public sealed class MailWaitingEvent : SimEvent
     {
         public readonly List<(ushort Dest, ushort Count)> Houses = new List<(ushort, ushort)>();
+
+        public override void Io(NetIo io) => io.List16(Houses, (NetIo io, ref (ushort Dest, ushort Count) h) => io.U16(ref h.Dest).U16(ref h.Count));
     }
 
     /// <summary>
@@ -618,6 +742,8 @@ namespace PerformativeMail.Sim
     {
         public byte Shift;
         public readonly List<(ushort Street, ushort Count)> Streets = new List<(ushort, ushort)>();
+
+        public override void Io(NetIo io) => io.U8(ref Shift).List16(Streets, (NetIo io, ref (ushort Street, ushort Count) c) => io.U16(ref c.Street).U16(ref c.Count));
     }
 
     /// <summary>
@@ -629,6 +755,8 @@ namespace PerformativeMail.Sim
     {
         public byte Shift;
         public readonly List<(ushort Kind, byte District, ushort Count)> Counts = new List<(ushort, byte, ushort)>();
+
+        public override void Io(NetIo io) => io.U8(ref Shift).List16(Counts, (NetIo io, ref (ushort Kind, byte District, ushort Count) c) => io.U16(ref c.Kind).U8(ref c.District).U16(ref c.Count));
     }
 
     /// <summary>What a run event (doc 10 §6) did: the feed's line, the banner, the tracker.</summary>
@@ -656,6 +784,8 @@ namespace PerformativeMail.Sim
         /// <summary>Street Festival's street (a street id), else 0.</summary>
         public byte Street;
         public int Amount;
+
+        public override void Io(NetIo io) => io.U8(ref Event).U8(ref Shift).E8(ref Stage).U8(ref Street).I32(ref Amount);
     }
 
     /// <summary>The turret on tile (X, Y) fired at a raider standing at (TargetX, TargetZ) (doc 05 §4): the clients turn its gun and draw the shot.</summary>
@@ -663,6 +793,8 @@ namespace PerformativeMail.Sim
     {
         public ushort X, Y;
         public float TargetX, TargetZ;
+
+        public override void Io(NetIo io) => io.U16(ref X).U16(ref Y).F32(ref TargetX).F32(ref TargetZ);
     }
 
     /// <summary>
@@ -673,18 +805,24 @@ namespace PerformativeMail.Sim
     {
         public ushort X, Y;
         public EntityId Player;
+
+        public override void Io(NetIo io) => io.U16(ref X).U16(ref Y).Id(ref Player);
     }
 
     public sealed class VehicleFuelEvent : SimEvent
     {
         public EntityId Vehicle;
         public float Seconds;
+
+        public override void Io(NetIo io) => io.Id(ref Vehicle).F32(ref Seconds);
     }
 
     /// <summary>A piece of mail left the pipes: put out by its outlet, or back to the Intake.</summary>
     public sealed class PipeCapsuleRemovedEvent : SimEvent
     {
         public uint MailId;
+
+        public override void Io(NetIo io) => io.U32(ref MailId);
     }
 
     /// <summary>A carrier pushes the segment headed at (X, Y) (doc 04 §2.1): it runs faster for <see cref="Ticks"/> ticks.</summary>
@@ -693,11 +831,14 @@ namespace PerformativeMail.Sim
         public ushort X, Y;
         public ushort Ticks;
         public EntityId Player;
+
+        public override void Io(NetIo io) => io.U16(ref X).U16(ref Y).U16(ref Ticks).Id(ref Player);
     }
 
     /// <summary>The run is over or begins anew: nothing the carriers built stands any more.</summary>
     public sealed class ConstructsClearedEvent : SimEvent
     {
+        public override void Io(NetIo io) { }
     }
 
     /// <summary>
@@ -707,6 +848,8 @@ namespace PerformativeMail.Sim
     public sealed class PlayerParkedEvent : SimEvent
     {
         public ushort Destination;
+
+        public override void Io(NetIo io) => io.U16(ref Destination);
     }
 
     /// <summary>
@@ -719,6 +862,8 @@ namespace PerformativeMail.Sim
         public uint Seed;
         public ulong MapHash;
         public List<uint> ChestContainerIds = new List<uint>();
+
+        public override void Io(NetIo io) => io.Str(ref MapId).U32(ref Seed).U64(ref MapHash).List8(ChestContainerIds, NetIo.UInt);
     }
 
     /// <summary>
@@ -731,6 +876,8 @@ namespace PerformativeMail.Sim
         /// <summary>Index into ContentDb.Kits.</summary>
         public byte Kit;
         public bool Team;
+
+        public override void Io(NetIo io) => io.Id(ref Player).U8(ref Kit).Bool(ref Team);
     }
 
     /// <summary>A vehicle is bought (doc 10 §3) and stands parked by the counter.</summary>
@@ -743,6 +890,8 @@ namespace PerformativeMail.Sim
         public float Heading;
         public uint CargoContainer;
         public EntityId Buyer;
+
+        public override void Io(NetIo io) => io.Id(ref Vehicle).U8(ref Def).F32(ref X).F32(ref Z).F32(ref Heading).U32(ref CargoContainer).Id(ref Buyer);
     }
 
     /// <summary>A carrier gets into the saddle: the vehicle goes where they go until they get off.</summary>
@@ -750,6 +899,8 @@ namespace PerformativeMail.Sim
     {
         public EntityId Vehicle;
         public EntityId Player;
+
+        public override void Io(NetIo io) => io.Id(ref Vehicle).Id(ref Player);
     }
 
     /// <summary>The rider is off (by the jump key, going down, the connection lost): the vehicle stands here.</summary>
@@ -760,10 +911,13 @@ namespace PerformativeMail.Sim
         public float Heading;
         /// <summary>Who got off.</summary>
         public EntityId Player;
+
+        public override void Io(NetIo io) => io.Id(ref Vehicle).F32(ref X).F32(ref Z).F32(ref Heading).Id(ref Player);
     }
 
     /// <summary>A run ends or begins: no vehicle is left.</summary>
     public sealed class VehiclesClearedEvent : SimEvent
     {
+        public override void Io(NetIo io) { }
     }
 }

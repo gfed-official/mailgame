@@ -111,17 +111,18 @@ namespace PerformativeMail.Sim.Net
         public void Write(NetWriter w)
         {
             w.U8((byte)MsgType.Hello);
-            w.U32(ProtocolHash);
-            w.Str(Name);
-            w.U8((byte)Playtest);
-            w.U8(StartShift);
-            w.U64(Account);
-            w.U8(Rank);
-            w.U32(StartWallet);
+            Io(new NetIo(w));
         }
 
-        public static HelloMsg Read(NetReader r) =>
-            new HelloMsg { ProtocolHash = r.U32(), Name = r.Str(), Playtest = (PlaytestFlags)r.U8(), StartShift = r.U8(), Account = r.U64(), Rank = r.U8(), StartWallet = r.U32() };
+        public static HelloMsg Read(NetReader r)
+        {
+            var m = new HelloMsg();
+            m.Io(new NetIo(r));
+            return m;
+        }
+
+        private void Io(NetIo io) =>
+            io.U32(ref ProtocolHash).Str(ref Name).E8(ref Playtest).U8(ref StartShift).U64(ref Account).U8(ref Rank).U32(ref StartWallet);
     }
 
     /// <summary>
@@ -183,15 +184,20 @@ namespace PerformativeMail.Sim.Net
         public static void Write(NetWriter w, in SimRequest q)
         {
             w.U8((byte)MsgType.Request);
-            w.U32(q.RequestId); w.U8((byte)q.Kind); w.U32(q.Container); w.U32(q.EntryId); w.U32(q.ToContainer);
-            w.U16(q.X); w.U16(q.Y); w.Bool(q.Rotated); w.U16(q.Count); w.U16(q.DestId); w.U8((byte)q.SortKey);
+            var copy = q;
+            Io(new NetIo(w), ref copy);
         }
 
-        public static SimRequest Read(NetReader r) => new SimRequest
+        public static SimRequest Read(NetReader r)
         {
-            RequestId = r.U32(), Kind = (RequestKind)r.U8(), Container = r.U32(), EntryId = r.U32(), ToContainer = r.U32(),
-            X = r.U16(), Y = r.U16(), Rotated = r.Bool(), Count = r.U16(), DestId = r.U16(), SortKey = (SortKey)r.U8(),
-        };
+            var q = new SimRequest();
+            Io(new NetIo(r), ref q);
+            return q;
+        }
+
+        private static void Io(NetIo io, ref SimRequest q) =>
+            io.U32(ref q.RequestId).E8(ref q.Kind).U32(ref q.Container).U32(ref q.EntryId).U32(ref q.ToContainer)
+                .U16(ref q.X).U16(ref q.Y).Bool(ref q.Rotated).U16(ref q.Count).U16(ref q.DestId).E8(ref q.SortKey);
     }
 
     public struct PlayerInfo
@@ -307,117 +313,47 @@ namespace PerformativeMail.Sim.Net
         public void Write(NetWriter w)
         {
             w.U8((byte)MsgType.Welcome);
-            w.U32(PlayerId.Value); w.U32(Tick); w.U32(Seed); w.Str(MapId); w.U64(MapHash); w.U32(IntakeContainerId);
-            w.U32(RaidTick); w.U32(RespawnTick); w.U32(ProtectedUntilTick);
-            w.U8((byte)ChestContainerIds.Count);
-            foreach (uint id in ChestContainerIds) w.U32(id);
-            w.U8((byte)Bags.Count);
-            foreach (var b in Bags) { w.U32(b.ContainerId); w.U32(b.Owner.Value); w.F32(b.X); w.F32(b.Z); w.U32(b.DespawnTick); }
-            w.U16((ushort)Loot.Count);
-            foreach (var l in Loot)
-            {
-                w.U32(l.LootId); w.F32(l.X); w.F32(l.Z); w.U8(l.EnemyKind); w.Bool(l.Mega); w.U16(l.Coins);
-                w.U8((byte)l.Items.Count);
-                foreach (var item in l.Items) { w.U16(item.Item); w.U8(item.Count); }
-            }
-            GlobalCodec.Write(w, Global);
-            w.U8((byte)Players.Count);
-            foreach (var p in Players) { w.U32(p.Id.Value); w.Str(p.Name); w.U8(p.Slot); }
-            ContainerCodec.WriteState(w, Hotbar);
-            ContainerCodec.WriteState(w, Inventory);
-            w.U16((ushort)Perks.Count);
-            foreach (var p in Perks) { w.U32(p.Holder.Value); w.U8(p.Perk); }
-            w.U8((byte)DraftOffer.Count);
-            foreach (byte perk in DraftOffer) w.U8(perk);
-            w.U8(RerollsLeft);
-            w.U8((byte)DraftPicks.Count);
-            foreach (var p in DraftPicks) { w.U32(p.Player.Value); w.U8(p.Card); w.U8(p.Perk); }
-            w.U8((byte)ShopSpecials.Count);
-            foreach (byte item in ShopSpecials) w.U8(item);
-            w.U8((byte)ShopOwned.Count);
-            foreach (byte item in ShopOwned) w.U8(item);
-            w.U16((ushort)Nodes.Count);
-            foreach (var node in Nodes) { w.U16(node.Node); w.U8(node.HitsLeft); }
-            w.U16((ushort)Constructs.Count);
-            foreach (var c in Constructs)
-            {
-                w.U8(c.Building); w.U16(c.X); w.U16(c.Y); w.U8(c.Rotation); w.U16(c.Hp); w.U32(c.ContainerId);
-                w.U8((byte)(c.Filters?.Count ?? 0));
-                if (c.Filters != null) foreach (ushort f in c.Filters) w.U16(f);
-            }
-            w.U8((byte)Vehicles.Count);
-            foreach (var v in Vehicles) { w.U32(v.Id.Value); w.U8(v.Def); w.F32(v.X); w.F32(v.Z); w.F32(v.Heading); w.U32(v.CargoContainer); w.U32(v.Rider.Value); }
+            Io(new NetIo(w));
         }
 
         public static WelcomeMsg Read(NetReader r)
         {
-            var m = new WelcomeMsg
-            {
-                PlayerId = new EntityId(r.U32()), Tick = r.U32(), Seed = r.U32(), MapId = r.Str(), MapHash = r.U64(),
-                IntakeContainerId = r.U32(), RaidTick = r.U32(), RespawnTick = r.U32(), ProtectedUntilTick = r.U32(),
-            };
-            int chests = r.U8();
-            for (int i = 0; i < chests; i++) m.ChestContainerIds.Add(r.U32());
-            int bags = r.U8();
-            for (int i = 0; i < bags; i++)
-            {
-                m.Bags.Add(new BagInfo
-                {
-                    ContainerId = r.U32(), Owner = new EntityId(r.U32()), X = r.F32(), Z = r.F32(), DespawnTick = r.U32(),
-                });
-            }
-            int loot = r.U16();
-            for (int i = 0; i < loot; i++)
-            {
-                var l = new LootDroppedEvent { LootId = r.U32(), X = r.F32(), Z = r.F32(), EnemyKind = r.U8(), Mega = r.Bool(), Coins = r.U16() };
-                int items = r.U8();
-                for (int k = 0; k < items; k++) l.Items.Add(new LootItem { Item = r.U16(), Count = r.U8() });
-                m.Loot.Add(l);
-            }
-            m.Global = GlobalCodec.Read(r);
-            int n = r.U8();
-            for (int i = 0; i < n; i++)
-                m.Players.Add(new PlayerInfo { Id = new EntityId(r.U32()), Name = r.Str(), Slot = r.U8() });
-            m.Hotbar = ContainerCodec.ReadState(r);
-            m.Inventory = ContainerCodec.ReadState(r);
-            int perks = r.U16();
-            for (int i = 0; i < perks; i++) m.Perks.Add(new PerkInfo { Holder = new EntityId(r.U32()), Perk = r.U8() });
-            int offer = r.U8();
-            for (int i = 0; i < offer; i++) m.DraftOffer.Add(r.U8());
-            m.RerollsLeft = r.U8();
-            int picks = r.U8();
-            for (int i = 0; i < picks; i++) m.DraftPicks.Add(new DraftPickInfo { Player = new EntityId(r.U32()), Card = r.U8(), Perk = r.U8() });
-            int specials = r.U8();
-            for (int i = 0; i < specials; i++) m.ShopSpecials.Add(r.U8());
-            int owned = r.U8();
-            for (int i = 0; i < owned; i++) m.ShopOwned.Add(r.U8());
-            int nodes = r.U16();
-            for (int i = 0; i < nodes; i++) m.Nodes.Add(new NodeInfo { Node = r.U16(), HitsLeft = r.U8() });
-            int constructs = r.U16();
-            for (int i = 0; i < constructs; i++)
-            {
-                var info = new ConstructInfo
-                {
-                    Building = r.U8(), X = r.U16(), Y = r.U16(), Rotation = r.U8(), Hp = r.U16(), ContainerId = r.U32(),
-                };
-                int filters = r.U8();
-                if (filters > 0)
-                {
-                    info.Filters = new List<ushort>(filters);
-                    for (int k = 0; k < filters; k++) info.Filters.Add(r.U16());
-                }
-                m.Constructs.Add(info);
-            }
-            int vehicles = r.U8();
-            for (int i = 0; i < vehicles; i++)
-            {
-                m.Vehicles.Add(new VehicleInfo
-                {
-                    Id = new EntityId(r.U32()), Def = r.U8(), X = r.F32(), Z = r.F32(), Heading = r.F32(), CargoContainer = r.U32(), Rider = new EntityId(r.U32()),
-                });
-            }
+            var m = new WelcomeMsg();
+            m.Io(new NetIo(r));
             return m;
         }
+
+        private void Io(NetIo io)
+        {
+            io.Id(ref PlayerId).U32(ref Tick).U32(ref Seed).Str(ref MapId).U64(ref MapHash).U32(ref IntakeContainerId)
+                .U32(ref RaidTick).U32(ref RespawnTick).U32(ref ProtectedUntilTick)
+                .List8(ChestContainerIds, NetIo.UInt).List8(Bags, BagIo).List16(Loot, LootIo);
+            Global = GlobalCodec.Io(io, Global);
+            io.List8(Players, PlayerIo);
+            Hotbar = ContainerCodec.State(io, Hotbar);
+            Inventory = ContainerCodec.State(io, Inventory);
+            io.List16(Perks, PerkIo).List8(DraftOffer, NetIo.Byte).U8(ref RerollsLeft).List8(DraftPicks, PickIo)
+                .List8(ShopSpecials, NetIo.Byte).List8(ShopOwned, NetIo.Byte).List16(Nodes, NodeIo).List16(Constructs, ConstructIo).List8(Vehicles, VehicleIo);
+        }
+
+        private static readonly NetIo.Item<BagInfo> BagIo = (NetIo io, ref BagInfo b) =>
+            io.U32(ref b.ContainerId).Id(ref b.Owner).F32(ref b.X).F32(ref b.Z).U32(ref b.DespawnTick);
+        private static readonly NetIo.Item<LootDroppedEvent> LootIo = (NetIo io, ref LootDroppedEvent l) => (l ??= new LootDroppedEvent()).Io(io);
+        private static readonly NetIo.Item<PlayerInfo> PlayerIo = (NetIo io, ref PlayerInfo p) => io.Id(ref p.Id).Str(ref p.Name).U8(ref p.Slot);
+        private static readonly NetIo.Item<PerkInfo> PerkIo = (NetIo io, ref PerkInfo p) => io.Id(ref p.Holder).U8(ref p.Perk);
+        private static readonly NetIo.Item<DraftPickInfo> PickIo = (NetIo io, ref DraftPickInfo p) => io.Id(ref p.Player).U8(ref p.Card).U8(ref p.Perk);
+        private static readonly NetIo.Item<NodeInfo> NodeIo = (NetIo io, ref NodeInfo n) => io.U16(ref n.Node).U8(ref n.HitsLeft);
+        private static readonly NetIo.Item<VehicleInfo> VehicleIo = (NetIo io, ref VehicleInfo v) =>
+            io.Id(ref v.Id).U8(ref v.Def).F32(ref v.X).F32(ref v.Z).F32(ref v.Heading).U32(ref v.CargoContainer).Id(ref v.Rider);
+
+        private static readonly NetIo.Item<ConstructInfo> ConstructIo = (NetIo io, ref ConstructInfo c) =>
+        {
+            io.U8(ref c.Building).U16(ref c.X).U16(ref c.Y).U8(ref c.Rotation).U16(ref c.Hp).U32(ref c.ContainerId);
+            // No filters go as a count of 0 and come back as none.
+            var filters = c.Filters ?? new List<ushort>();
+            io.List8(filters, NetIo.UShort);
+            c.Filters = filters.Count > 0 ? filters : null;
+        };
     }
 
     public static class RejectMsg
@@ -441,31 +377,18 @@ namespace PerformativeMail.Sim.Net
             return g;
         }
 
-        public static void Write(NetWriter w, in GlobalState g)
-        {
-            w.U8(g.Shift); w.U8((byte)g.Phase); w.U32(g.PhaseEndTick); w.I32(g.Quota); w.I32(g.ShiftEarnings);
-            w.I32(g.Wallet); w.U8(g.Complaint); w.U16(g.Backlog); w.U16(g.Deliveries); w.U16(g.Misdeliveries);
-            w.U8((byte)g.Outcome); w.U32(g.Host.Value); w.U8((byte)g.Raid); w.U8((byte)g.RaidEdgeA); w.U8((byte)g.RaidEdgeB); w.U8((byte)((g.ClockStopped ? 1 : 0) | (g.QuotaWaived ? 2 : 0) | (g.Mode == RunMode.Practice ? 4 : 0) | (g.Mode == RunMode.Daily ? 8 : 0)));
-            w.U16(g.PostOfficeHp);
-            w.U8(g.Stamps);
-            w.U16(g.Events);
-            w.U8(g.EventStreet);
-            w.U16(g.DailyDay);
-        }
+        public static void Write(NetWriter w, in GlobalState g) => Io(new NetIo(w), g);
+        public static GlobalState Read(NetReader r) => Io(new NetIo(r), default);
 
-        public static GlobalState Read(NetReader r)
+        public static GlobalState Io(NetIo io, GlobalState g)
         {
-            var g = WithPlaytest(new GlobalState
-            {
-                Shift = r.U8(), Phase = (RunPhase)r.U8(), PhaseEndTick = r.U32(), Quota = r.I32(), ShiftEarnings = r.I32(),
-                Wallet = r.I32(), Complaint = r.U8(), Backlog = r.U16(), Deliveries = r.U16(), Misdeliveries = r.U16(),
-                Outcome = (RunOutcome)r.U8(), Host = new EntityId(r.U32()), Raid = (RaidState)r.U8(), RaidEdgeA = (sbyte)r.U8(), RaidEdgeB = (sbyte)r.U8(),
-            }, r.U8());
-            g.PostOfficeHp = r.U16();
-            g.Stamps = r.U8();
-            g.Events = r.U16();
-            g.EventStreet = r.U8();
-            g.DailyDay = r.U16();
+            io.U8(ref g.Shift).E8(ref g.Phase).U32(ref g.PhaseEndTick).I32(ref g.Quota).I32(ref g.ShiftEarnings)
+                .I32(ref g.Wallet).U8(ref g.Complaint).U16(ref g.Backlog).U16(ref g.Deliveries).U16(ref g.Misdeliveries)
+                .E8(ref g.Outcome).Id(ref g.Host).E8(ref g.Raid).I8(ref g.RaidEdgeA).I8(ref g.RaidEdgeB);
+            byte bits = (byte)((g.ClockStopped ? 1 : 0) | (g.QuotaWaived ? 2 : 0) | (g.Mode == RunMode.Practice ? 4 : 0) | (g.Mode == RunMode.Daily ? 8 : 0));
+            io.U8(ref bits);
+            if (io.Reading) g = WithPlaytest(g, bits);
+            io.U16(ref g.PostOfficeHp).U8(ref g.Stamps).U16(ref g.Events).U8(ref g.EventStreet).U16(ref g.DailyDay);
             return g;
         }
     }

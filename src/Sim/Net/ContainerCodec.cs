@@ -1,111 +1,63 @@
 using PerformativeMail.Sim.Inventory;
 using PerformativeMail.Sim.Mail;
-using PerformativeMail.Sim.World;
 
 namespace PerformativeMail.Sim.Net
 {
-    /// <summary>Wire format of container states and deltas (doc 08 §3.4).</summary>
+    /// <summary>Wire format of container states and deltas (doc 08 §3.4), for writing and reading alike (design choice 205).</summary>
     public static class ContainerCodec
     {
-        public static void WriteState(NetWriter w, ContainerState s)
-        {
-            w.U32(s.ContainerId);
-            w.U16(s.DefIndex);
-            w.U8(s.ExtraRows);
-            w.U32(s.Version);
-            w.U32(s.Hash);
-            w.U16((ushort)s.Entries.Count);
-            foreach (var e in s.Entries) WriteEntry(w, e);
-        }
+        private const int MinEntryBytes = 16;
 
-        public static ContainerState ReadState(NetReader r)
+        public static ContainerState State(NetIo io, ContainerState? s)
         {
-            var s = new ContainerState { ContainerId = r.U32(), DefIndex = r.U16(), ExtraRows = r.U8(), Version = r.U32(), Hash = r.U32() };
-            int n = r.Count16(MinEntryBytes);
-            for (int i = 0; i < n; i++) s.Entries.Add(ReadEntry(r));
+            s ??= new ContainerState();
+            io.U32(ref s.ContainerId).U16(ref s.DefIndex).U8(ref s.ExtraRows).U32(ref s.Version).U32(ref s.Hash).List16(s.Entries, Entry, MinEntryBytes);
             return s;
         }
 
-        public static void WriteDelta(NetWriter w, ContainerDelta d)
+        public static ContainerDelta Delta(NetIo io, ContainerDelta? d)
         {
-            w.U32(d.ContainerId);
-            w.U32(d.Version);
-            w.U32(d.Hash);
-            w.U16((ushort)d.Removed.Count);
-            foreach (uint id in d.Removed) w.U32(id);
-            w.U16((ushort)d.Upserts.Count);
-            foreach (var e in d.Upserts) WriteEntry(w, e);
-        }
-
-        public static ContainerDelta ReadDelta(NetReader r)
-        {
-            var d = new ContainerDelta { ContainerId = r.U32(), Version = r.U32(), Hash = r.U32() };
-            int removed = r.Count16(4);
-            for (int i = 0; i < removed; i++) d.Removed.Add(r.U32());
-            int upserts = r.Count16(MinEntryBytes);
-            for (int i = 0; i < upserts; i++) d.Upserts.Add(ReadEntry(r));
+            d ??= new ContainerDelta();
+            io.U32(ref d.ContainerId).U32(ref d.Version).U32(ref d.Hash).List16(d.Removed, NetIo.UInt, 4).List16(d.Upserts, Entry, MinEntryBytes);
             return d;
         }
 
-        private const int MinEntryBytes = 16;
+        public static void WriteState(NetWriter w, ContainerState s) => State(new NetIo(w), s);
+        public static ContainerState ReadState(NetReader r) => State(new NetIo(r), null);
+        public static void WriteDelta(NetWriter w, ContainerDelta d) => Delta(new NetIo(w), d);
+        public static ContainerDelta ReadDelta(NetReader r) => Delta(new NetIo(r), null);
 
-        private static void WriteEntry(NetWriter w, GridEntry e)
+        private static readonly NetIo.Item<MailItem> Mail = (NetIo io, ref MailItem m) =>
         {
-            w.U32(e.EntryId);
-            w.U8((byte)e.X);
-            w.U8((byte)e.Y);
-            w.U8((byte)e.W);
-            w.U8((byte)e.H);
-            w.Bool(e.Rotated);
-            var s = e.Stack;
-            w.U8((byte)s.Kind);
-            w.U16(s.DefIndex);
-            if (s.Kind == StackKind.Mail)
-            {
-                w.U32(s.Address.Key);
-                w.U8(s.Address.Unit);
-                w.U16((ushort)s.Mail.Count);
-                foreach (var m in s.Mail)
-                {
-                    w.U32(m.Id);
-                    w.U16(m.Value);
-                    w.U8(m.SpawnShift);
-                    w.U8(m.DeadlineShift);
-                    w.U8(m.Flags);
-                    if ((m.Flags & MailFlags.Priority) != 0) w.U32(m.DueTick);
-                }
-            }
-            else w.I32(s.ItemCount);
-        }
+            io.U32(ref m.Id).U16(ref m.Value).U8(ref m.SpawnShift).U8(ref m.DeadlineShift).U8(ref m.Flags);
+            if ((m.Flags & MailFlags.Priority) != 0) io.U32(ref m.DueTick);
+        };
 
-        private static GridEntry ReadEntry(NetReader r)
+        private static readonly NetIo.Item<GridEntry> Entry = (NetIo io, ref GridEntry e) =>
         {
-            var e = new GridEntry
-            {
-                EntryId = r.U32(), X = r.U8(), Y = r.U8(), W = r.U8(), H = r.U8(), Rotated = r.Bool(),
-            };
-            byte kind = r.U8();
+            e ??= new GridEntry();
+            io.U32(ref e.EntryId).Small(ref e.X).Small(ref e.Y).Small(ref e.W).Small(ref e.H).Bool(ref e.Rotated);
+            var stack = e.Stack ?? new ItemStack();
+            byte kind = (byte)stack.Kind;
+            io.U8(ref kind);
             if (kind > (byte)StackKind.Item) throw new NetFormatException("unknown stack kind");
-            var stack = new ItemStack { Kind = (StackKind)kind, DefIndex = r.U16() };
+            stack.Kind = (StackKind)kind;
+            io.U16(ref stack.DefIndex);
             if (stack.Kind == StackKind.Mail)
             {
-                stack.Address = new AddressId(r.U32(), r.U8());
-                int n = r.Count16(9);
-                stack.Mail = new System.Collections.Generic.List<MailItem>(n);
-                for (int i = 0; i < n; i++)
+                io.Address(ref stack.Address);
+                if (io.Reading) stack.Mail = new System.Collections.Generic.List<MailItem>();
+                io.List16(stack.Mail, Mail, 9);
+                for (int i = 0; io.Reading && i < stack.Mail.Count; i++)
                 {
-                    var m = new MailItem
-                    {
-                        Id = r.U32(), Value = r.U16(), SpawnShift = r.U8(), DeadlineShift = r.U8(), Flags = r.U8(),
-                        Kind = stack.DefIndex, Address = stack.Address,
-                    };
-                    if ((m.Flags & MailFlags.Priority) != 0) m.DueTick = r.U32();
-                    stack.Mail.Add(m);
+                    var m = stack.Mail[i];
+                    m.Kind = stack.DefIndex;
+                    m.Address = stack.Address;
+                    stack.Mail[i] = m;
                 }
             }
-            else stack.ItemCount = r.I32();
+            else io.I32(ref stack.ItemCount);
             e.Stack = stack;
-            return e;
-        }
+        };
     }
 }
