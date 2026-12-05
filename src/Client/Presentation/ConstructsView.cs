@@ -203,7 +203,9 @@ namespace PerformativeMail.Client.Presentation
                     aiming++;
                 }
                 g.Head.Rotation = new Vector3(0f, g.Yaw, 0f);
-                bool flash = recent && world.ServerTick - shot.Tick < SimConstants.TickRate * 0.1;
+                // A tenth of a second, and at least the first frame after it came: a frame longer than that (a slow
+                // machine runs several ticks a frame) would otherwise never show the shot at all.
+                bool flash = recent && (world.ServerTick - shot.Tick < SimConstants.TickRate * 0.1 || g.Drawn != shot.Tick);
                 g.Flash.Visible = flash;
                 g.Tracer.Visible = flash;
                 if (flash) tracers++;
