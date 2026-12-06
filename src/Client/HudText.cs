@@ -1630,9 +1630,6 @@ namespace PerformativeMail.Client
         public static string RouteEditorTitle(Construct built) => $"ROUTE · {built.Def.Name}   [M] back to the console";
         public const string RouteEditorHint = "Click a house: the next stop   ·   a district's name: the district   ·   drag a stop to move it   ·   right click takes it off";
 
-        /// <summary>Who a console hires: a depot's driver, a port's captain.</summary>
-        public static string Crew(Construct built) => built.Def.IsPort ? "captain" : "driver";
-
         /// <summary>What the crew of a console takes out: a depot's truck, a port's boat.</summary>
         public static string Craft(Construct built) => built.Def.IsPort ? "boat" : "truck";
 

@@ -758,13 +758,18 @@ namespace PerformativeMail.Sim
             if (built == null) return false;
             Constructs.Distance(built, e.X, e.Z, out float nearX, out float nearZ);
             if (MathF.Abs(nearX - e.X) + MathF.Abs(nearZ - e.Z) > 1e-3f) e.Yaw = MathF.Atan2(-(nearX - e.X), -(nearZ - e.Z));
-            if (Tick < e.NextAttackTick) return true;
+            StartConstructWindup(e, built);
+            return true;
+        }
+
+        private void StartConstructWindup(Enemy e, Construct built)
+        {
+            if (Tick < e.NextAttackTick) return;
             e.State = EnemyState.Windup;
             e.StateEndTick = Tick + _combat.WindupTicks;
             e.NextAttackTick = Tick + SimConstants.SecondsToTicks(e.Def.AttackRate);
             e.StrikeTx = built.Tx;
             e.StrikeTz = built.Tz;
-            return true;
         }
 
         /// <summary>

@@ -120,6 +120,13 @@ namespace PerformativeMail.Sim
                 }
         }
 
+        private ItemDef? FindItem(string id)
+        {
+            foreach (var item in Content.Items)
+                if (item.Id == id) return item;
+            return null;
+        }
+
         /// <summary>
         /// Tops a player who asked for <see cref="PlaytestFlags.Materials"/> up to <see cref="PlaytestMask.Materials"/>,
         /// in the inventory before the hotbar (the hotbar's slots are for tools and mail), while one may build.
@@ -129,9 +136,7 @@ namespace PerformativeMail.Sim
             if ((p.Playtest & PlaytestFlags.Materials) == 0 || !BuildRules.IsOpen(Run.Phase) || p.Dead || p.Away) return;
             foreach (var (id, count) in PlaytestMask.Materials)
             {
-                ItemDef? def = null;
-                foreach (var item in Content.Items)
-                    if (item.Id == id) { def = item; break; }
+                var def = FindItem(id);
                 if (def == null) continue;
                 for (int want = count - BuildRules.Have(p.Hotbar, p.Inventory, def); want > 0;)
                 {
@@ -154,9 +159,7 @@ namespace PerformativeMail.Sim
             if ((p.Playtest & PlaytestFlags.Materials) == 0 || !BuildRules.IsOpen(Run.Phase) || p.Away) return;
             foreach (var (id, count) in PlaytestMask.Materials)
             {
-                ItemDef? def = null;
-                foreach (var item in Content.Items)
-                    if (item.Id == id) { def = item; break; }
+                var def = FindItem(id);
                 if (def == null) continue;
                 int kept = keepHotbar ? BuildRules.Count(p.Hotbar, def) : 0;
                 int bagged = BuildRules.Have(p.Hotbar, p.Inventory, def) - kept;

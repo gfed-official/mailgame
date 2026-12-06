@@ -69,9 +69,7 @@ namespace PerformativeMail.Sim.Automation
     {
         private readonly WorldMap _map;
         private readonly ConstructField _field;
-        private int _fieldVersion = -1;
-        private int[] _sig = Array.Empty<int>(), _sigNext = Array.Empty<int>();
-        private int _sigLength;
+        private ConstructSignature _signature;
         private readonly List<PipeCapsule> _capsules = new List<PipeCapsule>();
         private readonly Dictionary<Construct, OutletNode> _outlets = new Dictionary<Construct, OutletNode>();
         private readonly Dictionary<Construct, InletNode> _inlets = new Dictionary<Construct, InletNode>();
@@ -149,24 +147,11 @@ namespace PerformativeMail.Sim.Automation
         /// or, with its outlet gone or out of reach, comes out with the mail of the outlets taken
         /// down (into <paramref name="orphans"/>). True if anything was compiled.
         /// </summary>
+        private static readonly Func<Construct, bool> MatchPipe = IsPipe;
+
         public bool Compile(List<PipeCapsule>? rerouted = null, List<MailItem>? orphans = null)
         {
-            if (_field.Version == _fieldVersion) return false;
-            _fieldVersion = _field.Version;
-            // As the belts': the last layout kept as numbers and compared in place, since a hit on any construct moves the version.
-            int len = 0;
-            foreach (var c in _field.All)
-                if (IsPipe(c))
-                {
-                    if (_sigNext.Length < len + 4) Array.Resize(ref _sigNext, Math.Max(64, _sigNext.Length * 2));
-                    _sigNext[len++] = c.Tx;
-                    _sigNext[len++] = c.Tz;
-                    _sigNext[len++] = c.Rotation;
-                    _sigNext[len++] = c.Def.Index;
-                }
-            if (len == _sigLength && _sigNext.AsSpan(0, len).SequenceEqual(_sig.AsSpan(0, len))) return false;
-            (_sig, _sigNext) = (_sigNext, _sig);
-            _sigLength = len;
+            if (!_signature.Changed(_field, MatchPipe)) return false;
             _distance.Clear();
 
             var outlets = new Dictionary<Construct, OutletNode>();
