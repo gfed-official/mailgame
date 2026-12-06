@@ -165,7 +165,8 @@ namespace PerformativeMail.Sim
         {
             const byte lane = BeltNetwork.LaneLeft;
             var items = new List<BeltItem>(count);
-            float spacing = count > 0 ? ring.Length / count : 0;
+            float laneLen = ring.LaneLength(lane);
+            float spacing = count > 0 ? laneLen / count : 0;
             for (int j = 0; j < count; j++)
             {
                 var house = Map.Houses[_factoryHouse++ % Map.Houses.Count];
@@ -174,7 +175,7 @@ namespace PerformativeMail.Sim
                     Id = FactoryMailIdBase + _factoryMail++, Kind = letter.Index, Address = house.Address, Value = 1,
                     SpawnShift = (byte)Run.Shift, DeadlineShift = (byte)(Run.Shift + letter.DeadlineOffsetShifts),
                 };
-                items.Add(new BeltItem { Mail = mail, Pos = ring.Length - j * spacing, Lane = lane, Length = letter.BeltLength });
+                items.Add(new BeltItem { Mail = mail, Pos = laneLen - j * spacing, Lane = lane, Length = letter.BeltLength });
             }
             Belts.SetItems(ring, items);
             Events.Add(BeltState(ring, EntityId.None));

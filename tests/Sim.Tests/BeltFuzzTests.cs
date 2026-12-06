@@ -181,12 +181,18 @@ namespace PerformativeMail.Sim.Tests
                     for (int k = 0; k < s.Items.Count; k++)
                     {
                         var it = s.Items[k];
-                        Assert.InRange(it.Pos, -1e-3f, s.Length + 1e-3f);
-                        if (k > 0) Assert.True(s.Items[k - 1].Pos >= it.Pos, $"tick {tick}: segment {s.Head} out of order");
+                        Assert.InRange(it.Pos, -1e-3f, s.LaneLength(it.Lane) + 1e-3f);
+                        if (k > 0)
+                            Assert.True(s.TileProgress(s.Items[k - 1].Pos, s.Items[k - 1].Lane) >= s.TileProgress(it.Pos, it.Lane) - 1e-4f,
+                                $"tick {tick}: segment {s.Head} out of order");
                         for (int j = 0; j < k; j++)
                             if (BeltNetwork.SharesLane(s.Items[j].Lane, it.Lane))
-                                Assert.True(s.Items[j].Pos - s.Items[j].Length >= it.Pos - 1e-3f,
+                            {
+                                float rear = s.Items[j].Pos - s.Items[j].Length;
+                                if (s.Items[j].Lane != it.Lane) rear = s.ConvertPos(rear, s.Items[j].Lane, it.Lane);
+                                Assert.True(rear >= it.Pos - 1e-3f,
                                     $"tick {tick}: on segment {s.Head} mail {it.Mail.Id} at {it.Pos} runs into {s.Items[j].Mail.Id} at {s.Items[j].Pos}");
+                            }
                     }
                     var mirror = client.SegmentByHead(s.Head)!;
                     Assert.True(BeltNetwork.Checksum(s) == BeltNetwork.Checksum(mirror),

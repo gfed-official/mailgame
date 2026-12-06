@@ -779,9 +779,10 @@ namespace PerformativeMail.Client
             var world = World;
             if (State != ClientState.Joined || world == null || !world.HasLocal || world.Local.Dead || world.Paused) return 0;
             var states = new List<(int, int, OpResult)>();
-            if (!world.LineStates(recipe, x0, z0, x1, z1, states) || !states.Exists(t => t.Item3 == OpResult.Ok)) return 0;
             var building = recipe.Building;
-            return Send(SimRequest.PlaceLine(0, building.Index, x0, z0, x1, z1, rotation % Math.Max(1, building.Rotations)));
+            int rot = rotation % Math.Max(1, building.Rotations);
+            if (!world.LineStates(recipe, x0, z0, x1, z1, states, rot) || !states.Exists(t => t.Item3 == OpResult.Ok)) return 0;
+            return Send(SimRequest.PlaceLine(0, building.Index, x0, z0, x1, z1, rot));
         }
 
         /// <summary>
