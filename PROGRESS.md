@@ -3896,6 +3896,55 @@ determinism (replay and 32 golden map hashes), look, and every harness CLI flag 
   - *Out*: accessibility options, localisation, gamepad menu navigation, telemetry, Steam invite/relay, Free Play mode,
     key rebinding, and any wire-format or Sim changes.
 
+#### What landed
+
+- **Godot-free menu logic and settings (`4b2300b`)**:
+  - `src/Client/Meta/GameSettings.cs`: versioned `GameSettings` (`MouseSensitivity`, `InvertY`, `MasterVolume`,
+    `Fullscreen`), `ISettingsStore`, `FileSettingsStore` (atomic `.tmp` + move, `.bad` set-aside), `MemorySettingsStore`,
+    and `SettingsTracker`.
+  - `src/Client/Menu/LaunchPolicy.cs`: CLI flag-bypass (`ShouldShowMainMenu`, `ShouldRunMenuShots`).
+  - `src/Client/Menu/JoinAddress.cs` & `src/Client/Menu/InviteAddress.cs`: direct IP/hostname/IPv6 + port parser/validator
+    and LAN IP / invite address formatter.
+  - `src/Client/Menu/MainMenuController.cs` & `src/Client/Menu/PauseMenuController.cs`: Godot-free state machines for
+    both menus, solo-only pause ownership (`_pauseOwned` + `ClientWorld.CanPause`), and Leave confirmation reusing
+    `ClientRuntime.Disconnect()`.
+- **Pause Menu & shared Settings UI (`579791a`, polished in `52bb91a`)**:
+  - `src/Client/UI/MenuStyle.cs`, `SettingsPanel.cs`, `PauseMenuPanel.cs`: warm kraft/postal UI using `content/ui/theme.tres`
+    and `UiTheme` (Fredoka + Nunito + PM Marks).
+  - Replaced the "Esc frees the mouse" stopgap in `PlayerInputController` (applying sensitivity and Invert Y from
+    `SettingsTracker`), wired `GameScreen`, `GameSession` (`Shutdown`, `GetInviteInfo`, `Settings`), and `Hud`
+    (`KeepClear`, crosshair/PAUSED suppression while `PauseMenu` is open).
+- **Main Menu UI, Boot flag-bypass, and `--menu --shots` (`4e7cd3e`, polished in `52bb91a`)**:
+  - `src/Client/UI/MainMenuPanel.cs`: Play (Host Arcade, Join with validation, Free Play locked), Profile (display name,
+    rank/stats, existing uniform & cap cosmetics), shared Settings, Quit, and bottom-right version + protocol hash
+    (`v1 (m5.2)   ·   protocol 007347a3`).
+  - `src/App/Boot.cs`: plain launch shows Main Menu; all existing CLI/harness flags bypass byte-for-byte; `--menu` opts
+    in; headless / `--server` never show a menu; synchronous session teardown on Leave back to Main Menu.
+  - `src/App/MenuShotDriver.cs`: captures all 8 menu screens (`01-main-menu-home.png` .. `08-pause-menu-leave.png`) into
+    `/workspace/repos/logs/neon4/shots/` under `--menu --shots=DIR` with `FontCheck` and solo-pause assertions.
+
+#### What was skipped and why
+
+- **Out of scope by brief**: accessibility options, localisation, gamepad menu navigation, telemetry, key rebinding, Steam
+  invite/relay (choice 185), Free Play implementation (locked in v1 per doc 09 §2.1), and any `src/Sim/` / wire-format
+  changes (`WireGoldenTests`, determinism, and replay hashes unchanged).
+- **Deferred to omarchy (planner instruction)**: final `tools/ci.sh loadtest` (`--short`) and `--debug-world --solo
+  --shots=...` verification were deferred to the planner's omarchy GPU machine (commits `1b06241` through `52bb91a` each
+  passed `tools/ci.sh` content + test + smoke before the machine handoff, and the 8 menu screenshots in
+  `/workspace/repos/logs/neon4/shots/` were captured and inspected from the earlier `xvfb-run` render at 1280×720).
+
+#### Test counts
+
+- **`PerformativeMail.Sim.Tests`**: **747 / 747** passed (0 failed, 0 skipped; unchanged).
+- **`PerformativeMail.Net.Tests`**: **380 / 380** passed (**+75** from 305; 0 failed, 0 skipped):
+  - `SettingsTests`: 4 passed (JSON/file round-trip, missing/corrupt `.bad` fallback, out-of-range/NaN clamping & reset,
+    write-failure recovery).
+  - `MenuTests`: 71 passed (plain launch / `--menu` / headless / dedicated + 38 harness flag combinations, 8 valid + 19
+    invalid Join addresses, Invite formatting, Main Menu navigation / version / profile name & cosmetics, Pause Menu
+    solo-only pause + multiplayer overlay + mid-pause join + rapid open/close + direct `TogglePause` preservation, Leave
+    confirm cancel vs confirm reusing the 120 s disconnect grace & reconnect + Lobby leave).
+  - `WireGoldenTests`: 2 / 2 passed (wire format unchanged).
+
 ## How to build and check
 
 See "Commands" at the bottom (filled in as the tooling lands).
