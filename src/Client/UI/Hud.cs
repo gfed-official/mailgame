@@ -512,7 +512,7 @@ namespace PerformativeMail.Client.UI
                 var world = client.World;
                 if (world == null || stack.Kind != StackKind.Item) return "";
                 var def = world.Content.Items[stack.DefIndex];
-                return def.Shoots && def.Ammo != null ? SlingRules.Shots(def, client.SlingLoaded, world.Hotbar, world.Inventory).ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+                return def.Shoots && def.Ammo != null ? SlingRules.Shots(def, client.SlingLoaded, world.Hotbar, world.Inventory, world.ActiveBackpack).ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
             };
             _hotbar.Setup(client, world => world.Hotbar);
             float half = _hotbar.CustomMinimumSize.X * 0.5f;

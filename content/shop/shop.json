@@ -52,5 +52,7 @@
   { "id": "forecast", "name": "Extended Forecast", "description": "The coming Delivery's mail, street by street, for the whole team (at Payday: the next shift's).", "kind": "service", "price": 100,
     "grants": { "service": "forecast" }, "availability": { "fromShift": 1, "slot": "fixed" }, "oncePerShift": true, "tags": ["service"] },
   { "id": "po_repair", "name": "Emergency PO Repair", "description": "The Post Office +1000 HP at once.", "kind": "service", "price": 200,
-    "grants": { "service": "po_repair", "amount": 1000 }, "availability": { "fromShift": 2, "slot": "fixed" }, "tags": ["service"] }
+    "grants": { "service": "po_repair", "amount": 1000 }, "availability": { "fromShift": 2, "slot": "fixed" }, "tags": ["service"] },
+  { "id": "backpack", "name": "Backpack", "description": "Two more rows of pockets, equipped right away.", "kind": "backpack", "price": 150,
+    "grants": { "backpack": true }, "availability": { "fromShift": 1, "slot": "fixed" }, "tags": ["tool"] }
 ]

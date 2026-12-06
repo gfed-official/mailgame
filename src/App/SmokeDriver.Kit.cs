@@ -41,10 +41,11 @@ namespace PerformativeMail.App
                 case 0:
                 {
                     if (client.PendingRequestCount > 0 || world.Inventory.EntryCount < land.Personal.Count) return true;
+                    Check(player.HasBackpack && world.HasBackpack, "the Land kit did not equip a backpack");
                     Check(Count(world.Inventory, "axe") == 1 && Count(world.Inventory, "fiber") == 4, $"the Land kit put {Count(world.Inventory, "axe")} Axe and {Count(world.Inventory, "fiber")} Fiber in the pockets");
                     Check(Count(server.MapChests[0], "log") == 10, $"the team's kit put {Count(server.MapChests[0], "log")} Logs in the chest by the Post Office");
                     Check(server.Vehicles.Count == 1 && world.Vehicles.Count == 1, $"the team's kit parked {server.Vehicles.Count} bikes ({world.Vehicles.Count} seen)");
-                    Check(_session.Feed.Entries.Any(e => e.Text == "Your Land kit is in your pockets: Axe, Fiber ×4"), "the feed does not say what the kit put in the pockets");
+                    Check(_session.Feed.Entries.Any(e => e.Text == "Your Land kit is in your pockets: Backpack, Axe, Fiber ×4"), "the feed does not say what the kit put in the pockets");
                     Check(_session.Feed.Entries.Any(e => e.Text == "The team's kit (your Land kit): Log ×10 in the chest by the Post Office   ·   a Bike by the counter"),
                         "the feed does not say what the team's kit gave");
                     // The host walks to the chest; the bot, which shuts whatever is open outside Delivery, waits.

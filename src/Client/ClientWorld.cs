@@ -344,9 +344,17 @@ namespace PerformativeMail.Client
         public InventoryPrediction Prediction { get; }
         public uint HotbarId { get; internal set; }
         public uint InventoryId { get; internal set; }
+        public uint BackpackId { get; internal set; }
+        public bool HasBackpack { get; internal set; }
         /// <summary>The hotbar as the player sees it: confirmed state plus the moves still on their way.</summary>
         public GridContainer Hotbar => Prediction.View(HotbarId)!;
         public GridContainer Inventory => Prediction.View(InventoryId)!;
+        /// <summary>The backpack container as the player sees it (rows 3–4 when <see cref="HasBackpack"/> is true).</summary>
+        public GridContainer? Backpack => BackpackId != 0 ? Prediction.View(BackpackId) : null;
+        /// <summary>The backpack when equipped; null otherwise.</summary>
+        public GridContainer? ActiveBackpack => HasBackpack ? Backpack : null;
+        public bool OwnsContainer(uint containerId) =>
+            containerId == HotbarId || containerId == InventoryId || (HasBackpack && containerId == BackpackId);
         public uint IntakeContainerId { get; internal set; }
         /// <summary>The containers of the map's chests, in the order of <see cref="WorldMap.Chests"/>.</summary>
         public IReadOnlyList<uint> ChestContainerIds { get; internal set; } = Array.Empty<uint>();
@@ -679,6 +687,7 @@ namespace PerformativeMail.Client
             if (!ShopServes) return OpResult.WrongPhase;
             var verdict = ShopRules.Check(def, Global.Shift, IsSpecial(def), ShopOwned.Contains(def) || BoughtThisShift(def));
             if (verdict != OpResult.Ok) return verdict;
+            if (def.Kind == ShopKind.Backpack && HasBackpack) return OpResult.AlreadyOwned;
             verdict = ShopRules.ServiceCheck(def, Global.Phase, Global.Shift, HudText.ShiftCount(this), PostOfficeHp, PostOfficeMaxHp);
             if (verdict != OpResult.Ok) return verdict;
             if (def.Requires != null && !ShopOwned.Contains(def.Requires)) return OpResult.NeedsBlueprint;
@@ -691,7 +700,7 @@ namespace PerformativeMail.Client
             bool hotbarFirst = ShopRules.HotbarFirst(def.Item);
             var first = hotbarFirst ? Hotbar : Inventory;
             var second = hotbarFirst ? Inventory : Hotbar;
-            return ShopRules.Fits(Content, first, second, def.Item, def.Count) ? OpResult.Ok : OpResult.DoesNotFit;
+            return ShopRules.Fits(Content, first, second, def.Item, def.Count, ActiveBackpack) ? OpResult.Ok : OpResult.DoesNotFit;
         }
 
         /// <summary>
@@ -930,7 +939,7 @@ namespace PerformativeMail.Client
             var def = Nodes.Def(node);
             if (def == null || HotbarId == 0) return OpResult.BadRequest;
             if (!HarvestRules.IsOpen(Global.Phase)) return OpResult.WrongPhase;
-            return HarvestRules.Check(Content, def, Nodes.HitsLeft(node), HarvestRules.Held(Content, Hotbar, heldSlot), Hotbar, Inventory);
+            return HarvestRules.Check(Content, def, Nodes.HitsLeft(node), HarvestRules.Held(Content, Hotbar, heldSlot), Hotbar, Inventory, ActiveBackpack);
         }
 
         // --- building by hand (doc 04 §1) ---------------------------------------------------------
@@ -1007,7 +1016,7 @@ namespace PerformativeMail.Client
             if (!BuildRules.IsOpen(Global.Phase)) return OpResult.WrongPhase;
             var verdict = BuildRules.CheckRecipe(recipe, Global.Shift, recipe.Blueprint == null || ShopOwned.Contains(recipe.Blueprint) || Unlimited);
             if (verdict != OpResult.Ok) return verdict;
-            return Unlimited || BuildBlind || BuildRules.HasMaterials(recipe, Hotbar, Inventory, BuildDepot) ? OpResult.Ok : OpResult.MissingMaterials;
+            return Unlimited || BuildBlind || BuildRules.HasMaterials(recipe, Hotbar, Inventory, BuildDepot, ActiveBackpack) ? OpResult.Ok : OpResult.MissingMaterials;
         }
 
         /// <summary>Doc 10 §4.2 Shared Build: the Post Office's depot (the map's chest by it) as this client mirrors it; null without the perk or the mirror.</summary>
@@ -1034,7 +1043,7 @@ namespace PerformativeMail.Client
             var recipe = ruin.Def.Recipe;
             var verdict = BuildRules.CheckRecipe(recipe, Global.Shift, recipe.Blueprint == null || ShopOwned.Contains(recipe.Blueprint) || Unlimited);
             if (verdict != OpResult.Ok) return verdict;
-            return Unlimited || BuildBlind || BuildRules.HasRuinMaterials(ruin.Def, Hotbar, Inventory, BuildDepot) ? OpResult.Ok : OpResult.MissingMaterials;
+            return Unlimited || BuildBlind || BuildRules.HasRuinMaterials(ruin.Def, Hotbar, Inventory, BuildDepot, ActiveBackpack) ? OpResult.Ok : OpResult.MissingMaterials;
         }
 
         /// <summary>The debug world's toggle (design choice 119): every blueprint owned, no materials taken, as on the server.</summary>
@@ -1095,7 +1104,7 @@ namespace PerformativeMail.Client
             int afford = int.MaxValue;
             if (HotbarId != 0 && !Unlimited && !BuildBlind)
                 foreach (var input in recipe.Inputs)
-                    afford = Math.Min(afford, input.Count <= 0 ? int.MaxValue : BuildRules.Have(Hotbar, Inventory, input.Item, BuildDepot) / input.Count);
+                    afford = Math.Min(afford, input.Count <= 0 ? int.MaxValue : BuildRules.Have(Hotbar, Inventory, input.Item, BuildDepot, ActiveBackpack) / input.Count);
             int spent = 0;
             foreach (var (tx, tz) in tiles)
             {
@@ -1137,7 +1146,7 @@ namespace PerformativeMail.Client
             // A ruin is cleared away for nothing (doc 05 §5).
             if (IsRuin(built)) return OpResult.Ok;
             if (built.ContainerId != 0 && Containers.TryGetValue(built.ContainerId, out var chest) && chest.EntryCount > 0) return OpResult.NotEmpty;
-            return BuildRules.RefundFits(Content, built.Def.Recipe, RefundRatio, built.Hp, Inventory, Hotbar) ? OpResult.Ok : OpResult.DoesNotFit;
+            return BuildRules.RefundFits(Content, built.Def.Recipe, RefundRatio, built.Hp, Inventory, Hotbar, ActiveBackpack) ? OpResult.Ok : OpResult.DoesNotFit;
         }
 
         /// <summary>Solo pause (doc 01 §1): the server's tick, and with it this client's, stands still.</summary>

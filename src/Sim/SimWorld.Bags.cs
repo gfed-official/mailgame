@@ -21,25 +21,51 @@ namespace PerformativeMail.Sim
         public IReadOnlyList<DeathBag> Bags => _bags;
 
         /// <summary>
-        /// Empties the carrier's hotbar and inventory into a bag at their feet, each stack in the
-        /// cell it had: the hotbar is the bag's first row, the inventory the rows under it. Who
-        /// keeps their hotbar (<see cref="Perks.Stat.KeepHotbarOnDeath"/>) leaves that row empty.
+        /// Empties the carrier's hotbar, inventory and backpack into a bag at their feet, each stack in the
+        /// cell it had: row 0 the hotbar, rows 1..inv.Rows the inventory, rows after that the backpack. Who
+        /// keeps their hotbar (<see cref="Perks.Stat.KeepHotbarOnDeath"/>) leaves row 0 empty.
         /// </summary>
         private void DropBag(Player p, bool keepHotbar = false)
         {
-            if ((keepHotbar || p.Hotbar.EntryCount == 0) && p.Inventory.EntryCount == 0) return;
+            if ((keepHotbar || p.Hotbar.EntryCount == 0) && p.Inventory.EntryCount == 0 && (!p.HasBackpack || p.Backpack.EntryCount == 0)) return;
             var info = CreateContainer(DeathBagDefId, EntityId.None, p.Move.X, p.Move.Z);
             var bag = new DeathBag
             {
                 Container = info.Container, Owner = p.Id, X = info.X, Z = info.Z,
                 DespawnTick = Tick + _combat.BagDespawnTicks,
             };
-            // Pockets a perk made bigger: the bag holds them all the same.
-            info.Container.Resize(Math.Max(0, p.Hotbar.Rows + p.Inventory.Rows - info.Container.Def.Rows));
+            // Pockets a perk or backpack made bigger: the bag holds them all the same (up to 7 rows).
+            int totalRows = p.Hotbar.Rows + p.Inventory.Rows + (p.HasBackpack ? p.Backpack.Rows : 0);
+            info.Container.Resize(Math.Max(0, totalRows - info.Container.Def.Rows));
             if (!keepHotbar) MoveIntoBag(p.Hotbar, bag.Container, 0);
             MoveIntoBag(p.Inventory, bag.Container, p.Hotbar.Rows);
+            if (p.HasBackpack) MoveIntoBag(p.Backpack, bag.Container, p.Hotbar.Rows + p.Inventory.Rows);
             CommitContainer(p.Hotbar.Id);
             CommitContainer(p.Inventory.Id);
+            if (p.HasBackpack) CommitContainer(p.Backpack.Id);
+            CommitContainer(bag.Id);
+            if (bag.Container.EntryCount == 0)
+            {
+                _containers.Remove(bag.Id);
+                return;
+            }
+            _bags.Add(bag);
+            Events.Add(new BagDroppedEvent { ContainerId = bag.Id, Owner = bag.Owner, X = bag.X, Z = bag.Z, DespawnTick = bag.DespawnTick });
+        }
+
+        /// <summary>Drops any entries still in <see cref="Player.Backpack"/> into a lootable bag when a backpack is unequipped.</summary>
+        private void DropBackpackOverflowBag(Player p)
+        {
+            if (p.Backpack.EntryCount == 0) return;
+            var info = CreateContainer(DeathBagDefId, EntityId.None, p.Move.X, p.Move.Z);
+            var bag = new DeathBag
+            {
+                Container = info.Container, Owner = p.Id, X = info.X, Z = info.Z,
+                DespawnTick = Tick + _combat.BagDespawnTicks,
+            };
+            MoveIntoBag(p.Backpack, bag.Container, 0);
+            if (p.Backpack.EntryCount > 0 && ReturnMailToIntake(p.Backpack)) CommitContainer(Intake.Id);
+            ClearMail(p.Backpack, everything: true);
             CommitContainer(bag.Id);
             if (bag.Container.EntryCount == 0)
             {
@@ -124,10 +150,19 @@ namespace PerformativeMail.Sim
                     if (e.Y < owner.Hotbar.Rows)
                     {
                         if (owner.Hotbar.CanPlace(e.X, e.Y, e.W, e.H)) owner.Hotbar.Add(e);
-                        else if (!InventoryOps.AutoPlace(Content, owner.Hotbar, e.Stack, _entryIds))
-                            InventoryOps.AutoPlace(Content, owner.Inventory, e.Stack, _entryIds);
+                        else if (!InventoryOps.AutoPlace(Content, owner.Hotbar, e.Stack, _entryIds)
+                            && !InventoryOps.AutoPlace(Content, owner.Inventory, e.Stack, _entryIds)
+                            && owner.HasBackpack)
+                            InventoryOps.AutoPlace(Content, owner.Backpack, e.Stack, _entryIds);
                     }
-                    else if (!InventoryOps.AutoPlace(Content, owner.Inventory, e.Stack, _entryIds))
+                    else if (e.Y >= owner.Hotbar.Rows + owner.Inventory.Rows && owner.HasBackpack)
+                    {
+                        if (!InventoryOps.AutoPlace(Content, owner.Backpack, e.Stack, _entryIds)
+                            && !InventoryOps.AutoPlace(Content, owner.Inventory, e.Stack, _entryIds))
+                            InventoryOps.AutoPlace(Content, owner.Hotbar, e.Stack, _entryIds);
+                    }
+                    else if (!InventoryOps.AutoPlace(Content, owner.Inventory, e.Stack, _entryIds)
+                        && !(owner.HasBackpack && InventoryOps.AutoPlace(Content, owner.Backpack, e.Stack, _entryIds)))
                         InventoryOps.AutoPlace(Content, owner.Hotbar, e.Stack, _entryIds);
                 }
             }
@@ -136,6 +171,7 @@ namespace PerformativeMail.Sim
             {
                 CommitContainer(owner!.Inventory.Id);
                 CommitContainer(owner.Hotbar.Id);
+                if (owner.HasBackpack) CommitContainer(owner.Backpack.Id);
             }
             return mail;
         }
