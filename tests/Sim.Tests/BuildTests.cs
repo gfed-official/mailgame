@@ -130,11 +130,11 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal("chest", Chest.Container!.Id);
             Assert.Null(Wall.Container);
 
-            // Doc 08 §4: three Logs a wall, four a chest, from the first shift and without a blueprint.
+            // Doc 10 §2 (Evan 2026-12-05): two Logs a wall, three a chest, from the first shift and without a blueprint.
             var wall = Wall.Recipe;
             Assert.Same(Wall, wall.Building);
-            Assert.Equal(("log", 3), (wall.Inputs.Single().Item.Id, wall.Inputs.Single().Count));
-            Assert.Equal(("log", 4), (Chest.Recipe.Inputs.Single().Item.Id, Chest.Recipe.Inputs.Single().Count));
+            Assert.Equal(("log", 2), (wall.Inputs.Single().Item.Id, wall.Inputs.Single().Count));
+            Assert.Equal(("log", 3), (Chest.Recipe.Inputs.Single().Item.Id, Chest.Recipe.Inputs.Single().Count));
             Assert.All(new[] { Wall.Recipe, Chest.Recipe }, r => Assert.Equal((1, null), (r.UnlockShift, r.Blueprint)));
             Assert.Equal(27, Db.Recipes.Count);
 
@@ -217,7 +217,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void AWallAndAChestGoUpOutOfTheLogsInThePockets()
         {
-            var (world, host) = InPrep(logs: 7);
+            var (world, host) = InPrep(logs: 5);
 
             Assert.Equal(OpResult.Ok, Place(world, host, Wall, Tx, Tz, rotation: 1));
             var placed = world.Events.OfType<ConstructPlacedEvent>().Single();
@@ -226,7 +226,7 @@ namespace PerformativeMail.Sim.Tests
             var wall = world.Constructs.At(Tx, Tz)!;
             Assert.Equal((Wall, 300, true, 0u), (wall.Def, wall.Hp, wall.AlongZ, wall.ContainerId));
             Assert.Equal((Centre(Tx), Centre(Tz)), (wall.X, wall.Z));
-            Assert.Equal(4, Logs(host));
+            Assert.Equal(3, Logs(host));
 
             Assert.Equal(OpResult.Ok, Place(world, host, Chest, Tx, Tz + 1, rotation: 3));
             placed = world.Events.OfType<ConstructPlacedEvent>().Single();
@@ -252,16 +252,16 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void TheLogsComeOutOfTheInventoryFirst_ThenOffTheHotbar()
         {
-            var (world, host) = InPrep(logs: 2);
-            Assert.True(world.Give(host.Hotbar, ItemStack.OfItem(Db.Item("log"), 3)));
+            var (world, host) = InPrep(logs: 1);
+            Assert.True(world.Give(host.Hotbar, ItemStack.OfItem(Db.Item("log"), 2)));
             Assert.Equal(OpResult.Ok, Place(world, host, Wall, Tx, Tz));
-            Assert.Equal((0, 2), (Count(host.Inventory, "log"), Count(host.Hotbar, "log")));
+            Assert.Equal((0, 1), (Count(host.Inventory, "log"), Count(host.Hotbar, "log")));
             Assert.Empty(host.Inventory.Entries);
 
-            // Two are not three.
+            // One is not two.
             Assert.Equal(OpResult.MissingMaterials, Place(world, host, Wall, Tx, Tz + 1));
             Assert.Null(world.Constructs.At(Tx, Tz + 1));
-            Assert.Equal(2, Logs(host));
+            Assert.Equal(1, Logs(host));
         }
 
         [Fact]
@@ -332,7 +332,7 @@ namespace PerformativeMail.Sim.Tests
             }
 
             Assert.Single(world.Constructs.All);
-            Assert.Equal(26, Logs(host));
+            Assert.Equal(27, Logs(host));
         }
 
         [Fact]
@@ -368,7 +368,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void TakenDownInPrepAConstructGivesAllOfItsLogsBack_InDeliveryHalf()
         {
-            var (world, host) = InPrep(logs: 7);
+            var (world, host) = InPrep(logs: 5);
             Assert.Equal(OpResult.Ok, Place(world, host, Wall, Tx, Tz));
             Assert.Equal(OpResult.Ok, Place(world, host, Chest, Tx, Tz + 1));
             Assert.Equal(0, Logs(host));
@@ -377,7 +377,7 @@ namespace PerformativeMail.Sim.Tests
             var removed = world.Events.OfType<ConstructRemovedEvent>().Single();
             Assert.Equal(((byte)Tx, (byte)Tz, host.Id, false), (removed.X, removed.Y, removed.Player, removed.Destroyed));
             Assert.Null(world.Constructs.At(Tx, Tz));
-            Assert.Equal(3, Logs(host));
+            Assert.Equal(2, Logs(host));
             Assert.Equal(OpResult.BadRequest, Remove(world, host, Tx, Tz));
 
             Assert.Equal(OpResult.Ok, Place(world, host, Wall, Tx, Tz));
@@ -386,7 +386,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.Ok, Remove(world, host, Tx, Tz));
             Assert.Equal(1, Logs(host));
             Assert.Equal(OpResult.Ok, Remove(world, host, Tx, Tz + 1));
-            Assert.Equal(3, Logs(host));
+            Assert.Equal(2, Logs(host));
             Assert.Empty(world.Constructs.All);
             // The chest's container went with it.
             Assert.Null(world.GetContainer(chestId));
@@ -395,20 +395,20 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void AnybodyOfTheTeamTakesDownWhatAnybodyBuilt_FromWithinReach()
         {
-            var (world, host) = InPrep(logs: 3);
+            var (world, host) = InPrep(logs: 2);
             var mate = world.AddPlayer("mate")!;
             Assert.Equal(OpResult.Ok, Place(world, host, Wall, Tx, Tz));
             Assert.Equal(OpResult.OutOfRange, Remove(world, mate, Tx, Tz));
             SimDriver.Teleport(mate, Centre(Tx + 2), Centre(Tz));
             SimDriver.StepTicks(world, 15);
             Assert.Equal(OpResult.Ok, Remove(world, mate, Tx, Tz));
-            Assert.Equal((0, 3), (Logs(host), Logs(mate)));
+            Assert.Equal((0, 2), (Logs(host), Logs(mate)));
         }
 
         [Fact]
         public void ABatteredWallGivesBackLess()
         {
-            var (world, host) = InPrep(logs: 3);
+            var (world, host) = InPrep(logs: 2);
             Assert.Equal(OpResult.Ok, Place(world, host, Wall, Tx, Tz));
             var wall = world.Constructs.At(Tx, Tz)!;
             world.DamageConstruct(wall, 150f);
@@ -442,7 +442,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void WhatComesBackHasToFitThePockets()
         {
-            var (world, host) = InPrep(logs: 3);
+            var (world, host) = InPrep(logs: 2);
             Assert.Equal(OpResult.Ok, Place(world, host, Wall, Tx, Tz));
             var log = Db.Item("log");
             while (world.Give(host.Inventory, ItemStack.OfItem(log, log.MaxStack))) { }
@@ -453,12 +453,12 @@ namespace PerformativeMail.Sim.Tests
             Assert.NotNull(world.Constructs.At(Tx, Tz));
             Assert.Equal(before, Logs(host));
 
-            // Room for two is not room for three.
+            // Room for one is not room for two.
             var stack = host.Inventory.Entries.First();
-            stack.Stack.ItemCount -= 2;
+            stack.Stack.ItemCount -= 1;
             host.Inventory.MarkDirty(stack.EntryId);
             Assert.Equal(OpResult.DoesNotFit, Remove(world, host, Tx, Tz));
-            Assert.Equal(before - 2, Logs(host));
+            Assert.Equal(before - 1, Logs(host));
             stack.Stack.ItemCount -= 1;
             host.Inventory.MarkDirty(stack.EntryId);
             Assert.Equal(OpResult.Ok, Remove(world, host, Tx, Tz));

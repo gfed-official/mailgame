@@ -579,11 +579,11 @@ namespace PerformativeMail.Sim.Tests
         }
 
         [Fact]
-        public void EveryPaydayButTheLastIsFollowedByADraft_AndAMissedQuotaByNone()
+        public void EveryMetPaydayInEndlessIsFollowedByADraft_AndAMissedQuotaByNone()
         {
             var world = NewWorld();
             var host = world.AddPlayer("host")!;
-            for (int shift = 1; shift < world.ShiftCount; shift++)
+            for (int shift = 1; shift <= 6; shift++)
             {
                 PastThePayday(world, host);
                 Assert.Equal((RunPhase.Draft, shift), (world.Run.Phase, world.Run.Shift));
@@ -591,11 +591,9 @@ namespace PerformativeMail.Sim.Tests
                 Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PickPerk(0, 0)));
                 RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 1);
             }
-            Assert.Equal(world.ShiftCount - 1, world.TeamPerks.Count + host.Perks.Count);
-            PastThePayday(world, host);
-            Assert.Equal(RunPhase.Results, world.Run.Phase);
-            Assert.Equal(RunOutcome.Victory, world.Run.Outcome);
-            Assert.Equal(world.ShiftCount - 1, world.Events.OfType<DraftOfferEvent>().Count());
+            Assert.Equal(6, world.TeamPerks.Count + host.Perks.Count);
+            Assert.Equal(7, world.Run.Shift);
+            Assert.Equal(6, world.Events.OfType<DraftOfferEvent>().Count());
 
             var missed = NewWorld();
             var p = missed.AddPlayer("host")!;

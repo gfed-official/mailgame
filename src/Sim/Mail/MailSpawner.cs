@@ -197,8 +197,8 @@ namespace PerformativeMail.Sim.Mail
                 Kind = kind.Index,
                 Address = address ?? UnitByTurn(dest, id),
                 Value = (ushort)Math.Min(ushort.MaxValue, Math.Round(kind.BaseValue * distMult * shiftMult * valueMult)),
-                SpawnShift = (byte)shift,
-                DeadlineShift = (byte)(shift + kind.DeadlineOffsetShifts),
+                SpawnShift = (byte)Math.Clamp(shift, 0, byte.MaxValue),
+                DeadlineShift = (byte)Math.Clamp(shift + kind.DeadlineOffsetShifts, 0, byte.MaxValue),
             };
         }
 
@@ -364,7 +364,7 @@ namespace PerformativeMail.Sim.Mail
         /// </summary>
         private bool TrySharesFor(int shift, out IReadOnlyList<KeyValuePair<string, double>> shares)
         {
-            if (!_content.MailMix.Shares.TryGetValue(shift, out shares!)) return false;
+            if (!Run.ShiftSchedule.MailShares(_content.MailMix, shift, out shares!)) return false;
             if (!HeavyLoad) return true;
             var skewed = new List<KeyValuePair<string, double>>();
             void Add(string id, double share)

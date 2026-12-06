@@ -149,14 +149,14 @@ namespace PerformativeMail.Net.Tests
 
             client.PressGo();
             s.Step(10);
-            Assert.StartsWith("Shift 1 / 5   PREP 01:00", HudText.ShiftAndPhase(world));
+            Assert.StartsWith("Shift 1   PREP 01:00", HudText.ShiftAndPhase(world));
             Assert.Equal("quota 600 g", HudText.Quota(world.Global));
             Assert.Contains("[G] ready (0 / 1)", HudText.PhaseHint(world));
             Assert.Contains(feed.Entries, e => e.Text.StartsWith("Shift 1: get ready"));
 
             client.PressGo();
             s.Step(10);
-            Assert.StartsWith("Shift 1 / 5   DELIVERY 0", HudText.ShiftAndPhase(world));
+            Assert.StartsWith("Shift 1   DELIVERY 0", HudText.ShiftAndPhase(world));
             Assert.Equal("quota 0 / 600 g", HudText.Quota(world.Global));
             // The top plate's gold (UI polish plan item 3): the big number and what rises beside it.
             Assert.Equal(HudText.Gold(world.Global.Wallet), HudText.Wallet(world.Global));
@@ -187,7 +187,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal("Most deliveries: Ada (1)", summary[7]);
             Assert.Equal(8, summary.Count);
             Assert.Equal($"{HudText.Tally(world.Global)}   ·   {HudText.Status(world.Global)}", HudText.ShiftTally(world.Global));
-            Assert.StartsWith("Shift 1 / 5   PAYDAY 00:", HudText.ShiftAndPhase(world));
+            Assert.StartsWith("Shift 1   PAYDAY 00:", HudText.ShiftAndPhase(world));
             Assert.StartsWith("Quota missed — results in 00:", HudText.PhaseHint(world));
             Assert.Contains(feed.Entries, e => e.Bad && e.Text.StartsWith("Shift 1 is over: quota missed"));
 
@@ -199,7 +199,7 @@ namespace PerformativeMail.Net.Tests
             var results = HudText.ResultsLines(world, world.Results!);
             Assert.Equal("RUN OVER — quota missed on shift 1", results[0]);
             Assert.Equal(("RETURNED", "Grade A"), (results[HudText.StampLine], results[HudText.GradeLineIndex]));
-            Assert.StartsWith("Shifts completed 0 / 5   ·   Score ", results[3]);
+            Assert.StartsWith("Shifts completed 0   ·   Score ", results[3]);
             Assert.Equal("Delivered 1   ·   Misdelivered 0", results[4]);
             Assert.StartsWith("Ada:   1 delivered, 0 misdelivered", results[5]);
             Assert.EndsWith("+5 XP", results[5]);
@@ -296,14 +296,14 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(summaries.Sum(x => x.Deliveries), results.Deliveries);
             var row = Assert.Single(results.Players);
             Assert.Equal(client.World.LocalId, row.Player);
-            Assert.Equal(QuotaFormula.Xp(Shared.Content.Balance, results.ShiftsCompleted, results.Outcome == RunOutcome.Victory, results.Deliveries, 1), row.Xp);
+            Assert.Equal(QuotaFormula.Xp(Shared.Content.Balance, results.ShiftsCompleted, results.Deliveries, 1), row.Xp);
 
             // A lone bot working flat out clears the first quota (and loses the run on a later, steeper one).
             string book = string.Join(" | ", summaries.Select(x => $"{x.Earned}/{x.Quota}"));
             Assert.True(first.QuotaMet, $"shift 1 missed: {book}");
             Assert.True(results.ShiftsCompleted >= 1, book);
             Assert.Equal(2, summaries[1].Shift);
-            Assert.Equal(results.ShiftsCompleted == 5 ? RunOutcome.Victory : RunOutcome.QuotaMissed, results.Outcome);
+            Assert.Equal(RunOutcome.QuotaMissed, results.Outcome);
 
             // Back in the Lobby everything is reset, and the bot starts the next run by itself.
             s.Step(15);

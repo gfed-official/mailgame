@@ -57,12 +57,13 @@ namespace PerformativeMail.Sim.Run
         }
 
         /// <summary>
-        /// Doc 10 §3's services: the Extended Forecast needs a Delivery still to come (at the last shift's Payday there is
-        /// none); the Emergency PO Repair a Post Office that is hurt. Ok for every other kind of entry.
+        /// Doc 10 §3's services: the Extended Forecast needs a Delivery still to come (at a bounded mode's last shift's
+        /// Payday there is none; endless mode uses <paramref name="shifts"/> == 0); the Emergency PO Repair needs a
+        /// Post Office that is hurt. Ok for every other kind of entry.
         /// </summary>
         public static OpResult ServiceCheck(ShopItemDef def, RunPhase phase, int shift, int shifts, int poHp, int poMaxHp) => def.Service switch
         {
-            ShopService.Forecast when phase == RunPhase.Payday && shift >= shifts => OpResult.WrongPhase,
+            ShopService.Forecast when phase == RunPhase.Payday && (shifts > 0 ? shift >= shifts : shift >= ShiftSchedule.MaxShift) => OpResult.WrongPhase,
             ShopService.PostOfficeRepair when poHp >= poMaxHp => OpResult.FullHealth,
             _ => OpResult.Ok,
         };

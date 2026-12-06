@@ -116,7 +116,8 @@ namespace PerformativeMail.App
                     hud.Refresh();
                     Check(debug != null, "the debug world has no debug keys");
                     Check(world.Map.Id == "debug_world", $"the map is {world.Map.Id}");
-                    Check(world.Global.Phase == RunPhase.Delivery && world.Global.Shift == 5, $"the run is in {world.Global.Phase} of shift {world.Global.Shift}, not Delivery of shift 5");
+                    int wantShift = Math.Max(world.Map.Debug!.StartShift, _session.StartShift);
+                    Check(world.Global.Phase == RunPhase.Delivery && world.Global.Shift == wantShift, $"the run is in {world.Global.Phase} of shift {world.Global.Shift}, not Delivery of shift {wantShift}");
                     Check(world.Global.ClockStopped && hud.PhaseText.Contains("(stopped)", StringComparison.Ordinal), $"the clock runs: \"{hud.PhaseText}\"");
                     Check(world.Global.Wallet >= PlaytestMask.MaxWallet, $"the wallet holds {world.Global.Wallet} g");
                     Check(debug == null || debug.LineText.StartsWith("DEBUG WORLD · god mode · unlimited · clock stopped", StringComparison.Ordinal), $"the debug line reads \"{debug?.LineText}\"");

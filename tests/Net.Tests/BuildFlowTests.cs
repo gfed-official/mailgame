@@ -140,7 +140,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(BuildAim.Place, ghost.Aim);
             Assert.Equal((Tx, Tz), (ghost.Tx, ghost.Tz));
             Assert.Equal(OpResult.MissingMaterials, ghost.State);
-            Assert.Equal("Wooden Wall   ·   Missing 3 Log", HudText.BuildPrompt(a, ghost, out var tone));
+            Assert.Equal("Wooden Wall   ·   Missing 2 Log", HudText.BuildPrompt(a, ghost, out var tone));
             Assert.Equal(PromptTone.Mismatch, tone);
             build.Update(Dt, true, false);
             s.Run(5);
@@ -150,14 +150,14 @@ namespace PerformativeMail.Net.Tests
             s.GiveLogs(ada, 10);
             build.Update(Dt, false, false);
             Assert.Equal(OpResult.Ok, build.Ghost.State);
-            Assert.Equal("Build Wooden Wall   ·   Log x3   [LMB]", HudText.BuildPrompt(a, build.Ghost, out tone));
+            Assert.Equal("Build Wooden Wall   ·   Log x2   [LMB]", HudText.BuildPrompt(a, build.Ghost, out tone));
             Assert.Equal(PromptTone.Match, tone);
-            Assert.Equal("[1] Wooden Wall · Log x3", HudText.RecipeCard(build.Recipe!, 0));
+            Assert.Equal("[1] Wooden Wall · Log x2", HudText.RecipeCard(build.Recipe!, 0));
             build.Update(Dt, true, false);
             s.Run(10);
             var wall = Assert.Single(s.Sim.Constructs.All);
             Assert.Equal((Tx, Tz, 0), (wall.Tx, wall.Tz, (int)wall.Rotation));
-            Assert.Equal(7, Logs(a));
+            Assert.Equal(8, Logs(a));
             Assert.Equal(0, ada.ContainerDesyncs);
             foreach (var w in new[] { a, b })
             {
@@ -171,7 +171,7 @@ namespace PerformativeMail.Net.Tests
             build.Update(Dt, false, false);
             Assert.Equal(BuildAim.Construct, build.Ghost.Aim);
             Assert.Same(a.Constructs.All[0], build.Ghost.Target);
-            Assert.Equal("Take down Wooden Wall   ·   Log x3 back   [hold RMB]", HudText.BuildPrompt(a, build.Ghost, out _));
+            Assert.Equal("Take down Wooden Wall   ·   Log x2 back   [hold RMB]", HudText.BuildPrompt(a, build.Ghost, out _));
 
             // R turns the next one; the one beside it closes the corner on screen as in the sim.
             Assert.True(build.Rotate());
@@ -183,7 +183,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(2, b.Constructs.All.Count);
             Assert.Equal(1, b.Constructs.At(Tx, Tz + 1)!.Rotation);
             Assert.Equal(s.Sim.Constructs.Arms(s.Sim.Constructs.At(Tx, Tz)!), b.Constructs.Arms(b.Constructs.At(Tx, Tz)!));
-            Assert.Equal(4, Logs(a));
+            Assert.Equal(6, Logs(a));
 
             // A press with nothing green does nothing: not a second request for the same tile.
             build.Update(Dt, true, false);
@@ -343,7 +343,7 @@ namespace PerformativeMail.Net.Tests
             s.Run(10);
             var chest = Assert.Single(a.Constructs.All);
             Assert.NotEqual(0u, chest.ContainerId);
-            Assert.Equal(6, Logs(a));
+            Assert.Equal(7, Logs(a));
 
             // E opens it like the map's chest; something in it, and it does not come down.
             LookAt(ada, chest);
@@ -369,10 +369,10 @@ namespace PerformativeMail.Net.Tests
             var inside = a.Containers[chest.ContainerId].Entries.First();
             Assert.NotEqual(0u, ada.Send(SimRequest.QuickMove(0, chest.ContainerId, inside.EntryId)));
             s.Run(10);
-            Assert.Equal(6, Logs(a));
+            Assert.Equal(7, Logs(a));
             build.Update(Dt, false, false);
             Assert.Equal(OpResult.Ok, build.Ghost.State);
-            Assert.Equal("Take down Chest   ·   Log x4 back   [hold RMB]", HudText.BuildPrompt(a, build.Ghost, out _));
+            Assert.Equal("Take down Chest   ·   Log x3 back   [hold RMB]", HudText.BuildPrompt(a, build.Ghost, out _));
             int frames = 0;
             for (; frames < 60 && a.Constructs.All.Count > 0; frames++)
             {
@@ -499,7 +499,7 @@ namespace PerformativeMail.Net.Tests
             s.Run(10);
             var strip = Assert.Single(b.Constructs.All);
             Assert.Equal("spike_strip", strip.Def.Id);
-            Assert.Equal(2, BuildRules.Have(b.Hotbar, b.Inventory, s.Content.Item("iron_ingot")));
+            Assert.Equal(3, BuildRules.Have(b.Hotbar, b.Inventory, s.Content.Item("iron_ingot")));
 
             // Walked over by its builder, on both ends alike.
             s.Put(bo, Centre(Tx) - 1.5f, Centre(Tz));
@@ -531,11 +531,11 @@ namespace PerformativeMail.Net.Tests
             // Key 5 is the Gate, turned to run along Z; built across the way east.
             Assert.True(build.PressKey(4));
             Assert.Equal("gate", build.Recipe!.Building.Id);
-            Assert.Equal("[5] Gate · Log x4, Iron Ingot x1", HudText.RecipeCard(build.Recipe!, 4));
+            Assert.Equal("[5] Gate · Log x3, Iron Ingot x1", HudText.RecipeCard(build.Recipe!, 4));
             Assert.True(build.Rotate());
             LookAt(ada, Tx, Tz);
             build.Update(Dt, false, false);
-            Assert.Equal("Build Gate   ·   Log x4, Iron Ingot x1   [LMB]", HudText.BuildPrompt(a, build.Ghost, out _));
+            Assert.Equal("Build Gate   ·   Log x3, Iron Ingot x1   [LMB]", HudText.BuildPrompt(a, build.Ghost, out _));
             build.Update(Dt, true, false);
             s.Run(10);
             var gate = Assert.Single(a.Constructs.All);
@@ -565,7 +565,7 @@ namespace PerformativeMail.Net.Tests
             LookAt(ada, px, pz);
             build.Update(Dt, false, false);
             Assert.Equal(OpResult.Ok, build.Ghost.State);
-            Assert.Equal("Build Alarm Post   ·   Log x2, Iron Ingot x1   ·   too far from the raiders' ways in to ring early   [LMB]", HudText.BuildPrompt(a, build.Ghost, out _));
+            Assert.Equal("Build Alarm Post   ·   Log x1, Iron Ingot x1   ·   too far from the raiders' ways in to ring early   [LMB]", HudText.BuildPrompt(a, build.Ghost, out _));
             // Out east, it would ring the raid in early.
             RaidRules.Gate(a.Map, out float gx, out float gz);
             int ex = (int)MathF.Floor((gx - 10f) / SimConstants.TileSize);

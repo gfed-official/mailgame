@@ -32,7 +32,7 @@ World generation progress bar with stage names (from chapter 02), a seed string,
 
 ```  
 +------------------------------------------------------------------+  
-| [Shift 3 / 5]  [Phase: DELIVERY 02:14]          [Quota 640 / 2214] |  
+| [Shift 3 · best 9]  [Phase: DELIVERY 02:14]       [Quota 640 / 4432] |  
 | [Complaint envelope]                              [Wallet \$18.20]  |  
 |                                                                    |  
 |  [Compass strip with district colours, pings, raid direction]      |  
@@ -45,7 +45,7 @@ World generation progress bar with stage names (from chapter 02), a seed string,
 +------------------------------------------------------------------+  
 ```
 
-- Shift and phase: phase name, countdown mm:ss from server tick. Turns amber at 60 s, red at 15 s, pulses during Raid.  
+- Shift and phase: endless Arcade shows the current shift number with no upper cap (`Shift 3   DELIVERY 02:14`, or `Shift 3 · best 9   DELIVERY 02:14` once the player has a recorded best shift); Practice mode still shows `Shift 1 / 2`. Countdown mm:ss from server tick turns amber at 60 s, red at 15 s, pulses during Raid.  
 - Quota: progress bar shiftEarnings / quota; fills green when met, with a small "+surplus" label.  
 - Complaint envelope: an envelope icon that fills red with complaint value; shakes on increment; tooltip shows the causes this shift.  
 - Wallet: team wallet; pending purchases shown greyed until confirmed.  
@@ -94,7 +94,7 @@ Three cards centred; each shows name, category badge, rarity frame, description,
 
 ### 2.11 Results
 
-Victory or Run Over banner; score with stamp multiplier breakdown; per-player XP with rank bar animation and unlock reveals; run stats; seed string with a copy button; "Play again (same seed)", "New seed", "Back to lobby".
+Run Over banner (stating the cause and shift reached, e.g. "RUN OVER — quota missed on shift N"; Practice runs show "PRACTICE DONE"); shifts completed with "(NEW BEST!)" when the run beats the profile's recorded `bestShift` (or `(best M)` otherwise); score with stamp multiplier breakdown; per-player XP with rank bar animation and unlock reveals; run stats; seed string with a copy button; "Play again (same seed)", "New seed", "Back to lobby".
 
 ### 2.12 Pause menu (Esc)
 
