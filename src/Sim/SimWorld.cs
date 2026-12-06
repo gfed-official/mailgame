@@ -285,11 +285,10 @@ namespace PerformativeMail.Sim
             var player = GetPlayer(id);
             if (player == null) return;
             CloseExternal(player, notify: false);
+            LetGoOfTurret(player);
             foreach (var c in new[] { player.Hotbar, player.Inventory })
             {
-                foreach (var e in c.Entries)
-                    if (e.Stack.Kind == StackKind.Mail)
-                        foreach (var m in e.Stack.Mail) Spawner.ReturnToIntake(m);
+                ReturnMailToIntake(c);
                 _containers.Remove(c.Id);
             }
             CommitContainer(Intake.Id);

@@ -81,17 +81,17 @@ namespace PerformativeMail.Sim
             }
         }
 
-        /// <summary>One of an item out of a container; false if it holds none.</summary>
+        /// <summary>One of an item out of a container (lowest entry id first); false if it holds none.</summary>
         private static bool TakeOne(GridContainer box, int itemIndex)
         {
+            GridEntry? pick = null;
             foreach (var e in box.Entries)
-            {
-                if (e.Stack.Kind != StackKind.Item || e.Stack.DefIndex != itemIndex) continue;
-                if (e.Stack.ItemCount > 1) { e.Stack.ItemCount--; box.MarkDirty(e.EntryId); }
-                else box.Remove(e.EntryId);
-                return true;
-            }
-            return false;
+                if (e.Stack.Kind == StackKind.Item && e.Stack.DefIndex == itemIndex && (pick == null || e.EntryId < pick.EntryId))
+                    pick = e;
+            if (pick == null) return false;
+            if (pick.Stack.ItemCount > 1) { pick.Stack.ItemCount--; box.MarkDirty(pick.EntryId); }
+            else box.Remove(pick.EntryId);
+            return true;
         }
     }
 }
