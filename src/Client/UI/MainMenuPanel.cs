@@ -515,7 +515,7 @@ namespace PerformativeMail.Client.UI
             {
                 var size = Size;
                 if (size.X <= 0f || size.Y <= 0f) return;
-                const int bands = 32;
+                const int bands = 120;
                 float bandH = size.Y / bands;
                 for (int i = 0; i < bands; i++)
                 {
@@ -525,16 +525,22 @@ namespace PerformativeMail.Client.UI
                     Color c = SkyStops[idx].Lerp(SkyStops[idx + 1], scaled - idx);
                     DrawRect(new Rect2(0f, i * bandH, size.X, bandH + 1f), c);
                 }
-                // Warm low sunset disc & soft glow off-centre behind the card.
-                var sun = new Vector2(size.X * 0.78f, size.Y * 0.66f);
-                DrawCircle(sun, size.Y * 0.22f, new Color(1f, 0.85f, 0.52f, 0.14f));
-                DrawCircle(sun, size.Y * 0.11f, new Color(1f, 0.92f, 0.68f, 0.28f));
-                DrawCircle(sun, size.Y * 0.055f, new Color(1f, 0.96f, 0.82f, 0.75f));
+                // Warm low sunset disc & smooth radial glow behind the horizon.
+                var sun = new Vector2(size.X * 0.79f, size.Y * 0.69f);
+                const int glowSteps = 14;
+                for (int i = glowSteps; i >= 1; i--)
+                {
+                    float f = i / (float)glowSteps;
+                    float radius = size.Y * (0.06f + 0.22f * f * f);
+                    float alpha = 0.032f * (1f - f * 0.85f);
+                    DrawCircle(sun, radius, new Color(1f, 0.86f, 0.56f, alpha));
+                }
+                DrawCircle(sun, size.Y * 0.052f, new Color(1f, 0.95f, 0.80f, 0.72f));
 
-                // Ground band & subtle town horizon silhouette at the bottom.
+                // Ground band & subtle dusk horizon silhouette at the bottom.
                 float horizon = size.Y * 0.82f;
-                DrawRect(new Rect2(0f, horizon, size.X, size.Y - horizon), new Color(0.14f, 0.09f, 0.08f, 0.92f));
-                DrawRect(new Rect2(0f, horizon - 14f, size.X, 16f), new Color(0.21f, 0.13f, 0.12f, 0.75f));
+                DrawRect(new Rect2(0f, horizon - 14f, size.X, 16f), new Color(0.24f, 0.14f, 0.13f, 0.72f));
+                DrawRect(new Rect2(0f, horizon, size.X, size.Y - horizon), new Color(0.14f, 0.09f, 0.08f, 0.96f));
             }
         }
     }

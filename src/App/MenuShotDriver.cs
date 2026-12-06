@@ -90,40 +90,60 @@ namespace PerformativeMail.App
             switch (_step)
             {
                 case Step.MainHome:
-                    if (_frames < SettleFrames) return;
-                    Check(_mainPanel.Visible && _mainController.View == MainMenuView.Home, "main menu home is not visible");
-                    CheckGlyphs(_mainPanel, "main-menu-home");
-                    SaveShot("01-main-menu-home");
-                    _mainController.OpenPlay();
-                    _mainPanel.SetJoinPreviewText("192.168.1.20:24565");
-                    Advance(Step.MainPlay);
+                    if (_frames == SettleFrames)
+                    {
+                        Check(_mainPanel.Visible && _mainController.View == MainMenuView.Home, "main menu home is not visible");
+                        CheckGlyphs(_mainPanel, "main-menu-home");
+                        SaveShot("01-main-menu-home");
+                    }
+                    else if (_frames == SettleFrames + 1)
+                    {
+                        _mainController.OpenPlay();
+                        _mainPanel.SetJoinPreviewText("192.168.1.20:24565");
+                        Advance(Step.MainPlay);
+                    }
                     return;
 
                 case Step.MainPlay:
-                    if (_frames < SettleFrames) return;
-                    Check(_mainController.View == MainMenuView.Play, "main menu Play view did not open");
-                    CheckGlyphs(_mainPanel, "main-menu-play");
-                    SaveShot("02-main-menu-play");
-                    _mainController.OpenProfile();
-                    Advance(Step.MainProfile);
+                    if (_frames == SettleFrames)
+                    {
+                        Check(_mainController.View == MainMenuView.Play, "main menu Play view did not open");
+                        CheckGlyphs(_mainPanel, "main-menu-play");
+                        SaveShot("02-main-menu-play");
+                    }
+                    else if (_frames == SettleFrames + 1)
+                    {
+                        _mainController.OpenProfile();
+                        Advance(Step.MainProfile);
+                    }
                     return;
 
                 case Step.MainProfile:
-                    if (_frames < SettleFrames) return;
-                    Check(_mainController.View == MainMenuView.Profile, "main menu Profile view did not open");
-                    CheckGlyphs(_mainPanel, "main-menu-profile");
-                    SaveShot("03-main-menu-profile");
-                    _mainController.OpenSettings();
-                    Advance(Step.MainSettings);
+                    if (_frames == SettleFrames)
+                    {
+                        Check(_mainController.View == MainMenuView.Profile, "main menu Profile view did not open");
+                        CheckGlyphs(_mainPanel, "main-menu-profile");
+                        SaveShot("03-main-menu-profile");
+                    }
+                    else if (_frames == SettleFrames + 1)
+                    {
+                        _mainController.OpenSettings();
+                        Advance(Step.MainSettings);
+                    }
                     return;
 
                 case Step.MainSettings:
-                    if (_frames < SettleFrames) return;
-                    Check(_mainController.View == MainMenuView.Settings, "main menu Settings view did not open");
-                    CheckGlyphs(_mainPanel, "main-menu-settings");
-                    SaveShot("04-main-menu-settings");
-                    _mainController.Back();
-                    Advance(Step.LaunchHost);
+                    if (_frames == SettleFrames)
+                    {
+                        Check(_mainController.View == MainMenuView.Settings, "main menu Settings view did not open");
+                        CheckGlyphs(_mainPanel, "main-menu-settings");
+                        SaveShot("04-main-menu-settings");
+                    }
+                    else if (_frames == SettleFrames + 1)
+                    {
+                        _mainController.Back();
+                        Advance(Step.LaunchHost);
+                    }
                     return;
 
                 case Step.LaunchHost:
@@ -177,55 +197,73 @@ namespace PerformativeMail.App
                     var session = _sessionOf()!;
                     var screen = _screenOf()!;
                     var pause = screen.PauseController!;
-                    if (_frames < 6) return;
                     if (_frames == 6)
                     {
                         Check(pause.IsOpen && screen.PauseMenu!.Visible, "pause menu did not open");
                         Check(session.Server!.World.Paused && session.Client.World!.Paused, "solo pause menu did not pause the server");
                         _pausedTick = session.Server.World.Tick;
-                        return;
                     }
-                    if (_frames < 12) return;
-                    Check(session.Server!.World.Tick == _pausedTick, $"solo server tick moved from {_pausedTick} to {session.Server.World.Tick} while paused");
-                    CheckGlyphs(screen.PauseMenu!, "pause-menu-root");
-                    SaveShot("05-pause-menu");
-                    pause.OpenInvite();
-                    Advance(Step.PauseInvite);
+                    else if (_frames == 12)
+                    {
+                        Check(session.Server!.World.Tick == _pausedTick, $"solo server tick moved from {_pausedTick} to {session.Server.World.Tick} while paused");
+                        CheckGlyphs(screen.PauseMenu!, "pause-menu-root");
+                        SaveShot("05-pause-menu");
+                    }
+                    else if (_frames == 13)
+                    {
+                        pause.OpenInvite();
+                        Advance(Step.PauseInvite);
+                    }
                     return;
                 }
 
                 case Step.PauseInvite:
                 {
-                    if (_frames < SettleFrames) return;
                     var screen = _screenOf()!;
-                    CheckGlyphs(screen.PauseMenu!, "pause-menu-invite");
-                    SaveShot("06-pause-menu-invite");
-                    screen.PauseController!.HandleEscape();
-                    screen.PauseController.OpenSettings();
-                    Advance(Step.PauseSettings);
+                    if (_frames == SettleFrames)
+                    {
+                        CheckGlyphs(screen.PauseMenu!, "pause-menu-invite");
+                        SaveShot("06-pause-menu-invite");
+                    }
+                    else if (_frames == SettleFrames + 1)
+                    {
+                        screen.PauseController!.HandleEscape();
+                        screen.PauseController.OpenSettings();
+                        Advance(Step.PauseSettings);
+                    }
                     return;
                 }
 
                 case Step.PauseSettings:
                 {
-                    if (_frames < SettleFrames) return;
                     var screen = _screenOf()!;
-                    CheckGlyphs(screen.PauseMenu!, "pause-menu-settings");
-                    SaveShot("07-pause-menu-settings");
-                    screen.PauseController!.HandleEscape();
-                    screen.PauseController.RequestLeave();
-                    Advance(Step.PauseLeave);
+                    if (_frames == SettleFrames)
+                    {
+                        CheckGlyphs(screen.PauseMenu!, "pause-menu-settings");
+                        SaveShot("07-pause-menu-settings");
+                    }
+                    else if (_frames == SettleFrames + 1)
+                    {
+                        screen.PauseController!.HandleEscape();
+                        screen.PauseController.RequestLeave();
+                        Advance(Step.PauseLeave);
+                    }
                     return;
                 }
 
                 case Step.PauseLeave:
                 {
-                    if (_frames < SettleFrames) return;
                     var screen = _screenOf()!;
-                    Check(screen.PauseController!.View == PauseMenuView.ConfirmLeave, "Leave confirmation did not open");
-                    CheckGlyphs(screen.PauseMenu!, "pause-menu-leave");
-                    SaveShot("08-pause-menu-leave");
-                    Advance(Step.ConfirmLeave);
+                    if (_frames == SettleFrames)
+                    {
+                        Check(screen.PauseController!.View == PauseMenuView.ConfirmLeave, "Leave confirmation did not open");
+                        CheckGlyphs(screen.PauseMenu!, "pause-menu-leave");
+                        SaveShot("08-pause-menu-leave");
+                    }
+                    else if (_frames == SettleFrames + 1)
+                    {
+                        Advance(Step.ConfirmLeave);
+                    }
                     return;
                 }
 

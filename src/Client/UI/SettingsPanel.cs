@@ -96,7 +96,7 @@ namespace PerformativeMail.Client.UI
             };
             footer.AddChild(reset);
 
-            var back = MenuStyle.MakeButton("BackButton", "Back", MenuButtonTone.Primary, 16, 38f);
+            var back = MenuStyle.MakeButton("BackButton", "Back", MenuButtonTone.Secondary, 16, 38f);
             back.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             back.Pressed += onBack;
             footer.AddChild(back);

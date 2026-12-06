@@ -52,7 +52,7 @@ namespace PerformativeMail.Client.Menu
                 {
                     string ip = string.IsNullOrWhiteSpace(localIp) ? "127.0.0.1" : localIp.Trim();
                     string address = JoinAddress.Format(ip, listenPort);
-                    return new InviteInfo(address, address, $"Friends can join via Play -> Join using this address (UDP port {listenPort})", seedCode);
+                    return new InviteInfo(address, address, $"Friends join via Play -> Join (UDP port {listenPort})", seedCode);
                 }
                 return new InviteInfo("Solo session (not listening)", null, "Start via Play -> Host Arcade to accept remote players", seedCode);
             }
