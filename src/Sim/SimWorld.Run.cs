@@ -19,8 +19,14 @@ namespace PerformativeMail.Sim
         private uint _emptyTicks;
         private uint _nextJoinOrder = 1;
 
-        /// <summary>Shifts in a run: one per entry of baseQuota.</summary>
+        /// <summary>Fixed shift cap of the mode: 2 for Practice, 0 (<see cref="RunModes.Endless"/>) for endless Arcade.</summary>
         public int ShiftCount => RunModes.ShiftCount(Content, Run.Mode);
+
+        /// <summary>True when the current mode has no fixed shift cap.</summary>
+        public bool IsEndless => RunModes.IsEndless(Content, Run.Mode);
+
+        /// <summary>True when <paramref name="shift"/> is the final shift of the current mode.</summary>
+        public bool IsLastShift(int shift) => RunModes.IsLastShift(Content, Run.Mode, shift);
 
         /// <summary>Join-in-progress is allowed only in the Lobby and during Prep (doc 06 §5).</summary>
         public bool AcceptsPlayers =>
@@ -176,8 +182,8 @@ namespace PerformativeMail.Sim
             RaiseInsuredRuins();
             Economy.BeginShift();
             // A preview for the HUD; the binding quota is sampled when Delivery starts.
-            Run.Quota = TeamQuota(QuotaFormula.Quota(b, Run.Shift, QuotaHeads(Math.Max(1, PresentCount))));
-            EnterPhase(RunPhase.Prep, b.GetForShift("prepSeconds", Run.Shift));
+            Run.Quota = TeamQuota(ShiftSchedule.Quota(b, Run.Shift, QuotaHeads(Math.Max(1, PresentCount))));
+            EnterPhase(RunPhase.Prep, ShiftSchedule.PrepSeconds(b, Run.Shift));
             PrepEvents();
             SendForecast();
             SendMailForecast(Run.Shift);
@@ -190,12 +196,12 @@ namespace PerformativeMail.Sim
             ClearCombat();
             // Doc 06 §6: who is away does not count from here on, and nobody is counted again before the next shift.
             Run.PlayerCount = Math.Max(1, PresentCount);
-            int quota = QuotaFormula.Quota(b, Run.Shift, QuotaHeads(Run.PlayerCount));
+            int quota = ShiftSchedule.Quota(b, Run.Shift, QuotaHeads(Run.PlayerCount));
             Run.Quota = TeamQuota(quota);
             Economy.BeginShift();
             foreach (var p in _players) p.ShiftDeliveries = 0;
             // Doc 01 §6 Rush Hour: the stamps' seconds on the balance's, never under half a minute.
-            double seconds = Math.Max(30.0, TeamStat(Stat.DeliverySeconds, (float)b.GetForShift("deliverySeconds", Run.Shift)));
+            double seconds = Math.Max(30.0, TeamStat(Stat.DeliverySeconds, (float)ShiftSchedule.DeliverySeconds(b, Run.Shift)));
             // As much mail as the quota of the formula asks for: a perk that lowers the quota does not thin the mail.
             // The debug world feeds the Intake a piece at a time instead (StepDebugWorld).
             int spawnValue = Map.Debug != null ? 0 : (int)Math.Round(quota * Content.MailMix.SpawnOverhead * TeamStat(Stat.SpawnValue, 1f));
@@ -268,14 +274,14 @@ namespace PerformativeMail.Sim
             Events.Add(new ShiftSummaryEvent { Summary = summary });
             EnterPhase(RunPhase.Payday, Content.Balance.GetDouble("paydaySeconds"));
             // Doc 09 §2.9: the next shift's mail, if the run goes on to one.
-            if (Run.Shift < ShiftCount && (summary.QuotaMet || QuotaWaived)) SendMailForecast(Run.Shift + 1);
+            if (!IsLastShift(Run.Shift) && (summary.QuotaMet || QuotaWaived)) SendMailForecast(Run.Shift + 1);
         }
 
         private void EndPayday()
         {
             bool met = Run.LastSummary!.QuotaMet;
             if (!met && !QuotaWaived) BeginResults(RunOutcome.QuotaMissed);
-            else if (Run.Shift >= ShiftCount) BeginResults(met ? RunOutcome.Victory : RunOutcome.QuotaMissed);
+            else if (IsLastShift(Run.Shift)) BeginResults(Run.Mode == RunMode.Practice && met ? RunOutcome.Victory : RunOutcome.QuotaMissed);
             else if (!BeginDraft())
             {
                 Run.Shift++;
@@ -291,9 +297,9 @@ namespace PerformativeMail.Sim
             var results = new RunResults
             {
                 Outcome = outcome,
-                ShiftsCompleted = (byte)Run.ShiftsCompleted,
-                FirstShift = (byte)Run.FirstShift,
-                LastShift = (byte)Run.Shift,
+                ShiftsCompleted = (byte)Math.Min(Run.ShiftsCompleted, byte.MaxValue),
+                FirstShift = (byte)Math.Min(Run.FirstShift, byte.MaxValue),
+                LastShift = (byte)Math.Min(Run.Shift, byte.MaxValue),
                 QuotaWaived = QuotaWaived,
                 TotalEarned = Economy.TotalEarned,
                 Score = StampedScore(Economy.TotalEarned),
@@ -302,7 +308,7 @@ namespace PerformativeMail.Sim
                 ConstructsLost = _runConstructsLost,
             };
             // Doc 09 §6: a practice run "does not award XP".
-            int xp = Run.Mode == RunMode.Practice ? 0 : StampedXp(QuotaFormula.Xp(b, Run.ShiftsCompleted, outcome == RunOutcome.Victory, Economy.TotalDeliveries, _players.Count));
+            int xp = Run.Mode == RunMode.Practice ? 0 : StampedXp(ShiftSchedule.Xp(b, Run.ShiftsCompleted, Economy.TotalDeliveries, _players.Count));
             foreach (var p in _players)
             {
                 results.Players.Add(new PlayerResult

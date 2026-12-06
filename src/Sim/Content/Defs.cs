@@ -818,6 +818,10 @@ namespace PerformativeMail.Sim.Content
 
         /// <summary>Per shift, 1-based; 0 = no raid that shift.</summary>
         public double[] BaseBudget { get; init; } = Array.Empty<double>();
+        /// <summary>Per-shift budget growth beyond <see cref="BaseBudget"/> in permille (e.g. 1150 = +15%/shift).</summary>
+        public int BudgetGrowthPermille { get; init; } = 1000;
+        /// <summary>Upper cap on scaled baseBudget for late endless shifts.</summary>
+        public int BudgetCap { get; init; } = 10000;
         public double WaveScalePerExtraPlayer { get; init; }
         public double SoloMult { get; init; } = 1;
         public int SoloMaxPlayers { get; init; }
@@ -835,6 +839,10 @@ namespace PerformativeMail.Sim.Content
         public double RaidWindowSeconds { get; init; }
         public double MegaChanceBase { get; init; }
         public double MegaChancePerShift { get; init; }
+        /// <summary>Pre-stamp cap on per-enemy mega spawn chance (0 = uncapped).</summary>
+        public double MegaChanceMax { get; init; }
+        /// <summary>First shift whose finale pulse (pulse 6) guarantees at least one Mega (0 = none).</summary>
+        public int GuaranteedMegaFromShift { get; init; }
         public float MegaHpMult { get; init; } = 1;
         public float MegaDamageMult { get; init; } = 1;
         public float MegaScale { get; init; } = 1;
@@ -854,8 +862,7 @@ namespace PerformativeMail.Sim.Content
         public IReadOnlyDictionary<int, IReadOnlyList<KeyValuePair<EnemyDef, int>>> WeightsByShift { get; init; }
             = new Dictionary<int, IReadOnlyList<KeyValuePair<EnemyDef, int>>>();
 
-        public double BudgetFor(int shift) =>
-            BaseBudget.Length == 0 ? 0 : BaseBudget[Math.Clamp(shift - 1, 0, BaseBudget.Length - 1)];
+        public double BudgetFor(int shift) => Run.ShiftSchedule.WaveBudget(this, shift);
 
         /// <summary>shift → (enemy, most of them a raid of that shift sends); an enemy not listed has no cap.</summary>
         public IReadOnlyDictionary<int, IReadOnlyDictionary<EnemyDef, int>> MaxByShift { get; init; }

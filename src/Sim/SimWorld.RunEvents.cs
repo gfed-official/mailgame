@@ -379,7 +379,7 @@ namespace PerformativeMail.Sim
                 if (clean) paid = Economy.PayEventBonus((int)Math.Round(Economy.ShiftEarnings * watch.Param("bonus")));
                 Events.Add(new RunEventEvent { Event = watch.Index, Shift = (byte)Run.Shift, Stage = clean ? RunEventStage.Paid : RunEventStage.Fizzled, Amount = paid });
             }
-            if (!Settings.RunEvents || Run.Mode == RunMode.Practice || Map.Debug != null || Run.Shift >= ShiftCount) return paid;
+            if (!Settings.RunEvents || Run.Mode == RunMode.Practice || Map.Debug != null || IsLastShift(Run.Shift)) return paid;
             foreach (var e in Content.RunEvents)
             {
                 if (e.Trigger != RunEventTrigger.Complaint) continue;

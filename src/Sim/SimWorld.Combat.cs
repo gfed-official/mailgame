@@ -1001,7 +1001,8 @@ namespace PerformativeMail.Sim
             if (RaidsAtShiftStart)
             {
                 // A shift without a raid of its own borrows the first one there is.
-                while (_raidShift < ShiftCount && waves.BudgetFor(_raidShift) <= 0) _raidShift++;
+                int cap = Math.Max(1, waves.BaseBudget.Length);
+                while (_raidShift < cap && waves.BudgetFor(_raidShift) <= 0) _raidShift++;
                 if (waves.BudgetFor(_raidShift) <= 0) return;
                 ChooseRaidEdges();
                 _raidAtStart = true;
@@ -1117,9 +1118,9 @@ namespace PerformativeMail.Sim
             bool finale = pulse == waves.Pulses - 1;
             double budget = _raidRollBudget / waves.Pulses * (finale ? waves.FinalePulseMult : 1.0) + _raidCarry;
             var weights = waves.WeightsFor(_raidShift);
-            int megaPermille = (int)Math.Round((waves.MegaChanceBase + waves.MegaChancePerShift * Run.Shift) * TeamStat(Stat.MegaChance, 1f) * 1000);
-            // Doc 05 §3.2: the last pulse of the last shift always brings a Mega.
-            bool forceMega = finale && Run.Shift >= ShiftCount;
+            int megaPermille = (int)Math.Round(ShiftSchedule.MegaChance(waves, Run.Shift) * TeamStat(Stat.MegaChance, 1f) * 1000);
+            // Doc 05 §3.2: from shift 5 onward, pulse 6 (finale) always includes at least one Mega.
+            bool forceMega = finale && ShiftSchedule.GuaranteesMegaOnFinale(waves, Run.Shift);
             int nth = 0;
             var leads = pulse < _raidLeads.Count ? _raidLeads[pulse] : null;
             int lead = 0;

@@ -20,11 +20,31 @@ namespace PerformativeMail.Sim.Run
     {
         private static readonly DateTime Epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
-        /// <summary>The shifts of a run: the balance's five, a practice run's <c>practiceShifts</c>.</summary>
-        public static int ShiftCount(ContentDb content, RunMode mode)
+        /// <summary>Returned by <see cref="ShiftCount"/> for endless modes (Arcade Normal and Daily).</summary>
+        public const int Endless = 0;
+
+        /// <summary>
+        /// Fixed shift limit of a run mode: <c>practiceShifts</c> (2) for Practice, <see cref="Endless"/> (0) for
+        /// endless Arcade runs (Normal and Daily; Evan 2026-12-05, design choice 206).
+        /// </summary>
+        public static int ShiftCount(ContentDb content, RunMode mode) =>
+            mode == RunMode.Practice ? Math.Clamp(content.Balance.GetInt("practiceShifts"), 1, ShiftSchedule.MaxShift) : Endless;
+
+        /// <summary>Whether this mode runs endlessly without a fixed final shift.</summary>
+        public static bool IsEndless(ContentDb content, RunMode mode) => ShiftCount(content, mode) <= 0;
+
+        /// <summary>Whether <paramref name="shift"/> is the final shift of <paramref name="mode"/> (always false in Arcade below the wire cap).</summary>
+        public static bool IsLastShift(ContentDb content, RunMode mode, int shift)
         {
-            int all = content.Balance.GetArray("baseQuota").Length;
-            return mode == RunMode.Practice ? Math.Clamp(content.Balance.GetInt("practiceShifts"), 1, all) : all;
+            int count = ShiftCount(content, mode);
+            return count > 0 ? shift >= count : shift >= ShiftSchedule.MaxShift;
+        }
+
+        /// <summary>Highest shift a run in <paramref name="mode"/> may start on (via --shift=N or debug world).</summary>
+        public static int MaxStartShift(ContentDb content, RunMode mode)
+        {
+            int count = ShiftCount(content, mode);
+            return count > 0 ? count : ShiftSchedule.MaxShift;
         }
 
         public static uint PracticeSeed(ContentDb content) => (uint)Math.Max(1, content.Balance.GetInt("practiceSeed"));

@@ -296,14 +296,14 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(summaries.Sum(x => x.Deliveries), results.Deliveries);
             var row = Assert.Single(results.Players);
             Assert.Equal(client.World.LocalId, row.Player);
-            Assert.Equal(QuotaFormula.Xp(Shared.Content.Balance, results.ShiftsCompleted, results.Outcome == RunOutcome.Victory, results.Deliveries, 1), row.Xp);
+            Assert.Equal(QuotaFormula.Xp(Shared.Content.Balance, results.ShiftsCompleted, results.Deliveries, 1), row.Xp);
 
             // A lone bot working flat out clears the first quota (and loses the run on a later, steeper one).
             string book = string.Join(" | ", summaries.Select(x => $"{x.Earned}/{x.Quota}"));
             Assert.True(first.QuotaMet, $"shift 1 missed: {book}");
             Assert.True(results.ShiftsCompleted >= 1, book);
             Assert.Equal(2, summaries[1].Shift);
-            Assert.Equal(results.ShiftsCompleted == 5 ? RunOutcome.Victory : RunOutcome.QuotaMissed, results.Outcome);
+            Assert.Equal(RunOutcome.QuotaMissed, results.Outcome);
 
             // Back in the Lobby everything is reset, and the bot starts the next run by itself.
             s.Step(15);

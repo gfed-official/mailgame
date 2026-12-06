@@ -138,24 +138,13 @@ namespace PerformativeMail.Sim.Run
 
     public static class QuotaFormula
     {
-        /// <summary>quota(shift, n) = baseQuota[shift] × n^playerScaleExponent (doc 01 §3.1), rounded to whole ¢.</summary>
-        public static int Quota(Balance balance, int shift, int players)
-        {
-            if (players < 1) players = 1;
-            double scale = Math.Pow(players, balance.GetDouble("playerScaleExponent"));
-            return (int)Math.Round(balance.GetForShift("baseQuota", shift) * scale);
-        }
+        /// <summary>quota(shift, n) = round(baseQuota(shift) × n^playerScaleExponent) (doc 01 §3.1), deterministic integer ¢.</summary>
+        public static int Quota(Balance balance, int shift, int players) => ShiftSchedule.Quota(balance, shift, players);
 
         /// <summary>
-        /// Postal Rank XP per player (doc 01 §5.1, doc 11): 100 × shiftsCompleted + 50 × victory +
-        /// 5 × (team deliveries ÷ players, at least 1).
+        /// Endless Postal Rank XP per player before stamp bonus (doc 01 §5.1, doc 11 §11, design choice 206).
         /// </summary>
-        public static int Xp(Balance balance, int shiftsCompleted, bool victory, int teamDeliveries, int players)
-        {
-            int share = Math.Max(1, teamDeliveries / Math.Max(1, players));
-            return balance.GetInt("xpPerShift") * shiftsCompleted
-                + (victory ? balance.GetInt("xpVictory") : 0)
-                + balance.GetInt("xpPerDelivery") * share;
-        }
+        public static int Xp(Balance balance, int shiftsCompleted, int teamDeliveries, int players) =>
+            ShiftSchedule.Xp(balance, shiftsCompleted, teamDeliveries, players);
     }
 }
