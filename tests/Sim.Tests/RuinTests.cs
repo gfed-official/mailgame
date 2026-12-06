@@ -134,7 +134,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Null(world.Constructs.RuinAt(Tx, Tz));
             Assert.Equal(before, Stone(host));
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, StoneWall.Index, Tx, Tz, 0)));
-            Assert.Equal(before - 4, Stone(host));
+            Assert.Equal(before - 3, Stone(host));
         }
 
         [Fact]

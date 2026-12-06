@@ -67,7 +67,7 @@ namespace PerformativeMail.Sim.Tests
         {
             Assert.Equal((1, 1, 400, BuildingBehaviour.Turret, true), (Turret.Width, Turret.Length, Turret.Hp, Turret.Behaviour, Turret.Solid));
             Assert.Equal((12f, 0.5f, 18f), (Turret.ShotDamage, Turret.ShotSeconds, Turret.ShotRange));
-            Assert.Equal(new[] { ("iron_ingot", 6), ("stone", 2) }, Turret.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)));
+            Assert.Equal(new[] { ("iron_ingot", 4), ("stone", 1) }, Turret.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)));
             Assert.Same(Db.ShopItem("bp_turret"), Turret.Recipe.Blueprint);
             Assert.Equal((ShopKind.Blueprint, 600, 3), (Db.ShopItem("bp_turret").Kind, Db.ShopItem("bp_turret").Price, Db.ShopItem("bp_turret").FromShift));
             // On the Alarm Post's key: the defences' towers.

@@ -249,5 +249,41 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.Ok, ShopRules.ServiceCheck(forecast, RunPhase.Payday, 5, RunModes.ShiftCount(Db, RunMode.Normal), 3000, 3000));
             Assert.Equal(OpResult.WrongPhase, ShopRules.ServiceCheck(forecast, RunPhase.Payday, 2, RunModes.ShiftCount(Db, RunMode.Practice), 3000, 3000));
         }
+
+        [Theory]
+        [InlineData("wall_wood", "log:2")]
+        [InlineData("chest", "log:3")]
+        [InlineData("wall_stone", "stone:3")]
+        [InlineData("spike_strip", "iron_ingot:1")]
+        [InlineData("gate", "log:3,iron_ingot:1")]
+        [InlineData("alarm_post", "log:1,iron_ingot:1")]
+        [InlineData("belt_mk1", "plank:1,iron_ingot:1")]
+        [InlineData("splitter", "iron_ingot:1,plank:1")]
+        [InlineData("merger", "iron_ingot:1,plank:1")]
+        [InlineData("belt_mk2", "plank:1,iron_ingot:2")]
+        [InlineData("belt_mk1_ramp", "plank:3,iron_ingot:1")]
+        [InlineData("belt_mk1_elevated", "plank:2,iron_ingot:1")]
+        [InlineData("address_sorter_mk1", "iron_ingot:3,stone:4")]
+        [InlineData("inserter", "iron_ingot:1,plank:1")]
+        [InlineData("inserter_long", "iron_ingot:2,plank:1")]
+        [InlineData("depot", "stone:5,iron_ingot:3")]
+        [InlineData("vehicle_depot", "plank:8,stone:5,iron_ingot:3")]
+        [InlineData("pipe", "iron_ingot:1,glass:1")]
+        [InlineData("pipe_underground", "iron_ingot:1,glass:2")]
+        [InlineData("pipe_junction", "iron_ingot:1,glass:1")]
+        [InlineData("pipe_inlet", "iron_ingot:2,glass:1")]
+        [InlineData("pipe_outlet", "iron_ingot:1")]
+        [InlineData("pier", "log:4")]
+        [InlineData("rowboat_build", "log:5,rope:1")]
+        [InlineData("small_port", "plank:11,stone:7,iron_ingot:4")]
+        [InlineData("oil_pump", "iron_ingot:4,glass:1")]
+        [InlineData("turret", "iron_ingot:4,stone:1")]
+        public void BuildRecipes_ReflectThirtyThreePercentCostCut_MinOneAndTierOrdered(string buildingId, string expected)
+        {
+            var recipe = Db.Building(buildingId).Recipe!;
+            string actual = string.Join(",", recipe.Inputs.Select(i => $"{i.Item.Id}:{i.Count}"));
+            Assert.Equal(expected, actual);
+            Assert.All(recipe.Inputs, i => Assert.True(i.Count >= 1));
+        }
     }
 }

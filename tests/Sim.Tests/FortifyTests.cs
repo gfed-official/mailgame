@@ -84,12 +84,12 @@ namespace PerformativeMail.Sim.Tests
 
             Assert.Equal((800, 2, BuildingBehaviour.Wall, true, true), (StoneWall.Hp, StoneWall.Rotations, StoneWall.Behaviour, StoneWall.Joins, StoneWall.Solid));
             var stone = StoneWall.Recipe;
-            Assert.Equal(("stone", 4), (stone.Inputs.Single().Item.Id, stone.Inputs.Single().Count));
+            Assert.Equal(("stone", 3), (stone.Inputs.Single().Item.Id, stone.Inputs.Single().Count));
             Assert.Same(Fortify, stone.Blueprint);
 
             Assert.Equal((150, BuildingBehaviour.Spikes, false, false, 15f), (Spikes.Hp, Spikes.Behaviour, Spikes.Joins, Spikes.Solid, Spikes.DamagePerSecond));
             var spikes = Spikes.Recipe;
-            Assert.Equal(("iron_ingot", 2), (spikes.Inputs.Single().Item.Id, spikes.Inputs.Single().Count));
+            Assert.Equal(("iron_ingot", 1), (spikes.Inputs.Single().Item.Id, spikes.Inputs.Single().Count));
             Assert.Same(Fortify, spikes.Blueprint);
 
             // The Logs' two still need none.
@@ -126,7 +126,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.AlreadyOwned, Buy(world, bo));
 
             // Whoever has the Stone builds the wall, whoever bought it.
-            Assert.True(world.Give(bo.Inventory, ItemStack.OfItem(Db.Item("stone"), 4)));
+            Assert.True(world.Give(bo.Inventory, ItemStack.OfItem(Db.Item("stone"), 3)));
             SimDriver.Teleport(bo, Centre(Tx - 1), Centre(Tz));
             SimDriver.StepTicks(world, 15);
             Assert.Equal(OpResult.Ok, Place(world, bo, StoneWall, Tx, Tz, 1));
@@ -170,7 +170,7 @@ namespace PerformativeMail.Sim.Tests
             SimDriver.Teleport(host, Centre(Tx - 1), Centre(Tz));
             SimDriver.StepTicks(world, 15);
             Assert.Equal(OpResult.Ok, Place(world, host, Spikes, Tx, Tz));
-            Assert.Equal(2, Units(host, "iron_ingot"));
+            Assert.Equal(3, Units(host, "iron_ingot"));
             var strip = world.Constructs.At(Tx, Tz)!;
 
             // In nobody's way: not in a tile path's, not in the carrier's, and nothing else goes on the tile.
