@@ -811,6 +811,8 @@ namespace PerformativeMail.App
                     Check(panel.Position.Y >= top, $"the open inventory screen {panel} ({world.Inventory.Def.Rows + world.Inventory.ExtraRows} rows) starts on the hint's line (to {top:0})");
                 if (world.Inventory.ExtraRows == 2 && panel.Position.Y >= top && !_sawFourRows)
                 {
+                    Check(world.HasBackpack && _screen.Inventory.BackpackGrid.IsVisibleInTree(), "with Big Pockets and a kit backpack, the backpack grid is not visible under the divider");
+                    Check(_screen.Inventory.TakeAllButton.IsVisibleInTree(), "on the Intake manifest the Take-all button is not visible");
                     _sawFourRows = true;
                     Shot("inventory-four-rows");
                 }
@@ -843,7 +845,7 @@ namespace PerformativeMail.App
             foreach (string tracker in _screen.Hud.TrackerTexts)
                 Check(!tracker.StartsWith("Delivered", StringComparison.Ordinal) && !tracker.StartsWith("Backlog", StringComparison.Ordinal),
                     $"the HUD's corner still shows \"{tracker}\"");
-            if (world.Hotbar.EntryCount + world.Inventory.EntryCount > 0) _sawCarriedMail = true;
+            if (world.Hotbar.EntryCount + world.Inventory.EntryCount + (world.ActiveBackpack?.EntryCount ?? 0) > 0) _sawCarriedMail = true;
             // Doc 09 §6: a first run's tips stand on the hint's line (the per-frame checks above keep it off the plate and trackers).
             if (_screen.Hud.TipText.Length > 0)
             {
@@ -1159,7 +1161,7 @@ namespace PerformativeMail.App
             Check(hud.RankText == rank, $"back in the Lobby the HUD rank line is \"{hud.RankText}\", expected \"{rank}\"");
             Check(_session.Profile.LastGain == null, "the last run's XP gain is still pending in the Lobby");
             Check(world.Global.Wallet == 0 && server.Economy.Wallet == 0, $"a new run starts with wallet {world.Global.Wallet} (server {server.Economy.Wallet})");
-            Check(world.Hotbar.EntryCount + world.Inventory.EntryCount == 0, "mail from the finished run is still carried in the Lobby");
+            Check(world.Hotbar.EntryCount + world.Inventory.EntryCount + (world.Backpack?.EntryCount ?? 0) == 0 && !world.HasBackpack, "mail or backpack from the finished run is still carried in the Lobby");
             Check(client.ContainerDesyncs == 0, $"{client.ContainerDesyncs} container desyncs");
             Check(client.BadPackets == 0, $"{client.BadPackets} bad packets");
             Check(_bot.RequestsRejected == 0, $"{_bot.RequestsRejected} bot requests rejected (last {_bot.LastRejection})");

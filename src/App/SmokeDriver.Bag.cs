@@ -25,8 +25,8 @@ namespace PerformativeMail.App
         private bool _atBag;
         private Action? _bagTick;
 
-        private static int Carried(GridContainer hotbar, GridContainer inventory) =>
-            hotbar.Entries.Sum(e => e.Stack.Count) + inventory.Entries.Sum(e => e.Stack.Count);
+        private static int Carried(GridContainer hotbar, GridContainer inventory, GridContainer? backpack = null) =>
+            hotbar.Entries.Sum(e => e.Stack.Count) + inventory.Entries.Sum(e => e.Stack.Count) + (backpack?.Entries.Sum(e => e.Stack.Count) ?? 0);
 
         private void StartBag()
         {
@@ -62,7 +62,7 @@ namespace PerformativeMail.App
             {
                 Fail($"death bag step {_bagStep} did not finish: {world.Bags.Count} bags seen ({server.Bags.Count} on the server, {_screen.Effects.BagViewCount} drawn), "
                     + $"host {(world.Local.Dead ? "down" : "up")} at ({world.Local.X:0.0}, {world.Local.Z:0.0}), prompt {prompt.Kind} \"{hud.PromptText}\", tracker \"{hud.BagText}\", "
-                    + $"open container {world.OpenContainerId}, {client.PendingRequestCount} requests pending, carrying {Carried(world.Hotbar, world.Inventory)} of {_bagCarried}");
+                    + $"open container {world.OpenContainerId}, {client.PendingRequestCount} requests pending, carrying {Carried(world.Hotbar, world.Inventory, world.ActiveBackpack)} of {_bagCarried}");
                 return;
             }
 
@@ -70,7 +70,7 @@ namespace PerformativeMail.App
             {
                 case 0:
                     if (_bagFrames < 3) break;
-                    _bagCarried = Carried(player.Hotbar, player.Inventory);
+                    _bagCarried = Carried(player.Hotbar, player.Inventory, player.ActiveBackpack);
                     Check(_bagCarried > 0, "after the fight the host carries nothing to drop");
                     Check(world.Bags.Count == 0 && hud.BagText.Length == 0, $"before anyone fell there are {world.Bags.Count} bags and the tracker says \"{hud.BagText}\"");
                     server.DamagePlayer(player, 9999f, (byte)_session.Content.Enemy("barbarian").Index);
@@ -80,7 +80,7 @@ namespace PerformativeMail.App
                 case 1:
                 {
                     // Down: the pockets are empty, the bag lies there, and the HUD says how long it will.
-                    if (!world.Local.Dead || world.Bags.Count != 1 || _screen.Effects.BagViewCount != 1 || Carried(world.Hotbar, world.Inventory) != 0) break;
+                    if (!world.Local.Dead || world.Bags.Count != 1 || _screen.Effects.BagViewCount != 1 || Carried(world.Hotbar, world.Inventory, world.ActiveBackpack) != 0) break;
                     var bag = world.LocalBag;
                     Check(bag != null && server.Bags.Count == 1 && server.Bags[0].Id == bag.ContainerId, "the bag on the ground is not the host's own");
                     if (bag == null) { Fail("the host fell and sees no bag of their own"); return; }
@@ -153,8 +153,10 @@ namespace PerformativeMail.App
                     client.Input.MoveX = 0f;
                     client.Input.MoveZ = 0f;
                     Check(server.Bags.Count == 0, $"the emptied bag is still on the server ({server.Bags.Count})");
-                    Check(Carried(player.Hotbar, player.Inventory) == _bagCarried, $"the host carried {_bagCarried} items and has {Carried(player.Hotbar, player.Inventory)} back");
-                    Check(player.Hotbar.ComputeHash() == world.Hotbar.ComputeHash() && player.Inventory.ComputeHash() == world.Inventory.ComputeHash(), "after the bag the player's containers differ from the server's");
+                    int carriedNow = Carried(player.Hotbar, player.Inventory, player.ActiveBackpack);
+                    Check(carriedNow == _bagCarried, $"the host carried {_bagCarried} items and has {carriedNow} back");
+                    Check(player.Hotbar.ComputeHash() == world.Hotbar.ComputeHash() && player.Inventory.ComputeHash() == world.Inventory.ComputeHash()
+                        && player.Backpack.ComputeHash() == world.Backpack!.ComputeHash(), "after the bag the player's containers differ from the server's");
                     Check(client.ContainerDesyncs == 0 && client.BadPackets == 0, $"after the bag: {client.ContainerDesyncs} desyncs, {client.BadPackets} bad packets");
                     Check(hud.BagText.Length == 0, $"with the bag gone the tracker still says \"{hud.BagText}\"");
                     Check(_session.Feed.Entries.Any(e => e.Text == "Your bag has been picked up"), "the feed does not say the bag was picked up");

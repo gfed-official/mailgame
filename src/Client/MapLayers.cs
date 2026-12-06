@@ -99,7 +99,8 @@ namespace PerformativeMail.Client
             {
                 foreach (var kv in world.MailWaiting) MailHouses[kv.Key] = kv.Value;
                 if (world.HasLocal)
-                    foreach (var box in new[] { world.Hotbar, world.Inventory })
+                    foreach (var box in new[] { world.Hotbar, world.Inventory, world.ActiveBackpack })
+                        if (box != null)
                         foreach (var e in box.Entries)
                         {
                             if (e.Stack.Kind != StackKind.Mail || world.Map.FindDestination(e.Stack.Address) is not { } d) continue;

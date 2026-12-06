@@ -294,6 +294,7 @@ namespace PerformativeMail.Net.Tests
                 new MailWaitingEvent { Houses = { (3, 7), (11, 1) } },
                 new ForecastEvent { Shift = 2, Streets = { (1, 14), (4, 9) } },
                 new MailForecastEvent { Shift = 3, Counts = { (0, 1, 40), (2, 3, 7) } },
+                new BackpackChangedEvent { Player = player, Equipped = true },
                 new RunEventEvent { Event = 4, Shift = 3, Stage = RunEventStage.Paid, Street = 2, Amount = 123456 },
                 new TurretFiredEvent { X = 30, Y = 12, TargetX = 70.5f, TargetZ = 22.25f },
                 new TurretOperatedEvent { X = 31, Y = 13, Player = player },
@@ -358,6 +359,8 @@ namespace PerformativeMail.Net.Tests
             var driver = back.OfType<DriverEvent>().Single();
             Assert.Equal(((byte)14, (byte)21, DriverState.Unloading, new EntityId(EntityClass.Vehicle, 5), (ushort)7, (byte)3, (byte)1, (ushort)9, player),
                 (driver.X, driver.Y, driver.State, driver.Vehicle, driver.House, driver.Houses, driver.At, driver.Delivered, driver.Player));
+            var bp = back.OfType<BackpackChangedEvent>().Single();
+            Assert.Equal((player, true), (bp.Player, bp.Equipped));
             Assert.Equal((true, (ushort)300, (ushort)22), (driver.ToPort, driver.PortX, driver.PortY));
             Assert.Equal(new (ushort, ushort)[] { (3, 7), (11, 1) }, back.OfType<MailWaitingEvent>().Single().Houses);
             var runEvent = back.OfType<RunEventEvent>().Single();
@@ -529,7 +532,7 @@ namespace PerformativeMail.Net.Tests
                 PlayerId = new EntityId(EntityClass.Player, 3), Tick = 900, Seed = 7, MapId = "test_street", MapHash = 0xFEEDFACECAFEBEEFUL,
                 IntakeContainerId = 1, Global = new GlobalState { Shift = 2, Phase = RunPhase.Delivery },
                 RaidTick = 640, RespawnTick = 1100, ProtectedUntilTick = 1250,
-                Hotbar = c.Snapshot(), Inventory = c.Snapshot(),
+                Hotbar = c.Snapshot(), Inventory = c.Snapshot(), HasBackpack = true, Backpack = c.Snapshot(),
             };
             m.Loot.Add(new LootDroppedEvent { LootId = 9001, X = 50f, Z = 28f, EnemyKind = 2, Mega = true, Coins = 120, Items = { new LootItem { Item = 4, Count = 5 } } });
             m.ChestContainerIds.Add(2);
@@ -553,6 +556,8 @@ namespace PerformativeMail.Net.Tests
             var w = new NetWriter();
             m.Write(w);
             var back = WelcomeMsg.Read(Body(w, MsgType.Welcome));
+            Assert.True(back.HasBackpack);
+            Assert.Equal(m.Backpack.Hash, back.Backpack.Hash);
 
             // What stands built, in the order it was built.
             Assert.Equal(new[] { ((byte)0, (ushort)14, (ushort)9, (byte)1, (ushort)180, 0u), ((byte)1, (ushort)257, (ushort)9, (byte)3, (ushort)200, 4021u), ((byte)12, (ushort)16, (ushort)21, (byte)2, (ushort)500, 0u) },

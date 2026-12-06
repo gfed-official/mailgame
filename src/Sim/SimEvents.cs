@@ -920,4 +920,13 @@ namespace PerformativeMail.Sim
     {
         public override void Io(NetIo io) { }
     }
+
+    /// <summary>A carrier equipped or lost their backpack (doc 03 §3.1, doc 10 §3).</summary>
+    public sealed class BackpackChangedEvent : SimEvent
+    {
+        public EntityId Player;
+        public bool Equipped;
+
+        public override void Io(NetIo io) => io.Id(ref Player).Bool(ref Equipped);
+    }
 }

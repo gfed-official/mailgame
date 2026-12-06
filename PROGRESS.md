@@ -3798,7 +3798,172 @@ determinism (replay and 32 golden map hashes), look, and every harness CLI flag 
   abstractions (`ClientWorld` `PoseRing`, `NetConditioner` `DelayQueue`) were reverted because they were net-neutral or
   net-longer.
 
-### 13. Pause menu and main menu (Gemini 4 Neon, branch gemini-neon/batch3)
+### 13. Spec gaps batch 2 (Gemini 4 Neon): Pipes kit and street names
+
+Branch `gemini-neon/batch2` stacked on `24679e2`. Scope is strictly two spec gaps — **Story A** (Pipes kit blueprints)
+and **Story B** (120 unique street names) — with no wire format changes, no Accepted ADR contradictions, and no ADR
+amendments needed.
+
+#### Design note
+
+- **Story A — Pipes kit grants pipes and one pump** (`design/drive/01` §5.2, `03` §4.4, `10` §3):
+  - **Spec-vs-tree note**: doc 03 §4.4 lists `"8 Pipe, 1 Pump blueprint, 10 Iron Ingot"` while doc 01 §5.2 says
+    `"pipes and one pump pre-unlocked"` and doc 10 §3 says `bp_pipes` is `"free with Pipes kit"`. In the tree, pipes and
+    `oil_pump` are placed constructs gated on `bp_pipes` and `bp_oil` (there is no inventory item for a pipe or pump),
+    so following the Sea / `bp_rowboat` pattern (`design choice 86`, `ContentDb` `teamBlueprints`, `SimWorld.Kits.GiveTeamKit`
+    calling `Grant(bp, host)`), add `"teamBlueprints": [ "bp_pipes", "bp_oil" ]` to `pipes` in `content/kits/kits.json`
+    and update its description so it no longer says the pipes and pump come only with Pneumatics.
+  - **Shop interaction (`ShopRules.Check`)**: `bp_pipes` and `bp_oil` remain fixed shop entries (`fromShift: 3`) for
+    teams that did not take the Pipes kit. When granted at run start by the Pipes kit, `SimWorld.Grant` adds both to
+    `ShopOwned` and emits zero-price `ShopBoughtEvent`s (replicated to all clients and included in `WelcomeMsg.ShopOwned`).
+    In `ShopRules.Check`, check `AlreadyOwned` before `FromShift > shift` (still after `Rotating`/`KitOnly` -> `BadRequest`,
+    preserving `bp_rowboat`'s `BadRequest` contract) so a Pipes-kit team cannot buy `bp_pipes` or `bp_oil` in any shift
+    (shifts 1–2 as well as shift 3+), is charged 0 gold, and sees `OWNED` / `"The team owns it"` rather than `"SHIFT 3"`
+    in shifts 1–2. Both `bp_pipes` and `bp_oil` recipes already have `unlockShift: 1`, so a Pipes-kit team can build pipes
+    and an oil pump from shift 1.
+  - **Tests**: verify pre-change failure, then verify green in `KitTests` (content `TeamBlueprints`, description, run-start
+    grant of `bp_pipes` + `bp_oil`, building pipe & `oil_pump` in shift 1, shop refusal with `AlreadyOwned` and 0 gold
+    charged in both shift 1 and shift 3+) and `KitFlowTests` (replicated `ShopOwned` and client `ShopState == AlreadyOwned`
+    over loopback).
+
+- **Story B — Street names (~120)** (`design/drive/02` §3.4, `10` §7):
+  - Grow `content/streets.json` from 32 to **120** unique names: keep all 32 existing names intact in place (preserving
+    `test_street.json`, `debug_world.json`, and `ContentReloadTests`'s `"Larch Lane",` hook; avoid `"Gull Row"` which
+    `ContentReloadTests` injects as a reload delta) and append 88 concise, unique postal/coastal/whimsical English town
+    street names (≤ 17 chars to stay crisp on street signs and keep `StreetLabelTests` collision-free at 1280×720).
+  - **Golden map hashes**: `WorldGenerator.PickName` draws from `content.StreetNames` via `addresses.NextInt(pool.Count)`
+    and `WorldMap.ComputeHash()` hashes every street's `Name` into `SceneryKey` and `MapHash`. Growing the pool from 32
+    to 120 therefore intentionally changes the 32 generated golden `MapHash` values in `WorldGeneratorTests` and
+    `LargeIslandTests` (static maps `test_street` and `debug_world` are unaffected). We will refresh those 32 hashes
+    deliberately after verifying all 50 Small Island and 100 Large Island seeds validate cleanly and `StreetLabelTests`
+    passes.
+  - **Tests**: verify pre-change failure, then verify green for street count (~120 unique non-empty non-numbered names),
+    Large Island generation never failing with `"not enough street names"` across 100+ seeds, and `StreetLabelTests`
+    staying overlap-free.
+
+#### Implementation and verification
+
+- [x] **Story A — Pipes kit grants `bp_pipes` and `bp_oil`** (`7d18092`):
+  - Added `"teamBlueprints": [ "bp_pipes", "bp_oil" ]` and updated the description of `pipes` in `content/kits/kits.json`.
+  - Checked `AlreadyOwned` before `FromShift > shift` in `ShopRules.Check` (keeping `Rotating`/`KitOnly` -> `BadRequest`
+    first), so a Pipes-kit team owns both blueprints from shift 1, can place pipes and `oil_pump` in shift 1, sees `OWNED`
+    in the shop from shift 1, and is refused with `AlreadyOwned` (0 gold charged) in shifts 1–2 and 3+.
+  - Tests added (verified failing pre-change): `KitTests.ThePipesKitGrantsPipesAndPumpBlueprints_AndTheShopDoesNotChargeForThem`
+    (plus content assertions in `KitTests.TheContentHasTheKitsOfTheDocs`) and
+    `KitFlowTests.PipesKitBlueprints_ReplicateToClients_AndShowAsOwnedAtTheShop`.
+- [x] **Story B — Street names grown to 120** (`8be70ea`):
+  - Expanded `content/streets.json` from 32 to 120 unique postal/coastal/whimsical names (preserving all 32 existing names
+    in place, no numbered duplicates, ≤ 17 chars).
+  - Deliberately refreshed the 32 generated golden `MapHash` values (Small Island and Large Island seeds 1–16 in
+    `WorldGeneratorTests` and `LargeIslandTests`) because `WorldGenerator.PickName` draws from `content.StreetNames` and
+    `WorldMap.ComputeHash` hashes street names into `SceneryKey` and `MapHash`. Static maps (`test_street`, `debug_world`)
+    are unchanged.
+  - Tests added (verified failing pre-change at 32 names): `ContentTests.StreetNamesHasAboutOneHundredTwentyUniquePostalNames`
+    and `LargeIslandTests.LargeIslandNeverRunsOutOfStreetNames_AndShrinkTestProvesTheGuard`.
+- **Tests**: Sim **747 → 750** (+3), Net **305 → 306** (+1); wire format (`WireGoldenTests`, protocol `m5.2`) unchanged.
+- **`tools/loadtest.sh --short`** (Debug, 8 bots, 120 s, Large Island #1, shift 5, 1500:5000 factory, 40 raiders,
+  `loadtest-results/20261206T043814Z/report.md`): **LOADTEST OK** on attempt 1; server tick mean **1.101 ms**, p50 **0.74 ms**,
+  p99 **6.52 ms** (≤ 8 ms), max **29.74 ms** over 4,085 ticks; RSS start **175 MB**, end/peak **251 MB** (≤ 512 MB);
+  factory **1500 tiles in 101 rings / 5000 items** (peak 4972), raiders peak **42**; worst client mean down **30.9 kbps**
+  (≤ 40), busiest second **63.2 kbps** (≤ 80), join state **88 KB** (≤ 2048), worst mean up **5.0 kbps** (≤ 8); **8/8 BOT OK**,
+  13 stacks delivered, **0** container desyncs, **0** bad packets, **0** belt resyncs.
+- **Spec-vs-choice conflicts / ADRs**: doc 03 §4.4 writes `"8 Pipe, 1 Pump blueprint"` while doc 01 §5.2 writes `"pipes and
+  one pump pre-unlocked"` and doc 10 §3 makes `bp_pipes` free with the Pipes kit; pipes and `oil_pump` are placed constructs
+  (not inventory items) in the codebase, so granting `teamBlueprints: ["bp_pipes", "bp_oil"]` matches the Sea / `bp_rowboat`
+  pattern and design choice 86. No Accepted ADR was contradicted and no ADR amendment was needed.
+
+### 14. Spec gaps batch 1 (Gemini 4 Neon): backpack and take-all
+
+Design decisions recorded before implementation (no Accepted ADR contradicted; no ADR amendment required).
+
+#### Story 1: Backpack (`03 §3.1`, `09 §2.5`, `10 §1.2 / §3`)
+
+- **Model**: each `Player` owns a dedicated `GridContainer Backpack` (`def = "backpack"`, `8×2`, `handCarried: true` from
+  `content/items/containers.json`) alongside `Hotbar` (`8×1`) and `Inventory` (`8×2`), gated by `bool HasBackpack`. The
+  container id is allocated at `AddPlayer` and sent in `WelcomeMsg` (along with `HasBackpack`), so client and server
+  always agree on its id without ambiguity against external containers; `Access()` and all pocket operations ignore or
+  refuse `Backpack` with `OpResult.NotOpen` while `!HasBackpack`.
+- **Stacking with Big Pockets (`big_pockets`, `+1` `InventoryRows`, `maxStacks: 2`)**:
+  - `player_inventory` keeps `ExtraRows` (`0 / 1 / 2` → 2 / 3 / 4 rows). `backpack` adds 2 rows below it when equipped.
+  - Combined carried inventory rows (excluding the 1×8 hotbar): **2 / 3 / 4 rows** without a backpack, **4 / 5 / 6
+    rows** (32 / 40 / 48 cells + 7 hotbar cells) with a backpack.
+  - **Divider placement**: `InventoryPanel` draws Hotbar → Inventory (with its sort buttons) → a horizontal divider row
+    (thin filled bar per ADR-0018, `"Backpack"` label, and Backpack's own Sort by address / Sort by size buttons) →
+    `BackpackGrid` (2×8), shown only when `HasBackpack`. At 0 Big Pockets, Inventory is rows 1–2, divider, Backpack is
+    rows 3–4 (matching `03 §3.1` and `09 §2.5`). Taking Big Pockets expands Inventory above the divider (rows 1–3 or
+    1–4) while Backpack remains below the divider (rows 4–5 or 5–6), so existing items never shift coordinates or cross
+    the divider.
+- **Starting kits vs. shop (spec tension)**: `03 §4.4` and `06 §6` give every starting kit (including Prep joiners) a
+  backpack, while `10 §3` lists Backpack in the shop (`150 g`, shift 1, `"For late joiners"`). Resolution: all starting
+  kits (`land`, `sea`, `pipes` in `content/kits/kits.json`) set `"backpack": true` and equip the backpack in
+  `GivePersonalKit`; AND `content/shop/shop.json` adds a `backpack` entry (`kind: "backpack"`, `price: 150`,
+  `fromShift: 1`, `slot: "fixed"`, Tools section, appended at the end of `shop.json` so existing shop hotkeys 1–12 and
+  specials RNG are undisturbed). Buying equips the backpack directly without needing free grid cells (`10 §1.2`
+  `"equipped, not in grid"`); buying when already equipped returns `OpResult.AlreadyOwned` (tile tagged `"EQUIPPED"`).
+  This covers runs with `StartingKits = false`, kits without a backpack, or a carrier who lost/unequipped theirs.
+- **Losing / dropping a backpack (`UnequipBackpack`)**: knockdown/respawn does **not** strip the backpack (the "lootable
+  backpack" of `01 §2.2` is the Death Bag of carried items). If a backpack is unequipped/lost via
+  `SimWorld.UnequipBackpack(player, dropOverflow: true)`, its entries (sorted by `EntryId`, ADR-0006) are moved via
+  `AutoPlace` into `Inventory` then `Hotbar`; any remaining overflow is dropped into a lootable death bag at the
+  player's feet (mail is never lost, `03 §3.3`). On `ReturnToLobby`, the backpack is cleared and unequipped.
+- **Death bag**: `DropBag` collects Hotbar (unless `keepHotbar`), Inventory, and Backpack (when equipped), sizing the
+  `death_bag` container (`8×4` base + `ExtraRows`) to `hotbar.Rows + inventory.Rows + (hasBackpack ? backpack.Rows : 0)`
+  (up to 7 rows with Big Pockets ×2 + Backpack): row 0 = Hotbar, rows `1..inv.Rows` = Inventory, rows
+  `1+inv.Rows..` = Backpack. On 30 s despawn (`ReturnBag`), mail returns to PO Intake and non-mail returns to
+  Hotbar/Inventory/Backpack.
+- **120 s rejoin grace (`SimWorld.Away`)**: while disconnected within the 120 s grace, `HasBackpack` and `Backpack`
+  contents stay on the frozen player; reconnecting within 120 s restores both via `WelcomeMsg`; if the grace expires,
+  `DropBag` drops Hotbar + Inventory + Backpack into an unclaimed bag before `RemovePlayer` removes all three containers.
+- **Carried-pocket integration**: Backpack contents count toward carrier weight (`RecomputeWeight`), quick-move (external
+  → Hotbar/Inventory/Backpack; own with no external open: Hotbar → Inventory/Backpack, Inventory → Hotbar/Backpack,
+  Backpack → Hotbar/Inventory), drag/drop, sort, `[F]` deliver-all, shop buy/sell/use, build/repair/ruin/harvest,
+  slingshot/cannon ammo, and vehicle refuel.
+- **Wire / protocol**: `WelcomeMsg` carries `HasBackpack` + `Backpack` `ContainerState`; new `BackpackChangedEvent`
+  (`EventType.BackpackChanged = 75`) signals equip/unequip; `Protocol.Schema` bumped (`m5.3`).
+
+#### Story 3: "Take all mail for this district" (`09 §2.5 / §3.2`)
+
+- **UI placement**: `"Take all mail for [district]"` sits in `_externalSort` directly beside `"Sort by address"` and
+  `"Sort by size"` on external grid containers (Chest, Depot, Vehicles, Death Bag) and is also shown on the Post Office
+  Intake manifest view (where the two sort buttons stay hidden per choice 43).
+- **Current district resolution (`WorldMap.DistrictAt(x, z)`)**: Post Office yard and open grass tiles have
+  `TileDistrict == 0`. `DistrictAt` returns `TileDistrict[tz * Cols + tx]` when non-zero, otherwise falls back to the
+  nearest `StreetDef` rectangle's district (deterministic tie-break by lowest district id, then `Districts[0].Id`). Both
+  server and UI call `WorldMap.DistrictAt`, so standing at the PO Intake or yard chest resolves to District 1 ("Post
+  Office District") and standing in District 2–5 resolves to that district.
+- **Server-authoritative op & capacity / reason model**: new `RequestKind.TakeAllDistrict = 31`
+  (`SimRequest.TakeAllDistrict(reqId, container, district)` using `Container` and `Count`, keeping `RequestMsg` at 28 B;
+  `Protocol.Schema` bumped to `m5.4`). Server checks `!player.Dead` (`OpResult.Dead`), `Access(player, container)`
+  (`UnknownContainer`/`NotOpen`/`OutOfRange`), external-only (`!player.Owns(from)`, else `OpResult.NotAllowed`), and
+  validates `district` against `Map.Districts` (defaulting `0` to `Map.DistrictAt(player.Move.X, player.Move.Z)`, else
+  `OpResult.BadRequest`). `InventoryOps.TakeAllForDistrict` scans matching mail (`Kind == Mail && Address.District ==
+  district`) in deterministic `EntryId` order (ADR-0006), skips non-hand-carryable mail (e.g. Cargo), and transfers into
+  `[Hotbar, Inventory, (Backpack if equipped)]` via `QuickMove` (stack merges first across targets, then placement;
+  supports partial merge when pockets fill). If at least 1 unit moves — including partial takes when full — touched
+  containers commit and the reply is `OpResult.Ok` (ADR-0009); if nothing moves, nothing is mutated and the reply is
+  `OpResult.NotMail` (no mail for that district in the container), `OpResult.NotAllowed` (only non-carryable mail
+  matched), or `OpResult.DoesNotFit` (pockets full).
+- **Client prediction**: `InventoryPrediction` replays `InventoryOps.TakeAllForDistrict` on scratch views so the taken
+  mail appears immediately at 60 % opacity and snaps back cleanly on refusal.
+
+#### Spec-vs-choice notes & UI polish
+
+- **Currency (`10 §3` vs. choice 124)**: Backpack is priced at `150 g` (gold, not dollars/cents).
+- **Kits vs. shop (`03 §4.4` / `06 §6` vs. `10 §3`)**: all kits equip a backpack (`"backpack": true`) AND the shop sells
+  one (`150 g`, shift 1, Tools section) so carriers without a kit backpack (or after unequip/loss) can equip one;
+  carriers who already have one see `"EQUIPPED"` (`OpResult.AlreadyOwned`).
+- **Intake manifest (`09 §2.5` vs. choice 43)**: the Intake stays a manifest with Sort by address / Sort by size hidden
+  (choice 43), while `"Take all mail for [district]"` is shown above the manifest as well as beside the sort controls on
+  all external grids.
+- **1280×720 vertical fit polish**: windowed `--smoke --shots` under real Nunito/Fredoka font metrics showed 4 Inventory
+  rows (Big Pockets ×2) + divider + 2 Backpack rows + Hotbar sat a few pixels over the vertical budget between
+  `Hud.HintLineBottom` and `Hud.HotbarTop`. Trimmed redundant inner top/bottom `MarginContainer` padding (the kraft
+  `PanelContainer` `StyleBox` already pads top/bottom) and tightened `InventoryPanel` section/button typography (`14` /
+  `12` px), keeping all 6 rows + Hotbar cleanly between the hint line and bottom hotbar (verified in rendered shots).
+- **Tests**: Sim **747 → 762** (+15: 9 in `BackpackTests`, 6 in `TakeAllDistrictTests`), Net **305 → 312** (+7: 4 in
+  `BackpackFlowTests`, 3 in `TakeAllDistrictFlowTests`); **1,074** unit/net tests passing, 0 failures.
+
+### 15. Pause menu and main menu (Gemini 4 Neon, branch gemini-neon/batch3)
 
 #### Design note
 
@@ -3945,7 +4110,7 @@ determinism (replay and 32 golden map hashes), look, and every harness CLI flag 
     confirm cancel vs confirm reusing the 120 s disconnect grace & reconnect + Lobby leave).
   - `WireGoldenTests`: 2 / 2 passed (wire format unchanged).
 
-### 15. Summaries: dismissable round/run summary (Gemini 4 Neon, branch gemini-neon/summary-dismiss)
+### 16. Summaries: dismissable round/run summary (Gemini 4 Neon, branch gemini-neon/summary-dismiss)
 
 #### Root cause (confirmed)
 
@@ -3996,9 +4161,9 @@ determinism (replay and 32 golden map hashes), look, and every harness CLI flag 
 
 #### Design choices added
 
-- **Choice 206**: Host early dismiss of Payday via `ContinueRun` -> `EndPayday()` (20 s default clock preserved; skipping
+- **Choice 208**: Host early dismiss of Payday via `ContinueRun` -> `EndPayday()` (20 s default clock preserved; skipping
   trades away remaining Payday shop time; no protocol bump).
-- **Choice 207**: Host-dismissable Payday and Results summaries act as clickable panels (`Mouse.SetPanelOpen(true)`), with
+- **Choice 209**: Host-dismissable Payday and Results summaries act as clickable panels (`Mouse.SetPanelOpen(true)`), with
   `Esc` / `Enter` / `Space` / `G` closing them (and `Esc` not opening the Pause Menu while they are active); guests keep
   normal `Esc` -> Pause Menu and receive no fake close button.
 
@@ -5951,7 +6116,24 @@ See "Commands" at the bottom (filled in as the tooling lands).
     count read is checked against what is left of the message for every two-byte list now (it threw a little later
     on such a malformed packet before; the packet is dropped either way).
 
-206. **Host may dismiss Payday early.** Doc 09 §2.9 ("overlay for 20 s") and doc 11 ("long enough to read and buy")
+206. **Backpack and Big Pockets (`03 §3.1`, `09 §2.5`, `10 §1.2/§3`).** Backpack is a dedicated `8×2` `GridContainer`
+    (`backpack`) on `Player`, gated by `HasBackpack`, shown below a divider row under `Inventory` in `InventoryPanel`.
+    Big Pockets still adds +1/+2 `ExtraRows` to `player_inventory` above the divider (total carried rows: 2–4 without
+    pack, 4–6 with pack), so items never cross the divider or shift coordinates. All starting kits equip a backpack
+    (`"backpack": true` in `kits.json`), and the shop sells one (`150 g`, shift 1, `ShopKind.Backpack`, equips directly
+    without grid space, `AlreadyOwned` if equipped) for carriers without one (resolving the `03 §4.4`/`06 §6` vs
+    `10 §3` "late joiners" tension). Knockdown keeps the backpack equipped and drops Hotbar + Inventory + Backpack into
+    a dynamically sized `death_bag` (up to 7 rows); 120 s rejoin grace keeps `HasBackpack` and contents; explicit
+    unequip spills overflow to a lootable bag (never losing mail). Protocol bumped to `m5.3`.
+
+207. **"Take all mail for this district" (`09 §2.5`, `§3.2`).** Added `RequestKind.TakeAllDistrict = 31` (`m5.4`) and
+    the button next to Sort by address / Sort by size on external containers (and above the Intake manifest). Both ends
+    resolve the carrier's current district via `WorldMap.DistrictAt(x, z)` (tile district, falling back to nearest
+    street's district with lowest-id tie-break so the PO yard resolves to District 1). Transfers matching hand-carryable
+    mail in `EntryId` order into Hotbar → Inventory → Backpack (partial take returns `Ok`; zero-move returns `NotMail`,
+    `NotAllowed`, or `DoesNotFit`), with optimistic client prediction.
+
+208. **Host may dismiss Payday early.** Doc 09 §2.9 ("overlay for 20 s") and doc 11 ("long enough to read and buy")
     describe the default Payday duration, not a ban on closing once the report card has been read. `ContinueRunOp`
     now also accepts `RunPhase.Payday` from the host (`OpResult.NotHost` for guests) and runs the existing
     `EndPayday()` path immediately (Draft when quota met and draft on; next shift's Prep when draft off; Results on a
@@ -5959,7 +6141,7 @@ See "Commands" at the bottom (filled in as the tooling lands).
     dismissing early trades away remaining Payday shop time. Reusing `ContinueRun` keeps the wire format and
     `WireGoldenTests` unchanged (no protocol bump).
 
-207. **Summary cards as clickable panels with Esc / Enter / Space dismiss.** While a Payday or Results summary card
+209. **Summary cards as clickable panels with Esc / Enter / Space dismiss.** While a Payday or Results summary card
     that the local player can dismiss is showing (`ClientWorld.CanDismissSummary`: host only, not hidden under the
     Payday shop), it is treated as a clickable panel (`MouseCapture.SetPanelOpen(true)` -> cursor visible and buttons
     clickable). On that card, `Esc` closes any open inventory/shop/map/build overlay first, and otherwise dismisses
