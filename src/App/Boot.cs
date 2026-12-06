@@ -68,6 +68,17 @@ namespace PerformativeMail.App
             string? perfCapture = null;
             FactoryPreset? factory = null;
             int raidersAlive = 0;
+            static bool Opt(string arg, string prefix, out string val)
+            {
+                bool ok = arg.StartsWith(prefix, StringComparison.Ordinal) && arg.Length > prefix.Length;
+                val = ok ? arg.Substring(prefix.Length) : "";
+                return ok;
+            }
+            static bool IntOpt(string arg, string prefix, out int val, int min = int.MinValue, int max = int.MaxValue) =>
+                Opt(arg, prefix, out string s) && int.TryParse(s, out val) && val >= min && val <= max || (val = 0) != 0;
+            static bool DoubleOpt(string arg, string prefix, out double val, double min = double.NegativeInfinity) =>
+                Opt(arg, prefix, out string s) && double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out val) && val >= min || (val = 0) != 0;
+
             foreach (string arg in OS.GetCmdlineUserArgs())
             {
                 if (arg == "--smoke") smoke = true;
@@ -78,15 +89,14 @@ namespace PerformativeMail.App
                 else if (arg == "--playtest-package") playtest |= PlaytestFlags.Packages;
                 else if (arg == "--playtest-materials") playtest |= PlaytestFlags.Materials;
                 else if (arg == "--playtest-stamps" || arg == "--playtest-unlocks") playtest |= PlaytestFlags.AllUnlocks;
-                else if (arg.StartsWith("--shift=", StringComparison.Ordinal) && int.TryParse(arg.Substring(8), out int n) && n >= 1 && n <= byte.MaxValue) startShift = n;
+                else if (IntOpt(arg, "--shift=", out int n, 1, byte.MaxValue)) startShift = n;
                 // Gold, as the HUD shows it ("500"); the sim's amounts are one gold a unit (design choice 124).
-                else if (arg.StartsWith("--playtest-wallet=", StringComparison.Ordinal)
-                    && int.TryParse(arg.Substring(18), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int gold)
-                    && gold > 0)
+                else if (Opt(arg, "--playtest-wallet=", out string walletText)
+                    && int.TryParse(walletText, NumberStyles.None, CultureInfo.InvariantCulture, out int gold) && gold > 0)
                     startWallet = Math.Min(PlaytestMask.MaxWallet, gold);
-                else if (arg.StartsWith("--event=", StringComparison.Ordinal) && arg.Length > 8) forcedEvent = arg.Substring(8);
-                else if (arg.StartsWith("--playtest-perks=", StringComparison.Ordinal) && arg.Length > 17)
-                    forcedPerks = arg.Substring(17).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                else if (Opt(arg, "--event=", out string ev)) forcedEvent = ev;
+                else if (Opt(arg, "--playtest-perks=", out string perksText))
+                    forcedPerks = perksText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
                 // Doc 09 §6's onboarding tips on a profile that has played (design choice 173); the client's own, not the server's.
                 else if (arg == "--playtest-tips") forceTips = true;
                 // Doc 11 §4's Motor Boat to the second town, smoked on its own (design choice 175).
@@ -97,32 +107,32 @@ namespace PerformativeMail.App
                 // Doc 02: the seed's own Small Island town instead of the test street.
                 else if (arg == "--world=island") mapId = WorldGenerator.SmallIsland;
                 else if (arg == "--world=large") mapId = LargeIslandGenerator.LargeIsland;
-                else if (arg.StartsWith("--map=", StringComparison.Ordinal) && arg.Length > 6) mapId = arg.Substring(6);
+                else if (Opt(arg, "--map=", out string mapArg)) mapId = mapArg;
                 else if (arg == "--solo") solo = true;
                 else if (arg == "--bot") bot = true;
                 else if (arg == "--low") low = true;
-                else if (arg.StartsWith("--wait-players=", StringComparison.Ordinal) && int.TryParse(arg.Substring(15), out int w)) waitPlayers = w;
-                else if (arg.StartsWith("--quit-after=", StringComparison.Ordinal) && double.TryParse(arg.Substring(13), NumberStyles.Float, CultureInfo.InvariantCulture, out double q)) quitAfter = q;
-                else if (arg.StartsWith("--port=", StringComparison.Ordinal) && int.TryParse(arg.Substring(7), out int p) && p >= 0 && p <= 65535) port = p;
-                else if (arg.StartsWith("--join=", StringComparison.Ordinal) && arg.Length > 7) join = arg.Substring(7);
+                else if (IntOpt(arg, "--wait-players=", out int w)) waitPlayers = w;
+                else if (DoubleOpt(arg, "--quit-after=", out double q)) quitAfter = q;
+                else if (IntOpt(arg, "--port=", out int p, 0, 65535)) port = p;
+                else if (Opt(arg, "--join=", out string j)) join = j;
                 // Doc 06 §9's network conditioner on a guest's end of the wire (design choice 187).
-                else if (arg.StartsWith("--net-latency=", StringComparison.Ordinal) && double.TryParse(arg.Substring(14), NumberStyles.Float, CultureInfo.InvariantCulture, out double lat) && lat >= 0) netLatency = Math.Min(lat, 2000);
-                else if (arg.StartsWith("--net-jitter=", StringComparison.Ordinal) && double.TryParse(arg.Substring(13), NumberStyles.Float, CultureInfo.InvariantCulture, out double jit) && jit >= 0) netJitter = Math.Min(jit, 1000);
-                else if (arg.StartsWith("--net-timeout=", StringComparison.Ordinal) && int.TryParse(arg.Substring(14), out int timeout) && timeout >= 0) Net.Enet.TimeoutSeconds = Math.Min(timeout, 3600);
-                else if (arg.StartsWith("--net-loss=", StringComparison.Ordinal) && double.TryParse(arg.Substring(11), NumberStyles.Float, CultureInfo.InvariantCulture, out double loss) && loss >= 0) netLoss = Math.Min(loss, 100);
-                else if (arg.StartsWith("--shots=", StringComparison.Ordinal) && arg.Length > 8) shots = arg.Substring(8);
-                else if (arg.StartsWith("--lookdev=", StringComparison.Ordinal) && arg.Length > 10) lookDev = arg.Substring(10);
+                else if (DoubleOpt(arg, "--net-latency=", out double lat, 0)) netLatency = Math.Min(lat, 2000);
+                else if (DoubleOpt(arg, "--net-jitter=", out double jit, 0)) netJitter = Math.Min(jit, 1000);
+                else if (IntOpt(arg, "--net-timeout=", out int timeout, 0)) Net.Enet.TimeoutSeconds = Math.Min(timeout, 3600);
+                else if (DoubleOpt(arg, "--net-loss=", out double loss, 0)) netLoss = Math.Min(loss, 100);
+                else if (Opt(arg, "--shots=", out string sh)) shots = sh;
+                else if (Opt(arg, "--lookdev=", out string ld)) lookDev = ld;
                 // M5 story 3c: the client's frame times in a bot-played finale (design choice 195).
-                else if (arg.StartsWith("--perf-capture=", StringComparison.Ordinal) && arg.Length > 15) perfCapture = arg.Substring(15);
+                else if (Opt(arg, "--perf-capture=", out string pc)) perfCapture = pc;
                 else if (arg == "--no-belt-lod") Client.Presentation.BeltItemsView.LodEnabled = false;
-                else if (arg.StartsWith("--perf-seconds=", StringComparison.Ordinal) && double.TryParse(arg.Substring(15), NumberStyles.Float, CultureInfo.InvariantCulture, out double ps) && ps > 0) perfSeconds = ps;
+                else if (DoubleOpt(arg, "--perf-seconds=", out double ps) && ps > 0) perfSeconds = ps;
                 // The load presets of design choices 188 and 191, for a host as for --server.
-                else if (arg.StartsWith("--playtest-factory=", StringComparison.Ordinal) && FactoryPreset.TryParse(arg.Substring(19), out var fp)) factory = fp;
-                else if (arg.StartsWith("--playtest-raiders=", StringComparison.Ordinal) && int.TryParse(arg.Substring(19), out int ra) && ra >= 0) raidersAlive = Math.Min(ra, 48);
-                else if (arg.StartsWith("--lookdev-views=", StringComparison.Ordinal) && arg.Length > 16) lookDevViews = arg.Substring(16);
-                else if (arg.StartsWith("--seed=", StringComparison.Ordinal) && uint.TryParse(arg.Substring(7), out uint s)) seed = s;
-                else if (arg.StartsWith("--name=", StringComparison.Ordinal) && arg.Length > 7) name = arg.Substring(7);
-                else if (arg.StartsWith("--profile=", StringComparison.Ordinal) && arg.Length > 10) profilePath = arg.Substring(10);
+                else if (Opt(arg, "--playtest-factory=", out string fpText) && FactoryPreset.TryParse(fpText, out var fp)) factory = fp;
+                else if (IntOpt(arg, "--playtest-raiders=", out int ra, 0)) raidersAlive = Math.Min(ra, 48);
+                else if (Opt(arg, "--lookdev-views=", out string ldv)) lookDevViews = ldv;
+                else if (Opt(arg, "--seed=", out string seedText) && uint.TryParse(seedText, out uint s)) seed = s;
+                else if (Opt(arg, "--name=", out string nm)) name = nm;
+                else if (Opt(arg, "--profile=", out string pf)) profilePath = pf;
             }
 
             ContentDb content;
@@ -283,6 +293,30 @@ namespace PerformativeMail.App
             label.SetAnchorsPreset(Control.LayoutPreset.FullRect);
             label.AddThemeFontSizeOverride("font_size", 28);
             layer.AddChild(label);
+        }
+    }
+
+    /// <summary>Shared screenshot capture and verdict exit helpers for the in-engine smoke/capture drivers.</summary>
+    internal static class Harness
+    {
+        public static void SaveFrame(Node node, string path)
+        {
+            Action? save = null;
+            save = () =>
+            {
+                RenderingServer.FramePostDraw -= save;
+                node.GetViewport().GetTexture().GetImage().SavePng(path);
+            };
+            RenderingServer.FramePostDraw += save;
+        }
+
+        public static void Finish(Node node, System.Collections.Generic.IReadOnlyList<string> failures, string ok = "SMOKE OK", string fail = "SMOKE FAIL: ", double delaySeconds = 0.0)
+        {
+            if (failures.Count == 0) GD.Print(ok);
+            else foreach (string failure in failures) GD.PrintErr(fail, failure);
+            int code = failures.Count == 0 ? 0 : 1;
+            if (delaySeconds > 0.0) node.GetTree().CreateTimer(delaySeconds).Timeout += () => node.GetTree().Quit(code);
+            else node.GetTree().Quit(code);
         }
     }
 }

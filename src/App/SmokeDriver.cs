@@ -157,7 +157,6 @@ namespace PerformativeMail.App
 
         /// <summary>Doc 10 §6: the run events' lines the feed must say, and for how many frames it has not yet.</summary>
         private readonly List<(string Line, int Frames)> _runEventLines = new List<(string, int)>();
-        private int _runEventsSeen;
 
         /// <summary>A run event's line is in the feed within a few frames; while one is live, its tracker row says so.</summary>
         private void CheckRunEvents()
@@ -169,7 +168,6 @@ namespace PerformativeMail.App
                 if (_session.Feed.Entries.Any(e => e.Text.StartsWith(line, StringComparison.Ordinal)))
                 {
                     GD.Print($"[smoke] run event: \"{line}\" in the feed");
-                    _runEventsSeen++;
                     _runEventLines.RemoveAt(i);
                 }
                 else if (frames > 10)
@@ -267,13 +265,7 @@ namespace PerformativeMail.App
             if (ShotDir == null || DisplayServer.GetName() == "headless" || !_shots.Add(name)) return;
             if (_shots.Count == 1) DirAccess.MakeDirRecursiveAbsolute(ShotDir);
             // Once this frame is drawn, so the picture shows exactly the state that asked for it.
-            Action? save = null;
-            save = () =>
-            {
-                RenderingServer.FramePostDraw -= save;
-                GetViewport().GetTexture().GetImage().SavePng($"{ShotDir}/{name}.png");
-            };
-            RenderingServer.FramePostDraw += save;
+            Harness.SaveFrame(this, $"{ShotDir}/{name}.png");
         }
 
         public override void _Process(double delta)
@@ -1298,10 +1290,7 @@ namespace PerformativeMail.App
         {
             _stage = Stage.Done;
             _watchdog?.Dispose();
-            if (_failures.Count == 0) GD.Print("SMOKE OK");
-            else
-                foreach (string failure in _failures) GD.PrintErr("SMOKE FAIL: ", failure);
-            GetTree().Quit(_failures.Count == 0 ? 0 : 1);
+            Harness.Finish(this, _failures);
         }
     }
 }

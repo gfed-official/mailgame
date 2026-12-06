@@ -687,25 +687,15 @@ namespace PerformativeMail.App
         {
             if (ShotDir == null || DisplayServer.GetName() == "headless") return;
             DirAccess.MakeDirRecursiveAbsolute(ShotDir);
-            Action? save = null;
-            save = () =>
-            {
-                RenderingServer.FramePostDraw -= save;
-                GetViewport().GetTexture().GetImage().SavePng($"{ShotDir}/debug-{name}.png");
-            };
-            RenderingServer.FramePostDraw += save;
+            Harness.SaveFrame(this, $"{ShotDir}/debug-{name}.png");
         }
 
         private void Finish()
         {
             _stage = Stage.Done;
-            string ok = Smoke ? "SMOKE OK" : "SHOTS OK";
             if (!Smoke && ShotDir != null && DisplayServer.GetName() == "headless") GD.Print("[debug] headless: nothing is drawn, so no pictures were saved (run it under xvfb-run)");
-            if (_failures.Count == 0) GD.Print(ok);
-            else
-                foreach (string failure in _failures) GD.PrintErr(Smoke ? "SMOKE FAIL: " : "SHOTS FAIL: ", failure);
             // A frame more, so the last picture is saved.
-            GetTree().CreateTimer(0.2).Timeout += () => GetTree().Quit(_failures.Count == 0 ? 0 : 1);
+            Harness.Finish(this, _failures, Smoke ? "SMOKE OK" : "SHOTS OK", Smoke ? "SMOKE FAIL: " : "SHOTS FAIL: ", delaySeconds: 0.2);
         }
     }
 }
