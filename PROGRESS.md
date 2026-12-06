@@ -5727,6 +5727,40 @@ See "Commands" at the bottom (filled in as the tooling lands).
     count read is checked against what is left of the message for every two-byte list now (it threw a little later
     on such a malformed packet before; the packet is dropped either way).
 
+206. **Owner decision (Evan, 2026-12-05): endless Arcade runs and ~33% cheaper build costs.** Evan's words: *"we need
+    to rethink some balancing, it is a little hard to get to the point of automation in a 5 run game. Maybe the game
+    should not have a run limit, and make it cheaper to build things."* He explicitly chose (1) endless Arcade runs
+    ending only on missed quota, Post Office destruction, all players disconnecting (60 s grace), or host quitting
+    (removing the 5-shift limit and shift-5 Victory; Practice keeps its fixed 2-shift run ending in "Practice Done" via
+    the legacy `RunOutcome.Victory` wire value so the wire stays compatible), and (2) cutting build recipe costs by
+    ~33% (× ~0.67, rounded sensibly, never below 1 of any listed resource, keeping relative tier ordering; shop prices
+    for consumables, tools, vehicles, blueprints, services, and `postOfficeRepairLogs` unchanged).
+    - **Superseded design choices:** 25 (run ends in Victory after shift 5 — Arcade only; Practice keeps Victory),
+      33 & 36 (Score & XP with `xpVictory = 50` and uncapped delivery XP — replaced by diminishing shift XP + 5-shift
+      milestones + delivery/base XP caps), 53 (raids on shifts 2–5 only — extended to shift 2+), 59 (`--shift=N`
+      clamped to 5 and `--no-quota` stopping after shift 5 — now unbounded up to wire byte safety cap `MaxShift = 250`),
+      66 ("Draft after every Payday except the last" — Draft runs after every met quota in endless mode, skipped
+      cleanly if the perk pool is exhausted), 133 & 148 (HUD/Results showing `Shift X / 5` and `VICTORY` — Arcade now
+      omits `/ 5`, shows `best` shift when > 0, and has no Victory), 174 (`first_victory` / `stamped_victory` cosmetic
+      achievements — now unlock on completing 5 shifts in a run, keeping IDs for save compatibility), 176 & 177
+      (Extended Forecast / free forecast suppressed at shift 5's Payday — now active for every shift in endless runs).
+    - **Shift N > 5 formulas (all integer-deterministic in `ShiftSchedule`):**
+      - `baseQuota(N)`: shifts 1–5 unchanged `[600, 1100, 1800, 2700, 4000]`; for N > 5,
+        `round(baseQuota(N-1) × 1200 / 1000)` (+20%/shift, cap 100,000,000), scaled by exact integer millionths table
+        for `n ^ 0.65`. Solo factories hit their ceiling around shifts 9–12; strong 4-player factories around shifts 12–18.
+      - Clocks: `prepSeconds` = 60 (shift 1), 90 (shift 2+); `deliverySeconds` = 240 (shift 1), 270 (shifts 2–4),
+        capped at 300 (shift 5+).
+      - Mail mix & districts: shift 6+ reuses shift 5's mature mail mix; no further districts unlock once all island
+        districts are open.
+      - Raids: `baseBudget` shifts 1–5 unchanged `[0, 120, 150, 250, 360]`; for N > 5,
+        `min(10000, round(baseBudget(N-1) × 1150 / 1000))` (+15%/shift), `maxAlive = 48`, shift 5's weights/caps/leads
+        reused for shift 6+, `megaChance` capped at 50% (×2 with Megamail), pulse 6 guarantees ≥ 1 Mega from shift 5+.
+      - Postal Rank XP: `100 × min(shiftsCompleted, 5) + 50 × max(0, shiftsCompleted − 5) + 50 × floor(shiftsCompleted / 5)
+        + min(2000, 5 × max(1, floor(teamDeliveries / players)))`, base capped at 4000 before `+10%/stamp` (Practice = 0).
+      - Profile: `MetaProfile` gains `stats.bestShift` (migrated on load from `max(recentRuns[].shiftsCompleted)` if
+        absent); `stats.wins` and `recentRuns[].victory` (`false` in Arcade) stay for backward save compatibility.
+      - Wire: unchanged (`Protocol.Schema` & `WireGoldenTests` untouched; `RunOutcome.Victory` reserved for Practice).
+
 ## Commands
 
 All from the repo root. `-nodeReuse:false` avoids hangs on stale MSBuild nodes on this machine.

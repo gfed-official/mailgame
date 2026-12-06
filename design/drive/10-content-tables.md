@@ -44,44 +44,44 @@ Tools are never crafted. Kits and the shop are the only acquisition paths.
 | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |  
 | bike | Bike | 2x8 | 1 | 8 / 5 / — | none | 150 | Land kit (team) or shop 120 |  
 | mail_truck | Mail Truck | 10x8 | 2 | 14 / 7 / — | 1 Oil Can / 5 min | 600 | Shop 900 + bp_truck (shift 2+) |  
-| rowboat | Rowboat | 2x8 | 1 | — / — / 3 | none | 120 | Sea kit blueprint + build placement (8 Log, 2 Rope), or shop 200 |  
+| rowboat | Rowboat | 2x8 | 1 | — / — / 3 | none | 120 | Sea kit blueprint + build placement (5 Log, 1 Rope), or shop 200 |  
 | motorboat | Motor Boat | 10x8 | 2 | — / — / 9 | 1 Oil Can / 5 min | 500 | Shop 700 + bp_motorboat (shift 3+) |
 
 ## 2. Buildings
 
-Cost is the build recipe (materials consumed on placement); BP is the required blueprint (shop). HP as in chapters 04–05. Constructs always run at full rated speed (no power column).
+Cost is the build recipe (materials consumed on placement, reduced by ~33% per Evan's 2026-12-05 decision, never below 1 of any listed resource while preserving tier ordering); BP is the required blueprint (shop). HP as in chapters 04–05. Constructs always run at full rated speed (no power column).
 
 ### 2.1 Transport
 
 | id | Name | Footprint | HP | Cost | BP |  
 | :-: | :-: | :-: | :-: | :-: | :-: |  
 | belt_mk1 | Conveyor Belt | 1 | 80 | 1 Plank, 1 Iron Ingot per tile | — |  
-| belt_mk1_ramp | Belt Ramp | 2 | 120 | 3 Plank, 2 Iron Ingot | — |  
+| belt_mk1_ramp | Belt Ramp | 2 | 120 | 3 Plank, 1 Iron Ingot | — |  
 | belt_mk1_elevated | Elevated Belt | 1 | 80 | 2 Plank, 1 Iron Ingot | — |  
 | belt_mk2 | Fast Belt | 1 | 100 | 1 Plank, 2 Iron Ingot | bp_fast_belts |  
-| splitter | Splitter | 1 | 150 | 2 Iron Ingot, 1 Plank | — |  
-| merger | Merger | 1 | 150 | 2 Iron Ingot, 1 Plank | — |  
+| splitter | Splitter | 1 | 150 | 1 Iron Ingot, 1 Plank | — |  
+| merger | Merger | 1 | 150 | 1 Iron Ingot, 1 Plank | — |  
 | pipe | Pneumatic Pipe | 1 | 100 | 1 Iron Ingot, 1 Glass | bp_pipes |  
-| pipe_junction | Pipe Junction | 1 | 120 | 2 Iron Ingot, 1 Glass | bp_pipes |  
-| pipe_inlet | Pipe Inlet | 1 | 150 | 3 Iron Ingot, 1 Glass | bp_pipes |  
-| pipe_outlet | Pipe Outlet | 1 | 120 | 2 Iron Ingot | bp_pipes |  
-| pipe_underground | Underground Pipe | 1 (+span) | 200 | 2 Iron Ingot, 2 Glass | bp_pipes |
+| pipe_junction | Pipe Junction | 1 | 120 | 1 Iron Ingot, 1 Glass | bp_pipes |  
+| pipe_inlet | Pipe Inlet | 1 | 150 | 2 Iron Ingot, 1 Glass | bp_pipes |  
+| pipe_outlet | Pipe Outlet | 1 | 120 | 1 Iron Ingot | bp_pipes |  
+| pipe_underground | Underground Pipe | 1 (+span) | 200 | 1 Iron Ingot, 2 Glass | bp_pipes |
 
 ### 2.2 Sorting and storage
 
 | id | Name | Footprint | HP | Cost | BP |  
 | :-: | :-: | :-: | :-: | :-: | :-: |  
-| address_sorter_mk1 | Address Sorter | 2x2 | 500 | 4 Iron Ingot, 6 Stone | bp_sorting |  
-| inserter | Inserter | 1 | 120 | 2 Iron Ingot, 1 Plank | — |  
-| inserter_long | Long Inserter | 1 | 120 | 3 Iron Ingot, 1 Plank | bp_sorting |  
-| chest | Chest | 1 | 200 | 4 Log | — |  
-| depot | Depot | 2x2 | 800 | 8 Stone, 4 Iron Ingot, 4 Plank | — |
+| address_sorter_mk1 | Address Sorter | 2x2 | 500 | 3 Iron Ingot, 4 Stone | bp_sorting |  
+| inserter | Inserter | 1 | 120 | 1 Iron Ingot, 1 Plank | — |  
+| inserter_long | Long Inserter | 1 | 120 | 2 Iron Ingot, 1 Plank | bp_sorting |  
+| chest | Chest | 1 | 200 | 3 Log | — |  
+| depot | Depot | 2x2 | 800 | 5 Stone, 3 Iron Ingot | — |
 
 ### 2.3 Resource extractors
 
 | id | Name | Footprint | HP | Cost | BP | Notes |  
 | :-: | :-: | :-: | :-: | :-: | :-: | :-: |  
-| pump | Oil Pump | 1 | 400 | 6 Iron Ingot, 2 Glass | bp_oil | 1 Oil Can / 45 s; no power draw; place on oil seep |
+| pump | Oil Pump | 1 | 400 | 4 Iron Ingot, 1 Glass | bp_oil | 1 Oil Can / 45 s; no power draw; place on oil seep |
 
 Oil Pumps produce vehicle fuel only. There are no generators, poles, or cables.
 
@@ -89,21 +89,21 @@ Oil Pumps produce vehicle fuel only. There are no generators, poles, or cables.
 
 | id | Name | Footprint | HP | Cost | BP |  
 | :-: | :-: | :-: | :-: | :-: | :-: |  
-| vehicle_depot | Vehicle Depot | 3x3 | 1000 | 12 Plank, 8 Stone, 4 Iron Ingot | bp_truck |  
-| pier | Pier | 1x3 shallow | 300 | 6 Log | — |  
-| small_port | Small Port | 3x4 (2 deep) | 1200 | 16 Plank, 10 Stone, 6 Iron Ingot | bp_motorboat |  
-| rowboat_build | Rowboat (place) | free | 120 | 8 Log, 2 Rope | Sea kit bp_rowboat |
+| vehicle_depot | Vehicle Depot | 3x3 | 1000 | 8 Plank, 5 Stone, 3 Iron Ingot | bp_truck |  
+| pier | Pier | 1x3 shallow | 300 | 4 Log | — |  
+| small_port | Small Port | 3x4 (2 deep) | 1200 | 11 Plank, 7 Stone, 4 Iron Ingot | bp_motorboat |  
+| rowboat_build | Rowboat (place) | free | 120 | 5 Log, 1 Rope | Sea kit bp_rowboat |
 
 ### 2.5 Defense
 
 | id | Name | Footprint | HP | Cost | BP |  
 | :-: | :-: | :-: | :-: | :-: | :-: |  
-| wall_wood | Wooden Wall | 1 | 300 | 3 Log | — |  
-| wall_stone | Stone Wall | 1 | 800 | 4 Stone | bp_defense |  
-| gate | Gate | 1 | 500 | 4 Log, 1 Iron Ingot | — |  
-| spike_strip | Spike Strip | 1 | 150 | 2 Iron Ingot | bp_defense |  
-| turret | Turret | 1 | 400 | 6 Iron Ingot, 2 Stone | bp_turret |  
-| alarm_post | Alarm Post | 1 | 100 | 2 Log, 1 Iron Ingot | — |
+| wall_wood | Wooden Wall | 1 | 300 | 2 Log | — |  
+| wall_stone | Stone Wall | 1 | 800 | 3 Stone | bp_defense |  
+| gate | Gate | 1 | 500 | 3 Log, 1 Iron Ingot | — |  
+| spike_strip | Spike Strip | 1 | 150 | 1 Iron Ingot | bp_defense |  
+| turret | Turret | 1 | 400 | 4 Iron Ingot, 1 Stone | bp_turret |  
+| alarm_post | Alarm Post | 1 | 100 | 1 Log, 1 Iron Ingot | — |
 
 ### 2.6 Pre-built at the PO
 
@@ -248,4 +248,4 @@ Larch Lane, Saltmarsh Row, Pelican Drive, Foghorn Street, Kettle Court, Binnacle
 
 ## 8. Cosmetics (meta unlock, no gameplay effect)
 
-Uniform colours (8), caps (6), truck liveries (6), mailbox skins for the PO Intake (4), emotes (8). Unlocked at ranks 15+ and via achievements (first Victory, Victory with 3 stamps, 1000 lifetime deliveries, zero-misdelivery run).  
+Uniform colours (8), caps (6), truck liveries (6), mailbox skins for the PO Intake (4), emotes (8). Unlocked at ranks 15+ and via achievements (completing 5 shifts in one run, completing 5 shifts with 3+ stamps, 1000 lifetime deliveries, zero-misdelivery run).  

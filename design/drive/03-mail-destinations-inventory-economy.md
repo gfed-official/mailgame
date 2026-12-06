@@ -46,7 +46,7 @@ Per shift the PO generates mail totalling spawnValue (chapter 01 §3.2) in batch
 | 2 | 10% | 40% | 30% | 15% | 5% | 0% |  
 | 3 | 10% | 30% | 25% | 20% | 10% | 5% |  
 | 4 | 10% | 25% | 20% | 20% | 15% | 10% |  
-| 5 | 10% | 20% | 20% | 20% | 15% | 15% |
+| 5+ | 10% | 20% | 20% | 20% | 15% | 15% |
 
 Destination selection weights every unlocked address equally, then applies a "streak" rule: 30% of items in a batch share a street with another item in that batch, so sorting by street pays off. Cargo only targets Business Docks; if none is unlocked, Cargo share is redistributed to Large.
 

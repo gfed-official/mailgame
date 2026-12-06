@@ -22,3 +22,7 @@ These Markdown files are exports of the Performative Mail design docs from Googl
 | `10-content-tables.md` | [10 - Content Tables](https://docs.google.com/document/d/1BzDg4BOclI-XBzueGNIA5qkXfj6cZHSp6M7xwKQ1tGI/edit) | `1BzDg4BOclI-XBzueGNIA5qkXfj6cZHSp6M7xwKQ1tGI` | 8:10:18 AM PT on Sep 2, 2026 (PDT; Drive `2026-09-02T15:10:18.055Z`) |
 | `11-balance-baselines.md` | [11 - Balance Baselines](https://docs.google.com/document/d/1fGUBLFr3jh0DzysZuKv2J_nTD3i5lzw4kkFtTfZ32MA/edit) | `1fGUBLFr3jh0DzysZuKv2J_nTD3i5lzw4kkFtTfZ32MA` | 8:11:38 AM PT on Sep 2, 2026 (PDT; Drive `2026-09-02T15:11:38.757Z`) |
 | `12-milestones.md` | [12 - Milestones, Acceptance Criteria, Risks](https://docs.google.com/document/d/1u3AGqhvk8SO9AeL69j60stO4eBE2qGxOBJaducGVjAk/edit) | `1u3AGqhvk8SO9AeL69j60stO4eBE2qGxOBJaducGVjAk` | 8:11:43 AM PT on Sep 2, 2026 (PDT; Drive `2026-09-02T15:11:43.179Z`) |
+
+## Local spec revisions (owner decisions)
+
+- **2026-12-05 (Evan):** Arcade runs are now **endless** (no 5-shift limit or shift-5 Victory; Practice keeps its fixed 2-shift run) and build recipe costs are cut by **~33%** (× ~0.67, min 1 per listed resource, preserving tier order). Updated: `00-readme.md`, `01-run-structure.md`, `03-mail-destinations-inventory-economy.md`, `04-automation.md`, `05-combat.md`, `08-data-schemas.md`, `09-ui-and-ux.md`, `10-content-tables.md`, `11-balance-baselines.md`, `12-milestones.md`. See `PROGRESS.md` design choice 206.
