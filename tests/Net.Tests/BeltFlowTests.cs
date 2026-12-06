@@ -297,7 +297,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(Layout(sim.Belts), Layout(host.World!.Belts));
             // Never ahead of the server: nothing drawn past a segment's end.
             foreach (var s in host.World.Belts.Segments)
-                Assert.All(s.Items, it => Assert.True(it.Pos <= s.Length + 1e-3f));
+                Assert.All(s.Items, it => Assert.True(it.Pos <= s.LaneLength(it.Lane) + 1e-3f));
             session.Run(3 * 30);
             Assert.Equal(0, host.World.BeltMismatches);
 
@@ -551,6 +551,55 @@ namespace PerformativeMail.Net.Tests
 
             // A wall tile stays Blocked for belt placement (ghost and server agree).
             Assert.Equal(OpResult.Blocked, world.PlaceState(belt, 9, Row, 0));
+        }
+
+        [Fact]
+        public void CurvedBeltLine_SyncsIdenticallyBetweenServerAndClient_AndLateJoiner()
+        {
+            var session = new Session(delay: 2);
+            var host = session.Join("host");
+            var sim = session.Sim;
+            Assert.NotEqual(0u, host.StartRun());
+            session.Run(8);
+            var hp = session.Truth(host);
+            sim.Give(hp.Inventory, ItemStack.OfItem(session.Content.Item("plank"), 20));
+            sim.Give(hp.Inventory, ItemStack.OfItem(session.Content.Item("iron_ingot"), 20));
+            var belt = session.Content.Recipes.Single(r => r.Building.Id == "belt_mk1");
+            hp.Move.X = Centre(10);
+            hp.Move.Z = Centre(5);
+            session.Run(6);
+
+            // Build an S-curve with both right and left turns via normal client requests.
+            host.PlaceConstruct(belt, 8, 5, 0);
+            host.PlaceConstruct(belt, 9, 5, 1);
+            host.PlaceConstruct(belt, 9, 6, 0);
+            host.PlaceConstruct(belt, 10, 6, 0);
+            host.PlaceConstruct(belt, 11, 6, 0);
+            session.Run(16);
+
+            Assert.Equal(BeltNetwork.TurnRight, sim.Belts.TurnAt(9, 5));
+            Assert.Equal(BeltNetwork.TurnLeft, sim.Belts.TurnAt(9, 6));
+            Assert.Equal(BeltNetwork.TurnRight, host.World!.Belts.TurnAt(9, 5));
+            Assert.Equal(BeltNetwork.TurnLeft, host.World.Belts.TurnAt(9, 6));
+
+            var seg = sim.Belts.SegmentAt(8, 5)!;
+            var to = sim.Map.Destinations.Single(d => d.Address.Number == 1);
+            uint id = 970000;
+            for (int tick = 0; tick < 120; tick++)
+            {
+                if (tick % 12 == 0) sim.PutOnBelt(seg, TestMail.Letter(session.Content, to.Address, id++, sim.Run.Shift));
+                session.Run(1);
+            }
+            session.Run(180);
+            Assert.Equal(Layout(sim.Belts), Layout(host.World.Belts));
+            Assert.Equal(0, host.World.BeltMismatches);
+
+            var late = session.Join("late");
+            session.Run(12);
+            Assert.Equal(BeltNetwork.TurnRight, late.World!.Belts.TurnAt(9, 5));
+            Assert.Equal(BeltNetwork.TurnLeft, late.World.Belts.TurnAt(9, 6));
+            Assert.Equal(Layout(sim.Belts), Layout(late.World.Belts));
+            Assert.Equal(0, late.World.BeltMismatches);
         }
     }
 

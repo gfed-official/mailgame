@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PerformativeMail.Sim.Content;
 using PerformativeMail.Sim.Core;
+using PerformativeMail.Sim.Inventory;
 using PerformativeMail.Sim.Mail;
 using PerformativeMail.Sim.World;
 
@@ -102,7 +103,13 @@ namespace PerformativeMail.Sim.Automation
         /// <summary>Front first: in each lane the order never changes.</summary>
         public readonly List<BeltItem> Items = new List<BeltItem>();
         public int Head => Tiles[0];
-        public float Length => Tiles.Count * SimConstants.TileSize;
+        /// <summary>Centerline length in metres (equals <see cref="Tiles"/>.Count × 2 on straight segments).</summary>
+        public float Length => LaneLength(BeltNetwork.LaneBoth);
+        /// <summary>True if any tile on this segment is a curved corner.</summary>
+        public bool HasCorners { get; internal set; }
+        internal byte[] TileInDirs = Array.Empty<byte>();
+        internal sbyte[] TileTurns = Array.Empty<sbyte>();
+        internal float[] LaneStarts = Array.Empty<float>();
         /// <summary>m/s: the slowest belt on it (a change of tier starts a segment).</summary>
         public float Speed;
         public BeltEndKind End;
@@ -145,16 +152,103 @@ namespace PerformativeMail.Sim.Automation
         /// <summary>The tile the segment's last tile faces, as a tile index; −1 off the map.</summary>
         public int FrontTile = -1;
 
+        /// <summary>Total arc length in metres of <paramref name="lane"/> along this segment (inner corners shorter, outer longer).</summary>
+        public float LaneLength(byte lane)
+        {
+            if (!HasCorners) return Tiles.Count * SimConstants.TileSize;
+            int n = Tiles.Count;
+            int li = lane <= BeltNetwork.LaneBoth ? lane : BeltNetwork.LaneBoth;
+            return LaneStarts[li * (n + 1) + n];
+        }
+
+        /// <summary>Cumulative start position in metres of tile <paramref name="index"/> in <paramref name="lane"/>.</summary>
+        public float TileStart(byte lane, int index)
+        {
+            if (!HasCorners) return index * SimConstants.TileSize;
+            int li = lane <= BeltNetwork.LaneBoth ? lane : BeltNetwork.LaneBoth;
+            return LaneStarts[li * (Tiles.Count + 1) + index];
+        }
+
+        /// <summary>Arc length in metres of tile <paramref name="index"/> in <paramref name="lane"/>.</summary>
+        public float TileLength(byte lane, int index)
+        {
+            if (!HasCorners) return SimConstants.TileSize;
+            int off = (lane <= BeltNetwork.LaneBoth ? lane : BeltNetwork.LaneBoth) * (Tiles.Count + 1) + index;
+            return LaneStarts[off + 1] - LaneStarts[off];
+        }
+
+        /// <summary>Maps a lane position in metres to its tile index (0..N-1) and normalized fraction along that tile.</summary>
+        public void Locate(float pos, byte lane, out int tileIndex, out float frac)
+        {
+            int n = Tiles.Count;
+            if (!HasCorners)
+            {
+                const float tile = SimConstants.TileSize;
+                if (pos <= 0f) { tileIndex = 0; frac = pos / tile; return; }
+                float total = n * tile;
+                if (pos >= total) { tileIndex = n - 1; frac = 1f + (pos - total) / tile; return; }
+                int k = Math.Clamp((int)MathF.Floor(pos / tile), 0, n - 1);
+                tileIndex = k;
+                frac = (pos - k * tile) / tile;
+                return;
+            }
+            int baseOff = (lane <= BeltNetwork.LaneBoth ? lane : BeltNetwork.LaneBoth) * (n + 1);
+            if (pos <= 0f)
+            {
+                tileIndex = 0;
+                frac = pos / (LaneStarts[baseOff + 1] - LaneStarts[baseOff]);
+                return;
+            }
+            float len = LaneStarts[baseOff + n];
+            if (pos >= len)
+            {
+                tileIndex = n - 1;
+                frac = 1f + (pos - len) / (len - LaneStarts[baseOff + n - 1]);
+                return;
+            }
+            int lo = 0, hi = n - 1;
+            while (lo < hi)
+            {
+                int mid = (lo + hi + 1) >> 1;
+                if (LaneStarts[baseOff + mid] <= pos) lo = mid;
+                else hi = mid - 1;
+            }
+            tileIndex = lo;
+            float start = LaneStarts[baseOff + lo];
+            frac = (pos - start) / (LaneStarts[baseOff + lo + 1] - start);
+        }
+
+        /// <summary>Cross-section progress (tile index + fraction in [0, 1]) used to order items across lanes consistently.</summary>
+        public float TileProgress(float pos, byte lane)
+        {
+            if (!HasCorners) return pos / SimConstants.TileSize;
+            Locate(pos, lane, out int k, out float u);
+            return k + u;
+        }
+
+        /// <summary>Maps a cross-section position from <paramref name="fromLane"/> to the equivalent cross-section in <paramref name="toLane"/>.</summary>
+        public float ConvertPos(float pos, byte fromLane, byte toLane)
+        {
+            if (!HasCorners || fromLane == toLane) return pos;
+            if (pos <= 0f) return pos;
+            float fromTotal = LaneLength(fromLane);
+            if (pos >= fromTotal) return LaneLength(toLane) + (pos - fromTotal);
+            Locate(pos, fromLane, out int k, out float u);
+            return TileStart(toLane, k) + u * TileLength(toLane, k);
+        }
+
         public bool HasRoom(byte lane, float length) => RearRoom(lane) >= length - 1e-4f;
 
         /// <summary>Metres free at the segment's start in a lane: to the rear of its last item there.</summary>
         public float RearRoom(byte lane)
         {
-            float room = Length;
+            float room = LaneLength(lane);
             foreach (var it in Items)
             {
                 if (!BeltNetwork.SharesLane(it.Lane, lane)) continue;
-                room = Math.Min(room, it.Pos - it.Length);
+                float rear = it.Pos - it.Length;
+                if (it.Lane != lane) rear = ConvertPos(rear, it.Lane, lane);
+                room = Math.Min(room, rear);
             }
             return room;
         }
@@ -222,6 +316,14 @@ namespace PerformativeMail.Sim.Automation
     public sealed class BeltNetwork
     {
         public const byte LaneLeft = 0, LaneRight = 1, LaneBoth = 2;
+        /// <summary>Lateral distance in metres from the belt centerline to each lane.</summary>
+        public const float LaneOffset = 0.45f;
+        /// <summary>Corner turn classification for a belt tile: straight, left turn (CCW), or right turn (CW).</summary>
+        public const sbyte TurnNone = 0, TurnLeft = -1, TurnRight = 1;
+        /// <summary>Quarter-circle arc lengths (metres) for a 2 m corner tile: inner (r=0.55), center (r=1.00), outer (r=1.45).</summary>
+        public const float CornerInnerLength = MathF.PI * 0.5f * (SimConstants.TileSize * 0.5f - LaneOffset);
+        public const float CornerCenterLength = MathF.PI * 0.5f * (SimConstants.TileSize * 0.5f);
+        public const float CornerOuterLength = MathF.PI * 0.5f * (SimConstants.TileSize * 0.5f + LaneOffset);
         /// <summary>Top of a belt's running surface above the ground: where the mail rides and a carrier on it stands.</summary>
         public const float SurfaceHeight = 0.36f;
         /// <summary>
@@ -234,6 +336,25 @@ namespace PerformativeMail.Sim.Automation
         /// <summary>Rotation r faces (Dx, Dz)[r]: east, south, west, north — the order of <see cref="ConstructField"/>'s arms.</summary>
         public static readonly (int Dx, int Dz)[] Dirs = { (1, 0), (0, 1), (-1, 0), (0, -1) };
 
+        /// <summary>Turn direction from incoming direction <paramref name="inDir"/> to outgoing direction <paramref name="outDir"/>.</summary>
+        public static sbyte TurnOf(int inDir, int outDir)
+        {
+            int a = inDir & 3, b = outDir & 3;
+            if (a == b) return TurnNone;
+            if (b == ((a + 1) & 3)) return TurnRight;
+            if (b == ((a + 3) & 3)) return TurnLeft;
+            return TurnNone;
+        }
+
+        /// <summary>Arc length in metres of one belt tile for <paramref name="lane"/> given its <paramref name="turn"/>.</summary>
+        public static float TileLaneLength(sbyte turn, byte lane)
+        {
+            if (turn == TurnNone) return Tile;
+            if (lane == LaneBoth) return CornerCenterLength;
+            bool inner = (turn == TurnLeft && lane == LaneLeft) || (turn == TurnRight && lane == LaneRight);
+            return inner ? CornerInnerLength : CornerOuterLength;
+        }
+
         private readonly WorldMap _map;
         private readonly ConstructField _field;
         private readonly ContentDb _content;
@@ -241,6 +362,7 @@ namespace PerformativeMail.Sim.Automation
         private readonly Dictionary<int, BeltSegment> _byHead = new Dictionary<int, BeltSegment>();
         private readonly BeltSegment?[] _segOf;
         private readonly int[] _indexIn;
+        private readonly int[] _inDir;
         private readonly Dictionary<int, int> _mailboxAt = new Dictionary<int, int>();
         private readonly List<SorterNode> _sorters = new List<SorterNode>();
         private readonly int _intakeTile;
@@ -288,6 +410,7 @@ namespace PerformativeMail.Sim.Automation
             _field = field;
             _segOf = new BeltSegment?[map.Cols * map.Rows];
             _indexIn = new int[map.Cols * map.Rows];
+            _inDir = new int[map.Cols * map.Rows];
             foreach (var d in map.Destinations)
             {
                 int t = TileOf(d.MailboxX, d.MailboxZ);
@@ -337,6 +460,81 @@ namespace PerformativeMail.Sim.Automation
         public BeltSegment? SegmentAt(int tx, int tz) => _map.InBounds(tx, tz) ? _segOf[tz * _map.Cols + tx] : null;
         public BeltSegment? SegmentByHead(int head) => _byHead.TryGetValue(head, out var s) ? s : null;
         public int IndexInSegment(int tx, int tz) => _map.InBounds(tx, tz) ? _indexIn[tz * _map.Cols + tx] : -1;
+
+        /// <summary>Derived incoming flow direction (0..3) of the belt tile at (tx, tz); differs from rotation when auto-curved.</summary>
+        public int InDirAt(int tx, int tz)
+        {
+            if (!_map.InBounds(tx, tz)) return 0;
+            int idx = tz * _map.Cols + tx;
+            var c = BeltOn(idx);
+            return c == null ? 0 : _inDir[idx];
+        }
+
+        /// <summary>Derived corner turn (<see cref="TurnNone"/>, <see cref="TurnLeft"/>, <see cref="TurnRight"/>) of the belt at (tx, tz).</summary>
+        public sbyte TurnAt(int tx, int tz)
+        {
+            if (!_map.InBounds(tx, tz)) return TurnNone;
+            int idx = tz * _map.Cols + tx;
+            var c = BeltOn(idx);
+            if (c == null || c.Def.Behaviour != BuildingBehaviour.Belt || c.Def.Ramp) return TurnNone;
+            return TurnOf(_inDir[idx], c.Rotation & 3);
+        }
+
+        /// <summary>
+        /// Derives the entry direction a ghost belt at (tx, tz) facing <paramref name="rotation"/> would take from
+        /// existing neighbours (and any earlier tiles of <paramref name="line"/> during a drag), using the same
+        /// Factorio auto-corner rule as <see cref="Compile"/>.
+        /// </summary>
+        public int PreviewInDir(int tx, int tz, BuildingDef def, int rotation, IReadOnlyList<(int Tx, int Tz, OpResult State)>? line = null)
+        {
+            int outDir = rotation & 3;
+            if (def.Behaviour != BuildingBehaviour.Belt || def.Ramp || !_map.InBounds(tx, tz)) return outDir;
+            int tile = tz * _map.Cols + tx;
+            int lvl = 2 * def.Level;
+            int mask = 0;
+            if (lvl == 0 && tile == OutfeedTile && outDir == OutfeedRotation) mask |= 1 << OutfeedRotation;
+            for (int d = 0; d < 4; d++)
+            {
+                if (d == ((outDir + 2) & 3)) continue;
+                int fx = tx - Dirs[d].Dx, fz = tz - Dirs[d].Dz;
+                if (!_map.InBounds(fx, fz)) continue;
+                int fromTile = fz * _map.Cols + fx;
+                bool fromLine = false;
+                if (line != null)
+                {
+                    for (int i = 0; i < line.Count; i++)
+                    {
+                        if (line[i].Tx != fx || line[i].Tz != fz || line[i].State != OpResult.Ok) continue;
+                        fromLine = true;
+                        if (outDir == d) mask |= 1 << d;
+                        break;
+                    }
+                }
+                if (fromLine) continue;
+                if (BeltOn(fromTile) != null)
+                {
+                    Outputs(fromTile, _outs);
+                    if (_outs.Contains(tile) && OutLevel(fromTile) == lvl) mask |= 1 << d;
+                }
+                else if (lvl == 0 && _field.At(fx, fz) is { Def.Behaviour: BuildingBehaviour.Sorter } sorter)
+                {
+                    for (int port = 0; port < SorterNode.Ports; port++)
+                        if (PortTile(sorter, port) == tile && SorterNode.Port(port, sorter.Facing).Dir == d) mask |= 1 << d;
+                }
+            }
+            return ResolveInDir(outDir, mask);
+        }
+
+        private static int ResolveInDir(int outDir, int feedMask)
+        {
+            if ((feedMask & (1 << outDir)) != 0) return outDir;
+            int leftIn = (outDir + 1) & 3, rightIn = (outDir + 3) & 3;
+            bool leftFed = (feedMask & (1 << leftIn)) != 0;
+            bool rightFed = (feedMask & (1 << rightIn)) != 0;
+            if (leftFed && !rightFed) return leftIn;
+            if (rightFed && !leftFed) return rightIn;
+            return outDir;
+        }
 
         /// <summary>The mailbox standing on a tile, −1 for none.</summary>
         public int MailboxOn(int tile) => _mailboxAt.TryGetValue(tile, out int d) ? d : -1;
@@ -423,10 +621,10 @@ namespace PerformativeMail.Sim.Automation
         public static bool RampUp(Construct c) => c.Rotation < 4;
 
         /// <summary>Metres above a belt's ordinary running surface at a point <paramref name="pos"/> metres along a segment.</summary>
-        public float HeightAt(BeltSegment s, float pos)
+        public float HeightAt(BeltSegment s, float pos, byte lane = LaneBoth)
         {
-            int k = Math.Clamp((int)MathF.Floor(pos / Tile), 0, s.Tiles.Count - 1);
-            float t = Math.Clamp(pos - k * Tile, 0f, Tile) / Tile;
+            s.Locate(Math.Clamp(pos, 0f, s.LaneLength(lane)), lane, out int k, out float t);
+            t = Math.Clamp(t, 0f, 1f);
             int tile = s.Tiles[k];
             return (InLevel(tile) + (OutLevel(tile) - InLevel(tile)) * t) * 0.5f * LevelHeight;
         }
@@ -477,6 +675,7 @@ namespace PerformativeMail.Sim.Automation
             _segments.Clear();
             _byHead.Clear();
             Array.Clear(_segOf, 0, _segOf.Length);
+            Array.Clear(_inDir, 0, _inDir.Length);
 
             var belts = new List<int>();
             foreach (var c in _field.All)
@@ -491,11 +690,17 @@ namespace PerformativeMail.Sim.Automation
             }
             belts.Sort();
             var feeders = new Dictionary<int, int>();
+            var feedDirs = new Dictionary<int, int>();
             foreach (int t in belts)
             {
                 Outputs(t, _outs);
                 foreach (int o in _outs)
-                    if (Accepts(t, o)) feeders[o] = feeders.TryGetValue(o, out int n) ? n + 1 : 1;
+                    if (Accepts(t, o))
+                    {
+                        feeders[o] = feeders.TryGetValue(o, out int n) ? n + 1 : 1;
+                        int d = DirTo(t, o);
+                        if (d >= 0) feedDirs[o] = (feedDirs.TryGetValue(o, out int m) ? m : 0) | (1 << d);
+                    }
             }
 
             // The sorters: those taken down give their buffers back; a belt a port feeds is a head.
@@ -509,7 +714,12 @@ namespace PerformativeMail.Sim.Automation
                 for (int port = 0; port < SorterNode.Ports; port++)
                 {
                     int o = PortTile(c, port);
-                    if (o >= 0 && AcceptsFrom(SorterNode.Port(port, c.Facing).Dir, o, 0)) feeders[o] = feeders.TryGetValue(o, out int n) ? n + 1 : 1;
+                    int dir = SorterNode.Port(port, c.Facing).Dir;
+                    if (o >= 0 && AcceptsFrom(dir, o, 0))
+                    {
+                        feeders[o] = feeders.TryGetValue(o, out int n) ? n + 1 : 1;
+                        feedDirs[o] = (feedDirs.TryGetValue(o, out int m) ? m : 0) | (1 << dir);
+                    }
                 }
             }
             // An inserter (or a pipe outlet) puts mail on the head of the belt in front of it: that belt starts a segment.
@@ -518,6 +728,18 @@ namespace PerformativeMail.Sim.Automation
                 if (c.Def.Behaviour != BuildingBehaviour.Inserter && c.Def.PipeRole != PipeRole.Outlet) continue;
                 int o = Ahead(TileIndex(c.Tx, c.Tz), c.Facing, c.Def.Reach);
                 if (o >= 0 && AcceptsFrom(c.Facing, o, 0)) feeders[o] = feeders.TryGetValue(o, out int n) ? n + 1 : 1;
+            }
+            // The Intake outfeed feeds its tile from behind so a side belt cannot bend it away from the chute.
+            if (OutfeedTile >= 0 && BeltOn(OutfeedTile) is { } outBelt && (outBelt.Rotation & 3) == OutfeedRotation && InLevel(OutfeedTile) == 0)
+                feedDirs[OutfeedTile] = (feedDirs.TryGetValue(OutfeedTile, out int m) ? m : 0) | (1 << OutfeedRotation);
+
+            // Derive each belt tile's entry direction from its directional feeders (Factorio auto-corner rule).
+            foreach (int t in belts)
+            {
+                var c = BeltOn(t)!;
+                int outDir = c.Rotation & 3;
+                if (c.Def.Behaviour != BuildingBehaviour.Belt || c.Def.Ramp) _inDir[t] = outDir;
+                else _inDir[t] = ResolveInDir(outDir, feedDirs.TryGetValue(t, out int m) ? m : 0);
             }
             foreach (var node in _sorters)
             {
@@ -546,6 +768,7 @@ namespace PerformativeMail.Sim.Automation
 
             foreach (var s in _segments)
             {
+                BuildGeometry(s);
                 int lastTile = s.Tiles[s.Tiles.Count - 1];
                 var last = BeltOn(lastTile)!;
                 s.FrontTile = FrontOf(lastTile, last.Rotation);
@@ -607,18 +830,19 @@ namespace PerformativeMail.Sim.Automation
                     if (o >= 0 && AcceptsFrom(SorterNode.Port(port, node.Built.Facing).Dir, o, 0)) node.Outs[port] = _segOf[o];
                 }
 
-            // Items keep their tile and their place on it.
+            // Items keep their tile and their proportional progress across it.
             ItemCount = 0;
             foreach (var s in old)
             {
                 foreach (var it in s.Items)
                 {
-                    int k = Math.Clamp((int)MathF.Floor(it.Pos / Tile), 0, s.Tiles.Count - 1);
-                    float off = it.Pos - k * Tile;
-                    var to = _segOf[s.Tiles[k]];
+                    s.Locate(it.Pos, it.Lane, out int k, out float frac);
+                    int tile = s.Tiles[k];
+                    var to = _segOf[tile];
                     if (to == null) { orphans?.Add(it); continue; }
+                    int nk = _indexIn[tile];
                     var moved = it;
-                    moved.Pos = _indexIn[s.Tiles[k]] * Tile + off;
+                    moved.Pos = to.TileStart(it.Lane, nk) + frac * to.TileLength(it.Lane, nk);
                     to.Items.Add(moved);
                 }
             }
@@ -628,17 +852,19 @@ namespace PerformativeMail.Sim.Automation
                 // Two runs joined where an item stood at the end of one and another at the head of
                 // the next: whoever does not fit behind the one ahead is off the belt.
                 Span<float> frontier = stackalloc float[2];
-                frontier[0] = frontier[1] = s.Length;
+                frontier[0] = s.LaneLength(LaneLeft);
+                frontier[1] = s.LaneLength(LaneRight);
                 for (int i = 0; i < s.Items.Count; i++)
                 {
                     var it = s.Items[i];
-                    float limit = Limit(frontier, it.Lane);
+                    float limit = LimitFor(s, frontier, it.Lane);
                     if (it.Pos > limit) it.Pos = limit;
                     // Its rear may still hang behind the head (it has just come on); its front may not.
                     if (it.Pos < -1e-4f) { orphans?.Add(it); s.Items.RemoveAt(i--); continue; }
                     s.Items[i] = it;
-                    SetFrontier(frontier, it.Lane, it.Pos - it.Length);
+                    SetFrontierFor(s, frontier, it.Lane, it.Pos - it.Length);
                 }
+                SortItems(s);
                 ItemCount += s.Items.Count;
                 if (changed != null && (!oldKeys.TryGetValue(s.Head, out var key) || key != Key(s)))
                 {
@@ -650,8 +876,43 @@ namespace PerformativeMail.Sim.Automation
             return true;
         }
 
+        private void BuildGeometry(BeltSegment s)
+        {
+            int n = s.Tiles.Count;
+            bool anyCorner = false;
+            for (int k = 0; k < n; k++)
+            {
+                int tile = s.Tiles[k];
+                var c = BeltOn(tile);
+                if (c != null && TurnOf(_inDir[tile], c.Rotation & 3) != TurnNone) { anyCorner = true; break; }
+            }
+            s.HasCorners = anyCorner;
+            if (!anyCorner)
+            {
+                s.TileInDirs = Array.Empty<byte>();
+                s.TileTurns = Array.Empty<sbyte>();
+                s.LaneStarts = Array.Empty<float>();
+                return;
+            }
+            s.TileInDirs = new byte[n];
+            s.TileTurns = new sbyte[n];
+            int stride = n + 1;
+            s.LaneStarts = new float[3 * stride];
+            for (int k = 0; k < n; k++)
+            {
+                int tile = s.Tiles[k];
+                int outDir = BeltOn(tile)?.Rotation & 3 ?? 0;
+                int inDir = _inDir[tile];
+                sbyte turn = TurnOf(inDir, outDir);
+                s.TileInDirs[k] = (byte)inDir;
+                s.TileTurns[k] = turn;
+                for (byte lane = 0; lane <= LaneBoth; lane++)
+                    s.LaneStarts[lane * stride + k + 1] = s.LaneStarts[lane * stride + k] + TileLaneLength(turn, lane);
+            }
+        }
+
         private static string Key(BeltSegment s) =>
-            string.Join(",", s.Tiles) + "|" + s.End + "|" + (s.Next?.Head ?? -1) + "|" + string.Join(",", s.Outs.ConvertAll(o => o.Head)) + "|" + s.DestId + "|" + s.Speed + "|" + s.FromIntake + "|" + (s.Sorter != null ? s.Sorter.Built.Tx * 1000 + s.Sorter.Built.Tz : -1) + "|" + s.ContainerId;
+            string.Join(",", s.Tiles) + "|" + (s.HasCorners ? string.Join(",", s.TileTurns) : "") + "|" + s.End + "|" + (s.Next?.Head ?? -1) + "|" + string.Join(",", s.Outs.ConvertAll(o => o.Head)) + "|" + s.DestId + "|" + s.Speed + "|" + s.FromIntake + "|" + (s.Sorter != null ? s.Sorter.Built.Tx * 1000 + s.Sorter.Built.Tz : -1) + "|" + s.ContainerId;
 
         private void Walk(int start, Dictionary<int, int> from)
         {
@@ -669,24 +930,53 @@ namespace PerformativeMail.Sim.Automation
             _byHead[s.Head] = s;
         }
 
-        private static float Limit(Span<float> frontier, byte lane) =>
-            lane == LaneBoth ? Math.Min(frontier[0], frontier[1]) : frontier[lane];
-
-        private static void SetFrontier(Span<float> frontier, byte lane, float value)
+        private static float LimitFor(BeltSegment s, Span<float> frontier, byte lane)
         {
-            if (lane == LaneBoth) frontier[0] = frontier[1] = value;
-            else frontier[lane] = value;
+            if (lane != LaneBoth) return frontier[lane];
+            if (!s.HasCorners) return Math.Min(frontier[0], frontier[1]);
+            float l0 = s.ConvertPos(frontier[0], LaneLeft, LaneBoth);
+            float l1 = s.ConvertPos(frontier[1], LaneRight, LaneBoth);
+            return Math.Min(s.LaneLength(LaneBoth), Math.Min(l0, l1));
+        }
+
+        private static void SetFrontierFor(BeltSegment s, Span<float> frontier, byte lane, float rear)
+        {
+            if (lane != LaneBoth)
+            {
+                frontier[lane] = Math.Min(frontier[lane], rear);
+                return;
+            }
+            if (!s.HasCorners)
+            {
+                frontier[0] = Math.Min(frontier[0], rear);
+                frontier[1] = Math.Min(frontier[1], rear);
+                return;
+            }
+            frontier[0] = Math.Min(frontier[0], s.ConvertPos(rear, LaneBoth, LaneLeft));
+            frontier[1] = Math.Min(frontier[1], s.ConvertPos(rear, LaneBoth, LaneRight));
         }
 
         private static void SortItems(BeltSegment s)
         {
-            // Nearly sorted already: an insertion sort, stable, front first.
+            // Nearly sorted already: an insertion sort, stable, front first (by cross-section progress across lanes).
             var items = s.Items;
+            if (!s.HasCorners)
+            {
+                for (int i = 1; i < items.Count; i++)
+                {
+                    var it = items[i];
+                    int j = i - 1;
+                    while (j >= 0 && items[j].Pos < it.Pos) { items[j + 1] = items[j]; j--; }
+                    items[j + 1] = it;
+                }
+                return;
+            }
             for (int i = 1; i < items.Count; i++)
             {
                 var it = items[i];
+                float prog = s.TileProgress(it.Pos, it.Lane);
                 int j = i - 1;
-                while (j >= 0 && items[j].Pos < it.Pos) { items[j + 1] = items[j]; j--; }
+                while (j >= 0 && s.TileProgress(items[j].Pos, items[j].Lane) < prog) { items[j + 1] = items[j]; j--; }
                 items[j + 1] = it;
             }
         }
@@ -705,14 +995,16 @@ namespace PerformativeMail.Sim.Automation
                 if (pushed) s.PushTicks--;
                 if (s.Items.Count == 0) continue;
                 float step = s.Speed * speedMult * (pushed ? PushMultiplier : 1f) * dt;
-                frontier[0] = frontier[1] = s.Length;
+                frontier[0] = s.LaneLength(LaneLeft);
+                frontier[1] = s.LaneLength(LaneRight);
                 var items = s.Items;
                 for (int i = 0; i < items.Count; i++)
                 {
                     var it = items[i];
-                    it.Pos = Math.Min(it.Pos + step, Limit(frontier, it.Lane));
+                    float limit = LimitFor(s, frontier, it.Lane);
+                    if (it.Pos < limit) it.Pos = Math.Min(it.Pos + step, limit);
                     items[i] = it;
-                    SetFrontier(frontier, it.Lane, it.Pos - it.Length);
+                    SetFrontierFor(s, frontier, it.Lane, it.Pos - it.Length);
                 }
                 SortItems(s);
             }
@@ -745,13 +1037,15 @@ namespace PerformativeMail.Sim.Automation
             sink.Sorted(node, port, node.Outs[port]!, item);
         }
 
+        private static bool AtEnd(BeltSegment s, in BeltItem it) => it.Pos >= s.LaneLength(it.Lane) - 1e-4f;
+
         private void HandOff(BeltSegment s, IBeltSink sink, uint tick)
         {
             // At most one front item per lane is at the end; look at the first few.
             for (int i = 0; i < s.Items.Count && i < 2; i++)
             {
                 var it = s.Items[i];
-                if (it.Pos < s.Length - 1e-4f) break;
+                if (!AtEnd(s, it)) break;
                 bool gone = false;
                 switch (s.End)
                 {
@@ -929,9 +1223,14 @@ namespace PerformativeMail.Sim.Automation
         /// </summary>
         private static bool RoomRound(BeltSegment s, int i, byte lane)
         {
-            float rear = s.Length;
+            float rear = s.LaneLength(lane);
             for (int k = 0; k < s.Items.Count; k++)
-                if (k != i && SharesLane(s.Items[k].Lane, lane)) rear = Math.Min(rear, s.Items[k].Pos - s.Items[k].Length);
+            {
+                if (k == i || !SharesLane(s.Items[k].Lane, lane)) continue;
+                float r = s.Items[k].Pos - s.Items[k].Length;
+                if (s.Items[k].Lane != lane) r = s.ConvertPos(r, s.Items[k].Lane, lane);
+                rear = Math.Min(rear, r);
+            }
             return rear >= -1e-4f;
         }
 
@@ -941,8 +1240,8 @@ namespace PerformativeMail.Sim.Automation
             for (int i = 0; i < s.Items.Count && i < 2; i++)
             {
                 var it = s.Items[i];
-                if (it.Pos < s.Length - 1e-4f) break;
-                if (!RoomRound(s, i, it.Lane)) break;
+                if (!AtEnd(s, it)) break;
+                if (!RoomRound(s, i, it.Lane)) continue;
                 s.Items.RemoveAt(i--);
                 it.Pos = 0f;
                 s.Items.Add(it);
@@ -951,12 +1250,12 @@ namespace PerformativeMail.Sim.Automation
         }
 
         /// <summary>True if a segment has mail at its very end.</summary>
-        private static bool Waiting(BeltSegment s) => s.Items.Count > 0 && s.Items[0].Pos >= s.Length - 1e-4f;
+        private static bool Waiting(BeltSegment s) => s.Items.Count > 0 && AtEnd(s, s.Items[0]);
 
         /// <summary>
         /// The lane mail goes on at the next segment's head: its own coming in straight (or round a
-        /// corner of the same run), the lane on the side it comes from when it comes in from the
-        /// side (design choice 94). Cargo takes both lanes wherever it goes.
+        /// corner whose entry faces the feeder), the lane on the side it comes from when it comes in
+        /// from the side of a straight belt (design choice 94). Cargo takes both lanes wherever it goes.
         /// </summary>
         public byte EntryLane(BeltSegment from, BeltSegment to, byte lane)
         {
@@ -965,7 +1264,7 @@ namespace PerformativeMail.Sim.Automation
             var head = BeltOn(to.Head);
             int f = DirTo(from.Tiles[from.Tiles.Count - 1], to.Head);
             if (head == null || f < 0) return lane;
-            int d = head.Rotation & 3;
+            int d = _inDir[to.Head];
             if (d == f) return lane;
             // The feeder stands behind the head's tile, towards −f; the head's left is (Dz, −Dx).
             bool fromLeft = -Dirs[f].Dx == Dirs[d].Dz && -Dirs[f].Dz == -Dirs[d].Dx;
@@ -1106,32 +1405,50 @@ namespace PerformativeMail.Sim.Automation
             return h.Value;
         }
 
-        /// <summary>The world position of a point <paramref name="pos"/> metres along a segment, <paramref name="lane"/>'s side of the middle.</summary>
-        public void PointAt(BeltSegment s, float pos, byte lane, out float x, out float z, out int dir)
+        /// <summary>
+        /// The world position and continuous heading yaw (radians, Y-up where 0 faces East +X and −π/2 faces South +Z)
+        /// of a point <paramref name="pos"/> metres along <paramref name="lane"/> of a segment, following smooth
+        /// quarter-circle arcs around corner tiles.
+        /// </summary>
+        public void PointAt(BeltSegment s, float pos, byte lane, out float x, out float z, out float yaw)
         {
-            int k = Math.Clamp((int)MathF.Floor(pos / Tile), 0, s.Tiles.Count - 1);
-            float t = Math.Clamp(pos - k * Tile, 0f, Tile) / Tile;
+            float clamped = Math.Clamp(pos, 0f, s.LaneLength(lane));
+            s.Locate(clamped, lane, out int k, out float t);
+            t = Math.Clamp(t, 0f, 1f);
             int tile = s.Tiles[k];
             var c = BeltOn(tile);
-            dir = c != null ? c.Rotation & 3 : 0;
-            // Where it comes in from: the tile behind in the segment, else straight from behind.
-            int inDir = dir;
-            if (k > 0 && BeltOn(s.Tiles[k - 1]) is { } prev) inDir = prev.Rotation & 3;
+            int outDir = c != null ? c.Rotation & 3 : 0;
+            int inDir = s.HasCorners ? s.TileInDirs[k] : outDir;
+            sbyte turn = s.HasCorners ? s.TileTurns[k] : TurnNone;
             float cx = (tile % _map.Cols + 0.5f) * Tile, cz = (tile / _map.Cols + 0.5f) * Tile;
-            // Entry at the tile's edge it comes in by, to the middle, then out to the edge it faces.
-            float ex = cx - Dirs[inDir].Dx * Tile * 0.5f, ez = cz - Dirs[inDir].Dz * Tile * 0.5f;
-            float ox = cx + Dirs[dir].Dx * Tile * 0.5f, oz = cz + Dirs[dir].Dz * Tile * 0.5f;
-            int along = t < 0.5f ? inDir : dir;
-            if (t < 0.5f) { x = ex + (cx - ex) * t * 2f; z = ez + (cz - ez) * t * 2f; }
-            else { x = cx + (ox - cx) * (t - 0.5f) * 2f; z = cz + (oz - cz) * (t - 0.5f) * 2f; }
-            if (lane != LaneBoth)
+            if (turn == TurnNone)
             {
-                // Left of the way it runs is lane 0: (dz, −dx) turned from (dx, dz) on a y-up, z-south map.
-                float side = lane == LaneLeft ? 1f : -1f;
-                x += Dirs[along].Dz * 0.45f * side;
-                z += -Dirs[along].Dx * 0.45f * side;
+                var (dx, dz) = Dirs[outDir];
+                x = cx + dx * (t - 0.5f) * Tile;
+                z = cz + dz * (t - 0.5f) * Tile;
+                if (lane != LaneBoth)
+                {
+                    // Left of the way it runs is lane 0: (dz, −dx) turned from (dx, dz) on a y-up, z-south map.
+                    float side = lane == LaneLeft ? 1f : -1f;
+                    x += dz * LaneOffset * side;
+                    z += -dx * LaneOffset * side;
+                }
+                yaw = MathF.Atan2(-dz, dx);
+                return;
             }
-            dir = along;
+            var (ux, uz) = Dirs[inDir];
+            var (vx, vz) = Dirs[outDir];
+            float h = Tile * 0.5f;
+            float px = cx + (-ux + vx) * h, pz = cz + (-uz + vz) * h;
+            float r = lane == LaneBoth ? h
+                : ((turn == TurnLeft && lane == LaneLeft) || (turn == TurnRight && lane == LaneRight)) ? h - LaneOffset
+                : h + LaneOffset;
+            float theta = t * MathF.PI * 0.5f;
+            float cos = MathF.Cos(theta), sin = MathF.Sin(theta);
+            x = px + r * (-vx * cos + ux * sin);
+            z = pz + r * (-vz * cos + uz * sin);
+            float tx = ux * cos + vx * sin, tz = uz * cos + vz * sin;
+            yaw = MathF.Atan2(-tz, tx);
         }
     }
 }

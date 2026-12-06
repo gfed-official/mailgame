@@ -305,10 +305,11 @@ namespace PerformativeMail.Sim.Tests
         /// <summary>Letters on a ring's lane, a little apart, from the head on.</summary>
         private void Fill(SimWorld world, BeltSegment s, byte lane, int count, float spacing)
         {
+            float len = s.LaneLength(lane);
             for (int k = 0; k < count; k++)
             {
                 var mail = Letter(world, NumberOne(world));
-                world.Belts.Add(s, new BeltItem { Mail = mail, Pos = s.Length - 0.01f - k * spacing, Lane = lane, Length = Db.MailKinds[mail.Kind].BeltLength });
+                world.Belts.Add(s, new BeltItem { Mail = mail, Pos = len - 0.01f - k * spacing, Lane = lane, Length = Db.MailKinds[mail.Kind].BeltLength });
             }
         }
 
@@ -318,7 +319,7 @@ namespace PerformativeMail.Sim.Tests
             // Design choice 201: the loop's head is a corner, which was taken for a side feed: all its mail ended in one lane.
             var (world, s) = Ring();
             Fill(world, s, BeltNetwork.LaneLeft, 4, 1.5f);
-            Fill(world, s, BeltNetwork.LaneRight, 4, 1.5f);
+            Fill(world, s, BeltNetwork.LaneRight, 4, 0.8f);
             var lanes = s.Items.ToDictionary(it => it.Mail.Id, it => it.Lane);
             SimDriver.StepTicks(world, 20 * Tps);
             Assert.Equal(8, s.Items.Count);
@@ -352,7 +353,7 @@ namespace PerformativeMail.Sim.Tests
             // Design choice 201: the order round a ring has no first; a client a tick off at a wrap asked for a resync.
             var (world, s) = Ring();
             Fill(world, s, BeltNetwork.LaneLeft, 5, 1.2f);
-            Fill(world, s, BeltNetwork.LaneRight, 3, 2f);
+            Fill(world, s, BeltNetwork.LaneRight, 3, 1.0f);
             uint hash = BeltNetwork.Checksum(s);
             var orders = new System.Collections.Generic.HashSet<string>();
             for (int t = 0; t < 10 * Tps; t++)
@@ -660,6 +661,209 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal((0, 0), (Count(host.Inventory, "plank"), Count(host.Inventory, "iron_ingot")));
             Assert.Equal(fast, world.Constructs.At(7, Row)!.Def);
             Assert.Equal(fast, world.Constructs.At(8, Row)!.Def);
+        }
+
+        [Fact]
+        public void CurvedCorner_InnerLaneArrivesBeforeOuterLane_AndPathHasNoTeleport()
+        {
+            var (world, host) = InPrep(planks: 10, ingots: 10);
+            SimDriver.Teleport(host, Centre(9), Centre(5));
+            SimDriver.StepTicks(world, 2);
+            // Right-turn L-belt on open grass north of the PO: (8, 5) East -> (9, 5) South -> (9, 6) South.
+            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 8, 5, 0)));
+            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 5, 1)));
+            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 6, 1)));
+            world.Step();
+            var seg = Assert.Single(world.Belts.Segments);
+            Assert.Equal(3, seg.Tiles.Count);
+
+            // Corner lane lengths: inner (Right on right-turn) < center (Both) < outer (Left).
+            Assert.Equal(BeltNetwork.TurnRight, world.Belts.TurnAt(9, 5));
+            Assert.Equal(4f + BeltNetwork.CornerInnerLength, seg.LaneLength(BeltNetwork.LaneRight), 3);
+            Assert.Equal(4f + BeltNetwork.CornerCenterLength, seg.LaneLength(BeltNetwork.LaneBoth), 3);
+            Assert.Equal(4f + BeltNetwork.CornerOuterLength, seg.LaneLength(BeltNetwork.LaneLeft), 3);
+
+            // Check path and heading continuity across the corner tile for all lanes: no teleport jump or 90° snap!
+            foreach (byte lane in new[] { BeltNetwork.LaneLeft, BeltNetwork.LaneRight, BeltNetwork.LaneBoth })
+            {
+                float len = seg.LaneLength(lane);
+                world.Belts.PointAt(seg, 0f, lane, out float px, out float pz, out float pyaw);
+                int steps = (int)MathF.Ceiling(len / 0.1f);
+                for (int step = 1; step <= steps; step++)
+                {
+                    float pos = MathF.Min(len, step * 0.1f);
+                    world.Belts.PointAt(seg, pos, lane, out float x, out float z, out float yaw);
+                    float dist = MathF.Sqrt((x - px) * (x - px) + (z - pz) * (z - pz));
+                    Assert.True(dist <= 0.11f, $"lane {lane} jumped {dist:0.000} m at pos {pos:0.00} (from {px:0.00},{pz:0.00} to {x:0.00},{z:0.00})");
+                    float dyaw = MathF.Abs(MathF.Atan2(MathF.Sin(yaw - pyaw), MathF.Cos(yaw - pyaw)));
+                    Assert.True(dyaw <= 0.25f, $"lane {lane} yaw snapped {dyaw:0.000} rad at pos {pos:0.00}");
+                    px = x; pz = z; pyaw = yaw;
+                }
+            }
+
+            // Place one letter in each lane simultaneously at Pos = 0: on a right turn, Right (inner) must reach the end before Left (outer).
+            var to = NumberOne(world);
+            world.Belts.Add(seg, new BeltItem { Mail = Letter(world, to), Pos = 0f, Lane = BeltNetwork.LaneLeft, Length = 0.5f });
+            world.Belts.Add(seg, new BeltItem { Mail = Letter(world, to), Pos = 0f, Lane = BeltNetwork.LaneRight, Length = 0.5f });
+            int rightTicks = -1, leftTicks = -1;
+            for (int tick = 1; tick <= 150; tick++)
+            {
+                world.Step();
+                foreach (var it in seg.Items)
+                {
+                    if (it.Lane == BeltNetwork.LaneRight && rightTicks < 0 && it.Pos >= seg.LaneLength(BeltNetwork.LaneRight) - 1e-3f) rightTicks = tick;
+                    if (it.Lane == BeltNetwork.LaneLeft && leftTicks < 0 && it.Pos >= seg.LaneLength(BeltNetwork.LaneLeft) - 1e-3f) leftTicks = tick;
+                }
+            }
+            Assert.True(rightTicks > 0 && leftTicks > 0 && rightTicks < leftTicks - 15,
+                $"expected inner lane (right={rightTicks}) to finish well before outer lane (left={leftTicks})");
+        }
+
+        [Fact]
+        public void CurvedCorners_AutoFormLeftAndRight_NotWhenBackFedOrDualSideFed()
+        {
+            var (world, host) = InPrep(planks: 40, ingots: 40);
+            SimDriver.Teleport(host, Centre(10), Centre(5));
+            SimDriver.StepTicks(world, 2);
+
+            // 1. Left turn: (8, 6) East -> (9, 6) North -> (9, 5) North. Preview matches compiled InDirAt.
+            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 8, 6, 0)));
+            world.Step();
+            Assert.Equal(0, world.Belts.PreviewInDir(9, 6, Belt, 3)); // Fed from East (0) into North (3) -> left turn!
+            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 6, 3)));
+            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 5, 3)));
+            world.Step();
+            Assert.Equal(0, world.Belts.InDirAt(9, 6));
+            Assert.Equal(BeltNetwork.TurnLeft, world.Belts.TurnAt(9, 6));
+            var leftSeg = Assert.Single(world.Belts.Segments);
+            Assert.Equal(4f + BeltNetwork.CornerInnerLength, leftSeg.LaneLength(BeltNetwork.LaneLeft), 3);
+            Assert.Equal(4f + BeltNetwork.CornerOuterLength, leftSeg.LaneLength(BeltNetwork.LaneRight), 3);
+
+            // 2. Adding a back feeder at (9, 7) facing North turns (9, 6) back into a straight belt (T-junction).
+            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 7, 3)));
+            world.Step();
+            Assert.Equal(3, world.Belts.InDirAt(9, 6));
+            Assert.Equal(BeltNetwork.TurnNone, world.Belts.TurnAt(9, 6));
+            // Side belt feeding into straight belt forces that side's lane (East feeder into North belt = left side -> LaneLeft).
+            var sideSeg = world.Belts.SegmentAt(8, 6)!;
+            var mainSeg = world.Belts.SegmentAt(9, 6)!;
+            Assert.Equal(BeltNetwork.LaneLeft, world.Belts.EntryLane(sideSeg, mainSeg, BeltNetwork.LaneRight));
+
+            // 3. Remove back feeder and add a second opposite side feeder at (10, 6) facing West -> dual-side-fed stays straight!
+            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.RemoveConstruct(0, 9, 7)));
+            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 10, 6, 2)));
+            world.Step();
+            Assert.Equal(BeltNetwork.TurnNone, world.Belts.TurnAt(9, 6));
+
+            // 4. Remove west-facing side feeder, replace (8, 6) with West-facing (head-to-head with nothing): remove (8,6), put head-to-head at (9, 4) South vs (9, 5) North -> stays straight!
+            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.RemoveConstruct(0, 10, 6)));
+            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.RemoveConstruct(0, 8, 6)));
+            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 4, 1)));
+            world.Step();
+            Assert.Equal(BeltNetwork.TurnNone, world.Belts.TurnAt(9, 5));
+
+            // 5. Splitter and Merger never curve even when side-fed; splitter feeding a corner head curves that head and preserves both lanes.
+            SimDriver.Teleport(host, Centre(11), Centre(6));
+            SimDriver.StepTicks(world, 2);
+            var splitter = Db.Building("splitter");
+            var merger = Db.Building("merger");
+            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, splitter.Index, 10, 5, 0)));
+            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 11, 5, 1))); // fed from West by splitter, faces South -> right turn!
+            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 10, 6, 3))); // feeds splitter from South (ignored)
+            SimDriver.Teleport(host, Centre(12), Centre(5));
+            SimDriver.StepTicks(world, 2);
+            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, merger.Index, 12, 6, 1)));
+            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 13, 6, 2))); // feeds merger from East
+            world.Step();
+            Assert.Equal(BeltNetwork.TurnNone, world.Belts.TurnAt(10, 5));
+            Assert.Equal(BeltNetwork.TurnNone, world.Belts.TurnAt(12, 6));
+            Assert.Equal(BeltNetwork.TurnRight, world.Belts.TurnAt(11, 5));
+            // Feeding into a curved corner head preserves both lanes rather than collapsing them.
+            var splitSeg = world.Belts.SegmentAt(10, 5)!;
+            var cornerHead = world.Belts.SegmentAt(11, 5)!;
+            Assert.Equal(BeltNetwork.LaneLeft, world.Belts.EntryLane(splitSeg, cornerHead, BeltNetwork.LaneLeft));
+            Assert.Equal(BeltNetwork.LaneRight, world.Belts.EntryLane(splitSeg, cornerHead, BeltNetwork.LaneRight));
+
+            // 6. Elevated belts auto-curve on the street level too, and ignore ground-level feeders.
+            var elevated = Db.Building("belt_mk1_elevated");
+            SimDriver.Teleport(host, Centre(9), Centre(13) + 1.5f);
+            SimDriver.StepTicks(world, 2);
+            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, elevated.Index, 8, 13, 0)));
+            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, elevated.Index, 9, 13, 1)));
+            world.Step();
+            Assert.Equal(BeltNetwork.TurnRight, world.Belts.TurnAt(9, 13));
+
+            // 7. Closed 2x2 ring has every tile curved (including its segment head).
+            var (ringWorld, ringSeg) = Ring();
+            foreach (int tile in ringSeg.Tiles)
+                Assert.Equal(BeltNetwork.TurnRight, ringWorld.Belts.TurnAt(tile % ringWorld.Map.Cols, tile / ringWorld.Map.Cols));
+        }
+
+        [Fact]
+        public void CurvedBelts_OverManyTicks_AreDeterministic_AndNeverLoseOrReorderMail()
+        {
+            (SimWorld World, BeltSegment Seg, uint[] LeftIds, uint[] RightIds, uint CargoId) RunSCurve()
+            {
+                var (world, host) = InPrep(planks: 30, ingots: 30);
+                SimDriver.Teleport(host, Centre(10), Centre(5));
+                SimDriver.StepTicks(world, 2);
+                // S-curve: East -> South (right turn) -> East (left turn) -> East -> East (7 tiles).
+                Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 8, 5, 0)));
+                Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 5, 1)));
+                Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 6, 0)));
+                Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 10, 6, 0)));
+                Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 11, 6, 0)));
+                SimDriver.Teleport(host, Centre(12), Centre(6));
+                SimDriver.StepTicks(world, 2);
+                Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 12, 6, 0)));
+                Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 13, 6, 0)));
+                world.Step();
+                var seg = Assert.Single(world.Belts.Segments);
+                Assert.Equal(BeltNetwork.TurnRight, world.Belts.TurnAt(9, 5));
+                Assert.Equal(BeltNetwork.TurnLeft, world.Belts.TurnAt(9, 6));
+                // One right turn + one left turn cancels out: both single lanes have identical total length!
+                Assert.Equal(seg.LaneLength(BeltNetwork.LaneLeft), seg.LaneLength(BeltNetwork.LaneRight), 3);
+
+                var to = NumberOne(world);
+                uint localMailId = 870000u;
+                var leftIds = new uint[4];
+                var rightIds = new uint[4];
+                uint cargoId = 0;
+                int nextL = 0, nextR = 0;
+                for (int tick = 0; tick < 360; tick++)
+                {
+                    if (tick % 18 == 0 && nextL < leftIds.Length)
+                    {
+                        var m = TestContent.Mail("letter", to.Address, localMailId++, world.Run.Shift);
+                        leftIds[nextL++] = m.Id;
+                        world.Belts.Add(seg, new BeltItem { Mail = m, Pos = 0f, Lane = BeltNetwork.LaneLeft, Length = 0.5f });
+                    }
+                    if (tick % 18 == 6 && nextR < rightIds.Length)
+                    {
+                        var m = TestContent.Mail("letter", to.Address, localMailId++, world.Run.Shift);
+                        rightIds[nextR++] = m.Id;
+                        world.Belts.Add(seg, new BeltItem { Mail = m, Pos = 0f, Lane = BeltNetwork.LaneRight, Length = 0.5f });
+                    }
+                    if (tick == 120)
+                    {
+                        var cargo = new MailItem { Id = 880001u, Kind = Db.MailKind("cargo").Index, Address = to.Address, Value = 10, SpawnShift = 1, DeadlineShift = 2 };
+                        cargoId = cargo.Id;
+                        world.Belts.Add(seg, new BeltItem { Mail = cargo, Pos = 0f, Lane = BeltNetwork.LaneBoth, Length = Db.MailKind("cargo").BeltLength });
+                    }
+                    world.Step();
+                }
+                return (world, seg, leftIds, rightIds, cargoId);
+            }
+
+            var a = RunSCurve();
+            var b = RunSCurve();
+            Assert.Equal(9, a.Seg.Items.Count);
+            Assert.Equal(BeltNetwork.Checksum(a.Seg), BeltNetwork.Checksum(b.Seg));
+            Assert.Equal(a.Seg.Items.Select(x => (x.Mail.Id, x.Lane, x.Pos)), b.Seg.Items.Select(x => (x.Mail.Id, x.Lane, x.Pos)));
+            // Every piece survived and FIFO order is preserved per lane, with cargo behind the earlier letters.
+            Assert.Equal(a.LeftIds, a.Seg.Items.Where(x => x.Lane == BeltNetwork.LaneLeft).Select(x => x.Mail.Id).ToArray());
+            Assert.Equal(a.RightIds, a.Seg.Items.Where(x => x.Lane == BeltNetwork.LaneRight).Select(x => x.Mail.Id).ToArray());
+            Assert.Contains(a.Seg.Items, x => x.Mail.Id == a.CargoId && x.Lane == BeltNetwork.LaneBoth);
         }
     }
 }
