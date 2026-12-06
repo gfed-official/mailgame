@@ -1083,6 +1083,7 @@ namespace PerformativeMail.Client
                 return;
             }
             world.ReplaceMap(map, e.Seed, e.ChestContainerIds);
+            _beltResyncAsked.Clear();
             Input.YawRadians = map.PostOffice.SpawnYaw;
             Input.PitchRadians = 0f;
             WorldReplaced?.Invoke();

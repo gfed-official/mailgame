@@ -278,6 +278,58 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(w.Constructs.All.Count, ann.World.Constructs.All.Count);
         }
 
+        [Fact]
+        public void SwitchingToALargerMapInLobby_ResizesBeltInterest_AndSyncsBeltsWithoutCrashing()
+        {
+            // Joining on Test Street (64x48 = 3072 tiles), then switching in Lobby to Large Island (> 10,000 tiles),
+            // starting the run and placing a belt past tile 3072 must resize BeltInterest and reset compile tracking.
+            var hub = new LoopbackHub();
+            var server = new ServerRuntime(Shared.Content, new SimSettings { Seed = 1, MapId = "test_street", QuickStart = false, Raids = false }, hub);
+            var ann = new ClientRuntime(Shared.Content, hub.CreateClient(), "Ann", PlaytestFlags.AllUnlocks);
+            void Step(int ticks) { for (int t = 0; t < ticks; t++) { ann.Tick(); server.Tick(); } }
+
+            Step(5);
+            Assert.Equal("test_street", server.World.Map.Id);
+            int smallTiles = server.World.Map.Cols * server.World.Map.Rows;
+
+            // Switch to Large Island in Lobby and start the run.
+            Assert.NotEqual(0u, ann.ChooseWorld(2, 1));
+            Step(5);
+            Assert.Equal(LargeIslandGenerator.LargeIsland, server.World.Map.Id);
+            Assert.Equal(LargeIslandGenerator.LargeIsland, ann.World!.Map.Id);
+            Assert.NotEqual(0u, ann.StartRun());
+            Step(3);
+            if (server.World.Run.Phase == Sim.Run.RunPhase.Generating) { ann.SetReady(true); Step(3); }
+            ann.SetReady(true);
+            Step(3);
+
+            // Build a 3-belt segment near the Large Island Post Office whose head tile index is well past Test Street's size.
+            var w = server.World;
+            var po = w.Map.PostOffice.Rect;
+            var belt = Shared.Content.Building("belt_mk1");
+            int bx = -1, bz = -1;
+            for (int z = po.Y + po.H + 2; z < w.Map.Rows - 10 && bx < 0; z++)
+                for (int x = po.X; x < po.X + 20; x++)
+                    if (z * w.Map.Cols + x >= smallTiles
+                        && Sim.Run.BuildRules.CheckTile(w.Map, w.Constructs, x, z) == Sim.Inventory.OpResult.Ok
+                        && Sim.Run.BuildRules.CheckTile(w.Map, w.Constructs, x + 1, z) == Sim.Inventory.OpResult.Ok
+                        && Sim.Run.BuildRules.CheckTile(w.Map, w.Constructs, x + 2, z) == Sim.Inventory.OpResult.Ok)
+                    { bx = x; bz = z; break; }
+            Assert.True(bx >= 0, "no free belt tiles past small map size near Post Office");
+            for (int i = 0; i < 3; i++) w.PutUp(belt, bx + i, bz, 0);
+            Step(2);
+
+            var seg = w.Belts.SegmentAt(bx, bz)!;
+            var to = w.Map.Destinations[0];
+            Assert.True(w.PutOnBelt(seg, TestMail.Letter(Shared.Content, to.Address, 960099, w.Run.Shift)));
+            Step(5);
+
+            var mirror = ann.World.Belts.SegmentAt(bx, bz);
+            Assert.NotNull(mirror);
+            Assert.Contains(mirror!.Items, it => it.Mail.Id == 960099);
+            Assert.Equal(0, ann.BeltResyncsRequested);
+        }
+
         private static void AssertSynced(ServerRuntime server, ClientRuntime ann, ClientRuntime bob)
         {
             var w = server.World;

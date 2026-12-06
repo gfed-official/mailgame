@@ -106,6 +106,7 @@ namespace PerformativeMail.Server
         public ServerRuntime(ContentDb content, SimSettings settings, IServerTransport transport)
         {
             World = new SimWorld(content, settings);
+            _lookedAtMap = World.Map;
             ProtocolHash = Protocol.Hash(content);
             _transport = transport;
         }
@@ -137,15 +138,25 @@ namespace PerformativeMail.Server
             double stepped = _stopwatch.Elapsed.TotalMilliseconds;
             if (_away.Count > 0) LogWhoDidNotComeBack();
             Profile?.Mark(ServerTickProfile.Part.Step);
-            // A full wipe (e.g. a new run starting) drops every client's belt interest before the new run's belts compile,
-            // even when the new factory reuses the exact same ring head tiles.
-            if (World.Constructs.Clears != _lookedAtClears)
+            // A new map (Lobby world switch) or full construct wipe resets belt interest and compile/clear tracking
+            // before any newly-compiled belts are inspected (even if the new map is larger or reuses head tiles).
+            bool mapChanged = !ReferenceEquals(World.Map, _lookedAtMap);
+            if (mapChanged || World.Constructs.Clears != _lookedAtClears)
             {
                 foreach (var c in _clientList)
                 {
-                    if (c.BeltInterest != null) Array.Clear(c.BeltInterest, 0, c.BeltInterest.Length);
+                    if (mapChanged) c.BeltInterest = null;
+                    else if (c.BeltInterest != null) Array.Clear(c.BeltInterest, 0, c.BeltInterest.Length);
                     c.PendingConstructOrder.Clear();
                     c.PendingConstructByTile.Clear();
+                }
+                if (mapChanged)
+                {
+                    _lookedAtMap = World.Map;
+                    _lookedAtCompiles = -1;
+                    _beltBoxesCompile = -1;
+                    _beltBoxesCount = -1;
+                    _beltBoxes.Clear();
                 }
                 _lookedAtClears = World.Constructs.Clears;
             }
@@ -481,6 +492,7 @@ namespace PerformativeMail.Server
         private int _beltBoxesCount = -1;
         private int _lookedAtCompiles = -1;
         private int _lookedAtClears;
+        private Sim.World.WorldMap? _lookedAtMap;
 
         private bool IsPostJoin(Client c) => World.Tick - c.ConnectedTick >= TrafficMeter.JoinTicks;
 
@@ -501,7 +513,8 @@ namespace PerformativeMail.Server
             var belts = World.Belts;
             var map = World.Map;
             if (c.Player == null) return;
-            c.BeltInterest ??= new bool[map.Cols * map.Rows];
+            int tileCount = map.Cols * map.Rows;
+            if (c.BeltInterest == null || c.BeltInterest.Length != tileCount) c.BeltInterest = new bool[tileCount];
             if (_beltBoxesCompile != belts.Compiles || _beltBoxesCount != belts.Segments.Count)
             {
                 _beltBoxesCompile = belts.Compiles;
@@ -563,13 +576,18 @@ namespace PerformativeMail.Server
         {
             var interest = c.BeltInterest;
             if (interest == null) return true;
+            bool In(int x, int y)
+            {
+                int idx = y * cols + x;
+                return (uint)idx < (uint)interest.Length && interest[idx];
+            }
             switch (ev)
             {
-                case BeltChecksumEvent e: return interest[e.Y * cols + e.X];
-                case BeltItemAddedEvent e: return interest[e.Y * cols + e.X];
-                case BeltStateEvent e: return interest[e.Y * cols + e.X];
+                case BeltChecksumEvent e: return In(e.X, e.Y);
+                case BeltItemAddedEvent e: return In(e.X, e.Y);
+                case BeltStateEvent e: return In(e.X, e.Y);
                 // Out of one segment and into another: for whoever sees either, so neither's picture is left wrong.
-                case BeltItemMovedEvent e: return interest[e.Y * cols + e.X] || interest[e.FromY * cols + e.FromX];
+                case BeltItemMovedEvent e: return In(e.X, e.Y) || In(e.FromX, e.FromY);
                 default: return true;
             }
         }
