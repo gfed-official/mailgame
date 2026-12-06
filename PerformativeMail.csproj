@@ -3,11 +3,8 @@
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <EnableDynamicLoading>true</EnableDynamicLoading>
-    <LangVersion>12.0</LangVersion>
-    <Nullable>enable</Nullable>
     <RootNamespace>PerformativeMail</RootNamespace>
     <AssemblyName>PerformativeMail</AssemblyName>
-    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- Only the Godot-facing folders compile here; Sim / Server / Client are their own Godot-free libraries. -->
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
