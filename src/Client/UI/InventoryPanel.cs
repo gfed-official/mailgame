@@ -35,6 +35,8 @@ namespace PerformativeMail.Client.UI
         private ItemList _manifest = null!;
         private VBoxContainer _externalSide = null!;
         private HBoxContainer _externalSort = null!;
+        private Button _externalSortAddress = null!, _externalSortSize = null!;
+        private int _takeAllDistrict;
         private VBoxContainer _backpackSection = null!;
         private Label _hint = null!, _tally = null!;
         /// <summary>The head line of the shift's tallies, empty between runs.</summary>
@@ -66,6 +68,8 @@ namespace PerformativeMail.Client.UI
         public GridView BackpackGrid { get; private set; } = null!;
         /// <summary>The open container when it is shown as a grid (a chest); hidden for the Intake's manifest.</summary>
         public GridView ExternalGrid { get; private set; } = null!;
+        /// <summary>Doc 09 §2.5/§3.2: "Take all mail for [current district]" beside the external sort controls.</summary>
+        public Button TakeAllButton { get; private set; } = null!;
         /// <summary>The cards of the shop, on the right while the local player stands at the counter with them up.</summary>
         public ShopPanel Shop { get; private set; } = null!;
         /// <summary>The filters of a sorter or a splitter, on the right while they are up.</summary>
@@ -166,6 +170,17 @@ namespace PerformativeMail.Client.UI
             _externalSide.AddChild(_externalTitle);
             ExternalGrid = MakeGrid("ExternalGrid", world => world.OpenContainer is { } open && open.Def.View != ManifestView ? open : null);
             _externalSort = MakeSortRow("ExternalSort", ExternalGrid);
+            _externalSortAddress = _externalSort.GetNode<Button>("ExternalSortAddress");
+            _externalSortSize = _externalSort.GetNode<Button>("ExternalSortSize");
+            TakeAllButton = new Button { Name = "ExternalTakeAll", FocusMode = FocusModeEnum.None };
+            TakeAllButton.AddThemeFontSizeOverride("font_size", 13);
+            TakeAllButton.Pressed += () =>
+            {
+                PointerCancel();
+                var open = _client.World?.OpenContainer;
+                LastRequestId = open == null || _takeAllDistrict <= 0 ? 0 : _client.TakeAllForDistrict(open.Id, _takeAllDistrict);
+            };
+            _externalSort.AddChild(TakeAllButton);
             _externalSide.AddChild(_externalSort);
             _externalSide.AddChild(ExternalGrid);
             _manifest = new ItemList
@@ -425,10 +440,16 @@ namespace PerformativeMail.Client.UI
             _backpackSection.Visible = world.HasBackpack;
             var external = world.OpenContainer;
             bool manifest = external != null && external.Def.View == ManifestView;
+            int district = world.HasLocal ? world.Map.DistrictAt(world.Local.X, world.Local.Z) : (world.Map.Districts.Count > 0 ? world.Map.Districts[0].Id : 0);
+            _takeAllDistrict = district;
             _externalSide.Visible = external != null;
             _manifest.Visible = manifest;
             ExternalGrid.Visible = external != null && !manifest;
-            _externalSort.Visible = external != null && !manifest;
+            _externalSortAddress.Visible = external != null && !manifest;
+            _externalSortSize.Visible = external != null && !manifest;
+            TakeAllButton.Visible = external != null && district > 0;
+            if (TakeAllButton.Visible) TakeAllButton.Text = HudText.TakeAllDistrict(world.Map, district);
+            _externalSort.Visible = external != null && (!manifest || TakeAllButton.Visible);
             Shop.Refresh(world);
             Filters.Refresh(world);
 

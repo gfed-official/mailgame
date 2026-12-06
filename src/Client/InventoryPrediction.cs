@@ -36,7 +36,7 @@ namespace PerformativeMail.Client
         }
 
         public static bool Predicts(RequestKind kind) =>
-            kind == RequestKind.Move || kind == RequestKind.QuickMove || kind == RequestKind.Sort;
+            kind == RequestKind.Move || kind == RequestKind.QuickMove || kind == RequestKind.Sort || kind == RequestKind.TakeAllDistrict;
 
         /// <summary>A request went out: show its effect from now on.</summary>
         public void Add(in SimRequest request)
@@ -154,6 +154,18 @@ namespace PerformativeMail.Client
                 case RequestKind.Sort:
                     InventoryOps.Sort(_content, from, r.SortKey);
                     break;
+                case RequestKind.TakeAllDistrict:
+                {
+                    if (_world.OwnsContainer(r.Container)) break;
+                    int district = r.Count == 0 ? _world.Map.DistrictAt(_world.Local.X, _world.Local.Z) : r.Count;
+                    if (_world.Map.GetDistrict(district) == null) break;
+                    _targets.Clear();
+                    Add(_targets, Scratch(_world.HotbarId));
+                    Add(_targets, Scratch(_world.InventoryId));
+                    if (_world.HasBackpack) Add(_targets, Scratch(_world.BackpackId));
+                    InventoryOps.TakeAllForDistrict(_content, from, district, _targets);
+                    break;
+                }
             }
         }
 

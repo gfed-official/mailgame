@@ -613,6 +613,14 @@ namespace PerformativeMail.Client
         public const string SortByAddress = "Sort by address";
         public const string SortBySize = "Sort by size";
 
+        /// <summary>Doc 09 §2.5/§3.2: button beside Sort by address / Sort by size on external containers.</summary>
+        public static string TakeAllDistrict(WorldMap map, int district)
+        {
+            var def = map.GetDistrict(district);
+            string name = def != null && def.Name.Length > 0 ? def.Name : $"District {district.ToString(CultureInfo.InvariantCulture)}";
+            return $"Take all mail for {name}";
+        }
+
         /// <summary>The controls of the inventory screen, under the player's own grids.</summary>
         public static string InventoryHint(bool externalOpen, bool dragging, bool shopOpen = false)
         {
@@ -633,6 +641,7 @@ namespace PerformativeMail.Client
                 case OpResult.OutOfRange:
                 case OpResult.UnknownContainer: return "Too far away";
                 case OpResult.UnknownEntry: return "That is no longer there";
+                case OpResult.NotMail: return "No mail for this district here";
                 case OpResult.RateLimited: return "Too fast — slow down";
                 default: return "That cannot be moved now";
             }

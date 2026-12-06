@@ -81,6 +81,7 @@ namespace PerformativeMail.Sim
                 case RequestKind.SetLook: return SetLookOp(player, r);
                 case RequestKind.SetWorld: return SetWorldOp(player, r);
                 case RequestKind.SetStamps: return SetStampsOp(player, r);
+                case RequestKind.TakeAllDistrict: return TakeAllDistrictOp(player, r);
                 default: return OpResult.BadRequest;
             }
         }
@@ -183,6 +184,32 @@ namespace PerformativeMail.Sim
                 return result;
             }
             CommitContainer(container.Id);
+            return OpResult.Ok;
+        }
+
+        /// <summary>
+        /// Doc 09 §2.5/§3.2: take all hand-carryable mail for a district from an open external container
+        /// into the carrier's pockets (hotbar, inventory, backpack), partial take ok when full.
+        /// </summary>
+        private OpResult TakeAllDistrictOp(Player player, in SimRequest r)
+        {
+            if (player.Dead) return OpResult.Dead;
+            var access = Access(player, r.Container, out var from);
+            if (access != OpResult.Ok) return access;
+            if (player.Owns(from)) return OpResult.NotAllowed;
+
+            int district = r.Count == 0 ? Map.DistrictAt(player.Move.X, player.Move.Z) : r.Count;
+            if (Map.GetDistrict(district) == null) return OpResult.BadRequest;
+
+            _quickTargets.Clear();
+            _quickTargets.Add(player.Hotbar);
+            _quickTargets.Add(player.Inventory);
+            if (player.HasBackpack) _quickTargets.Add(player.Backpack);
+
+            var result = InventoryOps.TakeAllForDistrict(Content, from, district, _quickTargets);
+            if (result != OpResult.Ok) return result;
+            CommitContainer(from.Id);
+            foreach (var t in _quickTargets) CommitContainer(t.Id);
             return OpResult.Ok;
         }
 

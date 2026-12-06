@@ -812,6 +812,7 @@ namespace PerformativeMail.App
                 if (world.Inventory.ExtraRows == 2 && panel.Position.Y >= top && !_sawFourRows)
                 {
                     Check(world.HasBackpack && _screen.Inventory.BackpackGrid.IsVisibleInTree(), "with Big Pockets and a kit backpack, the backpack grid is not visible under the divider");
+                    Check(_screen.Inventory.TakeAllButton.IsVisibleInTree(), "on the Intake manifest the Take-all button is not visible");
                     _sawFourRows = true;
                     Shot("inventory-four-rows");
                 }

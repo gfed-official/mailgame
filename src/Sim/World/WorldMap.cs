@@ -283,6 +283,51 @@ namespace PerformativeMail.Sim.World
             return null;
         }
 
+        public DistrictDef? GetDistrict(int id)
+        {
+            for (int i = 0; i < Districts.Count; i++)
+                if (Districts[i].Id == id) return Districts[i];
+            return null;
+        }
+
+        /// <summary>
+        /// The district a world position belongs to (doc 09 §2.5/§3.2): the tile's district when set,
+        /// falling back to the nearest street's district (deterministic tie-break by lowest district id)
+        /// for Post Office yard and open ground where <see cref="TileDistrict"/> is 0.
+        /// </summary>
+        public int DistrictAt(float x, float z)
+        {
+            const float tile = SimConstants.TileSize;
+            int tx = (int)MathF.Floor(x / tile), tz = (int)MathF.Floor(z / tile);
+            if (InBounds(tx, tz))
+            {
+                int idx = tz * Cols + tx;
+                if (idx < TileDistrict.Length)
+                {
+                    int d = TileDistrict[idx];
+                    if (d > 0 && GetDistrict(d) != null) return d;
+                }
+            }
+            int bestDistrict = 0;
+            float bestDistSq = float.MaxValue;
+            for (int i = 0; i < Streets.Count; i++)
+            {
+                var s = Streets[i];
+                if (s.District <= 0 || GetDistrict(s.District) == null) continue;
+                float cx = Math.Clamp(x, s.Rect.X * tile, (s.Rect.X + s.Rect.W) * tile);
+                float cz = Math.Clamp(z, s.Rect.Y * tile, (s.Rect.Y + s.Rect.H) * tile);
+                float dx = x - cx, dz = z - cz;
+                float distSq = dx * dx + dz * dz;
+                if (distSq < bestDistSq - 1e-4f || (MathF.Abs(distSq - bestDistSq) <= 1e-4f && (bestDistrict == 0 || s.District < bestDistrict)))
+                {
+                    bestDistSq = distSq;
+                    bestDistrict = s.District;
+                }
+            }
+            if (bestDistrict > 0) return bestDistrict;
+            return Districts.Count > 0 ? Districts[0].Id : 0;
+        }
+
         /// <summary>"13 Larch Lane" for a known address, or the canonical id if the street is unknown.</summary>
         /// <summary>The Business Dock whose lot takes in a tile; null for none.</summary>
         public DestinationDef? DockAt(int tx, int tz)

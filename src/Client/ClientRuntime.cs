@@ -281,6 +281,7 @@ namespace PerformativeMail.Client
         public uint Move(uint fromContainer, uint entryId, uint toContainer, int x, int y, bool rotated = false, int count = 0) =>
             Send(SimRequest.Move(0, fromContainer, entryId, toContainer, x, y, rotated, count));
         public uint Sort(uint containerId, SortKey key) => Send(SimRequest.Sort(0, containerId, key));
+        public uint TakeAllForDistrict(uint containerId, int district = 0) => Send(SimRequest.TakeAllDistrict(0, containerId, district));
         public uint Deliver(uint containerId, uint entryId, int destId) => Send(SimRequest.Deliver(0, containerId, entryId, destId));
         public uint StartRun() => Send(SimRequest.StartRun(0));
         public uint SetReady(bool ready) => Send(SimRequest.SetReady(0, ready));
