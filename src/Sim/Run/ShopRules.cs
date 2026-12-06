@@ -51,8 +51,8 @@ namespace PerformativeMail.Sim.Run
         public static OpResult Check(ShopItemDef def, int shift, bool special, bool owned)
         {
             if ((def.Rotating && !special) || def.KitOnly) return OpResult.BadRequest;
-            if (def.FromShift > shift) return OpResult.ShopLocked;
             if ((def.OncePerRun || def.OncePerShift) && owned) return OpResult.AlreadyOwned;
+            if (def.FromShift > shift) return OpResult.ShopLocked;
             return OpResult.Ok;
         }
 

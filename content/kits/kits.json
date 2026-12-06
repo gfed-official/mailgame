@@ -14,5 +14,6 @@
     "personal": [ { "item": "pickaxe", "count": 1 } ],
     "team": [ { "item": "iron_ingot", "count": 10 } ],
     "teamVehicles": [],
-    "description": "A Pickaxe for you; Iron Ingots for the team. (Its pipes and pump come with Pneumatics.)" }
+    "teamBlueprints": [ "bp_pipes", "bp_oil" ],
+    "description": "A Pickaxe for you; Iron Ingots and the Pneumatics and Oil Pump blueprints for the team." }
 ]
