@@ -292,9 +292,25 @@ namespace PerformativeMail.Net.Tests
             hostMenu.HandleEscape();
             Assert.Equal(PauseMenuView.Closed, hostMenu.View);
             s.Step(10);
+            hostMenu.SyncPause();
             Assert.False(s.Server.World.Paused);
             Assert.False(host.World.Paused);
             Assert.True(s.Server.World.Tick > pausedTick);
+
+            // Rapid open + close before the pause request round-trips never leaves the server stuck paused.
+            hostMenu.Open();
+            hostMenu.Close();
+            for (int i = 0; i < 10; i++) { hostMenu.SyncPause(); s.Step(1); }
+            Assert.False(s.Server.World.Paused);
+            Assert.False(host.World.Paused);
+
+            // A closed pause menu never cancels a direct client.TogglePause() call (e.g. headless smoke).
+            Assert.NotEqual(0u, host.TogglePause());
+            for (int i = 0; i < 6; i++) { hostMenu.SyncPause(); s.Step(1); }
+            Assert.True(s.Server.World.Paused);
+            Assert.NotEqual(0u, host.TogglePause());
+            s.Step(5);
+            Assert.False(s.Server.World.Paused);
 
             // Now add a second player in the Lobby: pause menu shows as overlay and world keeps running!
             var mp = new LoopSession();

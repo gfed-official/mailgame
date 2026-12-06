@@ -28,6 +28,7 @@ namespace PerformativeMail.Client.Menu
         private readonly bool _isListenHost;
         private readonly Func<InviteInfo> _inviteProvider;
         private uint _pauseRequest;
+        private bool _pauseOwned;
         private bool _disposed;
 
         public PauseMenuView View { get; private set; } = PauseMenuView.Closed;
@@ -99,6 +100,7 @@ namespace PerformativeMail.Client.Menu
         {
             if (IsOpen) return;
             View = PauseMenuView.Root;
+            _pauseOwned = true;
             SyncPause();
             StateChanged?.Invoke();
         }
@@ -164,6 +166,7 @@ namespace PerformativeMail.Client.Menu
         {
             if (View != PauseMenuView.ConfirmLeave) return false;
             View = PauseMenuView.Closed;
+            _pauseOwned = false;
             _client.Disconnect();
             StateChanged?.Invoke();
             LeftSession?.Invoke();
@@ -172,15 +175,24 @@ namespace PerformativeMail.Client.Menu
 
         /// <summary>
         /// Synchronises solo server pause with menu visibility. Never requests a pause in multiplayer
-        /// (when another player is connected or holding an away seat, <see cref="ClientWorld.CanPause"/> is false).
+        /// (when another player is connected or holding an away seat, <see cref="ClientWorld.CanPause"/> is false),
+        /// and never undoes a pause that was not initiated by this menu.
         /// </summary>
         public void SyncPause()
         {
             var world = _client.World;
             if (_client.State != ClientState.Joined || world == null || _pauseRequest != 0) return;
+            if (!IsOpen)
+            {
+                if (!_pauseOwned) return;
+                if (!world.Paused) { _pauseOwned = false; return; }
+                _pauseRequest = _client.SetPaused(false);
+                return;
+            }
             bool want = ShouldPauseWorld;
             if (want == world.Paused) return;
             if (want && !world.CanPause) return;
+            _pauseOwned = true;
             _pauseRequest = _client.SetPaused(want);
         }
 
