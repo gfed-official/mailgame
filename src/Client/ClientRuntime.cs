@@ -1208,6 +1208,7 @@ namespace PerformativeMail.Client
         /// <summary>The enemy list is complete: whoever is not in it has fallen or fled.</summary>
         private void ApplyEnemies(ClientWorld world, SnapshotMsg m)
         {
+            world.EnemiesTick = m.Tick;
             foreach (var snap in m.Enemies)
             {
                 if (snap.Kind >= _content.Enemies.Count) continue;

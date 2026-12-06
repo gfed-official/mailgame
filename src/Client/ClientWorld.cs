@@ -306,6 +306,8 @@ namespace PerformativeMail.Client
 
         /// <summary>Enemies of the newest enemy list, by the low 16 bits of their id.</summary>
         public Dictionary<ushort, ClientEnemy> Enemies { get; } = new Dictionary<ushort, ClientEnemy>();
+        /// <summary>Server tick of the newest enemy-list snapshot applied to <see cref="Enemies"/>.</summary>
+        public uint EnemiesTick { get; internal set; }
         /// <summary>Loot bundles on the ground.</summary>
         public Dictionary<uint, ClientLoot> Loot { get; } = new Dictionary<uint, ClientLoot>();
         /// <summary>Death bags lying about, by container id.</summary>
