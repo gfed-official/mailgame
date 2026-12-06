@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using PerformativeMail.Sim.Content;
 using PerformativeMail.Sim.Run;
 using PerformativeMail.Sim.World;
@@ -66,6 +68,20 @@ namespace PerformativeMail.Sim.Tests
             var b = ContentDb.Load(new DirectoryContentSource(root));
             Assert.Equal(a.ContentHash, b.ContentHash);
             Assert.Equal(a.Map("test_street").MapHash, b.Map("test_street").MapHash);
+        }
+
+        [Fact]
+        public void StreetNamesHasAboutOneHundredTwentyUniquePostalNames()
+        {
+            var names = TestContent.Db.StreetNames;
+            Assert.InRange(names.Count, 110, 130);
+            Assert.Equal(names.Count, names.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+            foreach (string name in names)
+            {
+                Assert.False(string.IsNullOrWhiteSpace(name), "blank street name");
+                Assert.Equal(name.Trim(), name);
+                Assert.False(name.Any(char.IsDigit), $"numbered street name '{name}'");
+            }
         }
 
         [Fact]
