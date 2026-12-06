@@ -645,7 +645,7 @@ namespace PerformativeMail.Sim.Tests
             SimDriver.Teleport(host, po.ShopX + 1.0f, po.ShopZ);
             SimDriver.StepTicks(world, 2);
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Buy(0, Db.ShopItem("bp_fast_belts").Index)));
-            SimDriver.Teleport(host, Centre(9), Centre(Row) + 1f);
+            SimDriver.Teleport(host, TileCentre(9), TileCentre(Row) + 1f);
             SimDriver.StepTicks(world, 15);
 
             // Build 2 Mk1 belts (cost 2 planks, 2 ingots), leaving 0 planks and 2 ingots.
@@ -666,7 +666,7 @@ namespace PerformativeMail.Sim.Tests
         public void CurvedCorner_InnerLaneArrivesBeforeOuterLane_AndPathHasNoTeleport()
         {
             var (world, host) = InPrep(planks: 10, ingots: 10);
-            SimDriver.Teleport(host, Centre(9), Centre(5));
+            SimDriver.Teleport(host, TileCentre(9), TileCentre(5));
             SimDriver.StepTicks(world, 2);
             // Right-turn L-belt on open grass north of the PO: (8, 5) East -> (9, 5) South -> (9, 6) South.
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 8, 5, 0)));
@@ -722,7 +722,7 @@ namespace PerformativeMail.Sim.Tests
         public void CurvedCorners_AutoFormLeftAndRight_NotWhenBackFedOrDualSideFed()
         {
             var (world, host) = InPrep(planks: 40, ingots: 40);
-            SimDriver.Teleport(host, Centre(10), Centre(5));
+            SimDriver.Teleport(host, TileCentre(10), TileCentre(5));
             SimDriver.StepTicks(world, 2);
 
             // 1. Left turn: (8, 6) East -> (9, 6) North -> (9, 5) North. Preview matches compiled InDirAt.
@@ -762,14 +762,14 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(BeltNetwork.TurnNone, world.Belts.TurnAt(9, 5));
 
             // 5. Splitter and Merger never curve even when side-fed; splitter feeding a corner head curves that head and preserves both lanes.
-            SimDriver.Teleport(host, Centre(11), Centre(6));
+            SimDriver.Teleport(host, TileCentre(11), TileCentre(6));
             SimDriver.StepTicks(world, 2);
             var splitter = Db.Building("splitter");
             var merger = Db.Building("merger");
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, splitter.Index, 10, 5, 0)));
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 11, 5, 1))); // fed from West by splitter, faces South -> right turn!
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 10, 6, 3))); // feeds splitter from South (ignored)
-            SimDriver.Teleport(host, Centre(12), Centre(5));
+            SimDriver.Teleport(host, TileCentre(12), TileCentre(5));
             SimDriver.StepTicks(world, 2);
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, merger.Index, 12, 6, 1)));
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 13, 6, 2))); // feeds merger from East
@@ -785,7 +785,7 @@ namespace PerformativeMail.Sim.Tests
 
             // 6. Elevated belts auto-curve on the street level too, and ignore ground-level feeders.
             var elevated = Db.Building("belt_mk1_elevated");
-            SimDriver.Teleport(host, Centre(9), Centre(13) + 1.5f);
+            SimDriver.Teleport(host, TileCentre(9), TileCentre(13) + 1.5f);
             SimDriver.StepTicks(world, 2);
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, elevated.Index, 8, 13, 0)));
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, elevated.Index, 9, 13, 1)));
@@ -804,7 +804,7 @@ namespace PerformativeMail.Sim.Tests
             (SimWorld World, BeltSegment Seg, uint[] LeftIds, uint[] RightIds, uint CargoId) RunSCurve()
             {
                 var (world, host) = InPrep(planks: 30, ingots: 30);
-                SimDriver.Teleport(host, Centre(10), Centre(5));
+                SimDriver.Teleport(host, TileCentre(10), TileCentre(5));
                 SimDriver.StepTicks(world, 2);
                 // S-curve: East -> South (right turn) -> East (left turn) -> East -> East (7 tiles).
                 Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 8, 5, 0)));
@@ -812,7 +812,7 @@ namespace PerformativeMail.Sim.Tests
                 Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 6, 0)));
                 Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 10, 6, 0)));
                 Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 11, 6, 0)));
-                SimDriver.Teleport(host, Centre(12), Centre(6));
+                SimDriver.Teleport(host, TileCentre(12), TileCentre(6));
                 SimDriver.StepTicks(world, 2);
                 Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 12, 6, 0)));
                 Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 13, 6, 0)));
@@ -869,7 +869,7 @@ namespace PerformativeMail.Sim.Tests
         public void RestingItemsAtABeltEnd_StayStrictlyPut_InSimAndSubTickPreview()
         {
             var (world, host) = InPrep(planks: 30, ingots: 30);
-            SimDriver.Teleport(host, Centre(10), Centre(5));
+            SimDriver.Teleport(host, TileCentre(10), TileCentre(5));
             SimDriver.StepTicks(world, 2);
 
             // Both a straight dead-end belt and a curved dead-end belt.

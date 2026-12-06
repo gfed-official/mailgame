@@ -479,8 +479,8 @@ namespace PerformativeMail.Net.Tests
             Assert.NotEqual(0u, host.PressGo());
             session.Run(10);
             var truth = session.Truth(host);
-            truth.Move.X = Centre(8);
-            truth.Move.Z = Centre(Row) + 2f;
+            truth.Move.X = TileCentre(8);
+            truth.Move.Z = TileCentre(Row) + 2f;
             Assert.True(session.Sim.Give(truth.Inventory, ItemStack.OfItem(session.Content.Item("plank"), 4)));
             Assert.True(session.Sim.Give(truth.Inventory, ItemStack.OfItem(session.Content.Item("iron_ingot"), 4)));
             Assert.True(session.Sim.Give(truth.Inventory, ItemStack.OfItem(session.Content.Item("log"), 3)));
@@ -507,7 +507,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Same(world.Constructs.At(8, Row), build.Ghost.Target);
 
             // Aiming at the outer ground edge of the same belt tile also shows valid placement (never "Something stands there").
-            ViewRay.Aim(world.Local, Centre(8), 0f, Centre(Row) + 0.85f, out host.Input.YawRadians, out host.Input.PitchRadians);
+            ViewRay.Aim(world.Local, TileCentre(8), 0f, TileCentre(Row) + 0.85f, out host.Input.YawRadians, out host.Input.PitchRadians);
             build.Update(Dt, false, false);
             Assert.Equal((BuildAim.Place, 8, Row, OpResult.Ok), (build.Ghost.Aim, build.Ghost.Tx, build.Ghost.Tz, build.Ghost.State));
 
@@ -564,8 +564,8 @@ namespace PerformativeMail.Net.Tests
             sim.Give(hp.Inventory, ItemStack.OfItem(session.Content.Item("plank"), 20));
             sim.Give(hp.Inventory, ItemStack.OfItem(session.Content.Item("iron_ingot"), 20));
             var belt = session.Content.Recipes.Single(r => r.Building.Id == "belt_mk1");
-            hp.Move.X = Centre(10);
-            hp.Move.Z = Centre(5);
+            hp.Move.X = TileCentre(10);
+            hp.Move.Z = TileCentre(5);
             session.Run(6);
 
             // Build an S-curve with both right and left turns via normal client requests.
@@ -613,8 +613,8 @@ namespace PerformativeMail.Net.Tests
             sim.Give(hp.Inventory, ItemStack.OfItem(session.Content.Item("plank"), 30));
             sim.Give(hp.Inventory, ItemStack.OfItem(session.Content.Item("iron_ingot"), 30));
             var belt = session.Content.Recipes.Single(r => r.Building.Id == "belt_mk1");
-            hp.Move.X = Centre(10);
-            hp.Move.Z = Centre(5);
+            hp.Move.X = TileCentre(10);
+            hp.Move.Z = TileCentre(5);
             session.Run(6);
 
             // Build a dead-end belt with a corner: (8, 5) East -> (9, 5) South -> (9, 6) South -> (9, 7) South.
