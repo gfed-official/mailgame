@@ -140,6 +140,8 @@ namespace PerformativeMail.Sim.World
         }
         /// <summary>Goes up with everything a view would draw differently: built, gone, damaged.</summary>
         public int Version { get; private set; }
+        /// <summary>How many times <see cref="Clear"/> has wiped constructs or ruins: tells replication to drop old belt interest.</summary>
+        public int Clears { get; private set; }
 
         public ConstructField(WorldMap map)
         {
@@ -242,6 +244,7 @@ namespace PerformativeMail.Sim.World
             _layout++;
             Array.Clear(_ruinTiles, 0, _ruinTiles.Length);
             _ruins.Clear();
+            Clears++;
             Version++;
         }
 

@@ -51,6 +51,10 @@ namespace PerformativeMail.Server
             public string Name => Player?.Name ?? $"connection {Connection}";
             /// <summary>Doc 06 §4.1: the belt segments (by head tile) within this client's interest as of the last look.</summary>
             public bool[]? BeltInterest;
+            /// <summary>Per-client pacing budget and deferred queue for bulk server-built constructs sent after the join window.</summary>
+            public int ConstructBudget = ConstructBurstBytes;
+            public readonly Queue<int> PendingConstructOrder = new Queue<int>();
+            public readonly Dictionary<int, ConstructPlacedEvent> PendingConstructByTile = new Dictionary<int, ConstructPlacedEvent>();
         }
 
         public SimWorld World { get; }
@@ -133,11 +137,30 @@ namespace PerformativeMail.Server
             double stepped = _stopwatch.Elapsed.TotalMilliseconds;
             if (_away.Count > 0) LogWhoDidNotComeBack();
             Profile?.Mark(ServerTickProfile.Part.Step);
+            // A full wipe (e.g. a new run starting) drops every client's belt interest before the new run's belts compile,
+            // even when the new factory reuses the exact same ring head tiles.
+            if (World.Constructs.Clears != _lookedAtClears)
+            {
+                foreach (var c in _clientList)
+                {
+                    if (c.BeltInterest != null) Array.Clear(c.BeltInterest, 0, c.BeltInterest.Length);
+                    c.PendingConstructOrder.Clear();
+                    c.PendingConstructByTile.Clear();
+                }
+                _lookedAtClears = World.Constructs.Clears;
+            }
             // Compiled again this tick: the new segments' heads are looked at before their events go (their whole
             // state is among them already: a compile sends every changed segment).
             if (World.Belts.Compiles != _lookedAtCompiles)
             {
-                foreach (var c in _clientList) if (c.Player != null) LookAtBelts(c, BeltLook.Compiled);
+                int bulkConstructBytes = BulkConstructBytes(World.Events);
+                foreach (var c in _clientList)
+                {
+                    if (c.Player == null) continue;
+                    int available = Math.Min(ConstructBurstBytes, c.ConstructBudget + ConstructBytesPerTick);
+                    bool deferring = c.PendingConstructByTile.Count > 0 || (IsPostJoin(c) && bulkConstructBytes > available);
+                    LookAtBelts(c, BeltLook.Compiled, allowNew: !deferring);
+                }
                 _lookedAtCompiles = World.Belts.Compiles;
             }
             RouteEvents();
@@ -433,6 +456,15 @@ namespace PerformativeMail.Server
         /// later look sends them.
         /// </summary>
         private const int BeltEnterItemsPerLook = 64;
+        /// <summary>
+        /// Wire size of <see cref="ConstructPlacedEvent"/> and the post-join pacing budget for bulk server-built
+        /// constructs (e.g. a factory raised in Generating or on run restart): a small burst (45 constructs) goes
+        /// at once so debug worlds and normal edits see no delay; larger batches stream at 6 constructs/tick (~24.5 kbps)
+        /// and hold belt interest entry until the layout finishes streaming.
+        /// </summary>
+        private const int ConstructEventBytes = 17;
+        private const int ConstructBurstBytes = 45 * ConstructEventBytes;
+        private const int ConstructBytesPerTick = 6 * ConstructEventBytes;
 
         private enum BeltLook
         {
@@ -448,11 +480,14 @@ namespace PerformativeMail.Server
         private int _beltBoxesCompile = -1;
         private int _beltBoxesCount = -1;
         private int _lookedAtCompiles = -1;
+        private int _lookedAtClears;
+
+        private bool IsPostJoin(Client c) => World.Tick - c.ConnectedTick >= TrafficMeter.JoinTicks;
 
         private void UpdateBeltInterest()
         {
             foreach (var c in _clientList)
-                if (c.Player != null) LookAtBelts(c, BeltLook.Enter);
+                if (c.Player != null && c.PendingConstructByTile.Count == 0) LookAtBelts(c, BeltLook.Enter);
         }
 
         /// <summary>
@@ -461,7 +496,7 @@ namespace PerformativeMail.Server
         /// LaneState full send"); one gone out of it is left as the client last saw it, and it is drawn far
         /// (doc 07 §5) long before it is out. Only what goes over the wire changes; the client's belts work as before.
         /// </summary>
-        private void LookAtBelts(Client c, BeltLook look)
+        private void LookAtBelts(Client c, BeltLook look, bool allowNew = true)
         {
             var belts = World.Belts;
             var map = World.Map;
@@ -494,7 +529,14 @@ namespace PerformativeMail.Server
                 bool inside = d2 <= InterestMetres * InterestMetres;
                 if (inside && !c.BeltInterest[head])
                 {
-                    if (look == BeltLook.Compiled) inside = belts.Segments[i].ChangedIn > _lookedAtCompiles;
+                    if (look == BeltLook.Compiled)
+                    {
+                        if (allowNew && belts.Segments[i].ChangedIn > _lookedAtCompiles)
+                        {
+                            if (IsPostJoin(c)) { _entering.Add((d2, i)); inside = false; }
+                        }
+                        else inside = false;
+                    }
                     // Sent below, the nearest first, as many as the budget takes.
                     else if (look == BeltLook.Enter) { _entering.Add((d2, i)); inside = false; }
                 }
@@ -508,7 +550,7 @@ namespace PerformativeMail.Server
                 if (budget <= 0) break;
                 var seg = belts.Segments[i];
                 budget -= Math.Max(1, seg.Items.Count);
-                World.SendBeltState(seg, c.Player.Id);
+                if (look == BeltLook.Enter) World.SendBeltState(seg, c.Player.Id);
                 c.BeltInterest[seg.Head] = true;
             }
         }
@@ -532,22 +574,116 @@ namespace PerformativeMail.Server
             }
         }
 
+        private static bool IsDeferrableConstruct(SimEvent ev) =>
+            ev is ConstructPlacedEvent e && e.Player.IsNone && e.ContainerId == 0;
+
+        private static int BulkConstructBytes(List<SimEvent> events)
+        {
+            int bytes = 0;
+            foreach (var ev in events)
+                if (IsDeferrableConstruct(ev)) bytes += ConstructEventBytes;
+            return bytes;
+        }
+
+        private static void FlushPendingConstruct(Client c, int key)
+        {
+            if (c.PendingConstructByTile.Remove(key, out var placed)) c.Outbox.Add(placed);
+        }
+
+        private void RouteEventToClient(Client c, SimEvent ev, int cols)
+        {
+            switch (ev)
+            {
+                case ConstructsClearedEvent:
+                case WorldChangedEvent:
+                    c.PendingConstructOrder.Clear();
+                    c.PendingConstructByTile.Clear();
+                    c.Outbox.Add(ev);
+                    break;
+                case ConstructPlacedEvent e:
+                {
+                    int key = e.Y * cols + e.X;
+                    if (IsDeferrableConstruct(ev) && IsPostJoin(c))
+                    {
+                        if (c.PendingConstructByTile.Count == 0 && c.ConstructBudget >= ConstructEventBytes)
+                        {
+                            c.Outbox.Add(e);
+                            c.ConstructBudget -= ConstructEventBytes;
+                        }
+                        else
+                        {
+                            if (!c.PendingConstructByTile.ContainsKey(key)) c.PendingConstructOrder.Enqueue(key);
+                            c.PendingConstructByTile[key] = e;
+                        }
+                    }
+                    else
+                    {
+                        c.PendingConstructByTile.Remove(key);
+                        c.Outbox.Add(e);
+                    }
+                    break;
+                }
+                case ConstructRemovedEvent e:
+                    if (!c.PendingConstructByTile.Remove(e.Y * cols + e.X)) c.Outbox.Add(e);
+                    break;
+                case ConstructDamagedEvent e:
+                {
+                    int key = e.Y * cols + e.X;
+                    if (c.PendingConstructByTile.TryGetValue(key, out var pending))
+                    {
+                        c.PendingConstructByTile[key] = new ConstructPlacedEvent
+                        {
+                            Player = pending.Player, Building = pending.Building, X = pending.X, Y = pending.Y,
+                            Rotation = pending.Rotation, Hp = e.Hp, ContainerId = pending.ContainerId,
+                        };
+                    }
+                    else c.Outbox.Add(e);
+                    break;
+                }
+                case ConstructConfiguredEvent e:
+                    FlushPendingConstruct(c, e.Y * cols + e.X);
+                    c.Outbox.Add(e);
+                    break;
+                case ConstructPushedEvent e:
+                    FlushPendingConstruct(c, e.FromY * cols + e.FromX);
+                    c.Outbox.Add(e);
+                    break;
+                default:
+                    c.Outbox.Add(ev);
+                    break;
+            }
+        }
+
         private void RouteEvents()
         {
             var events = World.Events;
-            if (events.Count == 0) return;
             int cols = World.Map.Cols;
-            foreach (var ev in events)
+            foreach (var c in _clientList)
+                if (c.Player != null) c.ConstructBudget = Math.Min(ConstructBurstBytes, c.ConstructBudget + ConstructBytesPerTick);
+            if (events.Count > 0)
             {
-                foreach (var c in _clientList)
+                foreach (var ev in events)
                 {
-                    if (c.Player == null) continue;
-                    if ((ev.Audience.IsNone || ev.Audience == c.Player.Id) && BeltEventFor(c, ev, cols)) c.Outbox.Add(ev);
+                    foreach (var c in _clientList)
+                    {
+                        if (c.Player == null) continue;
+                        if ((ev.Audience.IsNone || ev.Audience == c.Player.Id) && BeltEventFor(c, ev, cols))
+                            RouteEventToClient(c, ev, cols);
+                    }
                 }
+                events.Clear();
             }
-            events.Clear();
             foreach (var c in _clientList)
             {
+                if (c.Player == null) continue;
+                while (c.PendingConstructOrder.Count > 0 && c.ConstructBudget >= ConstructEventBytes)
+                {
+                    int key = c.PendingConstructOrder.Dequeue();
+                    if (!c.PendingConstructByTile.Remove(key, out var placed)) continue;
+                    c.Outbox.Add(placed);
+                    c.ConstructBudget -= ConstructEventBytes;
+                }
+                if (c.PendingConstructByTile.Count == 0) c.PendingConstructOrder.Clear();
                 if (c.Outbox.Count == 0) continue;
                 _writer.Reset();
                 EventsMsg.Write(_writer, c.Outbox);

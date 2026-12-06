@@ -185,5 +185,120 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(0, client.BeltResyncsRequested);
             Assert.Equal(0, client.ContainerDesyncs);
         }
+
+        [Fact]
+        public void FactoryBuiltAfterJoin_StaysWithinBandwidthBudget_AndSyncsWithoutResyncs()
+        {
+            // Dedicated-server Lobby -> Generating -> Prep -> Delivery with a 1500:5000 factory after the 5 s join window,
+            // plus a run restart on the same connections (rebuilding the exact same ring head tiles).
+            Assert.True(FactoryPreset.TryParse("1500:5000", out var factory));
+            var hub = new LoopbackHub();
+            var server = new ServerRuntime(Shared.Content, new SimSettings
+            {
+                Seed = 1, MapId = LargeIslandGenerator.LargeIsland, QuickStart = false, Raids = false, Factory = factory,
+            }, hub);
+            var ann = new ClientRuntime(Shared.Content, hub.CreateClient(), "Ann", PlaytestFlags.NoTimer);
+            var bob = new ClientRuntime(Shared.Content, hub.CreateClient(), "Bob");
+            void Step(int ticks)
+            {
+                for (int t = 0; t < ticks; t++) { ann.Tick(); bob.Tick(); server.Tick(); }
+            }
+
+            // Sit in the Lobby past TrafficMeter.JoinTicks (5 s), as on a dedicated server before the host starts.
+            Step(30 * 6);
+            Assert.Equal(Sim.Run.RunPhase.Lobby, server.World.Run.Phase);
+
+            // Run 1: Lobby -> Generating (BuildFactory) -> Prep -> Delivery.
+            Assert.NotEqual(0u, ann.StartRun());
+            Step(3);
+            Assert.True(server.World.FactoryTiles >= 1500);
+            if (server.World.Run.Phase == Sim.Run.RunPhase.Generating) { ann.SetReady(true); bob.SetReady(true); Step(3); }
+            Assert.Equal(Sim.Run.RunPhase.Prep, server.World.Run.Phase);
+            ann.SetReady(true);
+            bob.SetReady(true);
+            Step(3);
+            Assert.Equal(Sim.Run.RunPhase.Delivery, server.World.Run.Phase);
+
+            // Wait for constructs and every near ring to stream in, then run checksum ticks.
+            Step(30 * 45);
+            AssertSynced(server, ann, bob);
+
+            // End shift 1 (quota missed -> Payday -> Results) -> Lobby -> Run 2 restart on the same connections.
+            Assert.NotEqual(0u, ann.ContinueRun());
+            for (int i = 0; i < 30 && server.World.Run.Phase != Sim.Run.RunPhase.Results; i++) Step(30);
+            Assert.Equal(Sim.Run.RunPhase.Results, server.World.Run.Phase);
+            Assert.NotEqual(0u, ann.ContinueRun());
+            Step(3);
+            Assert.Equal(Sim.Run.RunPhase.Lobby, server.World.Run.Phase);
+            Assert.NotEqual(0u, ann.StartRun());
+            Step(3);
+            if (server.World.Run.Phase == Sim.Run.RunPhase.Generating) { ann.SetReady(true); bob.SetReady(true); Step(3); }
+            Assert.Equal(Sim.Run.RunPhase.Prep, server.World.Run.Phase);
+            ann.SetReady(true);
+            bob.SetReady(true);
+            Step(30 * 45);
+            AssertSynced(server, ann, bob);
+        }
+
+        [Fact]
+        public void PendingConstructDamagedOrRemoved_BeforeItDrains_ReachesClientWithFinalState()
+        {
+            Assert.True(FactoryPreset.TryParse("1500:5000", out var factory));
+            var hub = new LoopbackHub();
+            var server = new ServerRuntime(Shared.Content, new SimSettings
+            {
+                Seed = 1, MapId = LargeIslandGenerator.LargeIsland, QuickStart = false, Raids = false, Factory = factory,
+            }, hub);
+            var ann = new ClientRuntime(Shared.Content, hub.CreateClient(), "Ann");
+            void Step(int ticks) { for (int t = 0; t < ticks; t++) { ann.Tick(); server.Tick(); } }
+
+            Step(30 * 6);
+            Assert.NotEqual(0u, ann.StartRun());
+            Step(2);
+            // Pick two factory belts that have not yet drained to Ann (tail of Constructs.All).
+            var w = server.World;
+            var toDamage = w.Constructs.All[^1];
+            var toRemove = w.Constructs.All[^2];
+            Assert.Null(ann.World!.Constructs.At(toDamage.Tx, toDamage.Tz));
+            Assert.Null(ann.World.Constructs.At(toRemove.Tx, toRemove.Tz));
+
+            // Damage one and remove the other while still queued in PendingConstructs.
+            int damagedHp = Math.Max(1, toDamage.Hp - 10);
+            w.Constructs.SetHp(toDamage, damagedHp);
+            w.Events.Add(new ConstructDamagedEvent { X = (ushort)toDamage.Tx, Y = (ushort)toDamage.Tz, Hp = (ushort)damagedHp });
+            w.Constructs.Remove(toRemove.Tx, toRemove.Tz);
+            w.Events.Add(new ConstructRemovedEvent { X = (ushort)toRemove.Tx, Y = (ushort)toRemove.Tz, Destroyed = true });
+
+            // Wait for the queue to drain completely.
+            Step(30 * 12);
+            var seenDamaged = ann.World.Constructs.At(toDamage.Tx, toDamage.Tz);
+            Assert.NotNull(seenDamaged);
+            Assert.Equal(damagedHp, seenDamaged!.Hp);
+            Assert.Null(ann.World.Constructs.At(toRemove.Tx, toRemove.Tz));
+            Assert.Equal(w.Constructs.All.Count, ann.World.Constructs.All.Count);
+        }
+
+        private static void AssertSynced(ServerRuntime server, ClientRuntime ann, ClientRuntime bob)
+        {
+            var w = server.World;
+            foreach (var report in server.CurrentTraffic())
+                Assert.True(report.BusiestKbpsDown <= 80.0, $"{report.Name}: busiest second {report.BusiestKbpsDown:0.0} kbps > 80.0 kbps");
+
+            foreach (var client in new[] { ann, bob })
+            {
+                Assert.Equal(w.Constructs.All.Count, client.World!.Constructs.All.Count);
+                Assert.Equal(0, client.ContainerDesyncs);
+                Assert.Equal(0, client.BeltResyncsRequested);
+                var p = w.GetPlayer(client.World.LocalId)!;
+                var near = w.Belts.Segments.Where(s => s.Next == s && Distance(w, s, p.Move.X, p.Move.Z) <= ServerRuntime.InterestMetres - 10).ToList();
+                Assert.NotEmpty(near);
+                foreach (var r in near)
+                {
+                    var mirror = client.World.Belts.SegmentByHead(r.Head);
+                    Assert.NotNull(mirror);
+                    Assert.Equal(r.Items.Select(i => i.Mail.Id).OrderBy(i => i), mirror!.Items.Select(i => i.Mail.Id).OrderBy(i => i));
+                }
+            }
+        }
     }
 }
