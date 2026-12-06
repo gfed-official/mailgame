@@ -110,6 +110,8 @@ namespace PerformativeMail.Client.UI
         public string MouseText => _mouseNote.Visible ? _mouseNote.Text : "";
         /// <summary>The inventory screen: while it is open no world label is drawn on it.</summary>
         public Control? Panel;
+        /// <summary>The pause menu overlay: while it is open world labels, crosshair and duplicate PAUSED text wait.</summary>
+        public PauseMenuPanel? PausePanel;
         /// <summary>The tracker row of the run's perks once there are any, else empty.</summary>
         public string PerksText => _perks.Visible ? _perks.Text : "";
         /// <summary>The tick (Match) or cross (Mismatch) drawn beside the prompt right now; Neutral when there is none.</summary>
@@ -175,6 +177,7 @@ namespace PerformativeMail.Client.UI
             AddPanel(_generating);
             AddPanel(_overlay);
             AddPanel(Panel);
+            if (PausePanel != null && PausePanel.Visible) AddPanel(PausePanel.Card);
             if (MapOpen?.Invoke() == true && MapArea != null)
             {
                 var map = MapArea();
@@ -640,9 +643,10 @@ namespace PerformativeMail.Client.UI
             RefreshOverlay(world);
             _draft.Mouse = Mouse;
             _draft.Refresh(world);
+            bool pauseMenuUp = PausePanel != null && PausePanel.Visible;
             // The e5be644 playtest's N3: the ring stood on the card's words. The cards take the mouse; the ring waits.
-            // The 24cbd0a playtest's N19: nor on the map.
-            _crosshair.Visible = !_overlay.Visible && !_draft.Visible && MapOpen?.Invoke() != true;
+            // The 24cbd0a playtest's N19: nor on the map. Nor over the pause menu.
+            _crosshair.Visible = !_overlay.Visible && !_draft.Visible && !pauseMenuUp && MapOpen?.Invoke() != true;
             var panel = PanelBox();
             LayoutTrackers(panel);
             HideTrackersUnderMap();
@@ -662,7 +666,7 @@ namespace PerformativeMail.Client.UI
             LayoutTop(quota: !between, hintLow: _hintLow, tag: playtest);
             _playtestTag.Text = playtest ? hint : "";
             _playtestTag.Visible = playtest;
-            _paused.Visible = world.Paused || lost;
+            _paused.Visible = (world.Paused || lost) && !pauseMenuUp;
             _paused.Text = lost ? HudText.HostLostTitle : HudText.PausedTitle;
             _mouseNote.Visible = Mouse != null && Mouse.Released && !Mouse.PanelOpen && !_paused.Visible;
             _generating.Refresh(world);

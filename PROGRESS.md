@@ -3963,6 +3963,153 @@ Design decisions recorded before implementation (no Accepted ADR contradicted; n
 - **Tests**: Sim **747 → 762** (+15: 9 in `BackpackTests`, 6 in `TakeAllDistrictTests`), Net **305 → 312** (+7: 4 in
   `BackpackFlowTests`, 3 in `TakeAllDistrictFlowTests`); **1,074** unit/net tests passing, 0 failures.
 
+### 15. Pause menu and main menu (Gemini 4 Neon, branch gemini-neon/batch3)
+
+#### Design note
+
+- **Architecture and split**:
+  - Plain C# (Godot-free, unit-tested in `tests/Net.Tests`, zero changes to `src/Sim/` so `WireGoldenTests`, determinism,
+    and replay hashes stay untouched):
+    - `src/Client/Meta/GameSettings.cs`: `GameSettings` model, `ISettingsStore` (`FileSettingsStore`, `MemorySettingsStore`),
+      and `SettingsTracker`.
+    - `src/Client/Menu/LaunchPolicy.cs`: CLI flag-bypass decision (`ShouldShowMainMenu`, `ShouldRunMenuShots`).
+    - `src/Client/Menu/JoinAddress.cs`: direct IP/hostname/IPv6 + port parser and validator.
+    - `src/Client/Menu/InviteAddress.cs`: local LAN IP selection and invite display/copy formatter.
+    - `src/Client/Menu/MainMenuController.cs`: Main Menu state machine (`Home`, `Play`, `Profile`, `Settings`, `Connecting`)
+      plus profile name and cosmetic editing over existing `MetaProfile`, `IProfileStore`, and `Looks.IsOpen`.
+    - `src/Client/Menu/PauseMenuController.cs`: Pause Menu state machine (`Closed`, `Root`, `Settings`, `Invite`,
+      `ConfirmLeave`), solo-only pause rule (`IsOpen && world.CanPause`), and Leave confirmation reusing
+      `ClientRuntime.Disconnect()`.
+  - Thin Godot UI (`src/Client/UI/`, `src/App/`): `MenuStyle`, shared `SettingsPanel`, `MainMenuPanel`, `PauseMenuPanel`,
+    `MenuShotDriver`, and lifecycle hooks in `Boot`, `GameSession`, `GameScreen`, `Hud`, and `PlayerInputController`.
+  - No autoloads and no `ChangeSceneToFile` (ADR-0019 §1): `Boot` swaps child subtrees (`MainMenuPanel` vs
+    `GameSession` + `GameScreen`). No `DrawLine`/`DrawPolyline` (ADR-0018/0019). No HUD/wallet placement changes
+    (ADR-0018 / design choice 168). No `SceneTree.Paused` (ADR-0012 §7): solo pause uses the existing server-side
+    `SetPaused` request (`SimWorld.SetPausedOp`, choice 41).
+
+- **Layout and visual look**:
+  - Uses the existing project theme (`content/ui/theme.tres`), fonts (`UiTheme`: **Fredoka** display for titles/headers,
+    **Nunito** body, **PM Marks** fallback; only glyphs supported by the loaded faces so `FontCheck` stays clean), and
+    the warm kraft/postal palette (`Palette`: kraft panels with tan rim, postal red primary/danger accents, amber status,
+    match green, mismatch red).
+  - **Main Menu (`design/drive/09 §2.1`)**: full-screen warm dusk backdrop with a centered kraft card and the version +
+    protocol hash (`v1 (m5.2)   ·   protocol <8-hex>`) in the bottom-right corner inside `Hud.SafeMargin`.
+    - `Home`: title (`PERFORMATIVE MAIL`), Play, Profile, Settings, Quit (plus status banner on connection failure/return).
+    - `Play`: Host Arcade (starts listen server on `DefaultPort` 24565 into the Lobby), Join (address `LineEdit` with
+      live validation + Join button), Free Play (shown disabled with `LOCKED` badge, "Locked in v1 build").
+    - `Profile`: editable display name (saved to `MetaProfile`), Postal Rank + XP + lifetime stats readout, and Uniform /
+      Cap cosmetic selectors cycling through what `Looks.IsOpen` allows (persisted to `IProfileStore`).
+    - `Settings`: shared `SettingsPanel` (Mouse Sensitivity slider `0.20x–3.00x`, Invert Y toggle, Master Volume slider
+      `0–100%`, Fullscreen toggle, Reset Defaults, Back).
+    - `Connecting`: connecting status with Cancel button; failures return to `Play` with `HudText.ConnectionEnded` reason.
+  - **Pause Menu (`design/drive/09 §2.12`)**: translucent dark scrim over the live world with a centered kraft card drawn
+    above the HUD/Inventory in `GameScreen`'s UI layer (and registered with `Hud.KeepClear` so world labels stay clear and
+    the crosshair and duplicate HUD `PAUSED` banner stay hidden while the menu is open).
+    - `Root`: header (`PAUSED` in solo, `PAUSE MENU` in multiplayer), status badge (`Game paused (solo)` vs
+      `Multiplayer — world keeps running`), Resume, Settings, Invite, Leave.
+    - `Settings`: shared `SettingsPanel` (live-applies mouse sensitivity/Invert Y to `PlayerInputController`, master
+      volume to `AudioServer` bus 0, and fullscreen to `DisplayServer.WindowSetMode` outside headless mode).
+    - `Invite`: shows the direct-IP join address (`<ip>:<port>` for a listening host, server address for a remote guest,
+      or "Solo session (not listening)" for `--solo`), a Copy Address button, and the current Lobby/run seed code
+      (`HudText.ShareString`). Steam invite remains deferred (choice 185).
+    - `ConfirmLeave`: confirmation step stating the existing `disconnectGraceSeconds` (120 s) rule from `balance.json`
+      during a run (carrier frozen/protected for 120 s for reconnect, then inventory drops as a death bag; plus a host
+      warning if hosting other connected players). Cancel returns to `Root` with no side effect; Confirm invokes the
+      existing `ClientRuntime.Disconnect()` path (reusing `ServerRuntime.OnClientDisconnected` → `SimWorld.Disconnect`
+      and its 120 s grace, never inventing a new disconnect path), synchronously shuts down the local `GameSession`, and
+      returns to the Main Menu.
+
+- **Flow and input (`Esc`)**:
+  - Replaces the "Esc frees the mouse" stopgap in `PlayerInputController`: pressing `Esc` when no inventory/shop/filter/
+    draft panel, map, or Build mode is open opens the Pause Menu (`PauseMenuController.HandleEscape()`), which frees the
+    mouse via `MouseCapture.SetPanelOpen(true)` and suppresses world inputs/hotkeys while open.
+  - Pressing `Esc` inside Pause Menu subviews (`Settings`, `Invite`, `ConfirmLeave`) steps back to `Root`; pressing `Esc`
+    (or clicking Resume) from `Root` closes the Pause Menu, resumes the server if solo-paused, and recaptures the mouse on
+    the next frame without triggering a hammer swing.
+  - Solo-only pause rule: `PauseMenuController.SyncPause()` sends `SetPaused(true)` only when `world.CanPause` (`IsHost &&
+    Players.Count == 1`, choices 41 and 65). In multiplayer (or while any away seat is held), `SetPaused(true)` is never
+    requested and the world keeps running behind the overlay; if a second player joins while paused, the server unpauses
+    and the Pause Menu remains open with its multiplayer status text.
+  - `MouseCapture` and `Hud._mouseNote` remain intact so existing `MouseCaptureTests` and `SmokeDriver.Shop.CheckMouseNote`
+    continue to pass unchanged.
+
+- **Flag bypass (`LaunchPolicy`)**:
+  - Main Menu shows **only** on a plain windowed launch with zero user arguments (`godot --path .`), or when explicitly
+    opted in via `--menu` (not headless, not `--server`, not `--smoke`).
+  - Every existing CLI flag and harness combination (`--smoke`, `--debug-world`, `--bot`, `--join=...`, `--solo`,
+    `--port=...`, `--world=...`, `--map=...`, `--seed=...`, `--name=...`, `--profile=...`, `--quick`, `--low`,
+    `--shots=...`, `--lookdev=...`, `--perf-capture=...`, `--server`, all `--playtest-*` / `--shift=` / `--no-quota` /
+    `--raid` / `--event=` / `--boat-route` / `--net-*` flags) bypasses the Main Menu byte-for-byte as before.
+  - Headless (`DisplayServer.GetName() == "headless"`) and dedicated (`--server`) modes never show a menu, even if
+    `--menu` is passed.
+  - `--menu --shots=DIR` activates `MenuShotDriver` to capture Main Menu and Pause Menu screenshots via the existing
+    `Harness.SaveFrame` / `SHOTS OK` path; `--menu` is never passed by existing harnesses.
+
+- **Where settings are stored**:
+  - Saved as versioned JSON (`version: 1`) at `user://settings.json` (`FileSettingsStore`: atomic `.tmp` write + move;
+    unreadable/corrupt JSON is set aside to `settings.json.bad` and defaults are returned; missing file returns defaults
+    silently). Kept separate from `user://profile.json` so machine audio/display/mouse settings stay decoupled from
+    player rank/stats and `MetaProfile` serialization stays unchanged (choice 40).
+  - `--smoke`, `--bot`, headless runs, and `--menu --shots` use `MemorySettingsStore` (unless `--settings=FILE` is passed)
+    so automated runs never touch the player's real `user://settings.json`.
+
+- **What's in / what's out**:
+  - *In*: Main Menu (Play: Host Arcade / Join with validation / Free Play locked; Profile: name + stats + existing
+    cosmetics; Settings; Quit; version + protocol hash), Pause Menu (Resume, Settings, Invite address, Leave with 120 s
+    grace confirmation reusing existing disconnect path; solo-only pause), shared persistent settings (`user://settings.json`),
+    strict CLI flag bypass + `--menu` opt-in, unit tests, and rendered screenshots.
+  - *Out*: accessibility options, localisation, gamepad menu navigation, telemetry, Steam invite/relay, Free Play mode,
+    key rebinding, and any wire-format or Sim changes.
+
+#### What landed
+
+- **Godot-free menu logic and settings (`4b2300b`)**:
+  - `src/Client/Meta/GameSettings.cs`: versioned `GameSettings` (`MouseSensitivity`, `InvertY`, `MasterVolume`,
+    `Fullscreen`), `ISettingsStore`, `FileSettingsStore` (atomic `.tmp` + move, `.bad` set-aside), `MemorySettingsStore`,
+    and `SettingsTracker`.
+  - `src/Client/Menu/LaunchPolicy.cs`: CLI flag-bypass (`ShouldShowMainMenu`, `ShouldRunMenuShots`).
+  - `src/Client/Menu/JoinAddress.cs` & `src/Client/Menu/InviteAddress.cs`: direct IP/hostname/IPv6 + port parser/validator
+    and LAN IP / invite address formatter.
+  - `src/Client/Menu/MainMenuController.cs` & `src/Client/Menu/PauseMenuController.cs`: Godot-free state machines for
+    both menus, solo-only pause ownership (`_pauseOwned` + `ClientWorld.CanPause`), and Leave confirmation reusing
+    `ClientRuntime.Disconnect()`.
+- **Pause Menu & shared Settings UI (`579791a`, polished in `52bb91a`)**:
+  - `src/Client/UI/MenuStyle.cs`, `SettingsPanel.cs`, `PauseMenuPanel.cs`: warm kraft/postal UI using `content/ui/theme.tres`
+    and `UiTheme` (Fredoka + Nunito + PM Marks).
+  - Replaced the "Esc frees the mouse" stopgap in `PlayerInputController` (applying sensitivity and Invert Y from
+    `SettingsTracker`), wired `GameScreen`, `GameSession` (`Shutdown`, `GetInviteInfo`, `Settings`), and `Hud`
+    (`KeepClear`, crosshair/PAUSED suppression while `PauseMenu` is open).
+- **Main Menu UI, Boot flag-bypass, and `--menu --shots` (`4e7cd3e`, polished in `52bb91a`)**:
+  - `src/Client/UI/MainMenuPanel.cs`: Play (Host Arcade, Join with validation, Free Play locked), Profile (display name,
+    rank/stats, existing uniform & cap cosmetics), shared Settings, Quit, and bottom-right version + protocol hash
+    (`v1 (m5.2)   ·   protocol 007347a3`).
+  - `src/App/Boot.cs`: plain launch shows Main Menu; all existing CLI/harness flags bypass byte-for-byte; `--menu` opts
+    in; headless / `--server` never show a menu; synchronous session teardown on Leave back to Main Menu.
+  - `src/App/MenuShotDriver.cs`: captures all 8 menu screens (`01-main-menu-home.png` .. `08-pause-menu-leave.png`) into
+    `/workspace/repos/logs/neon4/shots/` under `--menu --shots=DIR` with `FontCheck` and solo-pause assertions.
+
+#### What was skipped and why
+
+- **Out of scope by brief**: accessibility options, localisation, gamepad menu navigation, telemetry, key rebinding, Steam
+  invite/relay (choice 185), Free Play implementation (locked in v1 per doc 09 §2.1), and any `src/Sim/` / wire-format
+  changes (`WireGoldenTests`, determinism, and replay hashes unchanged).
+- **Deferred to omarchy (planner instruction)**: final `tools/ci.sh loadtest` (`--short`) and `--debug-world --solo
+  --shots=...` verification were deferred to the planner's omarchy GPU machine (commits `1b06241` through `52bb91a` each
+  passed `tools/ci.sh` content + test + smoke before the machine handoff, and the 8 menu screenshots in
+  `/workspace/repos/logs/neon4/shots/` were captured and inspected from the earlier `xvfb-run` render at 1280×720).
+
+#### Test counts
+
+- **`PerformativeMail.Sim.Tests`**: **747 / 747** passed (0 failed, 0 skipped; unchanged).
+- **`PerformativeMail.Net.Tests`**: **380 / 380** passed (**+75** from 305; 0 failed, 0 skipped):
+  - `SettingsTests`: 4 passed (JSON/file round-trip, missing/corrupt `.bad` fallback, out-of-range/NaN clamping & reset,
+    write-failure recovery).
+  - `MenuTests`: 71 passed (plain launch / `--menu` / headless / dedicated + 38 harness flag combinations, 8 valid + 19
+    invalid Join addresses, Invite formatting, Main Menu navigation / version / profile name & cosmetics, Pause Menu
+    solo-only pause + multiplayer overlay + mid-pause join + rapid open/close + direct `TogglePause` preservation, Leave
+    confirm cancel vs confirm reusing the 120 s disconnect grace & reconnect + Lobby leave).
+  - `WireGoldenTests`: 2 / 2 passed (wire format unchanged).
+
 ## How to build and check
 
 See "Commands" at the bottom (filled in as the tooling lands).
