@@ -189,5 +189,19 @@ namespace PerformativeMail.Sim.Tests
             var map = WorldGenerator.Generate(Db, seed);
             Assert.Equal(map.Destinations.Count, map.Destinations.Select(d => map.FormatAddress(d.Address)).Distinct().Count());
         }
+
+        [Fact]
+        public void GoldenMapHashes_SeedsOneToSixteen_AreUnchanged()
+        {
+            ulong[] expected =
+            {
+                0x49166fd21a470fb4UL, 0x07f01836bf4498ebUL, 0xadfe5fed18df7ce8UL, 0x2859068017510c37UL,
+                0xa8f8a793449d4a29UL, 0x64941917b40ed746UL, 0x3349ec77e4a949a0UL, 0x1de9f29dfac15466UL,
+                0x08d32a36ac32eabaUL, 0x14493cf31dc63e90UL, 0xf490cf720d8d385fUL, 0xf511901cf88b384eUL,
+                0x40fd3d91437ea413UL, 0x32f7599c0b126f4fUL, 0xccd42d9178ac0c87UL, 0xa0e703796010180cUL,
+            };
+            for (uint seed = 1; seed <= expected.Length; seed++)
+                Assert.Equal(expected[seed - 1], WorldGenerator.Generate(Db, seed).MapHash);
+        }
     }
 }
