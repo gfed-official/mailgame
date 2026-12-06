@@ -32,6 +32,29 @@ namespace PerformativeMail.App
 
         private RecipeDef BuildRecipe(string building) => _session.Client.World!.Content.Recipes.First(r => r.Building.Id == building);
 
+        /// <summary>Hands the host the exact recipe inputs of one or more buildings (chunked to each item's stack cap).</summary>
+        private void GiveRecipe(params string[] buildingIds)
+        {
+            var server = _session.Server!.World;
+            var player = server.GetPlayer(_session.Client.World!.LocalId)!;
+            var totals = new System.Collections.Generic.Dictionary<ItemDef, int>();
+            foreach (string id in buildingIds)
+                foreach (var input in server.Content.Building(id).Recipe.Inputs)
+                    totals[input.Item] = totals.TryGetValue(input.Item, out int n) ? n + input.Count : input.Count;
+            foreach (var (item, count) in totals)
+            {
+                int left = count;
+                while (left > 0)
+                {
+                    int chunk = Math.Min(left, item.MaxStack);
+                    Check(server.Give(player.Inventory, ItemStack.OfItem(item, chunk)), $"no room for {chunk} {item.Name}");
+                    left -= chunk;
+                }
+            }
+        }
+
+        private void GiveRecipe(string buildingId, int count) => GiveRecipe(Enumerable.Repeat(buildingId, count).ToArray());
+
         private int CarriedLogs(ClientWorld world)
         {
             var log = world.Content.Item("log");

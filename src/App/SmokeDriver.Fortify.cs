@@ -13,10 +13,10 @@ namespace PerformativeMail.App
     /// The Fortify blueprint in the smoke's run (doc 10 §3 bp_defense): in the first Prep from
     /// shift 2 on that the wallet allows it, after the visit to the shop, the host opens the
     /// counter, buys the blueprint with its card's key, and builds a Spike Strip in Build mode
-    /// with two Iron Ingots the server hands them (the run has no refinery and the smoke no
+    /// with the Iron Ingot(s) the server hands them (the run has no refinery and the smoke no
     /// money for the shop's ten). The ghost goes from red ("Needs the Blueprint") to green, the
     /// strip is drawn, and the host walks over it unhurt. Then the blueprint's other building: a
-    /// Stone Wall from four Stone, drawn, blocking, with its 800 HP.
+    /// Stone Wall from its recipe Stone, drawn, blocking, with its 800 HP.
     /// </summary>
     public partial class SmokeDriver
     {
