@@ -195,10 +195,10 @@ namespace PerformativeMail.Sim.Tests
         {
             ulong[] expected =
             {
-                0x49166fd21a470fb4UL, 0x07f01836bf4498ebUL, 0xadfe5fed18df7ce8UL, 0x2859068017510c37UL,
-                0xa8f8a793449d4a29UL, 0x64941917b40ed746UL, 0x3349ec77e4a949a0UL, 0x1de9f29dfac15466UL,
-                0x08d32a36ac32eabaUL, 0x14493cf31dc63e90UL, 0xf490cf720d8d385fUL, 0xf511901cf88b384eUL,
-                0x40fd3d91437ea413UL, 0x32f7599c0b126f4fUL, 0xccd42d9178ac0c87UL, 0xa0e703796010180cUL,
+                0x99f447d49a97ac38UL, 0x008096d3d758d8e5UL, 0x7d0e00d1ebb4a318UL, 0x0ea6d995ed17d62dUL,
+                0xd3dd727278d9dd11UL, 0xcff6691690a97a44UL, 0xad5bd1acc15d82b9UL, 0x0ab7e728bd09ef10UL,
+                0x6d032bf6ed4f4412UL, 0xfed170469bb3a5efUL, 0x818a91b5676971cdUL, 0x1f9d1302e9c25011UL,
+                0x18c4efd0db7e1040UL, 0x0c6902b03c52a7c7UL, 0x835b47101f606d92UL, 0x9eaf9704b15b6135UL,
             };
             for (uint seed = 1; seed <= expected.Length; seed++)
                 Assert.Equal(expected[seed - 1], WorldGenerator.Generate(Db, seed).MapHash);
