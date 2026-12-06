@@ -127,5 +127,74 @@ namespace PerformativeMail.Net.Tests
             Assert.InRange(sim.LastRewindTicks, 4, SimWorld.MaxRewindTicks);
             Assert.Equal(raider.Def.Hp - 12f, raider.Hp);
         }
+
+        [Fact]
+        public void ASlingShotAtABalloon_AcrossEverySnapshotPhase_ShowsHurtOnTheFirstPostHitEnemySnapshot()
+        {
+            // N27: SlingshotFiredEvent rides every tick (30 Hz reliable) while enemies ride every second
+            // snapshot (10 Hz, once every 3 ticks). At 3 ticks/frame (Client.Tick then Server.Tick), 2 of the 6
+            // (Tick % 3, SnapshotCount % 2) phases still hold a pre-hit enemy snapshot on the frame the hit
+            // event arrives; waiting for EnemiesTick >= hitTick catches the first post-hit snapshot every time.
+            int staleOnHitFrame = 0;
+            for (int phase = 0; phase < 6; phase++)
+            {
+                var hub = new LoopbackHub();
+                var content = Shared.Content;
+                var server = new ServerRuntime(content, new SimSettings { Seed = 3, Raids = false, Draft = false, StartingKits = false }, hub);
+                var ada = new ClientRuntime(content, hub.CreateClient(), "Ada", PlaytestFlags.None, 1);
+                int airHits = 0;
+                ada.EventReceived += ev => { if (ev is SlingshotFiredEvent { Hit: SlingHit.Air }) airHits++; };
+                void StepTicks(int n)
+                {
+                    for (int i = 0; i < n; i++) { ada.Tick(); server.Tick(); }
+                }
+                StepTicks(10 + phase);
+                var sim = server.World;
+                var a = ada.World!;
+                var truth = sim.GetPlayer(a.LocalId)!;
+                var sling = content.Item("slingshot");
+                Assert.True(sim.Give(truth.Hotbar, ItemStack.OfItem(sling, 1)));
+                Assert.True(sim.Give(truth.Inventory, ItemStack.OfItem(content.Item("stone"), 1)));
+                StepTicks(6);
+                int slot = a.Hotbar.Entries.Single(e => e.Stack.Kind == StackKind.Item && e.Stack.DefIndex == sling.Index).X;
+                ada.Input.HeldSlot = (byte)slot;
+                var balloon = sim.SpawnEnemy(content.Enemy("balloon"), truth.Move.X - 8f, truth.Move.Z)!;
+                balloon.Speed = balloon.BaseSpeed = 0f;
+                // Wait until the Balloon is known to the client before firing, preserving the phase offset.
+                StepTicks(6);
+                Assert.True(a.Enemies.TryGetValue((ushort)balloon.Id.Value, out var before) && before.Hp == 255);
+
+                ada.Input.YawRadians = MathF.Atan2(-(balloon.X - a.Local.X), -(balloon.Z - a.Local.Z));
+                ada.Input.Buttons = InputButtons.Attack;
+                uint hitTick = 0;
+                for (int frame = 0; frame < 10; frame++)
+                {
+                    StepTicks(3);
+                    if (airHits > 0 && balloon.Hp < balloon.MaxHp)
+                    {
+                        hitTick = sim.Tick;
+                        ada.Input.Buttons = InputButtons.None;
+                        break;
+                    }
+                }
+                Assert.True(hitTick > 0, $"phase {phase}: no hit");
+                if (a.Enemies[(ushort)balloon.Id.Value].Hp == 255)
+                {
+                    Assert.True(a.EnemiesTick < hitTick, $"phase {phase}: post-hit snapshot still had full Hp");
+                    staleOnHitFrame++;
+                }
+                int waitFrames = 0;
+                while (a.EnemiesTick < hitTick && waitFrames < 5)
+                {
+                    StepTicks(3);
+                    waitFrames++;
+                }
+                Assert.True(a.EnemiesTick >= hitTick, $"phase {phase}: no enemy snapshot reached hit tick {hitTick} (EnemiesTick={a.EnemiesTick})");
+                Assert.True(waitFrames <= 1, $"phase {phase}: waited {waitFrames} frames for the post-hit enemy snapshot");
+                Assert.True(a.Enemies.TryGetValue((ushort)balloon.Id.Value, out var seen) && seen.Hp < 255,
+                    $"phase {phase}: client sees Hp {seen?.Hp} on EnemiesTick {a.EnemiesTick} (hitTick {hitTick})");
+            }
+            Assert.Equal(2, staleOnHitFrame);
+        }
     }
 }

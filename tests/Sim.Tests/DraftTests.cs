@@ -35,12 +35,6 @@ namespace PerformativeMail.Sim.Tests
             return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
         }
 
-        private static void RunUntil(SimWorld world, Func<bool> done, int maxSeconds)
-        {
-            for (int i = 0; i < maxSeconds * Tps && !done(); i++) world.Step();
-            Assert.True(done(), $"still in {world.Run.Phase} of shift {world.Run.Shift} after {maxSeconds} s");
-        }
-
         /// <summary>Plays the shift at hand on quota to the end of its Payday: into the Draft, if there is one.</summary>
         private void PastThePayday(SimWorld world, Player carrier)
         {
@@ -59,8 +53,8 @@ namespace PerformativeMail.Sim.Tests
             var entry = carrier.Hotbar.Entries.Single(e => e.Stack.Kind == StackKind.Mail);
             Assert.Equal(OpResult.Ok, Request(world, carrier, SimRequest.Deliver(0, carrier.Hotbar.Id, entry.EntryId, home.Id)));
 
-            RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 310);
-            RunUntil(world, () => world.Run.Phase != RunPhase.Payday, 21);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 310);
+            SimDriver.RunUntil(world, () => world.Run.Phase != RunPhase.Payday, 21);
         }
 
         /// <summary>The real content with these files in place of its own.</summary>
@@ -137,10 +131,10 @@ namespace PerformativeMail.Sim.Tests
             var host = again.AddPlayer("host")!;
             PastThePayday(again, host);
             Assert.Equal(OpResult.Ok, Request(again, host, SimRequest.PickPerk(0, 1)));
-            RunUntil(again, () => again.Run.Phase == RunPhase.Prep, 1);
+            SimDriver.RunUntil(again, () => again.Run.Phase == RunPhase.Prep, 1);
             Assert.Equal(OpResult.Ok, Request(again, host, SimRequest.SetReady(0, true)));
             // Nothing is delivered: the quota is missed and the run is over.
-            RunUntil(again, () => again.Run.Phase == RunPhase.Results, 310);
+            SimDriver.RunUntil(again, () => again.Run.Phase == RunPhase.Results, 310);
             Assert.Equal(OpResult.Ok, Request(again, host, SimRequest.ContinueRun(0)));
             Assert.Equal(RunPhase.Lobby, again.Run.Phase);
             PastThePayday(again, host);
@@ -174,7 +168,7 @@ namespace PerformativeMail.Sim.Tests
             // Before the second shift Rare weighs what the table says: nothing here.
             Assert.All(w.DraftOffer, p => Assert.Equal(PerkRarity.Common, p.Rarity));
             Assert.Equal(OpResult.Ok, Request(w, host, SimRequest.PickPerk(0, 0)));
-            RunUntil(w, () => w.Run.Phase == RunPhase.Prep, 1);
+            SimDriver.RunUntil(w, () => w.Run.Phase == RunPhase.Prep, 1);
             PastThePayday(w, host);
             Assert.Equal(RunPhase.Draft, w.Run.Phase);
             Assert.Equal("postal_sprint", w.DraftOffer[0].Id);
@@ -193,7 +187,7 @@ namespace PerformativeMail.Sim.Tests
             int mine = Array.IndexOf(Offer(world), "mine"), ours = 1 - mine;
             Assert.Equal(OpResult.Ok, Request(world, a, SimRequest.PickPerk(0, mine)));
             Assert.Equal(OpResult.Ok, Request(world, b, SimRequest.PickPerk(0, ours)));
-            RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 1);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 1);
             Assert.Equal(2, world.Run.Shift);
 
             // The team perk is taken; the personal one is still open to b alone.
@@ -205,7 +199,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(RunPhase.Draft, world.Run.Phase);
             // a has no card to take and is not waited for.
             Assert.Equal(OpResult.Ok, Request(world, b, SimRequest.PickPerk(0, 0)));
-            RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 1);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 1);
             Assert.Equal(3, world.Run.Shift);
 
             // Nothing is left for anybody: the Payday goes straight on to the Prep.
@@ -232,7 +226,7 @@ namespace PerformativeMail.Sim.Tests
             string first = Assert.Single(Offer(world));
             Assert.Contains(first, new[] { "early", "rival" });
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PickPerk(0, 0)));
-            RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 1);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 1);
 
             // Before shift 3: "late" is due; the rival of what the carrier holds is no card for them.
             PastThePayday(world, host);
@@ -343,7 +337,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(new[] { offer[2] }, bo.Perks);
 
             // Everybody has chosen: the next shift does not wait for the clock.
-            RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 1);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 1);
             Assert.Equal(2, world.Run.Shift);
             Assert.Empty(world.DraftOffer);
             Assert.Equal((-1, -1), (ada.DraftPick, bo.DraftPick));
@@ -389,7 +383,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(new[] { shared[1] }, bo.Perks);
 
             // The next Draft is shared again, and the reroll is still spent.
-            RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 1);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 1);
             Assert.Null(ada.Offer);
             PastThePayday(world, ada);
             Assert.Equal(RunPhase.Draft, world.Run.Phase);
@@ -445,7 +439,7 @@ namespace PerformativeMail.Sim.Tests
             PastThePayday(world, ada);
             Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.Reroll(0)));
             var own = world.OfferFor(ada)[0];
-            RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 31);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 31);
             Assert.Equal(new[] { own }, ada.Perks);
         }
 
@@ -481,7 +475,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.PickPerk(0, 0)));
             world.Events.Clear();
 
-            RunUntil(world, () => world.Tick == end - 1, 31);
+            SimDriver.RunUntil(world, () => world.Tick == end - 1, 31);
             Assert.Equal(RunPhase.Draft, world.Run.Phase);
             Assert.Empty(world.Events.OfType<PerkPickedEvent>());
             world.Step();
@@ -502,14 +496,14 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.StartRun(0)));
             foreach (var p in world.Players) Request(world, p, SimRequest.SetReady(0, true));
             // The grace is two minutes: Bo drops out late enough to be still away at the Draft.
-            RunUntil(world, () => world.Run.PhaseEndTick - world.Tick < 60 * Tps, 240);
+            SimDriver.RunUntil(world, () => world.Run.PhaseEndTick - world.Tick < 60 * Tps, 240);
             Assert.True(world.Disconnect(bo.Id));
 
             PastThePayday(world, ada);
             Assert.Equal(RunPhase.Draft, world.Run.Phase);
             Assert.True(bo.Away);
             Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.PickPerk(0, 0)));
-            RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 1);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 1);
             Assert.Single(ada.Perks);
             Assert.Empty(bo.Perks);
         }
@@ -524,7 +518,7 @@ namespace PerformativeMail.Sim.Tests
             var cy = world.AddPlayer("Cy", account: 33)!;
             Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.StartRun(0)));
             foreach (var p in world.Players) Request(world, p, SimRequest.SetReady(0, true));
-            RunUntil(world, () => world.Run.PhaseEndTick - world.Tick < 60 * Tps, 240);
+            SimDriver.RunUntil(world, () => world.Run.PhaseEndTick - world.Tick < 60 * Tps, 240);
             Assert.True(world.Disconnect(bo.Id));
             PastThePayday(world, ada);
             var third = world.DraftOffer[2];
@@ -535,7 +529,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.Ok, Request(world, cy, SimRequest.PickPerk(0, 1)));
             Assert.Equal(RunPhase.Draft, world.Run.Phase);
             Assert.Equal(OpResult.Ok, Request(world, bo, SimRequest.PickPerk(0, 2)));
-            RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 1);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 1);
             Assert.Equal(third, Assert.Single(bo.Perks));
         }
 
@@ -546,7 +540,7 @@ namespace PerformativeMail.Sim.Tests
             var host = world.AddPlayer("host")!;
             PastThePayday(world, host);
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PickPerk(0, 0)));
-            RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 1);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 1);
 
             // The second shift ends in a raid; its Payday still sees the raiders run.
             PastThePayday(world, host);
@@ -572,7 +566,7 @@ namespace PerformativeMail.Sim.Tests
             // A quick-start server goes from shift to shift by itself.
             var quick = NewWorld(quickStart: true);
             var carrier = quick.AddPlayer("carrier")!;
-            RunUntil(quick, () => quick.Run.Phase == RunPhase.Delivery, 1);
+            SimDriver.RunUntil(quick, () => quick.Run.Phase == RunPhase.Delivery, 1);
             PastThePayday(quick, carrier);
             Assert.Equal((RunPhase.Delivery, 2), (quick.Run.Phase, quick.Run.Shift));
             Assert.Empty(quick.Events.OfType<DraftOfferEvent>());
@@ -589,7 +583,7 @@ namespace PerformativeMail.Sim.Tests
                 Assert.Equal((RunPhase.Draft, shift), (world.Run.Phase, world.Run.Shift));
                 Assert.Equal(3, world.DraftOffer.Count);
                 Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PickPerk(0, 0)));
-                RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 1);
+                SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 1);
             }
             Assert.Equal(world.ShiftCount - 1, world.TeamPerks.Count + host.Perks.Count);
             PastThePayday(world, host);
@@ -601,7 +595,7 @@ namespace PerformativeMail.Sim.Tests
             var p = missed.AddPlayer("host")!;
             Assert.Equal(OpResult.Ok, Request(missed, p, SimRequest.StartRun(0)));
             Assert.Equal(OpResult.Ok, Request(missed, p, SimRequest.SetReady(0, true)));
-            RunUntil(missed, () => missed.Run.Phase == RunPhase.Results, 270);
+            SimDriver.RunUntil(missed, () => missed.Run.Phase == RunPhase.Results, 270);
             Assert.Empty(missed.Events.OfType<DraftOfferEvent>());
         }
 

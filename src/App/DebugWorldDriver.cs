@@ -28,6 +28,8 @@ namespace PerformativeMail.App
     {
         public string? ShotDir;
         public bool Smoke;
+        /// <summary>Flag-gated (<c>--belt-shots</c>): builds an S-curve + Mk2 corner + dead-end belt on open grass, verifies curves and zero resting jitter, and saves <c>debug-belt-corners.png</c> and <c>debug-belt-resting.png</c>.</summary>
+        public bool BeltShots;
 
         /// <summary>
         /// The share of a grid of rays through the picture that meet a house (its walls and roof as a
@@ -57,7 +59,7 @@ namespace PerformativeMail.App
             return (float)hit / rays;
         }
 
-        private enum Stage { Boot, Flow, Toggles, Hurt, Ruin, Console, RouteEdit, Map, Turret, Bookmarks, Fly, Scale, Done }
+        private enum Stage { Boot, BeltDemo, Flow, Toggles, Hurt, Ruin, Console, RouteEdit, Map, Turret, Bookmarks, Fly, Scale, Done }
         private const int FastTicks = 30;
         /// <summary>Sim seconds the flow may take before the smoke gives up on a station.</summary>
         private const int FlowSeconds = 180;
@@ -69,6 +71,10 @@ namespace PerformativeMail.App
         private readonly List<string> _failures = new List<string>();
         private Stage _stage;
         private int _frames, _bookmark, _scaleStep, _hurtNumbers;
+        private int _beltStep, _beltFed, _beltRestFrames;
+        private uint _beltTick0, _beltMailSeq;
+        private Client.BeltItemPose[]? _beltBase, _beltCur;
+        private float[]? _beltScratch;
         private uint _scaleTick0;
         private double _scaleTime;
         private float _flyX, _flyZ, _carrierX, _carrierZ;
@@ -115,6 +121,7 @@ namespace PerformativeMail.App
                     Check(world.Global.Wallet >= PlaytestMask.MaxWallet, $"the wallet holds {world.Global.Wallet} g");
                     Check(debug == null || debug.LineText.StartsWith("DEBUG WORLD · god mode · unlimited · clock stopped", StringComparison.Ordinal), $"the debug line reads \"{debug?.LineText}\"");
                     Check(Server.Constructs.All.Count == world.Map.Debug!.Constructs.Count, $"{Server.Constructs.All.Count} constructs stand of the {world.Map.Debug.Constructs.Count} of the showcase");
+                    if (BeltShots) { Next(Stage.BeltDemo); return; }
                     if (!Smoke) { Next(Stage.Flow); return; }
                     string missing = FontCheck.MissingGlyphs(hud) + FontCheck.MissingGlyphs(this);
                     Check(missing.Length == 0, $"no glyph for \"{missing}\"");
@@ -122,6 +129,9 @@ namespace PerformativeMail.App
                     Next(Stage.Flow);
                     return;
                 }
+                case Stage.BeltDemo:
+                    StepBeltDemo(world);
+                    return;
                 case Stage.Flow:
                 {
                     var probe = Server.Showcase!;
@@ -681,31 +691,167 @@ namespace PerformativeMail.App
             }
         }
 
+        private void StepBeltDemo(Client.ClientWorld world)
+        {
+            var client = _session.Client;
+            var truth = Server.GetPlayer(world.LocalId)!;
+            var mk1 = world.Content.Recipes.First(r => r.Building.Id == "belt_mk1");
+            var mk2 = world.Content.Recipes.First(r => r.Building.Id == "belt_mk2");
+            float standX = BuildRules.TileCentre(11), standZ = BuildRules.TileCentre(12);
+            switch (_beltStep)
+            {
+                case 0:
+                    if (_frames == 1)
+                    {
+                        truth.Move.X = standX;
+                        truth.Move.Z = standZ;
+                        return;
+                    }
+                    if (_frames < 60 && !ClientAt(world, standX, standZ)) return;
+                    // Build an Mk1 S-curve (right turn at 10,11; left turn at 10,13) with dead end at 12,13
+                    // (initially facing South so Step 1 can verify in-place re-orientation onto an existing belt),
+                    // plus an Mk2 Fast Belt double-turn beside it so both yellow and blue curved rails are shown.
+                    client.PlaceConstruct(mk1, 9, 11, 0);
+                    client.PlaceConstruct(mk1, 10, 11, 1);
+                    client.PlaceConstruct(mk1, 10, 12, 1);
+                    client.PlaceConstruct(mk1, 10, 13, 0);
+                    client.PlaceConstruct(mk1, 11, 13, 0);
+                    client.PlaceConstruct(mk1, 12, 13, 1);
+                    client.PlaceConstruct(mk2, 12, 11, 0);
+                    client.PlaceConstruct(mk2, 13, 11, 3);
+                    client.PlaceConstruct(mk2, 13, 10, 0);
+                    _beltStep = 1;
+                    _frames = 0;
+                    return;
+                case 1:
+                    if (_frames < 90 && (Server.Constructs.At(12, 13)?.Rotation != 1 || world.Constructs.At(12, 13)?.Rotation != 1)) return;
+                    Check(Server.Constructs.At(12, 13)?.Rotation == 1, "belt-shots: initial dead-end belt did not build");
+                    // Re-orient existing belt at (12, 13) in place from South (1) to East (0) — exercises Bug 1 fix.
+                    client.PlaceConstruct(mk1, 12, 13, 0);
+                    _beltStep = 2;
+                    _frames = 0;
+                    return;
+                case 2:
+                {
+                    if (_frames < 90 && (Server.Constructs.At(12, 13)?.Rotation != 0 || world.Constructs.At(12, 13)?.Rotation != 0)) return;
+                    Check(Server.Constructs.At(12, 13)?.Rotation == 0 && world.Constructs.At(12, 13)?.Rotation == 0,
+                        "belt-shots: in-place re-orientation onto existing belt failed");
+                    Check(world.Belts.TurnAt(10, 11) == Sim.Automation.BeltNetwork.TurnRight, "belt-shots: (10,11) did not form right turn");
+                    Check(world.Belts.TurnAt(10, 13) == Sim.Automation.BeltNetwork.TurnLeft, "belt-shots: (10,13) did not form left turn");
+                    Check(world.Belts.TurnAt(13, 11) == Sim.Automation.BeltNetwork.TurnLeft, "belt-shots: Mk2 (13,11) did not form left turn");
+                    Check(world.Belts.TurnAt(13, 10) == Sim.Automation.BeltNetwork.TurnRight, "belt-shots: Mk2 (13,10) did not form right turn");
+                    // Move carrier clear of the showcase plaza and frame both S-curve and Mk2 corners cleanly.
+                    truth.Move.X = BuildRules.TileCentre(4);
+                    truth.Move.Z = BuildRules.TileCentre(12);
+                    _screen.Camera.LookFrom(new Vector3(22.5f, 5.8f, 32.0f), new Vector3(22.5f, 0.5f, 24.5f));
+                    _beltTick0 = Server.Tick;
+                    _beltFed = 0;
+                    _beltStep = 3;
+                    _frames = 0;
+                    return;
+                }
+                case 3:
+                {
+                    var mk1Seg = Server.Belts.SegmentAt(9, 11);
+                    var mk2Seg = Server.Belts.SegmentAt(12, 11);
+                    int wantFed = Math.Min(12, (int)((Server.Tick - _beltTick0) / 8) + 1);
+                    while (_beltFed < wantFed && mk1Seg != null)
+                    {
+                        var dest = Server.Map.Destinations[(int)(_beltMailSeq % (uint)Server.Map.Destinations.Count)];
+                        var kind = Server.Content.MailKind(_beltMailSeq % 3 == 0 ? "small" : "letter");
+                        var mail = new Sim.Mail.MailItem
+                        {
+                            Id = 0xD0000000u + _beltMailSeq++,
+                            Kind = kind.Index,
+                            Address = dest.Address,
+                            Value = (ushort)kind.BaseValue,
+                            SpawnShift = (byte)Server.Run.Shift,
+                            DeadlineShift = (byte)(Server.Run.Shift + kind.DeadlineOffsetShifts),
+                        };
+                        if (!Server.PutOnBelt(mk1Seg, mail)) break;
+                        if (_beltFed < 6 && mk2Seg != null)
+                        {
+                            var m2 = mail;
+                            m2.Id = 0xD0000000u + _beltMailSeq++;
+                            Server.PutOnBelt(mk2Seg, m2);
+                        }
+                        _beltFed++;
+                    }
+                    // Wait until items are actively riding around both the right and left turns, then shoot!
+                    if (Server.Tick < _beltTick0 + 96 || _frames < SettleFrames) return;
+                    Shot("belt-corners");
+                    _screen.Camera.LookFrom(new Vector3(23.5f, 4.0f, 30.8f), new Vector3(23.0f, 0.5f, 26.8f));
+                    _beltTick0 = Server.Tick;
+                    _beltStep = 4;
+                    _frames = 0;
+                    return;
+                }
+                case 4:
+                {
+                    if (Server.Tick < _beltTick0 + 180 || _frames < SettleFrames) return;
+                    var clientSeg = world.Belts.SegmentAt(9, 11);
+                    Check(clientSeg != null && clientSeg.Items.Count == _beltFed && _beltFed >= 6,
+                        $"belt-shots: expected {_beltFed} resting items on client belt, got {clientSeg?.Items.Count ?? 0}");
+                    if (clientSeg == null || clientSeg.Items.Count == 0) { FinishBeltDemo(); return; }
+                    int n = clientSeg.Items.Count;
+                    _beltBase = new Client.BeltItemPose[n];
+                    _beltCur = new Client.BeltItemPose[n];
+                    _beltScratch = new float[n];
+                    Client.BeltItemRender.ComputePoses(world, clientSeg, client.TickFraction, _beltBase, _beltScratch);
+                    _beltRestFrames = 0;
+                    _beltStep = 5;
+                    return;
+                }
+                default:
+                {
+                    var clientSeg = world.Belts.SegmentAt(9, 11);
+                    if (clientSeg != null && _beltBase != null && _beltCur != null && _beltScratch != null)
+                    {
+                        int n = Client.BeltItemRender.ComputePoses(world, clientSeg, client.TickFraction, _beltCur, _beltScratch);
+                        Check(n == _beltBase.Length, $"belt-shots: resting item count changed {n} != {_beltBase.Length}");
+                        for (int i = 0; i < Math.Min(n, _beltBase.Length); i++)
+                        {
+                            float dx = _beltCur[i].X - _beltBase[i].X, dy = _beltCur[i].Y - _beltBase[i].Y, dz = _beltCur[i].Z - _beltBase[i].Z;
+                            float drift = MathF.Sqrt(dx * dx + dy * dy + dz * dz);
+                            Check(drift <= 1e-5f, $"belt-shots: resting item #{i} vibrated {drift:0.0000} m on frame {_beltRestFrames}");
+                        }
+                    }
+                    if (++_beltRestFrames < 20) return;
+                    Shot("belt-resting");
+                    GD.Print($"[debug] belt-shots: S-curve (Mk1 + Mk2), in-place re-orient, and {_beltFed} resting items verified (0 vibration over {_beltRestFrames} frames)");
+                    FinishBeltDemo();
+                    return;
+                }
+            }
+        }
+
+        private void FinishBeltDemo()
+        {
+            if (Smoke)
+            {
+                _screen.Camera.FreeLook = false;
+                _session.FixedTicksPerFrame = FastTicks;
+                Next(Stage.Flow);
+                return;
+            }
+            Finish();
+        }
+
         private static string Slug(string name) => new string(name.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : '-').ToArray());
 
         private void Shot(string name)
         {
             if (ShotDir == null || DisplayServer.GetName() == "headless") return;
             DirAccess.MakeDirRecursiveAbsolute(ShotDir);
-            Action? save = null;
-            save = () =>
-            {
-                RenderingServer.FramePostDraw -= save;
-                GetViewport().GetTexture().GetImage().SavePng($"{ShotDir}/debug-{name}.png");
-            };
-            RenderingServer.FramePostDraw += save;
+            Harness.SaveFrame(this, $"{ShotDir}/debug-{name}.png");
         }
 
         private void Finish()
         {
             _stage = Stage.Done;
-            string ok = Smoke ? "SMOKE OK" : "SHOTS OK";
             if (!Smoke && ShotDir != null && DisplayServer.GetName() == "headless") GD.Print("[debug] headless: nothing is drawn, so no pictures were saved (run it under xvfb-run)");
-            if (_failures.Count == 0) GD.Print(ok);
-            else
-                foreach (string failure in _failures) GD.PrintErr(Smoke ? "SMOKE FAIL: " : "SHOTS FAIL: ", failure);
             // A frame more, so the last picture is saved.
-            GetTree().CreateTimer(0.2).Timeout += () => GetTree().Quit(_failures.Count == 0 ? 0 : 1);
+            Harness.Finish(this, _failures, Smoke ? "SMOKE OK" : "SHOTS OK", Smoke ? "SMOKE FAIL: " : "SHOTS FAIL: ", delaySeconds: 0.2);
         }
     }
 }

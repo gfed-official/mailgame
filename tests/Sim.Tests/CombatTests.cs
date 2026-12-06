@@ -33,12 +33,6 @@ namespace PerformativeMail.Sim.Tests
             return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
         }
 
-        private static void RunUntil(SimWorld world, Func<bool> done, int maxSeconds)
-        {
-            for (int i = 0; i < maxSeconds * Tps && !done(); i++) world.Step();
-            Assert.True(done(), $"still in {world.Run.Phase} of shift {world.Run.Shift} after {maxSeconds} s");
-        }
-
         private void StartDelivery(SimWorld world, Player host)
         {
             if (world.Run.Phase == RunPhase.Lobby) Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
@@ -58,8 +52,8 @@ namespace PerformativeMail.Sim.Tests
             SimDriver.Teleport(p, home.MailboxX, home.MailboxZ);
             SimDriver.StepTicks(world, 15);
             Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.Deliver(0, p.Hotbar.Id, p.Hotbar.Entries.Single().EntryId, home.Id)));
-            RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 241);
-            RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 21);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 241);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 21);
             StartDelivery(world, p);
             Assert.Equal(2, world.Run.Shift);
         }
@@ -374,7 +368,7 @@ namespace PerformativeMail.Sim.Tests
             ReachShiftTwo(world, p);
             var po = world.Map.PostOffice;
             SimDriver.Teleport(p, po.SpawnPadX, po.SpawnPadZ);
-            RunUntil(world, () => world.RaidPulsesSpawned == 3, 271);
+            SimDriver.RunUntil(world, () => world.RaidPulsesSpawned == 3, 271);
             SimDriver.StepTicks(world, 14 * Tps);
             Assert.True(world.Enemies.Count >= 4, $"{world.Enemies.Count} raiders");
             var home = world.Map.Destinations[0];
@@ -558,7 +552,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(other.Id, e.Target);
             world.DamageEnemy(e, 1000f, null);
 
-            RunUntil(world, () => !p.Dead, 11);
+            SimDriver.RunUntil(world, () => !p.Dead, 11);
             Assert.Equal(died.RespawnTick, world.Tick);
             Assert.Equal(p.MaxHp, p.Hp);
             var po = world.Map.PostOffice;
@@ -670,7 +664,7 @@ namespace PerformativeMail.Sim.Tests
             var world = NewWorld();
             var p = world.AddPlayer("carrier")!;
             world.DamagePlayer(p, 1000f);
-            RunUntil(world, () => !p.Dead, 11);
+            SimDriver.RunUntil(world, () => !p.Dead, 11);
             var back = world.Events.OfType<PlayerRespawnedEvent>().Single();
             Assert.Equal(world.Tick + 5 * Tps, back.ProtectedUntilTick);
             Assert.True(world.Protected(p));
@@ -691,7 +685,7 @@ namespace PerformativeMail.Sim.Tests
             var world = NewWorld();
             var p = world.AddPlayer("carrier")!;
             world.DamagePlayer(p, 1000f);
-            RunUntil(world, () => !p.Dead, 11);
+            SimDriver.RunUntil(world, () => !p.Dead, 11);
             var po = world.Map.PostOffice;
 
             // A raider right beside them: its blows do nothing, and it does not even try.
@@ -734,7 +728,7 @@ namespace PerformativeMail.Sim.Tests
             var world = NewWorld();
             var p = world.AddPlayer("carrier")!;
             world.DamagePlayer(p, 1000f);
-            RunUntil(world, () => !p.Dead, 11);
+            SimDriver.RunUntil(world, () => !p.Dead, 11);
             var e = world.SpawnEnemy(Db.Enemy("barbarian"), 60f, 28f)!;
             SimDriver.Teleport(p, 52f, 28f);
             SimDriver.StepTicks(world, 4 * Tps);
@@ -756,7 +750,7 @@ namespace PerformativeMail.Sim.Tests
             var p = world.AddPlayer("carrier")!;
             var home = world.Map.Destinations[0];
             world.DamagePlayer(p, 1000f);
-            RunUntil(world, () => !p.Dead, 11);
+            SimDriver.RunUntil(world, () => !p.Dead, 11);
             for (int i = 0; i < 2; i++) Assert.True(world.Give(p.Hotbar, ItemStack.OfMail(TestContent.Mail("small", home.Address, _nextMailId++))));
             Assert.True(world.Protected(p));
             // Moving, jumping, hands in the Intake: none of it is a blow.
@@ -803,12 +797,12 @@ namespace PerformativeMail.Sim.Tests
             // The raid has followed the two of them home: eight raiders on the pad.
             var pack = new List<Enemy>();
             for (int i = 0; i < 8; i++) pack.Add(world.SpawnEnemy(Db.Enemy("barbarian"), po.SpawnPadX + 2f + i % 4, po.SpawnPadZ + 1f + i / 4)!);
-            RunUntil(world, () => p.Dead, 30);
+            SimDriver.RunUntil(world, () => p.Dead, 30);
             var bag = Assert.Single(world.Bags);
             Assert.True(world.InYard(p));
 
             // Ten seconds later they stand up in the middle of it, and nobody turns to them.
-            RunUntil(world, () => !p.Dead, 11);
+            SimDriver.RunUntil(world, () => !p.Dead, 11);
             Assert.True(pack.Count(e => Distance(e, p) < 6f) >= 4, "the fight has left the pad");
             for (int i = 0; i < 8 * Tps; i++)
             {
@@ -883,7 +877,7 @@ namespace PerformativeMail.Sim.Tests
             var po = world.Map.PostOffice;
             SimDriver.Teleport(p, po.SpawnPadX - 0.5f, po.SpawnPadZ - 1.5f);
             // Half the raid is in, and has had the time to walk up the street.
-            RunUntil(world, () => world.RaidPulsesSpawned == 3, 271);
+            SimDriver.RunUntil(world, () => world.RaidPulsesSpawned == 3, 271);
             SimDriver.StepTicks(world, 14 * Tps);
             Assert.True(world.Enemies.Count >= 4, $"{world.Enemies.Count} raiders");
 
@@ -894,9 +888,9 @@ namespace PerformativeMail.Sim.Tests
             // One walks into the line and is back on the pad ten seconds later …
             world.RaidLine(out float lx, out float lz);
             SimDriver.Teleport(other, lx - 3f, lz);
-            RunUntil(world, () => other.Dead, 20);
+            SimDriver.RunUntil(world, () => other.Dead, 20);
             Assert.Equal(p.MaxHp, p.Hp);
-            RunUntil(world, () => !other.Dead, 11);
+            SimDriver.RunUntil(world, () => !other.Dead, 11);
             Assert.True(world.Protected(other));
 
             // … where nobody waits for them: the Intake is theirs, and so is the time to load the cannon.
@@ -1034,7 +1028,7 @@ namespace PerformativeMail.Sim.Tests
             var p = world.AddPlayer("carrier")!;
             StartDelivery(world, p);
             Assert.Equal(0u, world.RaidStartTick);
-            RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 241);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 241);
             Assert.Equal(RaidState.None, world.Raid);
             Assert.Empty(world.Events.OfType<RaidChangedEvent>());
             Assert.Equal(0, world.EnemiesSpawnedTotal);
@@ -1051,7 +1045,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(end - 90 * Tps, start);
             world.Events.Clear();
 
-            RunUntil(world, () => world.Raid == RaidState.Warning, 271);
+            SimDriver.RunUntil(world, () => world.Raid == RaidState.Warning, 271);
             Assert.Equal(start - 15 * Tps, world.Tick);
             var warned = world.Events.OfType<RaidChangedEvent>().Single();
             Assert.Equal((RaidState.Warning, start), (warned.Raid, warned.Tick));
@@ -1098,7 +1092,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Empty(world.Enemies);
 
             // Nothing was delivered this shift, so the run ends here; either way the raid is over with the Payday.
-            RunUntil(world, () => world.Run.Phase == RunPhase.Results, 21);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Results, 21);
             Assert.Equal(RaidState.None, world.Raid);
             Assert.Equal(RaidState.None, world.Events.OfType<RaidChangedEvent>().Last().Raid);
         }
@@ -1109,11 +1103,11 @@ namespace PerformativeMail.Sim.Tests
             var world = NewWorld();
             var p = world.AddPlayer("carrier")!;
             StartDelivery(world, p);
-            RunUntil(world, () => world.Run.PhaseEndTick - world.Tick <= 2, 241);
+            SimDriver.RunUntil(world, () => world.Run.PhaseEndTick - world.Tick <= 2, 241);
             // Between the carrier and the gate, already swinging as the shift ends.
             SimDriver.Teleport(p, 60f, 28f);
             var e = world.SpawnEnemy(Db.Enemy("barbarian"), 61.5f, 28f)!;
-            RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 1);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 1);
             Assert.Equal(EnemyState.Flee, e.State);
             float hp = p.Hp;
             float x = e.X;
@@ -1131,7 +1125,7 @@ namespace PerformativeMail.Sim.Tests
             var p = world.AddPlayer("carrier")!;
             ReachShiftTwo(world, p);
             Assert.Equal(0u, world.RaidStartTick);
-            RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 271);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 271);
             Assert.Empty(world.Events.OfType<RaidChangedEvent>());
             Assert.Equal(0, world.EnemiesSpawnedTotal);
         }

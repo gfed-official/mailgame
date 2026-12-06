@@ -37,12 +37,6 @@ namespace PerformativeMail.Sim.Tests
             return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
         }
 
-        private static void RunUntil(SimWorld world, Func<bool> done, int maxSeconds)
-        {
-            for (int i = 0; i < maxSeconds * Tps && !done(); i++) world.Step();
-            Assert.True(done(), $"still in {world.Run.Phase} of shift {world.Run.Shift} after {maxSeconds} s");
-        }
-
         /// <summary>Starts the run; perks are given from here on, a run begins without any.</summary>
         private void StartRun(SimWorld world, Player host)
         {
@@ -339,7 +333,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(540, world.Run.Quota);
 
             // Nothing delivered: the quota is missed and the run ends.
-            RunUntil(world, () => world.Run.Phase == RunPhase.Results, 262);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Results, 262);
             Assert.Single(p.Perks);
             Assert.Single(world.TeamPerks);
             Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.ContinueRun(0)));
@@ -422,7 +416,7 @@ namespace PerformativeMail.Sim.Tests
             var bag = Assert.Single(world.Bags);
             Assert.All(bag.Container.Entries, e => Assert.Equal(StackKind.Item, e.Stack.Kind));
 
-            RunUntil(world, () => !p.Dead, 4);
+            SimDriver.RunUntil(world, () => !p.Dead, 4);
             Assert.Equal(1, p.Hotbar.EntryCount);
 
             // With nothing but the hotbar on them there is no bag at all.
@@ -482,7 +476,7 @@ namespace PerformativeMail.Sim.Tests
                 var p = InDelivery(world, perk ? new[] { "union_rep" } : Array.Empty<string>());
                 quota = world.Run.Quota;
                 Assert.Equal(quota, world.GetGlobalState().Quota);
-                RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 241);
+                SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 241);
                 Assert.Equal(quota, world.Run.LastSummary!.Quota);
                 return (int)world.Spawner.MailSpawnedTotal;
             }
@@ -499,7 +493,7 @@ namespace PerformativeMail.Sim.Tests
             var world = NewWorld();
             var p = InDelivery(world, "union_rep");
             Assert.Equal(OpResult.Ok, Deliver(world, p, 540));
-            RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 241);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 241);
             Assert.True(world.Run.LastSummary!.QuotaMet);
         }
 
@@ -578,16 +572,16 @@ namespace PerformativeMail.Sim.Tests
             var world = NewWorld(seed: 21);
             var p = InDelivery(world, "early_warning");
             Assert.Equal(OpResult.Ok, Deliver(world, p, world.Run.Quota));
-            RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 241);
-            RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 60);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 241);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 60);
             ReadyUp(world);
             Assert.Equal(2, world.Run.Shift);
 
             uint start = world.RaidStartTick;
             Assert.Equal(world.Run.PhaseEndTick - 90 * Tps, start);
-            RunUntil(world, () => world.Raid == RaidState.Warning, 271);
+            SimDriver.RunUntil(world, () => world.Raid == RaidState.Warning, 271);
             Assert.Equal(start - 35 * Tps, world.Tick);
-            RunUntil(world, () => world.Raid == RaidState.Active, 36);
+            SimDriver.RunUntil(world, () => world.Raid == RaidState.Active, 36);
             Assert.Equal(start, world.Tick);
         }
 
@@ -641,7 +635,7 @@ namespace PerformativeMail.Sim.Tests
             var p = InDelivery(world, "priority_post");
             Assert.True(world.TeamHas(RuleFlag.PriorityPost));
             uint start = world.Tick;
-            RunUntil(world, () => world.Run.Phase != RunPhase.Delivery, 400);
+            SimDriver.RunUntil(world, () => world.Run.Phase != RunPhase.Delivery, 400);
             var all = world.Intake.Entries.Where(e => e.Stack.Kind == StackKind.Mail).SelectMany(e => e.Stack.Mail).ToList();
             Assert.True(all.Count >= 30, $"{all.Count} pieces");
             var priority = all.Where(m => m.IsPriority).ToList();
@@ -652,7 +646,7 @@ namespace PerformativeMail.Sim.Tests
             // Without the perk no mail is Priority, and the stream is not drawn from.
             var plain = NewWorld(raids: false);
             InDelivery(plain);
-            RunUntil(plain, () => plain.Run.Phase != RunPhase.Delivery, 400);
+            SimDriver.RunUntil(plain, () => plain.Run.Phase != RunPhase.Delivery, 400);
             Assert.DoesNotContain(plain.Intake.Entries.Where(e => e.Stack.Kind == StackKind.Mail).SelectMany(e => e.Stack.Mail), m => m.IsPriority);
         }
 
@@ -756,7 +750,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.Ok, world.GrantPerk(p, Db.Perk("forecast_desk")));
             world.SetPlaytest(p, PlaytestFlags.NoQuota, 1);
             ReadyUp(world);
-            RunUntil(world, () => world.Run.Phase == RunPhase.Prep && world.Run.Shift == 2, 400);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Prep && world.Run.Shift == 2, 400);
             var forecast = world.LastForecast!;
             Assert.Equal(2, forecast.Shift);
             Assert.Contains(world.Events, e => e is ForecastEvent f && f.Audience.IsNone);
@@ -764,7 +758,7 @@ namespace PerformativeMail.Sim.Tests
             // Then the Delivery: what spawns is about what was said.
             uint before = world.Spawner.MailSpawnedTotal;
             ReadyUp(world);
-            RunUntil(world, () => world.Run.Phase != RunPhase.Delivery, 400);
+            SimDriver.RunUntil(world, () => world.Run.Phase != RunPhase.Delivery, 400);
             int came = (int)(world.Spawner.MailSpawnedTotal - before);
             Assert.True(said > 0 && came > 0);
             Assert.InRange(said, came * 2 / 3, came * 3 / 2);

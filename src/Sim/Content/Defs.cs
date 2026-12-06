@@ -165,7 +165,7 @@ namespace PerformativeMail.Sim.Content
             held != null && held.HarvestsResource(Resource) && held.SwingSeconds > 0f ? held.SwingSeconds : handSeconds;
     }
 
-    public enum ShopKind : byte { Blueprint = 0, Item = 1, Vehicle = 2, Service = 3 }
+    public enum ShopKind : byte { Blueprint = 0, Item = 1, Vehicle = 2, Service = 3, Backpack = 4 }
 
     /// <summary>What a <see cref="ShopKind.Service"/> entry does when bought (doc 10 §3 services).</summary>
     public enum ShopService : byte
@@ -410,6 +410,8 @@ namespace PerformativeMail.Sim.Content
         public string Description { get; init; } = "";
         /// <summary>The Postal Rank that opens it.</summary>
         public int Rank { get; init; } = 1;
+        /// <summary>Doc 03 §3.1 / §4.4: equips the player's backpack (rows 3–4) when the kit is handed out.</summary>
+        public bool Backpack { get; init; }
         public IReadOnlyList<KitStack> Personal { get; init; } = Array.Empty<KitStack>();
         public IReadOnlyList<KitStack> Team { get; init; } = Array.Empty<KitStack>();
         public IReadOnlyList<VehicleDef> TeamVehicles { get; init; } = Array.Empty<VehicleDef>();

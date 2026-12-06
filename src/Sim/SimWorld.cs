@@ -254,10 +254,12 @@ namespace PerformativeMail.Sim
             SeatPosition(slot, out float px, out float pz);
             var hotbar = CreateContainer("hotbar", id, 0, 0);
             var inventory = CreateContainer("player_inventory", id, 0, 0);
+            var backpack = CreateContainer(BackpackDefId, id, 0, 0);
             hotbar.Viewers.Add(id);
             inventory.Viewers.Add(id);
+            backpack.Viewers.Add(id);
 
-            var player = new Player(id, name, slot, hotbar.Container, inventory.Container);
+            var player = new Player(id, name, slot, hotbar.Container, inventory.Container, backpack.Container);
             player.Move = new PlayerMoveState
             {
                 X = px, Z = pz, Y = Map.HeightAt(px, pz), Grounded = true, Yaw = PlayerInput.QuantizeYaw(Map.PostOffice.SpawnYaw),
@@ -285,11 +287,10 @@ namespace PerformativeMail.Sim
             var player = GetPlayer(id);
             if (player == null) return;
             CloseExternal(player, notify: false);
-            foreach (var c in new[] { player.Hotbar, player.Inventory })
+            LetGoOfTurret(player);
+            foreach (var c in new[] { player.Hotbar, player.Inventory, player.Backpack })
             {
-                foreach (var e in c.Entries)
-                    if (e.Stack.Kind == StackKind.Mail)
-                        foreach (var m in e.Stack.Mail) Spawner.ReturnToIntake(m);
+                ReturnMailToIntake(c);
                 _containers.Remove(c.Id);
             }
             CommitContainer(Intake.Id);
@@ -497,11 +498,55 @@ namespace PerformativeMail.Sim
             }
         }
 
+        /// <summary>Container def id of the player's backpack (doc 03 §3.1, rows 3–4).</summary>
+        public const string BackpackDefId = "backpack";
+
+        /// <summary>Equips the carrier's backpack (rows 3–4). False if already equipped.</summary>
+        public bool EquipBackpack(Player p)
+        {
+            if (p.HasBackpack) return false;
+            p.HasBackpack = true;
+            Events.Add(new BackpackChangedEvent { Player = p.Id, Equipped = true });
+            return true;
+        }
+
+        /// <summary>
+        /// Unequips the carrier's backpack. Moves entries in deterministic EntryId order into Inventory then Hotbar;
+        /// any remaining overflow drops into a lootable bag at their feet when <paramref name="dropOverflow"/> is true
+        /// (mail is never lost, doc 03 §3.3), or is cleared when ending a run.
+        /// </summary>
+        public bool UnequipBackpack(Player p, bool dropOverflow = true)
+        {
+            if (!p.HasBackpack) return false;
+            if (p.Backpack.EntryCount > 0)
+            {
+                var ids = new List<uint>(p.Backpack.EntryCount);
+                foreach (var e in p.Backpack.Entries) ids.Add(e.EntryId);
+                ids.Sort();
+                var targets = new[] { p.Inventory, p.Hotbar };
+                foreach (uint entryId in ids)
+                    InventoryOps.QuickMove(Content, p.Backpack, entryId, targets);
+                if (p.Backpack.EntryCount > 0)
+                {
+                    if (dropOverflow) DropBackpackOverflowBag(p);
+                    else ClearMail(p.Backpack, everything: true);
+                }
+            }
+            p.HasBackpack = false;
+            CommitContainer(p.Backpack.Id);
+            CommitContainer(p.Inventory.Id);
+            CommitContainer(p.Hotbar.Id);
+            RecomputeWeight(p);
+            Events.Add(new BackpackChangedEvent { Player = p.Id, Equipped = false });
+            return true;
+        }
+
         /// <summary>The carrier's speed: what they carry slows them, their perks and a fresh delivery speed them up.</summary>
         private void RecomputeWeight(Player p)
         {
             int points = InventoryOps.WeightPoints(Content, p.Hotbar, _weightLight, _weightMedium, _weightHeavy)
-                       + InventoryOps.WeightPoints(Content, p.Inventory, _weightLight, _weightMedium, _weightHeavy);
+                       + InventoryOps.WeightPoints(Content, p.Inventory, _weightLight, _weightMedium, _weightHeavy)
+                       + (p.HasBackpack ? InventoryOps.WeightPoints(Content, p.Backpack, _weightLight, _weightMedium, _weightHeavy) : 0);
             float weight = Math.Clamp(1f - StatFor(p, Stat.WeightPenalty, _weightPerPoint * points), _weightFloor, 1f);
             float speed = StatFor(p, Stat.PlayerSpeed, 1f);
             if (Tick < p.BoostUntilTick) speed *= 1f + StatFor(p, Stat.DeliveryBoost, 0f);

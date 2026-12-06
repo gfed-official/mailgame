@@ -306,6 +306,8 @@ namespace PerformativeMail.Client
 
         /// <summary>Enemies of the newest enemy list, by the low 16 bits of their id.</summary>
         public Dictionary<ushort, ClientEnemy> Enemies { get; } = new Dictionary<ushort, ClientEnemy>();
+        /// <summary>Server tick of the newest enemy-list snapshot applied to <see cref="Enemies"/>.</summary>
+        public uint EnemiesTick { get; internal set; }
         /// <summary>Loot bundles on the ground.</summary>
         public Dictionary<uint, ClientLoot> Loot { get; } = new Dictionary<uint, ClientLoot>();
         /// <summary>Death bags lying about, by container id.</summary>
@@ -342,9 +344,17 @@ namespace PerformativeMail.Client
         public InventoryPrediction Prediction { get; }
         public uint HotbarId { get; internal set; }
         public uint InventoryId { get; internal set; }
+        public uint BackpackId { get; internal set; }
+        public bool HasBackpack { get; internal set; }
         /// <summary>The hotbar as the player sees it: confirmed state plus the moves still on their way.</summary>
         public GridContainer Hotbar => Prediction.View(HotbarId)!;
         public GridContainer Inventory => Prediction.View(InventoryId)!;
+        /// <summary>The backpack container as the player sees it (rows 3–4 when <see cref="HasBackpack"/> is true).</summary>
+        public GridContainer? Backpack => BackpackId != 0 ? Prediction.View(BackpackId) : null;
+        /// <summary>The backpack when equipped; null otherwise.</summary>
+        public GridContainer? ActiveBackpack => HasBackpack ? Backpack : null;
+        public bool OwnsContainer(uint containerId) =>
+            containerId == HotbarId || containerId == InventoryId || (HasBackpack && containerId == BackpackId);
         public uint IntakeContainerId { get; internal set; }
         /// <summary>The containers of the map's chests, in the order of <see cref="WorldMap.Chests"/>.</summary>
         public IReadOnlyList<uint> ChestContainerIds { get; internal set; } = Array.Empty<uint>();
@@ -677,6 +687,7 @@ namespace PerformativeMail.Client
             if (!ShopServes) return OpResult.WrongPhase;
             var verdict = ShopRules.Check(def, Global.Shift, IsSpecial(def), ShopOwned.Contains(def) || BoughtThisShift(def));
             if (verdict != OpResult.Ok) return verdict;
+            if (def.Kind == ShopKind.Backpack && HasBackpack) return OpResult.AlreadyOwned;
             verdict = ShopRules.ServiceCheck(def, Global.Phase, Global.Shift, HudText.ShiftCount(this), PostOfficeHp, PostOfficeMaxHp);
             if (verdict != OpResult.Ok) return verdict;
             if (def.Requires != null && !ShopOwned.Contains(def.Requires)) return OpResult.NeedsBlueprint;
@@ -689,7 +700,7 @@ namespace PerformativeMail.Client
             bool hotbarFirst = ShopRules.HotbarFirst(def.Item);
             var first = hotbarFirst ? Hotbar : Inventory;
             var second = hotbarFirst ? Inventory : Hotbar;
-            return ShopRules.Fits(Content, first, second, def.Item, def.Count) ? OpResult.Ok : OpResult.DoesNotFit;
+            return ShopRules.Fits(Content, first, second, def.Item, def.Count, ActiveBackpack) ? OpResult.Ok : OpResult.DoesNotFit;
         }
 
         /// <summary>
@@ -928,7 +939,7 @@ namespace PerformativeMail.Client
             var def = Nodes.Def(node);
             if (def == null || HotbarId == 0) return OpResult.BadRequest;
             if (!HarvestRules.IsOpen(Global.Phase)) return OpResult.WrongPhase;
-            return HarvestRules.Check(Content, def, Nodes.HitsLeft(node), HarvestRules.Held(Content, Hotbar, heldSlot), Hotbar, Inventory);
+            return HarvestRules.Check(Content, def, Nodes.HitsLeft(node), HarvestRules.Held(Content, Hotbar, heldSlot), Hotbar, Inventory, ActiveBackpack);
         }
 
         // --- building by hand (doc 04 §1) ---------------------------------------------------------
@@ -1005,7 +1016,7 @@ namespace PerformativeMail.Client
             if (!BuildRules.IsOpen(Global.Phase)) return OpResult.WrongPhase;
             var verdict = BuildRules.CheckRecipe(recipe, Global.Shift, recipe.Blueprint == null || ShopOwned.Contains(recipe.Blueprint) || Unlimited);
             if (verdict != OpResult.Ok) return verdict;
-            return Unlimited || BuildBlind || BuildRules.HasMaterials(recipe, Hotbar, Inventory, BuildDepot) ? OpResult.Ok : OpResult.MissingMaterials;
+            return Unlimited || BuildBlind || BuildRules.HasMaterials(recipe, Hotbar, Inventory, BuildDepot, ActiveBackpack) ? OpResult.Ok : OpResult.MissingMaterials;
         }
 
         /// <summary>Doc 10 §4.2 Shared Build: the Post Office's depot (the map's chest by it) as this client mirrors it; null without the perk or the mirror.</summary>
@@ -1032,7 +1043,7 @@ namespace PerformativeMail.Client
             var recipe = ruin.Def.Recipe;
             var verdict = BuildRules.CheckRecipe(recipe, Global.Shift, recipe.Blueprint == null || ShopOwned.Contains(recipe.Blueprint) || Unlimited);
             if (verdict != OpResult.Ok) return verdict;
-            return Unlimited || BuildBlind || BuildRules.HasRuinMaterials(ruin.Def, Hotbar, Inventory, BuildDepot) ? OpResult.Ok : OpResult.MissingMaterials;
+            return Unlimited || BuildBlind || BuildRules.HasRuinMaterials(ruin.Def, Hotbar, Inventory, BuildDepot, ActiveBackpack) ? OpResult.Ok : OpResult.MissingMaterials;
         }
 
         /// <summary>The debug world's toggle (design choice 119): every blueprint owned, no materials taken, as on the server.</summary>
@@ -1046,10 +1057,23 @@ namespace PerformativeMail.Client
         {
             var state = RecipeState(recipe);
             if (state != OpResult.Ok && state != OpResult.MissingMaterials) return state;
-            var tile = BuildRules.CheckPlacement(Map, Constructs, recipe.Building, tx, tz, rotation);
+            var def = recipe.Building;
+            var tile = BuildRules.CheckPlacement(Map, Constructs, def, tx, tz, rotation);
             if (tile != OpResult.Ok) return tile;
             if (!BuildRules.InRange(tx, tz, Local.X, Local.Z, Content.Balance.GetFloat("buildRange"))) return OpResult.OutOfRange;
-            var def = recipe.Building;
+            var existing = Constructs.At(tx, tz);
+            if (BuildRules.CanReplaceBelt(def, existing))
+            {
+                if (existing!.Def == def || Unlimited) return OpResult.Ok;
+                var take = new List<(ItemDef Item, int Count)>();
+                var give = new List<(ItemDef Item, int Count)>();
+                BuildRules.ReplaceDelta(def, existing, RefundRatio, take, give);
+                if (!BuildBlind)
+                    foreach (var (item, count) in take)
+                        if (BuildRules.Have(Hotbar, Inventory, item, BuildDepot, ActiveBackpack) < count) return OpResult.MissingMaterials;
+                if (give.Count > 0 && !BuildRules.ItemsFit(Content, give, Inventory, Hotbar)) return OpResult.DoesNotFit;
+                return OpResult.Ok;
+            }
             if (def.IsVehicleDepot && VehicleDepotCount() >= VehicleDepotLimit) return OpResult.DepotLimit;
             // What lies flat is laid under the feet.
             if (def.Solid)
@@ -1085,24 +1109,80 @@ namespace PerformativeMail.Client
         /// line on, so the tiles past what the pockets hold are MissingMaterials. False (no tiles)
         /// for a line that is no row or column, or too long.
         /// </summary>
-        public bool LineStates(RecipeDef recipe, int x0, int z0, int x1, int z1, List<(int Tx, int Tz, OpResult State)> states)
+        public bool LineStates(RecipeDef recipe, int x0, int z0, int x1, int z1, List<(int Tx, int Tz, OpResult State)> states, int rotation = 0)
         {
             states.Clear();
             var tiles = new List<(int, int)>();
             if (!BuildRules.LineTiles(x0, z0, x1, z1, tiles)) return false;
-            int afford = int.MaxValue;
-            if (HotbarId != 0 && !Unlimited && !BuildBlind)
-                foreach (var input in recipe.Inputs)
-                    afford = Math.Min(afford, input.Count <= 0 ? int.MaxValue : BuildRules.Have(Hotbar, Inventory, input.Item, BuildDepot) / input.Count);
-            int spent = 0;
+            bool trackMaterials = HotbarId != 0 && !Unlimited && !BuildBlind;
+            Dictionary<ItemDef, int>? remaining = trackMaterials ? new Dictionary<ItemDef, int>() : null;
+            int HaveLeft(ItemDef item)
+            {
+                if (!remaining!.TryGetValue(item, out int have))
+                    remaining[item] = have = BuildRules.Have(Hotbar, Inventory, item, BuildDepot, ActiveBackpack);
+                return have;
+            }
+            var take = new List<(ItemDef Item, int Count)>();
+            var give = new List<(ItemDef Item, int Count)>();
+            bool stoppedForMaterials = false;
+            var def = recipe.Building;
             foreach (var (tx, tz) in tiles)
             {
-                var state = PlaceState(recipe, tx, tz);
-                if (state == OpResult.Ok && spent >= afford) state = OpResult.MissingMaterials;
-                if (state == OpResult.Ok) spent++;
+                var state = PlaceState(recipe, tx, tz, rotation);
+                if (state == OpResult.MissingMaterials) stoppedForMaterials = true;
+                else if (state == OpResult.Ok && stoppedForMaterials) state = OpResult.MissingMaterials;
+                else if (state == OpResult.Ok && trackMaterials)
+                {
+                    var existing = Constructs.At(tx, tz);
+                    if (BuildRules.CanReplaceBelt(def, existing))
+                    {
+                        BuildRules.ReplaceDelta(def, existing!, RefundRatio, take, give);
+                        foreach (var (item, count) in take)
+                            if (HaveLeft(item) < count) { state = OpResult.MissingMaterials; stoppedForMaterials = true; break; }
+                        if (state == OpResult.Ok)
+                        {
+                            foreach (var (item, count) in take) remaining![item] = HaveLeft(item) - count;
+                            foreach (var (item, count) in give) remaining![item] = HaveLeft(item) + count;
+                        }
+                    }
+                    else
+                    {
+                        foreach (var input in recipe.Inputs)
+                            if (HaveLeft(input.Item) < input.Count) { state = OpResult.MissingMaterials; stoppedForMaterials = true; break; }
+                        if (state == OpResult.Ok)
+                            foreach (var input in recipe.Inputs) remaining![input.Item] = HaveLeft(input.Item) - input.Count;
+                    }
+                }
                 states.Add((tx, tz, state));
             }
             return true;
+        }
+
+        /// <summary>Net materials required across all Ok tiles of a drag line (free belt re-orients add nothing).</summary>
+        public List<(ItemDef Item, int Count)> LineTakeCosts(RecipeDef recipe, IReadOnlyList<(int Tx, int Tz, OpResult State)> line)
+        {
+            var totals = new List<(ItemDef Item, int Count)>();
+            var take = new List<(ItemDef Item, int Count)>();
+            var give = new List<(ItemDef Item, int Count)>();
+            void Add(ItemDef item, int count)
+            {
+                for (int i = 0; i < totals.Count; i++)
+                    if (totals[i].Item == item) { totals[i] = (item, totals[i].Count + count); return; }
+                totals.Add((item, count));
+            }
+            foreach (var (tx, tz, state) in line)
+            {
+                if (state != OpResult.Ok) continue;
+                var existing = Constructs.At(tx, tz);
+                if (BuildRules.CanReplaceBelt(recipe.Building, existing))
+                {
+                    BuildRules.ReplaceDelta(recipe.Building, existing!, RefundRatio, take, give);
+                    foreach (var (item, count) in take) Add(item, count);
+                }
+                else
+                    foreach (var input in recipe.Inputs) Add(input.Item, input.Count);
+            }
+            return totals;
         }
 
         /// <summary>True if a carrier or a raider this client knows of stands on the tile or reaches onto it.</summary>
@@ -1135,7 +1215,7 @@ namespace PerformativeMail.Client
             // A ruin is cleared away for nothing (doc 05 §5).
             if (IsRuin(built)) return OpResult.Ok;
             if (built.ContainerId != 0 && Containers.TryGetValue(built.ContainerId, out var chest) && chest.EntryCount > 0) return OpResult.NotEmpty;
-            return BuildRules.RefundFits(Content, built.Def.Recipe, RefundRatio, built.Hp, Inventory, Hotbar) ? OpResult.Ok : OpResult.DoesNotFit;
+            return BuildRules.RefundFits(Content, built.Def.Recipe, RefundRatio, built.Hp, Inventory, Hotbar, ActiveBackpack) ? OpResult.Ok : OpResult.DoesNotFit;
         }
 
         /// <summary>Solo pause (doc 01 §1): the server's tick, and with it this client's, stands still.</summary>

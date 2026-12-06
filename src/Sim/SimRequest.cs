@@ -53,7 +53,7 @@ namespace PerformativeMail.Sim
         /// <summary>
         /// Prep or Delivery: a line of ContentDb.Buildings[<see cref="SimRequest.DestId"/>] (doc 04
         /// §1.1 drag placement) from (<see cref="SimRequest.X"/>, <see cref="SimRequest.Y"/>) to the
-        /// tile packed in <see cref="SimRequest.ToContainer"/> (x | y &lt;&lt; 8) along a row or a column,
+        /// tile packed in <see cref="SimRequest.ToContainer"/> (x | y &lt;&lt; 16) along a row or a column,
         /// each turned <see cref="SimRequest.Count"/> quarter turns. Every tile is judged by itself.
         /// </summary>
         PlaceLine = 21,
@@ -92,6 +92,8 @@ namespace PerformativeMail.Sim
         SetStamps = 29,
         /// <summary>Lobby or Prep: the carrier's look (doc 10 §8), uniform index | cap index &lt;&lt; 4 in <see cref="SimRequest.Count"/>.</summary>
         SetLook = 30,
+        /// <summary>Doc 09 §2.5/§3.2: take all hand-carryable mail for district <see cref="SimRequest.Count"/> (0 = carrier's current district) from an open external container.</summary>
+        TakeAllDistrict = 31,
     }
 
     /// <summary>What a ping says (doc 09 §2.6: a click, or the wheel's "Deliver here", "Build here", "Danger", "Need materials").</summary>
@@ -143,6 +145,9 @@ namespace PerformativeMail.Sim
 
         public static SimRequest Sort(uint reqId, uint container, SortKey key) =>
             new SimRequest { RequestId = reqId, Kind = RequestKind.Sort, Container = container, SortKey = key };
+
+        public static SimRequest TakeAllDistrict(uint reqId, uint container, int district = 0) =>
+            new SimRequest { RequestId = reqId, Kind = RequestKind.TakeAllDistrict, Container = container, Count = (ushort)district };
 
         public static SimRequest Deliver(uint reqId, uint from, uint entryId, int destId) =>
             new SimRequest { RequestId = reqId, Kind = RequestKind.Deliver, Container = from, EntryId = entryId, DestId = (ushort)destId };
@@ -214,7 +219,7 @@ namespace PerformativeMail.Sim
             new SimRequest
             {
                 RequestId = reqId, Kind = RequestKind.PlaceLine, DestId = (ushort)building, X = (ushort)x0, Y = (ushort)z0,
-                ToContainer = (uint)(x1 & 0xFF) | (uint)(z1 & 0xFF) << 8, Count = (ushort)rotation,
+                ToContainer = (uint)(ushort)x1 | (uint)(ushort)z1 << 16, Count = (ushort)rotation,
             };
 
         public static SimRequest BeltResync(uint reqId, int headX, int headZ) =>

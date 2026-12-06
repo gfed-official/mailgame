@@ -26,12 +26,6 @@ namespace PerformativeMail.Sim.Tests
             return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
         }
 
-        private static void RunUntil(SimWorld world, Func<bool> done, int maxSeconds)
-        {
-            for (int i = 0; i < maxSeconds * Tps && !done(); i++) world.Step();
-            Assert.True(done(), $"still in {world.Run.Phase} of shift {world.Run.Shift} after {maxSeconds} s");
-        }
-
         private void StartDelivery(SimWorld world, Player host)
         {
             if (world.Run.Phase == RunPhase.Lobby) Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
@@ -92,14 +86,14 @@ namespace PerformativeMail.Sim.Tests
             var host = world.AddPlayer("host")!;
             Request(world, host, SimRequest.StartRun(0));
             uint end = world.Run.PhaseEndTick;
-            RunUntil(world, () => world.Tick == end - 1, 61);
+            SimDriver.RunUntil(world, () => world.Tick == end - 1, 61);
             Assert.Equal(RunPhase.Prep, world.Run.Phase);
             Assert.Equal(0, world.Intake.EntryCount);
             world.Step();
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
             Assert.Equal(world.Tick + 240 * Tps, world.Run.PhaseEndTick);
             Assert.Equal(600, world.Run.Quota);
-            RunUntil(world, () => world.Intake.EntryCount > 0, 30);
+            SimDriver.RunUntil(world, () => world.Intake.EntryCount > 0, 30);
         }
 
         [Fact]
@@ -137,7 +131,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.WrongPhase, Deliver(world, p, 100));
             StartDelivery(world, p);
             Assert.Equal(OpResult.Ok, Deliver(world, p, 100));
-            RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 241);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 241);
             Assert.Equal(OpResult.WrongPhase, Deliver(world, p, 100));
             Assert.Equal(100, world.Run.LastSummary!.Earned);
         }
@@ -159,7 +153,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(earned >= quota);
 
             world.Events.Clear();
-            RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 241);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 241);
             var s = world.Events.OfType<ShiftSummaryEvent>().Single().Summary;
             Assert.Same(s, world.Run.LastSummary);
             Assert.Equal(1, s.Shift);
@@ -178,7 +172,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(world.Tick + 20 * Tps, world.Run.PhaseEndTick);
 
             // The surplus stays in the wallet and the next shift starts with its own Prep.
-            RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 21);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 21);
             Assert.Equal(2, world.Run.Shift);
             Assert.Equal(world.Tick + 90 * Tps, world.Run.PhaseEndTick);
             Assert.Equal(QuotaFormula.Quota(world.Content.Balance, 2, 2), world.Run.Quota);
@@ -194,7 +188,7 @@ namespace PerformativeMail.Sim.Tests
             StartDelivery(world, p);
             Assert.Equal(OpResult.Ok, Deliver(world, p, 800));
             Assert.Equal(OpResult.Ok, Deliver(world, p, 100, wrong: true));
-            RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 241);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 241);
             var s = world.Run.LastSummary!;
             Assert.Equal(750, s.Earned);
             Assert.True(s.QuotaMet);
@@ -203,10 +197,10 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(750, world.Economy.Wallet);
 
             // Shift 2: a letter whose deadline was shift 1 pays half and counts as late.
-            RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 21);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 21);
             StartDelivery(world, p);
             Assert.Equal(OpResult.Ok, Deliver(world, p, 400, deadlineShift: 1));
-            RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 271);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 271);
             s = world.Run.LastSummary!;
             Assert.Equal(2, s.Shift);
             Assert.Equal(200, s.Earned);
@@ -222,11 +216,11 @@ namespace PerformativeMail.Sim.Tests
             var guest = world.AddPlayer("guest")!;
             StartDelivery(world, host);
             Assert.Equal(OpResult.Ok, Deliver(world, guest, 120));
-            RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 241);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 241);
             Assert.False(world.Run.LastSummary!.QuotaMet);
 
             world.Events.Clear();
-            RunUntil(world, () => world.Run.Phase == RunPhase.Results, 21);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Results, 21);
             var r = world.Events.OfType<RunResultsEvent>().Single().Results;
             Assert.Equal(RunOutcome.QuotaMissed, r.Outcome);
             Assert.Equal(RunOutcome.QuotaMissed, world.GetGlobalState().Outcome);
@@ -279,9 +273,9 @@ namespace PerformativeMail.Sim.Tests
                 Assert.Equal(QuotaFormula.Quota(world.Content.Balance, shift, 1), quota);
                 Assert.Equal(OpResult.Ok, Deliver(world, p, quota));
                 total += quota + quota / 10;
-                RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 301);
+                SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 301);
                 Assert.True(world.Run.LastSummary!.QuotaMet);
-                RunUntil(world, () => world.Run.Phase != RunPhase.Payday, 21);
+                SimDriver.RunUntil(world, () => world.Run.Phase != RunPhase.Payday, 21);
             }
             Assert.Equal(RunPhase.Results, world.Run.Phase);
             var r = world.Run.Results!;
@@ -319,9 +313,9 @@ namespace PerformativeMail.Sim.Tests
             StartDelivery(world, p);
             Assert.False(world.AcceptsPlayers);
             Deliver(world, p, 600);
-            RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 241);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 241);
             Assert.False(world.AcceptsPlayers);
-            RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 21);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 21);
             Assert.True(world.AcceptsPlayers);
         }
 
@@ -384,7 +378,7 @@ namespace PerformativeMail.Sim.Tests
 
             var first = FirstMinute();
             Assert.NotEmpty(first);
-            RunUntil(world, () => world.Run.Phase == RunPhase.Results, 300);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Results, 300);
             Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.ContinueRun(0)));
             Assert.Equal(first, FirstMinute());
         }
@@ -397,9 +391,9 @@ namespace PerformativeMail.Sim.Tests
             world.Step();
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
             Assert.True(world.AcceptsPlayers);
-            RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 241);
-            RunUntil(world, () => world.Run.Phase == RunPhase.Results, 21);
-            RunUntil(world, () => world.Run.Phase == RunPhase.Delivery, 22);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 241);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Results, 21);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Delivery, 22);
             Assert.Equal(2, world.Run.RunNumber);
             Assert.Equal(1, world.Run.Shift);
         }
@@ -439,7 +433,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(tick + 1, world.Tick);
             Assert.Contains(world.Events.OfType<RequestResultEvent>(), e => e.RequestId == 9001);
             Assert.NotEqual(x, p.Move.X);
-            RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 240);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 240);
         }
 
         [Fact]
@@ -478,7 +472,7 @@ namespace PerformativeMail.Sim.Tests
             world.RemovePlayer(p.Id);
             Assert.False(world.Paused);
             // The abandoned run still times out to the Lobby.
-            RunUntil(world, () => world.Run.Phase == RunPhase.Lobby, 61);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Lobby, 61);
         }
     }
 }

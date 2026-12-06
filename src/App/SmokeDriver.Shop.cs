@@ -159,7 +159,7 @@ namespace PerformativeMail.App
 
                 case 3:
                 {
-                    if (!settled || world.IsBuying(_shopCard) || held + Units(world.Inventory, item) < count) break;
+                    if (!settled || world.IsBuying(_shopCard) || held + Units(world.Inventory, item) + (world.ActiveBackpack is { } bp ? Units(bp, item) : 0) < count) break;
                     Check(server.Economy.Wallet == _shopWallet - price, $"{_shopCard.Name} at {price}: the wallet went from {_shopWallet} to {server.Economy.Wallet}");
                     Check(held == count, $"{held} of the {count} {item.Name} bought are in the hotbar");
                     string line = HudText.ShopBought(world, world.LocalId, _shopCard, price);
@@ -219,7 +219,9 @@ namespace PerformativeMail.App
                     client.Input.HeldSlot = 0;
                     // What the land gave goes over the counter too: the run goes on with nothing but mail in the pockets.
                     _shopGathered = 0;
-                    foreach (uint id in new[] { world.HotbarId, world.InventoryId })
+                    foreach (uint id in new[] { world.HotbarId, world.InventoryId, world.HasBackpack ? world.BackpackId : 0u })
+                    {
+                        if (id == 0) continue;
                         foreach (var e in world.Prediction.View(id)!.Entries.ToArray())
                         {
                             if (e.Stack.Kind != StackKind.Item) continue;
@@ -228,13 +230,14 @@ namespace PerformativeMail.App
                             Check(value > 0 && client.Sell(id, e.EntryId) != 0, $"the open shop took no request to sell {def.Name} x{e.Stack.Count}");
                             _shopGathered += value;
                         }
+                    }
                     NextShopStep();
                     break;
                 }
 
                 case 8:
                 {
-                    if (!settled || Goods(world.Hotbar) + Goods(world.Inventory) != 0) break;
+                    if (!settled || Goods(world.Hotbar) + Goods(world.Inventory) + (world.ActiveBackpack is { } bp ? Goods(bp) : 0) != 0) break;
                     int want = _shopWallet - price + item.SellPrice * (count - 1) + _shopGathered;
                     Check(server.Economy.Wallet == want, $"with {_shopGathered} for what was gathered the wallet is {server.Economy.Wallet}, expected {want}");
                     Check(_shopGathered > 0 == _harvestVisits > 0, $"the counter paid {_shopGathered} for what was gathered on {_harvestVisits} rounds of the nodes");
@@ -333,7 +336,7 @@ namespace PerformativeMail.App
             _session.Interaction.Update(1.0 / 60.0, false, false);
             hud.Refresh();
             bool settled = client.PendingRequestCount == 0 && world.Global.Wallet == server.Economy.Wallet;
-            int held = _paydayCard?.Item == null ? 0 : Units(world.Hotbar, _paydayCard.Item) + Units(world.Inventory, _paydayCard.Item);
+            int held = _paydayCard?.Item == null ? 0 : Units(world.Hotbar, _paydayCard.Item) + Units(world.Inventory, _paydayCard.Item) + (world.ActiveBackpack is { } pbp ? Units(pbp, _paydayCard.Item) : 0);
             if (++_paydayShopFrames > ShopStepFrames)
             {
                 Fail($"shopping at Payday stopped at step {_paydayShopStep}: cards {(world.ShopOpen ? "up" : "down")}, wallet {world.Global.Wallet} (server {server.Economy.Wallet}), "
@@ -374,7 +377,7 @@ namespace PerformativeMail.App
                     if (place < 0) { Fail($"with {HudText.Gold(world.Global.Wallet)} at Payday no card can be bought"); return; }
                     _paydayCard = shelf[place];
                     _paydayWallet = server.Economy.Wallet;
-                    _paydayUnits = Units(world.Hotbar, _paydayCard.Item!) + Units(world.Inventory, _paydayCard.Item!);
+                    _paydayUnits = Units(world.Hotbar, _paydayCard.Item!) + Units(world.Inventory, _paydayCard.Item!) + (world.ActiveBackpack is { } pbp2 ? Units(pbp2, _paydayCard.Item!) : 0);
                     Check(client.PressShopKey(place) && world.IsBuying(_paydayCard), $"key {HudText.CardKey(place)} did not buy {_paydayCard.Name} at Payday ({world.ShopState(_paydayCard)})");
                     NextPaydayShopStep();
                     break;
@@ -388,13 +391,16 @@ namespace PerformativeMail.App
                     Check(server.Economy.Wallet == _paydayWallet - price, $"{card.Name} at {price} at Payday: the wallet went from {_paydayWallet} to {server.Economy.Wallet}");
                     // Back over the counter with it, from out here too: the run goes on as it would have.
                     _paydaySold = 0;
-                    foreach (uint id in new[] { world.HotbarId, world.InventoryId })
+                    foreach (uint id in new[] { world.HotbarId, world.InventoryId, world.HasBackpack ? world.BackpackId : 0u })
+                    {
+                        if (id == 0) continue;
                         foreach (var e in world.Prediction.View(id)!.Entries.ToArray())
                         {
                             if (e.Stack.Kind != StackKind.Item || e.Stack.DefIndex != card.Item!.Index) continue;
                             _paydaySold += ShopRules.SaleValue(card.Item, e.Stack.Count);
                             Check(client.Sell(id, e.EntryId) != 0, $"the open shop took no request to sell {card.Item.Name} at Payday");
                         }
+                    }
                     NextPaydayShopStep();
                     break;
                 }

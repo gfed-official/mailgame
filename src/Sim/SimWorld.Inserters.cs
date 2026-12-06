@@ -63,14 +63,14 @@ namespace PerformativeMail.Sim
 
             // The Intake (doc 04 §2.6: inserters pull from it too): the oldest piece the front takes.
             if (Map.InBounds(bx, bz) && bz * Map.Cols + bx == Belts.IntakeTile)
-                return TakeFromContainer(Intake, c, filter, target, oldestFirst: true, out kind);
+                return TakeFromContainer(Intake, filter, target, oldestFirst: true, out kind);
             // A chest or a depot behind it.
             var behind = Constructs.At(bx, bz);
             // A Small Port's loading face behind it: the boat lying in the bay is unloaded (design choice 175).
             if (behind != null && behind.Def.IsPort && PortLoadingTile(behind) == (bx, bz))
-                return LyingAt(behind) is { } boat && TakeFromContainer(boat.Cargo, c, filter, target, oldestFirst: false, out kind);
+                return LyingAt(behind) is { } boat && TakeFromContainer(boat.Cargo, filter, target, oldestFirst: false, out kind);
             if (behind != null && behind.ContainerId != 0 && GetContainer(behind.ContainerId) is { } box)
-                return TakeFromContainer(box, c, filter, target, oldestFirst: false, out kind);
+                return TakeFromContainer(box, filter, target, oldestFirst: false, out kind);
             // The end of a belt running into it.
             var seg = Belts.EndingAt(c.Tx, c.Tz, c.Facing, c.Def.Reach);
             if (seg == null || !BeltNetwork.FrontWaiting(seg, out var item)) return false;
@@ -142,8 +142,8 @@ namespace PerformativeMail.Sim
             else if (t.Inlet != null) TryLaunch(t.Inlet, mail, dryRun: false);
         }
 
-        /// <summary>One piece out of a container: the first (or, from the Intake, the oldest) its filter and the front take.</summary>
-        private bool TakeFromContainer(GridContainer from, Construct c, MailFilter filter, in InserterTarget target, bool oldestFirst, out ushort kind)
+        /// <summary>One piece out of a container: the lowest-entry-id (or, from the Intake, the oldest) its filter and the front take.</summary>
+        private bool TakeFromContainer(GridContainer from, MailFilter filter, in InserterTarget target, bool oldestFirst, out ushort kind)
         {
             kind = 0;
             GridEntry? pick = null;
@@ -151,16 +151,16 @@ namespace PerformativeMail.Sim
             foreach (var e in from.Entries)
             {
                 if (e.Stack.Kind != StackKind.Mail) continue;
+                if (pick != null && !oldestFirst && e.EntryId >= pick.EntryId) continue;
                 var list = e.Stack.Mail;
                 for (int i = 0; i < list.Count; i++)
                 {
-                    if (pick != null && (!oldestFirst || list[i].Id >= pick.Stack.Mail[index].Id)) continue;
+                    if (pick != null && oldestFirst && list[i].Id >= pick.Stack.Mail[index].Id) continue;
                     if (!Passes(filter, list[i]) || !Takes(target, list[i])) continue;
                     pick = e;
                     index = i;
                     if (!oldestFirst) break;
                 }
-                if (pick != null && !oldestFirst) break;
             }
             if (pick == null) return false;
             var mail = pick.Stack.Mail[index];

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Godot;
 using PerformativeMail.Client;
 using PerformativeMail.Client.InputHandling;
@@ -26,7 +27,7 @@ namespace PerformativeMail.App
 
         private int _invStep, _invFrames, _invGestures;
         private GridContainer _chest = null!;
-        private uint _logId, _fiberId, _stoneId, _chestLogId;
+        private uint _logId, _fiberId, _stoneId, _chestLogId, _takeAllLetterId;
         private uint _predictedHash;
         private Action _chestTick = null!;
         private bool _atChest;
@@ -107,7 +108,7 @@ namespace PerformativeMail.App
             var player = server.GetPlayer(world.LocalId)!;
             var prediction = world.Prediction;
             // The chest is opened and closed as a player does it: through the prompt, with a tap of interact.
-            bool tap = (_invStep == StepOpenChest && _invFrames == 4) || (_invStep == 10 && _invFrames == 0);
+            bool tap = (_invStep == StepOpenChest && _invFrames == 4) || (_invStep == 12 && _invFrames == 0);
             _session.Interaction.Update(delta, false, false, interactTapped: tap);
             _screen.Hud.Refresh();
             var prompt = _session.Interaction.Prompt;
@@ -280,17 +281,52 @@ namespace PerformativeMail.App
                     foreach (char c in FontCheck.MissingGlyphs(panel))
                         if (_missingGlyphs.IndexOf(c) < 0) _missingGlyphs += c;
                     Check(_missingGlyphs.Length == 0, $"the UI font has no glyph for: {_missingGlyphs}");
+                    // Doc 09 §2.5/§3.2: "Take all mail for [current district]" beside the sort controls.
+                    int district = world.Map.DistrictAt(world.Local.X, world.Local.Z);
+                    Check(panel.TakeAllButton.IsVisibleInTree() && panel.TakeAllButton.Text == HudText.TakeAllDistrict(world.Map, district),
+                        $"the Take-all button reads \"{panel.TakeAllButton.Text}\" (visible {panel.TakeAllButton.IsVisibleInTree()})");
+                    var screenNow = GetViewport().GetVisibleRect();
+                    Check(screenNow.Encloses(panel.GetGlobalRect()), $"with Take-all the inventory panel at {panel.GetGlobalRect()} leaves the screen {screenNow}");
                     Shot("chest");
                     Check(prompt.Kind == InteractKind.CloseChest && _screen.Hud.PromptText == "CHEST\n[E] Close",
                         $"with the chest open the prompt is {prompt.Kind} \"{_screen.Hud.PromptText}\"");
+                    // Put a letter for this district into the chest and take it with the Take-all button.
+                    var home = world.Map.Destinations[0];
+                    var letter = new PerformativeMail.Sim.Mail.MailItem
+                    {
+                        Id = 999001, Kind = world.Content.MailKind("letter").Index, Address = home.MailAddress,
+                        Value = (ushort)world.Content.MailKind("letter").BaseValue, SpawnShift = 1, DeadlineShift = 2,
+                    };
+                    Check(server.Give(_chest, ItemStack.OfMail(letter)), "no room in the chest for the take-all letter");
+                    _takeAllLetterId = _chest.Entries.Single(e => e.Stack.Kind == StackKind.Mail).EntryId;
                     NextInventoryStep();
                     break;
 
                 case 10:
+                    if (world.OpenContainer?.Get(_takeAllLetterId) == null) break;
+                    panel.TakeAllButton.EmitSignal(BaseButton.SignalName.Pressed);
+                    Check(panel.LastRequestId != 0, "Take all mail for this district sent nothing");
+                    Check(world.OpenContainer?.Get(_takeAllLetterId) == null, "Take all mail did not predict removing the letter from the chest");
+                    Check(world.Hotbar.Get(_takeAllLetterId) != null || world.Inventory.Get(_takeAllLetterId) != null, "Take all mail did not predict placing the letter in pockets");
+                    _invGestures++;
+                    NextInventoryStep();
+                    break;
+
+                case 11:
+                    if (!InventorySettled(world)) break;
+                    Check(_chest.Get(_takeAllLetterId) == null && (player.Hotbar.Get(_takeAllLetterId) != null || player.Inventory.Get(_takeAllLetterId) != null),
+                        "the server did not take the district mail from the chest");
+                    Check(world.OpenContainer!.ComputeHash() == _chest.ComputeHash() && world.Hotbar.ComputeHash() == player.Hotbar.ComputeHash() && world.Inventory.ComputeHash() == player.Inventory.ComputeHash(),
+                        "after Take-all the containers differ from the server's");
+                    Check(client.ContainerDesyncs == 0, $"{client.ContainerDesyncs} container desyncs after Take-all");
+                    NextInventoryStep();
+                    break;
+
+                case 12:
                     if (world.OpenContainerId != 0 || panel.Visible) break;
                     Check(!panel.Dragging, "a drag outlived the closed panel");
                     client.TickStarting -= _chestTick;
-                    GD.Print($"[smoke] inventory: {_invGestures} gestures (drag + turn, split, click, 2 sorts) shown at once and confirmed, 1 bad drop kept back; "
+                    GD.Print($"[smoke] inventory: {_invGestures} gestures (drag + turn, split, click, 2 sorts, take-all) shown at once and confirmed, 1 bad drop kept back; "
                         + $"{client.ContainerVersionsVerified} container versions verified");
                     StartCombat();
                     break;

@@ -57,12 +57,6 @@ namespace PerformativeMail.Sim.Tests
             return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
         }
 
-        private static void RunUntil(SimWorld world, Func<bool> done, int maxSeconds)
-        {
-            for (int i = 0; i < maxSeconds * Tps && !done(); i++) world.Step();
-            Assert.True(done(), $"still in {world.Run.Phase} of shift {world.Run.Shift} after {maxSeconds} s");
-        }
-
         /// <summary>The real content with these files in place of its own.</summary>
         private static MemoryContentSource Source(string? shop = null, Func<string, string>? map = null)
         {
@@ -123,7 +117,7 @@ namespace PerformativeMail.Sim.Tests
             SimDriver.StepTicks(world, 15);
             var entry = carrier.Hotbar.Entries.Single(e => e.Stack.Kind == StackKind.Mail);
             Assert.Equal(OpResult.Ok, Request(world, carrier, SimRequest.Deliver(0, carrier.Hotbar.Id, entry.EntryId, home.Id)));
-            RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 310);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 310);
         }
 
         private OpResult Buy(SimWorld world, Player p, string id, ContentDb? content = null) =>
@@ -158,7 +152,7 @@ namespace PerformativeMail.Sim.Tests
         {
             // The tools came with harvesting (HarvestTests); they are never a special, so the roll is as it was; so is the Repair Hammer (RepairTests).
             // So did the Fortify blueprint with building (FortifyTests), the Shovel with the beach and the Bike (VehicleTests).
-            Assert.Equal(new[] { "bandage_x3", "plank_x20", "rope_x10", "glass_x10", "iron_ingot_x10", "oil_can_x3", "first_aid_kit", "axe", "pickaxe", "shovel", "repair_hammer", "slingshot", "bike", "bp_defense", "bp_fast_belts", "bp_sorting", "bp_truck", "mail_truck", "bp_rowboat", "rowboat", "bp_motorboat", "motorboat", "bp_oil", "bp_pipes", "bp_turret", "forecast", "po_repair" },
+            Assert.Equal(new[] { "bandage_x3", "plank_x20", "rope_x10", "glass_x10", "iron_ingot_x10", "oil_can_x3", "first_aid_kit", "axe", "pickaxe", "shovel", "repair_hammer", "slingshot", "bike", "bp_defense", "bp_fast_belts", "bp_sorting", "bp_truck", "mail_truck", "bp_rowboat", "rowboat", "bp_motorboat", "motorboat", "bp_oil", "bp_pipes", "bp_turret", "forecast", "po_repair", "backpack" },
                 Db.ShopItems.Select(s => s.Id).ToArray());
             for (int i = 0; i < Db.ShopItems.Count; i++) Assert.Equal(i, Db.ShopItems[i].Index);
 
@@ -391,7 +385,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(before + Db.Item("plank").SellPrice * 5, world.Economy.Wallet);
 
             // The next Prep the counter is a counter again.
-            RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 120);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 120);
             world.Economy.AddLoot(500);
             Assert.Equal(OpResult.OutOfRange, Buy(world, host, "bandage_x3"));
         }
@@ -447,7 +441,7 @@ namespace PerformativeMail.Sim.Tests
             ToTheCounter(world, host);
             // The Payday is still the first shift's.
             Assert.Equal(OpResult.ShopLocked, Buy(world, host, "oil_can_x3"));
-            RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 21);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 21);
             Assert.Equal(2, world.Run.Shift);
             ToTheCounter(world, host);
             Assert.Equal(OpResult.Ok, Buy(world, host, "oil_can_x3"));
@@ -493,7 +487,7 @@ namespace PerformativeMail.Sim.Tests
             var offers = new System.Collections.Generic.List<string[]> { first };
             for (int shift = 2; shift <= 4; shift++)
             {
-                RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 21);
+                SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 21);
                 Assert.Equal(shift, world.Run.Shift);
                 // One offer a shift, and it says whose it is.
                 Assert.Equal(Enumerable.Range(1, shift), world.Events.OfType<ShopOfferEvent>().Select(o => (int)o.Shift));
@@ -555,7 +549,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
             Assert.Equal(OpResult.Ok, Request(world, guest, SimRequest.SetReady(0, true)));
             // Nothing is delivered: the quota is missed and the run is over.
-            RunUntil(world, () => world.Run.Phase == RunPhase.Results, 310);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Results, 310);
             Assert.True(world.OwnsBlueprint("bp_defense"));
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.ContinueRun(0)));
             Assert.Equal(RunPhase.Lobby, world.Run.Phase);
@@ -580,7 +574,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.Ok, Buy(world, host, "bp_defense", content));
 
             IntoPayday(world, host);
-            RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 21);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 21);
             Assert.Empty(world.ShopSpecials);
             var second = world.Events.OfType<ShopOfferEvent>().Last();
             Assert.Equal(2, second.Shift);
