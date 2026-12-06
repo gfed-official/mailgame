@@ -234,9 +234,9 @@ namespace PerformativeMail.Sim
             if (!player.WasWithin(v.X, v.Z, _serverInteractRange + v.Def.BodyOffset, _rewindTicks)) return OpResult.OutOfRange;
             if (v.Fuel + v.Def.FuelSecondsPerCan > v.Def.TankSeconds + 0.5f) return OpResult.TankFull;
             var can = Content.Item("oil_can");
-            foreach (var pocket in new[] { player.Hotbar, player.Inventory })
+            foreach (var pocket in new[] { player.Hotbar, player.Inventory, player.ActiveBackpack })
             {
-                if (!TakeOne(pocket, can.Index)) continue;
+                if (pocket == null || !TakeOne(pocket, can.Index)) continue;
                 CommitContainer(pocket.Id);
                 v.Fuel = MathF.Min(v.Def.TankSeconds, v.Fuel + v.Def.FuelSecondsPerCan);
                 if (GetPlayer(v.Rider) is { } skipper) skipper.Move.Becalmed = false;

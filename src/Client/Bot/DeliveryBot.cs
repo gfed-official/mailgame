@@ -128,12 +128,13 @@ namespace PerformativeMail.Client.Bot
                     var from = world.Hotbar;
                     var stray = Undeliverable(world, from);
                     if (stray == null) stray = Undeliverable(world, from = world.Inventory);
+                    if (stray == null && world.ActiveBackpack is { } strayBp) stray = Undeliverable(world, from = strayBp);
                     if (stray != null)
                     {
                         _awaiting = _client.QuickMove(from.Id, stray.EntryId);
                         break;
                     }
-                    int carried = world.Hotbar.EntryCount + world.Inventory.EntryCount;
+                    int carried = world.Hotbar.EntryCount + world.Inventory.EntryCount + (world.ActiveBackpack?.EntryCount ?? 0);
                     var next = carried < MaxStacksPerTrip ? FirstEntry(intake, _skip) : null;
                     if (next == null)
                     {
@@ -159,6 +160,7 @@ namespace PerformativeMail.Client.Bot
                     var entry = FirstDeliverable(world, world.Hotbar);
                     var container = world.Hotbar;
                     if (entry == null) { entry = FirstDeliverable(world, world.Inventory); container = world.Inventory; }
+                    if (entry == null && world.ActiveBackpack is { } bp) { entry = FirstDeliverable(world, bp); container = bp; }
                     if (entry == null) { _step = Step.ToIntake; _hasPath = false; break; }
                     var dest = world.Map.FindDestination(entry.Stack.Address);
                     _targetIsWrong = MisdeliverEvery > 0 && ++_stackCounter % MisdeliverEvery == 0;

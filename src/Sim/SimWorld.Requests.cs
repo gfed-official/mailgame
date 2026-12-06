@@ -15,7 +15,7 @@ namespace PerformativeMail.Sim
         private const float RequestsPerTick = 2f;
         private const float RequestBurst = 60f;
 
-        private readonly List<GridContainer> _quickTargets = new List<GridContainer>(2);
+        private readonly List<GridContainer> _quickTargets = new List<GridContainer>(3);
 
         private void ApplyRequests()
         {
@@ -88,7 +88,7 @@ namespace PerformativeMail.Sim
         private OpResult OpenContainer(Player player, uint containerId)
         {
             if (!_containers.TryGetValue(containerId, out var info)) return OpResult.UnknownContainer;
-            if (!info.Owner.IsNone) return info.Owner == player.Id ? OpResult.Ok : OpResult.NotAllowed;
+            if (!info.Owner.IsNone) return info.Owner == player.Id ? (player.Owns(info.Container) ? OpResult.Ok : OpResult.NotOpen) : OpResult.NotAllowed;
             if (!InRange(player, info)) return OpResult.OutOfRange;
             if (player.OpenContainer == containerId) return OpResult.Ok;
             CloseExternal(player, notify: true);
@@ -107,7 +107,7 @@ namespace PerformativeMail.Sim
             container = null!;
             if (!_containers.TryGetValue(containerId, out var info)) return OpResult.UnknownContainer;
             container = info.Container;
-            if (info.Owner == player.Id) return OpResult.Ok;
+            if (info.Owner == player.Id) return player.Owns(container) ? OpResult.Ok : OpResult.NotOpen;
             if (!info.Owner.IsNone || player.OpenContainer != containerId) return OpResult.NotOpen;
             return InRange(player, info) ? OpResult.Ok : OpResult.OutOfRange;
         }
@@ -130,8 +130,8 @@ namespace PerformativeMail.Sim
             var access = Access(player, r.Container, out var from);
             if (access != OpResult.Ok) return access;
 
-            // "To the other panel": body → the open external container, or between hotbar and
-            // inventory when nothing is open; external → hotbar first, then inventory.
+            // "To the other panel": body → the open external container, or between pockets when
+            // nothing is open; external → hotbar first, then inventory, then backpack (if equipped).
             _quickTargets.Clear();
             if (player.Owns(from))
             {
@@ -141,12 +141,27 @@ namespace PerformativeMail.Sim
                     if (access != OpResult.Ok) return access;
                     _quickTargets.Add(external);
                 }
-                else _quickTargets.Add(ReferenceEquals(from, player.Hotbar) ? player.Inventory : player.Hotbar);
+                else if (ReferenceEquals(from, player.Hotbar))
+                {
+                    _quickTargets.Add(player.Inventory);
+                    if (player.HasBackpack) _quickTargets.Add(player.Backpack);
+                }
+                else if (ReferenceEquals(from, player.Inventory))
+                {
+                    _quickTargets.Add(player.Hotbar);
+                    if (player.HasBackpack) _quickTargets.Add(player.Backpack);
+                }
+                else
+                {
+                    _quickTargets.Add(player.Hotbar);
+                    _quickTargets.Add(player.Inventory);
+                }
             }
             else
             {
                 _quickTargets.Add(player.Hotbar);
                 _quickTargets.Add(player.Inventory);
+                if (player.HasBackpack) _quickTargets.Add(player.Backpack);
             }
 
             var result = InventoryOps.QuickMove(Content, from, r.EntryId, _quickTargets);
@@ -182,7 +197,7 @@ namespace PerformativeMail.Sim
             var dest = Map.GetDestination(r.DestId);
             if (dest == null) return OpResult.UnknownDestination;
             if (!_containers.TryGetValue(r.Container, out var info)) return OpResult.UnknownContainer;
-            if (info.Owner != player.Id) return OpResult.NotOpen;
+            if (info.Owner != player.Id || !player.Owns(info.Container)) return OpResult.NotOpen;
             var entry = info.Container.Get(r.EntryId);
             if (entry == null) return OpResult.UnknownEntry;
             if (entry.Stack.Kind != StackKind.Mail) return OpResult.NotMail;

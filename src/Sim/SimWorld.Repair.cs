@@ -87,7 +87,7 @@ namespace PerformativeMail.Sim
 
         /// <summary>Whether what was paid before, and a unit more out of the pockets if need be, covers <paramref name="part"/> of a unit.</summary>
         private static bool CanPay(Player p, ItemDef item, float part) =>
-            p.RepairPaid.TryGetValue(item.Index, out float paid) && paid >= part - 1e-4f || BuildRules.Have(p.Hotbar, p.Inventory, item) > 0;
+            p.RepairPaid.TryGetValue(item.Index, out float paid) && paid >= part - 1e-4f || BuildRules.Have(p.Hotbar, p.Inventory, item, backpack: p.ActiveBackpack) > 0;
 
         private void Pay(Player p, ItemDef item, float part)
         {
@@ -96,6 +96,7 @@ namespace PerformativeMail.Sim
             {
                 TakeMaterials(p, item, 1);
                 CommitContainer(p.Inventory.Id);
+                if (p.HasBackpack) CommitContainer(p.Backpack.Id);
                 CommitContainer(p.Hotbar.Id);
                 paid += 1f;
             }

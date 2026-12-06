@@ -35,6 +35,7 @@ namespace PerformativeMail.Client.UI
         private ItemList _manifest = null!;
         private VBoxContainer _externalSide = null!;
         private HBoxContainer _externalSort = null!;
+        private VBoxContainer _backpackSection = null!;
         private Label _hint = null!, _tally = null!;
         /// <summary>The head line of the shift's tallies, empty between runs.</summary>
         public string TallyText => _tally.Visible ? _tally.Text : "";
@@ -61,6 +62,8 @@ namespace PerformativeMail.Client.UI
 
         public GridView HotbarGrid { get; private set; } = null!;
         public GridView InventoryGrid { get; private set; } = null!;
+        /// <summary>The equipped backpack (rows 3–4, below the divider row); hidden when no backpack is equipped.</summary>
+        public GridView BackpackGrid { get; private set; } = null!;
         /// <summary>The open container when it is shown as a grid (a chest); hidden for the Intake's manifest.</summary>
         public GridView ExternalGrid { get; private set; } = null!;
         /// <summary>The cards of the shop, on the right while the local player stands at the counter with them up.</summary>
@@ -101,14 +104,17 @@ namespace PerformativeMail.Client.UI
             GrowVertical = GrowDirection.Both;
 
             var margin = new MarginContainer();
-            foreach (string side in new[] { "margin_left", "margin_right", "margin_top", "margin_bottom" })
-                margin.AddThemeConstantOverride(side, 14);
+            margin.AddThemeConstantOverride("margin_left", 14);
+            margin.AddThemeConstantOverride("margin_right", 14);
+            margin.AddThemeConstantOverride("margin_top", 10);
+            margin.AddThemeConstantOverride("margin_bottom", 10);
             AddChild(margin);
             var columns = new HBoxContainer();
             columns.AddThemeConstantOverride("separation", 24);
             margin.AddChild(columns);
 
             var own = new VBoxContainer();
+            own.AddThemeConstantOverride("separation", 3);
             columns.AddChild(own);
             // The shift's tallies, off the HUD's corner (UI polish plan item 4).
             _tally = new Label { Name = "Tally", Modulate = HintColour };
@@ -125,6 +131,26 @@ namespace PerformativeMail.Client.UI
             inventoryRow.MoveChild(inventoryTitle, 0);
             own.AddChild(inventoryRow);
             own.AddChild(InventoryGrid);
+            // Doc 03 §3.1, doc 09 §2.5: divider row separating base inventory (and Big Pockets rows) from
+            // the equipped backpack below it (ADR-0018: filled bar, no DrawLine).
+            _backpackSection = new VBoxContainer { Name = "BackpackSection", Visible = false };
+            _backpackSection.AddThemeConstantOverride("separation", 3);
+            var divider = new ColorRect
+            {
+                Name = "BackpackDivider",
+                Color = new Color(0.84f, 0.74f, 0.56f, 0.55f),
+                CustomMinimumSize = new Vector2(8 * GridView.Cell, 2f),
+                MouseFilter = MouseFilterEnum.Ignore,
+            };
+            _backpackSection.AddChild(divider);
+            BackpackGrid = MakeGrid("BackpackGrid", world => world.ActiveBackpack);
+            var backpackRow = MakeSortRow("BackpackSort", BackpackGrid);
+            var backpackTitle = new Label { Text = "Backpack", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            backpackRow.AddChild(backpackTitle);
+            backpackRow.MoveChild(backpackTitle, 0);
+            _backpackSection.AddChild(backpackRow);
+            _backpackSection.AddChild(BackpackGrid);
+            own.AddChild(_backpackSection);
             _hint = new Label
             {
                 Modulate = HintColour,
@@ -368,7 +394,12 @@ namespace PerformativeMail.Client.UI
         {
             if (result == OpResult.Ok || !Visible) return;
             if (InventoryPrediction.Predicts(request.Kind)) Notice(HudText.MoveRefused(result));
-            else if (request.Kind == RequestKind.Buy || request.Kind == RequestKind.Sell) Notice(HudText.ShopRefused(result));
+            else if (request.Kind == RequestKind.Buy || request.Kind == RequestKind.Sell)
+            {
+                var def = request.Kind == RequestKind.Buy && _client.World is { } w && request.Count < w.Content.ShopItems.Count
+                    ? w.Content.ShopItems[request.Count] : null;
+                Notice(HudText.ShopRefused(result, def));
+            }
         }
 
         public override void _Process(double delta)
@@ -382,14 +413,16 @@ namespace PerformativeMail.Client.UI
                 _noticeLeft = 0;
                 return;
             }
-            // The dragged stack can vanish under the cursor: delivered, taken by someone else, its container shut.
-            if (_drag.Active && _drag.Entry == null) PointerCancel();
+            // The dragged stack can vanish under the cursor: delivered, taken by someone else, its container shut, or backpack unequipped.
+            if (_drag.Active && (_drag.Entry == null || (!world.OwnsContainer(_drag.FromContainer) && _drag.FromContainer != world.OpenContainerId)))
+                PointerCancel();
             if (_drag.Active)
             {
                 Aim(world);
                 _overlay.QueueRedraw();
             }
 
+            _backpackSection.Visible = world.HasBackpack;
             var external = world.OpenContainer;
             bool manifest = external != null && external.Def.View == ManifestView;
             _externalSide.Visible = external != null;

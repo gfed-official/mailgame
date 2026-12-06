@@ -18,12 +18,13 @@ namespace PerformativeMail.Sim.Run
         public static ItemDef? Held(ContentDb content, GridContainer hotbar, int slot) =>
             HarvestRules.Held(content, hotbar, slot) is { Shoots: true, Ammo: not null } held ? held : null;
 
-        /// <summary>Units of <paramref name="ammo"/> in the hotbar and the inventory together.</summary>
-        public static int Ammo(ItemDef ammo, GridContainer hotbar, GridContainer inventory) => Count(hotbar, ammo) + Count(inventory, ammo);
+        /// <summary>Units of <paramref name="ammo"/> in the carried pockets together.</summary>
+        public static int Ammo(ItemDef ammo, GridContainer hotbar, GridContainer inventory, GridContainer? backpack = null) =>
+            Count(hotbar, ammo) + Count(inventory, ammo) + (backpack == null ? 0 : Count(backpack, ammo));
 
         /// <summary>The shots there are: those still in the pouch, and five for every Stone carried.</summary>
-        public static int Shots(ItemDef sling, int loaded, GridContainer hotbar, GridContainer inventory) =>
-            loaded + sling.ShotsPerAmmo * Ammo(sling.Ammo!, hotbar, inventory);
+        public static int Shots(ItemDef sling, int loaded, GridContainer hotbar, GridContainer inventory, GridContainer? backpack = null) =>
+            loaded + sling.ShotsPerAmmo * Ammo(sling.Ammo!, hotbar, inventory, backpack);
 
         /// <summary>
         /// Where along a shot from (<paramref name="x"/>, <paramref name="z"/>) heading (<paramref name="fx"/>,

@@ -22,7 +22,7 @@ namespace PerformativeMail.Client
         private readonly ClientWorld _world;
         private readonly List<SimRequest> _pending = new List<SimRequest>();
         private readonly Dictionary<uint, GridContainer> _views = new Dictionary<uint, GridContainer>();
-        private readonly List<GridContainer> _targets = new List<GridContainer>(2);
+        private readonly List<GridContainer> _targets = new List<GridContainer>(3);
         private bool _stale;
 
         /// <summary>Changes whenever a view may show something else than before: a redraw key for the UI.</summary>
@@ -98,7 +98,7 @@ namespace PerformativeMail.Client
         private GridContainer? Scratch(uint containerId)
         {
             if (_views.TryGetValue(containerId, out var view)) return view;
-            if (containerId != _world.HotbarId && containerId != _world.InventoryId && containerId != _world.OpenContainerId) return null;
+            if (!_world.OwnsContainer(containerId) && containerId != _world.OpenContainerId) return null;
             if (!_world.Containers.TryGetValue(containerId, out var confirmed)) return null;
             view = confirmed.Clone();
             _views[containerId] = view;
@@ -125,14 +125,29 @@ namespace PerformativeMail.Client
                 case RequestKind.QuickMove:
                 {
                     _targets.Clear();
-                    bool own = r.Container == _world.HotbarId || r.Container == _world.InventoryId;
+                    bool own = _world.OwnsContainer(r.Container);
                     if (!own)
                     {
                         Add(_targets, Scratch(_world.HotbarId));
                         Add(_targets, Scratch(_world.InventoryId));
+                        if (_world.HasBackpack) Add(_targets, Scratch(_world.BackpackId));
                     }
                     else if (_world.OpenContainerId != 0) Add(_targets, Scratch(_world.OpenContainerId));
-                    else Add(_targets, Scratch(r.Container == _world.HotbarId ? _world.InventoryId : _world.HotbarId));
+                    else if (r.Container == _world.HotbarId)
+                    {
+                        Add(_targets, Scratch(_world.InventoryId));
+                        if (_world.HasBackpack) Add(_targets, Scratch(_world.BackpackId));
+                    }
+                    else if (r.Container == _world.InventoryId)
+                    {
+                        Add(_targets, Scratch(_world.HotbarId));
+                        if (_world.HasBackpack) Add(_targets, Scratch(_world.BackpackId));
+                    }
+                    else
+                    {
+                        Add(_targets, Scratch(_world.HotbarId));
+                        Add(_targets, Scratch(_world.InventoryId));
+                    }
                     InventoryOps.QuickMove(_content, from, r.EntryId, _targets);
                     break;
                 }

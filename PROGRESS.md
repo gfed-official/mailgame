@@ -3798,6 +3798,80 @@ determinism (replay and 32 golden map hashes), look, and every harness CLI flag 
   abstractions (`ClientWorld` `PoseRing`, `NetConditioner` `DelayQueue`) were reverted because they were net-neutral or
   net-longer.
 
+### 13. Spec gaps batch 1 (Gemini 4 Neon): backpack and take-all
+
+Design decisions recorded before implementation (no Accepted ADR contradicted; no ADR amendment required).
+
+#### Story 1: Backpack (`03 §3.1`, `09 §2.5`, `10 §1.2 / §3`)
+
+- **Model**: each `Player` owns a dedicated `GridContainer Backpack` (`def = "backpack"`, `8×2`, `handCarried: true` from
+  `content/items/containers.json`) alongside `Hotbar` (`8×1`) and `Inventory` (`8×2`), gated by `bool HasBackpack`. The
+  container id is allocated at `AddPlayer` and sent in `WelcomeMsg` (along with `HasBackpack`), so client and server
+  always agree on its id without ambiguity against external containers; `Access()` and all pocket operations ignore or
+  refuse `Backpack` with `OpResult.NotOpen` while `!HasBackpack`.
+- **Stacking with Big Pockets (`big_pockets`, `+1` `InventoryRows`, `maxStacks: 2`)**:
+  - `player_inventory` keeps `ExtraRows` (`0 / 1 / 2` → 2 / 3 / 4 rows). `backpack` adds 2 rows below it when equipped.
+  - Combined carried inventory rows (excluding the 1×8 hotbar): **2 / 3 / 4 rows** without a backpack, **4 / 5 / 6
+    rows** (32 / 40 / 48 cells + 7 hotbar cells) with a backpack.
+  - **Divider placement**: `InventoryPanel` draws Hotbar → Inventory (with its sort buttons) → a horizontal divider row
+    (thin filled bar per ADR-0018, `"Backpack"` label, and Backpack's own Sort by address / Sort by size buttons) →
+    `BackpackGrid` (2×8), shown only when `HasBackpack`. At 0 Big Pockets, Inventory is rows 1–2, divider, Backpack is
+    rows 3–4 (matching `03 §3.1` and `09 §2.5`). Taking Big Pockets expands Inventory above the divider (rows 1–3 or
+    1–4) while Backpack remains below the divider (rows 4–5 or 5–6), so existing items never shift coordinates or cross
+    the divider.
+- **Starting kits vs. shop (spec tension)**: `03 §4.4` and `06 §6` give every starting kit (including Prep joiners) a
+  backpack, while `10 §3` lists Backpack in the shop (`150 g`, shift 1, `"For late joiners"`). Resolution: all starting
+  kits (`land`, `sea`, `pipes` in `content/kits/kits.json`) set `"backpack": true` and equip the backpack in
+  `GivePersonalKit`; AND `content/shop/shop.json` adds a `backpack` entry (`kind: "backpack"`, `price: 150`,
+  `fromShift: 1`, `slot: "fixed"`, Tools section, appended at the end of `shop.json` so existing shop hotkeys 1–12 and
+  specials RNG are undisturbed). Buying equips the backpack directly without needing free grid cells (`10 §1.2`
+  `"equipped, not in grid"`); buying when already equipped returns `OpResult.AlreadyOwned` (tile tagged `"EQUIPPED"`).
+  This covers runs with `StartingKits = false`, kits without a backpack, or a carrier who lost/unequipped theirs.
+- **Losing / dropping a backpack (`UnequipBackpack`)**: knockdown/respawn does **not** strip the backpack (the "lootable
+  backpack" of `01 §2.2` is the Death Bag of carried items). If a backpack is unequipped/lost via
+  `SimWorld.UnequipBackpack(player, dropOverflow: true)`, its entries (sorted by `EntryId`, ADR-0006) are moved via
+  `AutoPlace` into `Inventory` then `Hotbar`; any remaining overflow is dropped into a lootable death bag at the
+  player's feet (mail is never lost, `03 §3.3`). On `ReturnToLobby`, the backpack is cleared and unequipped.
+- **Death bag**: `DropBag` collects Hotbar (unless `keepHotbar`), Inventory, and Backpack (when equipped), sizing the
+  `death_bag` container (`8×4` base + `ExtraRows`) to `hotbar.Rows + inventory.Rows + (hasBackpack ? backpack.Rows : 0)`
+  (up to 7 rows with Big Pockets ×2 + Backpack): row 0 = Hotbar, rows `1..inv.Rows` = Inventory, rows
+  `1+inv.Rows..` = Backpack. On 30 s despawn (`ReturnBag`), mail returns to PO Intake and non-mail returns to
+  Hotbar/Inventory/Backpack.
+- **120 s rejoin grace (`SimWorld.Away`)**: while disconnected within the 120 s grace, `HasBackpack` and `Backpack`
+  contents stay on the frozen player; reconnecting within 120 s restores both via `WelcomeMsg`; if the grace expires,
+  `DropBag` drops Hotbar + Inventory + Backpack into an unclaimed bag before `RemovePlayer` removes all three containers.
+- **Carried-pocket integration**: Backpack contents count toward carrier weight (`RecomputeWeight`), quick-move (external
+  → Hotbar/Inventory/Backpack; own with no external open: Hotbar → Inventory/Backpack, Inventory → Hotbar/Backpack,
+  Backpack → Hotbar/Inventory), drag/drop, sort, `[F]` deliver-all, shop buy/sell/use, build/repair/ruin/harvest,
+  slingshot/cannon ammo, and vehicle refuel.
+- **Wire / protocol**: `WelcomeMsg` carries `HasBackpack` + `Backpack` `ContainerState`; new `BackpackChangedEvent`
+  (`EventType.BackpackChanged = 75`) signals equip/unequip; `Protocol.Schema` bumped (`m5.3`).
+
+#### Story 3: "Take all mail for this district" (`09 §2.5 / §3.2`)
+
+- **UI placement**: `"Take all mail for [district]"` sits in `_externalSort` directly beside `"Sort by address"` and
+  `"Sort by size"` on external grid containers (Chest, Depot, Vehicles, Death Bag) and is also shown on the Post Office
+  Intake manifest view (where the two sort buttons stay hidden per choice 43).
+- **Current district resolution (`WorldMap.DistrictAt(x, z)`)**: Post Office yard and open grass tiles have
+  `TileDistrict == 0`. `DistrictAt` returns `TileDistrict[tz * Cols + tx]` when non-zero, otherwise falls back to the
+  nearest `StreetDef` rectangle's district (deterministic tie-break by lowest district id, then `Districts[0].Id`). Both
+  server and UI call `WorldMap.DistrictAt`, so standing at the PO Intake or yard chest resolves to District 1 ("Post
+  Office District") and standing in District 2–5 resolves to that district.
+- **Server-authoritative op & capacity / reason model**: new `RequestKind.TakeAllDistrict = 31`
+  (`SimRequest.TakeAllDistrict(reqId, container, district)` using `Container` and `Count`, keeping `RequestMsg` at 28 B;
+  `Protocol.Schema` bumped to `m5.4`). Server checks `!player.Dead` (`OpResult.Dead`), `Access(player, container)`
+  (`UnknownContainer`/`NotOpen`/`OutOfRange`), external-only (`!player.Owns(from)`, else `OpResult.NotAllowed`), and
+  validates `district` against `Map.Districts` (defaulting `0` to `Map.DistrictAt(player.Move.X, player.Move.Z)`, else
+  `OpResult.BadRequest`). `InventoryOps.TakeAllForDistrict` scans matching mail (`Kind == Mail && Address.District ==
+  district`) in deterministic `EntryId` order (ADR-0006), skips non-hand-carryable mail (e.g. Cargo), and transfers into
+  `[Hotbar, Inventory, (Backpack if equipped)]` via `QuickMove` (stack merges first across targets, then placement;
+  supports partial merge when pockets fill). If at least 1 unit moves — including partial takes when full — touched
+  containers commit and the reply is `OpResult.Ok` (ADR-0009); if nothing moves, nothing is mutated and the reply is
+  `OpResult.NotMail` (no mail for that district in the container), `OpResult.NotAllowed` (only non-carryable mail
+  matched), or `OpResult.DoesNotFit` (pockets full).
+- **Client prediction**: `InventoryPrediction` replays `InventoryOps.TakeAllForDistrict` on scratch views so the taken
+  mail appears immediately at 60 % opacity and snaps back cleanly on refusal.
+
 ## How to build and check
 
 See "Commands" at the bottom (filled in as the tooling lands).
@@ -5726,6 +5800,23 @@ See "Commands" at the bottom (filled in as the tooling lands).
     bytes (no protocol bump). `InputsMsg` and `SnapshotMsg` stay hand-written (their deltas and implied fields). A
     count read is checked against what is left of the message for every two-byte list now (it threw a little later
     on such a malformed packet before; the packet is dropped either way).
+
+206. **Backpack and Big Pockets (`03 §3.1`, `09 §2.5`, `10 §1.2/§3`).** Backpack is a dedicated `8×2` `GridContainer`
+    (`backpack`) on `Player`, gated by `HasBackpack`, shown below a divider row under `Inventory` in `InventoryPanel`.
+    Big Pockets still adds +1/+2 `ExtraRows` to `player_inventory` above the divider (total carried rows: 2–4 without
+    pack, 4–6 with pack), so items never cross the divider or shift coordinates. All starting kits equip a backpack
+    (`"backpack": true` in `kits.json`), and the shop sells one (`150 g`, shift 1, `ShopKind.Backpack`, equips directly
+    without grid space, `AlreadyOwned` if equipped) for carriers without one (resolving the `03 §4.4`/`06 §6` vs
+    `10 §3` "late joiners" tension). Knockdown keeps the backpack equipped and drops Hotbar + Inventory + Backpack into
+    a dynamically sized `death_bag` (up to 7 rows); 120 s rejoin grace keeps `HasBackpack` and contents; explicit
+    unequip spills overflow to a lootable bag (never losing mail). Protocol bumped to `m5.3`.
+
+207. **"Take all mail for this district" (`09 §2.5`, `§3.2`).** Added `RequestKind.TakeAllDistrict = 31` (`m5.4`) and
+    the button next to Sort by address / Sort by size on external containers (and above the Intake manifest). Both ends
+    resolve the carrier's current district via `WorldMap.DistrictAt(x, z)` (tile district, falling back to nearest
+    street's district with lowest-id tie-break so the PO yard resolves to District 1). Transfers matching hand-carryable
+    mail in `EntryId` order into Hotbar → Inventory → Backpack (partial take returns `Ok`; zero-move returns `NotMail`,
+    `NotAllowed`, or `DoesNotFit`), with optimistic client prediction.
 
 ## Commands
 
