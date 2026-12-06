@@ -56,9 +56,13 @@ namespace PerformativeMail.Sim
             if (!Settings.StartingKits || p.KitGiven) return;
             p.KitGiven = true;
             var kit = p.Kit ?? Content.DefaultKit;
-            // Into the inventory (doc 03 §4.4), the hotbar if the inventory has no room.
+            if (kit.Backpack) EquipBackpack(p);
+            // Into the inventory (doc 03 §4.4), then backpack if equipped, then hotbar if full.
             foreach (var s in kit.Personal)
-                if (!Give(p.Inventory, ItemStack.OfItem(s.Item, s.Count))) Give(p.Hotbar, ItemStack.OfItem(s.Item, s.Count));
+            {
+                var stack = ItemStack.OfItem(s.Item, s.Count);
+                if (!Give(p.Inventory, stack) && !(p.HasBackpack && Give(p.Backpack, stack))) Give(p.Hotbar, stack);
+            }
             Events.Add(new KitGivenEvent { Player = p.Id, Kit = kit.Index, Team = false });
         }
 

@@ -419,12 +419,20 @@ namespace PerformativeMail.Client
             return string.Join(", ", parts);
         }
 
-        /// <summary>What a kit holds, for the Lobby: "Axe, Fiber ×4 for you · Log ×10 and a Bike for the team".</summary>
+        /// <summary>"Backpack, Axe, Fiber ×4".</summary>
+        public static string KitPersonal(KitDef kit)
+        {
+            string items = KitStacks(kit.Personal);
+            if (!kit.Backpack) return items;
+            return items.Length > 0 ? $"Backpack, {items}" : "Backpack";
+        }
+
+        /// <summary>What a kit holds, for the Lobby: "Backpack, Axe, Fiber ×4 for you · Log ×10 and a Bike for the team".</summary>
         public static string KitContents(KitDef kit)
         {
             string team = KitStacks(kit.Team);
             foreach (var v in kit.TeamVehicles) team += (team.Length > 0 ? " and a " : "a ") + v.Name;
-            return $"{KitStacks(kit.Personal)} for you" + (team.Length > 0 ? $"   ·   {team} for the team" : "");
+            return $"{KitPersonal(kit)} for you" + (team.Length > 0 ? $"   ·   {team} for the team" : "");
         }
 
         public static string KitChosen(KitDef kit) => $"Your kit: {kit.Name} — {KitContents(kit)}";
@@ -450,7 +458,10 @@ namespace PerformativeMail.Client
             if (e.Kit >= world.Content.Kits.Count) return "";
             var kit = world.Content.Kits[e.Kit];
             if (!e.Team)
-                return e.Player == world.LocalId && kit.Personal.Count > 0 ? $"Your {kit.Name} kit is in your pockets: {KitStacks(kit.Personal)}" : "";
+            {
+                string personal = KitPersonal(kit);
+                return e.Player == world.LocalId && personal.Length > 0 ? $"Your {kit.Name} kit is in your pockets: {personal}" : "";
+            }
             var parts = new List<string>();
             string whose = e.Player == world.LocalId ? "your" : $"{PlayerName(world, e.Player)}'s";
             if (kit.Team.Count > 0)
@@ -615,6 +626,14 @@ namespace PerformativeMail.Client
         public const string SortByAddress = "Sort by address";
         public const string SortBySize = "Sort by size";
 
+        /// <summary>Doc 09 §2.5/§3.2: button beside Sort by address / Sort by size on external containers.</summary>
+        public static string TakeAllDistrict(WorldMap map, int district)
+        {
+            var def = map.GetDistrict(district);
+            string name = def != null && def.Name.Length > 0 ? def.Name : $"District {district.ToString(CultureInfo.InvariantCulture)}";
+            return $"Take all mail for {name}";
+        }
+
         /// <summary>The controls of the inventory screen, under the player's own grids.</summary>
         public static string InventoryHint(bool externalOpen, bool dragging, bool shopOpen = false)
         {
@@ -635,6 +654,7 @@ namespace PerformativeMail.Client
                 case OpResult.OutOfRange:
                 case OpResult.UnknownContainer: return "Too far away";
                 case OpResult.UnknownEntry: return "That is no longer there";
+                case OpResult.NotMail: return "No mail for this district here";
                 case OpResult.RateLimited: return "Too fast — slow down";
                 default: return "That cannot be moved now";
             }
@@ -1378,7 +1398,7 @@ namespace PerformativeMail.Client
             switch (world.ShopState(def))
             {
                 case OpResult.ShopLocked: return $"From shift {def.FromShift}";
-                case OpResult.AlreadyOwned: return def.OncePerShift ? "Bought this shift" : "The team owns it";
+                case OpResult.AlreadyOwned: return def.Kind == ShopKind.Backpack ? "Equipped" : def.OncePerShift ? "Bought this shift" : "The team owns it";
                 case OpResult.FullHealth: return "The Post Office is unhurt";
                 case OpResult.CantAfford: return "Not enough gold";
                 case OpResult.DoesNotFit: return "No room in your pockets";
@@ -1412,7 +1432,7 @@ namespace PerformativeMail.Client
         public static ShopSection ShopSectionOf(ShopItemDef def) =>
             def.Kind == ShopKind.Vehicle ? ShopSection.Vehicles
             : def.Kind == ShopKind.Blueprint ? ShopSection.Blueprints
-            : def.Item != null && def.Item.IsTool ? ShopSection.Tools
+            : def.Kind == ShopKind.Backpack || (def.Item != null && def.Item.IsTool) ? ShopSection.Tools
             : ShopSection.Supplies;
 
         /// <summary>The shelf's places in section order, each section in shelf order (the key of a card stays its place).</summary>
@@ -1463,7 +1483,7 @@ namespace PerformativeMail.Client
             switch (world.ShopState(def))
             {
                 case OpResult.ShopLocked: return "SHIFT " + def.FromShift.ToString(CultureInfo.InvariantCulture);
-                case OpResult.AlreadyOwned: return def.OncePerShift ? "BOUGHT" : "OWNED";
+                case OpResult.AlreadyOwned: return def.Kind == ShopKind.Backpack ? "EQUIPPED" : def.OncePerShift ? "BOUGHT" : "OWNED";
                 case OpResult.FullHealth: return "UNHURT";
                 case OpResult.DoesNotFit: return "NO ROOM";
                 case OpResult.WrongPhase: return def.Service == ShopService.Forecast && world.ShopServes ? "LAST SHIFT" : "CLOSED";
@@ -1522,12 +1542,12 @@ namespace PerformativeMail.Client
         }
 
         /// <summary>Why the counter, or the hand, did not do what was asked.</summary>
-        public static string ShopRefused(OpResult result) => result switch
+        public static string ShopRefused(OpResult result, ShopItemDef? def = null) => result switch
         {
             OpResult.CantAfford => "Not enough gold in the wallet",
             OpResult.DoesNotFit => "No room in your pockets",
             OpResult.ShopLocked => "The shop does not sell that yet",
-            OpResult.AlreadyOwned => "The team owns it already",
+            OpResult.AlreadyOwned => def?.Kind == ShopKind.Backpack ? "You already have a backpack" : "The team owns it already",
             OpResult.OnePerCarrier => "The team has one for each of you already",
             OpResult.NoParking => "No room to park it by the counter",
             OpResult.WrongPhase => "The counter is closed",
@@ -2008,7 +2028,7 @@ namespace PerformativeMail.Client
             var parts = new List<string>();
             foreach (var input in recipe.Inputs)
             {
-                int lack = input.Count - BuildRules.Have(world.Hotbar, world.Inventory, input.Item);
+                int lack = input.Count - BuildRules.Have(world.Hotbar, world.Inventory, input.Item, backpack: world.ActiveBackpack);
                 if (lack > 0) parts.Add($"{lack.ToString(CultureInfo.InvariantCulture)} {input.Item.Name}");
             }
             return "Missing " + string.Join(", ", parts);
@@ -2369,7 +2389,7 @@ namespace PerformativeMail.Client
             string name = c == null ? "Post Office" : c.Def.Name;
             int hp = c == null ? world.PostOfficeHp : c.Hp, max = c == null ? world.PostOfficeMaxHp : c.MaxHp;
             string health = $"{hp.ToString(CultureInfo.InvariantCulture)} / {max.ToString(CultureInfo.InvariantCulture)} HP";
-            var missing = RepairRules.Missing(world.Content, c, po, hammer, world.Hotbar, world.Inventory);
+            var missing = RepairRules.Missing(world.Content, c, po, hammer, world.Hotbar, world.Inventory, world.ActiveBackpack);
             if (missing != null)
             {
                 tone = PromptTone.Mismatch;

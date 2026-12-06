@@ -15,7 +15,7 @@ using Xunit;
 namespace PerformativeMail.Net.Tests
 {
     /// <summary>
-    /// Client-side endless mode coverage (Evan 2026-12-05, design choice 206):
+    /// Client-side endless mode coverage (Evan 2026-12-05, design choice 213):
     /// HUD shift/best formatting, TopCorner phase-width fit, MetaProfile.BestShift persistence and legacy save
     /// migration, Results NEW BEST! / no-Victory text, endless cosmetic achievements, and shift-1 raid tip.
     /// </summary>

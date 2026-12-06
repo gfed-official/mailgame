@@ -337,6 +337,12 @@ namespace PerformativeMail.Sim
             {
                 ClearMail(p.Hotbar, everything: true);
                 ClearMail(p.Inventory, everything: true);
+                ClearMail(p.Backpack, everything: true);
+                if (p.HasBackpack)
+                {
+                    p.HasBackpack = false;
+                    Events.Add(new BackpackChangedEvent { Player = p.Id, Equipped = false });
+                }
             }
             Spawner.Reset();
             ApplyStamps();

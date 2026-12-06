@@ -12,7 +12,7 @@ using Xunit;
 namespace PerformativeMail.Sim.Tests
 {
     /// <summary>
-    /// Evan's 2026-12-05 decision (design choice 206): endless Arcade runs (no shift-5 Victory; Practice keeps 2 shifts),
+    /// Evan's 2026-12-05 decision (design choice 213): endless Arcade runs (no shift-5 Victory; Practice keeps 2 shifts),
     /// formula-driven quota/waves/mail/clocks for shift N > 5, perk-pool exhaustion skipping Draft, and bounded endless XP.
     /// </summary>
     public class EndlessRunTests

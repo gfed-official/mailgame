@@ -51,8 +51,8 @@ namespace PerformativeMail.Sim.Run
         public static OpResult Check(ShopItemDef def, int shift, bool special, bool owned)
         {
             if ((def.Rotating && !special) || def.KitOnly) return OpResult.BadRequest;
-            if (def.FromShift > shift) return OpResult.ShopLocked;
             if ((def.OncePerRun || def.OncePerShift) && owned) return OpResult.AlreadyOwned;
+            if (def.FromShift > shift) return OpResult.ShopLocked;
             return OpResult.Ok;
         }
 
@@ -80,18 +80,18 @@ namespace PerformativeMail.Sim.Run
         public static bool HotbarFirst(ItemDef item) => item.Category == "consumable" || item.Category == "tool";
 
         /// <summary>
-        /// True if the whole purchase goes into these two containers: onto stacks of the same item
-        /// in either, or as one new stack where there is a free spot for it.
+        /// True if the whole purchase goes into these containers: onto stacks of the same item
+        /// in any of them, or as one new stack where there is a free spot for it.
         /// </summary>
-        public static bool Fits(ContentDb content, GridContainer first, GridContainer second, ItemDef item, int count)
+        public static bool Fits(ContentDb content, GridContainer first, GridContainer second, ItemDef item, int count, GridContainer? third = null)
         {
             var stack = ItemStack.OfItem(item, count);
             var shape = StackShape.Of(content, stack);
             int room = 0;
-            for (int i = 0; i < 2; i++)
+            for (int i = 0; i < 3; i++)
             {
-                var c = i == 0 ? first : second;
-                if (!InventoryOps.Accepts(c, shape)) continue;
+                var c = i == 0 ? first : i == 1 ? second : third;
+                if (c == null || !InventoryOps.Accepts(c, shape)) continue;
                 if (c.FindFreeSpot(shape.W, shape.H, out _, out _)) return true;
                 if (shape.W != shape.H && c.FindFreeSpot(shape.H, shape.W, out _, out _)) return true;
                 if (shape.MaxStack <= 1) continue;
