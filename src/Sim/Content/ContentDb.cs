@@ -149,6 +149,26 @@ namespace PerformativeMail.Sim.Content
                 return list;
             }
 
+            List<StatModifier> ReadModifiers(JsonCtx ctx, JsonElement e, string id, bool allowTeam = true)
+            {
+                var modifiers = new List<StatModifier>();
+                if (!e.TryGetProperty("modifiers", out var el)) return modifiers;
+                if (el.ValueKind != JsonValueKind.Array) { ctx.Error($"'{id}': 'modifiers' must be an array"); return modifiers; }
+                foreach (var m in el.EnumerateArray())
+                {
+                    if (m.ValueKind != JsonValueKind.Object) { ctx.Error($"'{id}': modifiers must be objects"); continue; }
+                    string statName = J.Str(ctx, m, "stat");
+                    string op = J.Str(ctx, m, "op");
+                    double value = J.Num(ctx, m, "value");
+                    if (!Stats.TryParse(statName, out var stat)) { ctx.Error($"'{id}': unknown stat '{statName}'"); continue; }
+                    if (op != "mul" && op != "add") { ctx.Error($"'{id}': modifier op must be 'mul' or 'add', not '{op}'"); continue; }
+                    if (!allowTeam && Stats.IsTeam(stat)) ctx.Error($"'{id}': a personal perk cannot change the team stat {stat}");
+                    if (op == "mul" && value < 0) ctx.Error($"'{id}': the multiplier on {stat} must not be negative");
+                    modifiers.Add(new StatModifier(stat, op == "mul" ? ModifierOp.Mul : ModifierOp.Add, (float)value));
+                }
+                return modifiers;
+            }
+
             // --- destination types -------------------------------------------------------------
             {
                 var list = LoadAll(new[] { "mail/destinations.json" }, db._destTypesById, d => d.Id, (ctx, e, index) =>
@@ -760,23 +780,7 @@ namespace PerformativeMail.Sim.Content
                         bool team = scope == "team";
                         if (!team && scope != "personal") ctx.Error($"'{id}': unknown scope '{scope}'");
 
-                        var modifiers = new List<StatModifier>();
-                        if (e.TryGetProperty("modifiers", out var modsEl) && modsEl.ValueKind == JsonValueKind.Array)
-                        {
-                            foreach (var m in modsEl.EnumerateArray())
-                            {
-                                if (m.ValueKind != JsonValueKind.Object) { ctx.Error($"'{id}': modifiers must be objects"); continue; }
-                                string statName = J.Str(ctx, m, "stat");
-                                string op = J.Str(ctx, m, "op");
-                                double value = J.Num(ctx, m, "value");
-                                if (!Stats.TryParse(statName, out var stat)) { ctx.Error($"'{id}': unknown stat '{statName}'"); continue; }
-                                if (op != "mul" && op != "add") { ctx.Error($"'{id}': modifier op must be 'mul' or 'add', not '{op}'"); continue; }
-                                if (!team && Stats.IsTeam(stat)) ctx.Error($"'{id}': a personal perk cannot change the team stat {stat}");
-                                if (op == "mul" && value < 0) ctx.Error($"'{id}': the multiplier on {stat} must not be negative");
-                                modifiers.Add(new StatModifier(stat, op == "mul" ? ModifierOp.Mul : ModifierOp.Add, (float)value));
-                            }
-                        }
-                        else if (e.TryGetProperty("modifiers", out _)) ctx.Error($"'{id}': 'modifiers' must be an array");
+                        var modifiers = ReadModifiers(ctx, e, id, allowTeam: team);
 
                         // Doc 08 §2.9 "rules": the closed set of rule flags (ADR-0010 RuleFlag).
                         var rules = new List<RuleFlag>();
@@ -1015,23 +1019,7 @@ namespace PerformativeMail.Sim.Content
                             default: ctx.Error($"'{id}': unknown rule '{rule}' (known: cursed_mail, heavy_load, double_raids)"); break;
                         }
                     }
-                    var stampMods = new List<StatModifier>();
-                    if (e.TryGetProperty("modifiers", out var smEl))
-                    {
-                        if (smEl.ValueKind != JsonValueKind.Array) ctx.Error($"'{id}': 'modifiers' must be an array");
-                        else
-                            foreach (var m in smEl.EnumerateArray())
-                            {
-                                if (m.ValueKind != JsonValueKind.Object) { ctx.Error($"'{id}': modifiers must be objects"); continue; }
-                                string statName = J.Str(ctx, m, "stat");
-                                string op = J.Str(ctx, m, "op");
-                                double value = J.Num(ctx, m, "value");
-                                if (!Stats.TryParse(statName, out var stat)) { ctx.Error($"'{id}': unknown stat '{statName}'"); continue; }
-                                if (op != "mul" && op != "add") { ctx.Error($"'{id}': modifier op must be 'mul' or 'add', not '{op}'"); continue; }
-                                if (op == "mul" && value < 0) ctx.Error($"'{id}': the multiplier on {stat} must not be negative");
-                                stampMods.Add(new StatModifier(stat, op == "mul" ? ModifierOp.Mul : ModifierOp.Add, (float)value));
-                            }
-                    }
+                    var stampMods = ReadModifiers(ctx, e, id);
                     if (rules.Count == 0 && stampMods.Count == 0) ctx.Error($"'{id}': a stamp without a rule or a modifier does nothing");
                     float chance = 0f, valueMult = 1f;
                     if (e.TryGetProperty("params", out var ps) && ps.ValueKind == JsonValueKind.Object)
@@ -1518,23 +1506,7 @@ namespace PerformativeMail.Sim.Content
                             default: ctx.Error($"'{id}': unknown rule '{rule}' (known: street_festival, lost_parcels, wildfire, overtime, neighbourhood_watch, mega_parcels, bulk_drop, sea_fog)"); break;
                         }
                     }
-                    var mods = new List<StatModifier>();
-                    if (e.TryGetProperty("modifiers", out var mEl))
-                    {
-                        if (mEl.ValueKind != JsonValueKind.Array) ctx.Error($"'{id}': 'modifiers' must be an array");
-                        else
-                            foreach (var m in mEl.EnumerateArray())
-                            {
-                                if (m.ValueKind != JsonValueKind.Object) { ctx.Error($"'{id}': modifiers must be objects"); continue; }
-                                string statName = J.Str(ctx, m, "stat");
-                                string op = J.Str(ctx, m, "op");
-                                double value = J.Num(ctx, m, "value");
-                                if (!Stats.TryParse(statName, out var stat)) { ctx.Error($"'{id}': unknown stat '{statName}'"); continue; }
-                                if (op != "mul" && op != "add") { ctx.Error($"'{id}': modifier op must be 'mul' or 'add', not '{op}'"); continue; }
-                                if (op == "mul" && value < 0) ctx.Error($"'{id}': the multiplier on {stat} must not be negative");
-                                mods.Add(new StatModifier(stat, op == "mul" ? ModifierOp.Mul : ModifierOp.Add, (float)value));
-                            }
-                    }
+                    var mods = ReadModifiers(ctx, e, id);
                     if (rules.Count == 0 && mods.Count == 0) ctx.Error($"'{id}': an event without a rule or a modifier does nothing");
                     var ps = new Dictionary<string, double>(StringComparer.Ordinal);
                     if (e.TryGetProperty("params", out var pEl))

@@ -24,8 +24,8 @@ namespace PerformativeMail.Sim.World
         public const int Rows = 60;
         public const int MaxDistricts = 5;
         private const int MaxAttempts = 8;
+        internal const int BeachRows = 6;
         private const int LotSize = 4;
-        private const int BeachRows = 6;
         /// <summary>Doc 02 §3.2: the harbour basin below the beach, inside the map — shallow rows, then deep ones.</summary>
         public const int ShallowRows = 3, DeepRows = 3;
         /// <summary>Doc 02 §3.5: the shift a Small Island's Business Dock opens.</summary>
@@ -53,28 +53,244 @@ namespace PerformativeMail.Sim.World
             throw new InvalidOperationException($"seed {seed} makes no valid town: {last}");
         }
 
-        private sealed class Segment
+        internal sealed class Segment
         {
             public StreetPlan Street = null!;
             public int X0, X1;
             public readonly List<Lot> Lots = new List<Lot>();
             public int District;
             public int Id;
+            /// <summary>A main street's or a road's: kept with no lots.</summary>
+            public bool Keep;
         }
 
-        private sealed class StreetPlan
+        internal sealed class StreetPlan
         {
             public string Name = "";
             /// <summary>Row of its top tile; it is two rows wide and runs from column X0 to X1 (exclusive).</summary>
             public int Y, X0, X1;
         }
 
-        private sealed class Lot
+        internal sealed class Lot
         {
             public TileRect Rect;
             public bool North;
             public int Number;
             public float MailboxX, MailboxZ;
+        }
+
+        internal static string PickName(RngStream addresses, List<string> pool)
+        {
+            int i = addresses.NextInt(pool.Count);
+            string n = pool[i];
+            pool.RemoveAt(i);
+            return n;
+        }
+
+        internal static void LayFrontage(StreetPlan street, int lotX0, int lotX1, List<(int X, bool North, bool South)> cross,
+            TileRect? poRect, bool isMain, RngStream towns, List<Segment> segments)
+        {
+            // Split at the cross streets: a segment runs from one crossing to the next.
+            var cuts = new List<int> { street.X0 };
+            foreach (var c in cross)
+                if (c.X > street.X0 && c.X + 2 < street.X1) cuts.Add(c.X + 1);
+            cuts.Add(street.X1);
+            int first = segments.Count;
+            for (int i = 0; i + 1 < cuts.Count; i++)
+                segments.Add(new Segment { Street = street, X0 = cuts[i], X1 = cuts[i + 1], Keep = isMain });
+            foreach (bool side in new[] { true, false })
+            {
+                int y = side ? street.Y - 1 - LotSize : street.Y + 3;
+                for (int x = lotX0 + 2 + towns.NextInt(2); x + LotSize <= lotX1 - 2; )
+                {
+                    bool clear = true;
+                    foreach (var c in cross)
+                        if (x + LotSize > c.X - 1 && x < c.X + 3) { clear = false; break; }
+                    if (clear && poRect is { } po && isMain && side && x + LotSize > po.X - 1 && x < po.X + po.W + 1) clear = false;
+                    if (!clear) { x++; continue; }
+                    // A gap of two or three tiles between neighbours: room for a tree or a walk round.
+                    var lot = new Lot
+                    {
+                        Rect = new TileRect(x, y, LotSize, LotSize),
+                        North = side,
+                        MailboxX = (x + 2) * SimConstants.TileSize,
+                        MailboxZ = side ? (y + LotSize) * SimConstants.TileSize + 1f : (y - 1) * SimConstants.TileSize + 1f,
+                    };
+                    for (int k = first; k < segments.Count; k++)
+                    {
+                        var seg = segments[k];
+                        if (x + 2 >= seg.X0 && x + 2 < seg.X1) { seg.Lots.Add(lot); break; }
+                    }
+                    x += LotSize + 2 + towns.NextInt(2);
+                }
+            }
+        }
+
+        internal static void NumberStreetAddresses(StreetPlan street, List<Segment> segments)
+        {
+            var northLots = new List<Lot>();
+            var southLots = new List<Lot>();
+            foreach (var seg in segments)
+                if (seg.Street == street)
+                    foreach (var lot in seg.Lots) (lot.North ? northLots : southLots).Add(lot);
+            northLots.Sort((a, b) => a.Rect.X.CompareTo(b.Rect.X));
+            southLots.Sort((a, b) => a.Rect.X.CompareTo(b.Rect.X));
+            for (int i = 0; i < northLots.Count; i++) northLots[i].Number = 2 * i + 1;
+            for (int i = 0; i < southLots.Count; i++) southLots[i].Number = 2 * i + 2;
+        }
+
+        internal static void SortSegmentsByDistance(List<Segment> segments, float x, float z)
+        {
+            segments.Sort((a, b) =>
+            {
+                int c = SegmentDistance(a, x, z).CompareTo(SegmentDistance(b, x, z));
+                return c != 0 ? c : a.X0.CompareTo(b.X0) != 0 ? a.X0.CompareTo(b.X0) : a.Street.Y.CompareTo(b.Street.Y);
+            });
+        }
+
+        internal static void FillTiles(TileType[] tiles, byte[] tileDistrict, int cols, int maxRows, TileRect r, TileType type, int district)
+        {
+            for (int y = Math.Max(0, r.Y); y < Math.Min(maxRows, r.Y + r.H); y++)
+                for (int x = Math.Max(0, r.X); x < Math.Min(cols, r.X + r.W); x++)
+                {
+                    tiles[y * cols + x] = type;
+                    if (district > 0) tileDistrict[y * cols + x] = (byte)district;
+                }
+        }
+
+        internal static List<DistrictDef> MakeDistricts(int count)
+        {
+            var districts = new List<DistrictDef>(count);
+            for (int d = 1; d <= count; d++)
+                districts.Add(new DistrictDef { Id = d, Name = d == 1 ? "Post Office District" : $"District {d}", UnlockShift = d });
+            return districts;
+        }
+
+        internal static PostOfficeDef BuildPostOffice(TileRect poRect, int mainY, TileType[] tiles, byte[] tileDistrict, int cols, int maxRows)
+        {
+            var solid = new TileRect(poRect.X, poRect.Y, 4, 6);
+            FillTiles(tiles, tileDistrict, cols, maxRows, poRect, TileType.Yard, 0);
+            FillTiles(tiles, tileDistrict, cols, maxRows, solid, TileType.Building, 0);
+            float ox = poRect.X * SimConstants.TileSize, oz = poRect.Y * SimConstants.TileSize;
+            return new PostOfficeDef
+            {
+                Rect = poRect,
+                Solid = new[] { solid },
+                IntakeX = ox + 8f,
+                IntakeZ = oz + 6f,
+                HasShop = true,
+                ShopX = ox + 8f,
+                ShopZ = oz + 10f,
+                SpawnPadX = ox + 10f,
+                SpawnPadZ = oz + 9f,
+                // Down the main street, east, the way the round goes and the raiders come.
+                SpawnYaw = MathF.Atan2(-26f, -((mainY + 1) * SimConstants.TileSize - (oz + 9f))),
+            };
+        }
+
+        internal static List<MapChestDef> MakePoChests(ContentDb content, TileRect poRect) => new List<MapChestDef>
+        {
+            // In the yard's north-east corner: the tile north of the Intake is the outfeed's (doc 04 §2.6).
+            new MapChestDef
+            {
+                Id = 0, Container = content.Container("chest"),
+                X = poRect.X * SimConstants.TileSize + 11f, Z = poRect.Y * SimConstants.TileSize + 0.8f, Yaw = -MathF.PI * 0.5f,
+            },
+        };
+
+        internal static void AddHouses(ContentDb content, IEnumerable<Segment> segments, List<StreetDef> streets, RngStream towns,
+            TileType[] tiles, byte[] tileDistrict, int cols, int maxRows, List<DestinationDef> destinations)
+        {
+            var house = content.DestinationType("house");
+            int variant = towns.NextInt(12);
+            foreach (var seg in segments)
+            {
+                var street = streets.Find(s => s.Id == seg.Id)!;
+                seg.Lots.Sort((a, b) => a.North != b.North ? (a.North ? -1 : 1) : a.Rect.X.CompareTo(b.Rect.X));
+                foreach (var lot in seg.Lots)
+                {
+                    // The house at the back of its lot, three tiles wide and two deep; the lawn before it.
+                    var building = lot.North
+                        ? new TileRect(lot.Rect.X, lot.Rect.Y, 3, 2)
+                        : new TileRect(lot.Rect.X, lot.Rect.Y + 2, 3, 2);
+                    FillTiles(tiles, tileDistrict, cols, maxRows, lot.Rect, TileType.Lot, seg.District);
+                    FillTiles(tiles, tileDistrict, cols, maxRows, building, TileType.Building, seg.District);
+                    // Neighbours never share a colour.
+                    variant = (variant + 1 + towns.NextInt(4)) % 12;
+                    destinations.Add(new DestinationDef
+                    {
+                        Id = (ushort)destinations.Count,
+                        Type = house,
+                        Address = new AddressId(seg.District, seg.Id, lot.Number),
+                        Street = street,
+                        Lot = lot.Rect,
+                        Building = building,
+                        MailboxX = lot.MailboxX,
+                        MailboxZ = lot.MailboxZ,
+                        Variant = variant,
+                    });
+                }
+            }
+        }
+
+        internal static void PlaceBusinessDock(ContentDb content, int minX, int maxX, int rows, int cols, int maxRows, int opensShift,
+            IEnumerable<StreetDef> candidateStreets, TileType[] tiles, byte[] tileDistrict, List<DestinationDef> destinations)
+        {
+            var dockType = content.DestinationType("business_dock");
+            for (int x = maxX; x >= minX; x--)
+            {
+                var lot = new TileRect(x, rows - BeachRows, 4, BeachRows);
+                bool free = true;
+                for (int z = lot.Y; z < lot.Y + lot.H && free; z++)
+                    for (int tx = lot.X; tx < lot.X + lot.W && free; tx++)
+                        if (tiles[z * cols + tx] != TileType.Beach) free = false;
+                for (int tx = lot.X; tx < lot.X + lot.W && free; tx++)
+                    if (tiles[rows * cols + tx] != TileType.DeepWater) free = false;
+                if (!free) continue;
+                float mx = x * SimConstants.TileSize + 1f, mz = rows * SimConstants.TileSize - 1f;
+                StreetDef? near = null;
+                float best = float.MaxValue;
+                foreach (var st in candidateStreets)
+                {
+                    if (st.District > opensShift) continue;
+                    float sx = Math.Clamp(mx, st.Rect.X * SimConstants.TileSize, (st.Rect.X + st.Rect.W) * SimConstants.TileSize);
+                    float sz = Math.Clamp(mz, st.Rect.Y * SimConstants.TileSize, (st.Rect.Y + st.Rect.H) * SimConstants.TileSize);
+                    float d = (sx - mx) * (sx - mx) + (sz - mz) * (sz - mz);
+                    if (d < best) { best = d; near = st; }
+                }
+                if (near == null) break;
+                // Past the last number of the whole street (all its segments), so no house shares the dock's label.
+                int number = 1;
+                foreach (var d in destinations)
+                    if (d.Street.Name == near.Name) number = Math.Max(number, d.Address.Number + 1);
+                var building = new TileRect(x + 1, lot.Y, 3, 3);
+                FillTiles(tiles, tileDistrict, cols, maxRows, lot, TileType.Lot, near.District);
+                FillTiles(tiles, tileDistrict, cols, maxRows, building, TileType.Building, near.District);
+                destinations.Add(new DestinationDef
+                {
+                    Id = (ushort)destinations.Count,
+                    Type = dockType,
+                    Address = new AddressId(near.District, near.Id, number),
+                    Street = near,
+                    Lot = lot,
+                    Building = building,
+                    MailboxX = mx,
+                    MailboxZ = mz,
+                    UnlockShift = opensShift,
+                    LaidOn = TileType.Beach,
+                });
+                break;
+            }
+        }
+
+        internal static bool IsOpenSeep(TileType[] tiles, int cols, int sx, int sz, int poCx, int poCz, List<(int X, int Z)> seeps)
+        {
+            if (Math.Abs(sx - poCx) + Math.Abs(sz - poCz) < 14) return false;
+            for (int dz = -2; dz <= 2; dz++)
+                for (int dx = -2; dx <= 2; dx++)
+                    if (tiles[(sz + dz) * cols + sx + dx] != TileType.Grass) return false;
+            foreach (var (qx, qz) in seeps) if (Math.Abs(qx - sx) + Math.Abs(qz - sz) < 10) return false;
+            return true;
         }
 
         private static WorldMap? TryGenerate(ContentDb content, uint seed, int attempt, out string? problem)
@@ -110,83 +326,26 @@ namespace PerformativeMail.Sim.World
 
             // --- names (doc 02 §3.4: unique per map) -------------------------------------------------
             var pool = new List<string>(content.StreetNames);
-            string Name()
-            {
-                int i = addresses.NextInt(pool.Count);
-                string n = pool[i];
-                pool.RemoveAt(i);
-                return n;
-            }
             if (pool.Count < 3 + cross.Count) { problem = "not enough street names"; return null; }
-            var main = new StreetPlan { Name = Name(), Y = mainY, X0 = 0, X1 = cols };
-            var north = new StreetPlan { Name = Name(), Y = northY, X0 = backX0, X1 = backX1 };
-            var south = new StreetPlan { Name = Name(), Y = southY, X0 = backX0, X1 = backX1 };
+            var main = new StreetPlan { Name = PickName(addresses, pool), Y = mainY, X0 = 0, X1 = cols };
+            var north = new StreetPlan { Name = PickName(addresses, pool), Y = northY, X0 = backX0, X1 = backX1 };
+            var south = new StreetPlan { Name = PickName(addresses, pool), Y = southY, X0 = backX0, X1 = backX1 };
             var crossNames = new List<string>();
-            foreach (var _ in cross) crossNames.Add(Name());
+            foreach (var _ in cross) crossNames.Add(PickName(addresses, pool));
 
             // --- lots along the frontages (doc 02 §3.4–§3.5) -----------------------------------------
-            bool Clear(int x0, int x1)
-            {
-                foreach (var c in cross)
-                    if (x1 > c.X - 1 && x0 < c.X + 3) return false;
-                return true;
-            }
             var segments = new List<Segment>();
-            void Frontage(StreetPlan street, bool hasNorth, bool hasSouth)
-            {
-                // Split at the cross streets: a segment runs from one crossing to the next.
-                var cuts = new List<int> { street.X0 };
-                foreach (var c in cross)
-                    if (c.X > street.X0 && c.X + 2 < street.X1) cuts.Add(c.X + 1);
-                cuts.Add(street.X1);
-                for (int i = 0; i + 1 < cuts.Count; i++)
-                    segments.Add(new Segment { Street = street, X0 = cuts[i], X1 = cuts[i + 1] });
-                foreach (bool side in new[] { true, false })
-                {
-                    if (side ? !hasNorth : !hasSouth) continue;
-                    int y = side ? street.Y - 1 - LotSize : street.Y + 3;
-                    for (int x = street.X0 + 2 + towns.NextInt(2); x + LotSize <= street.X1 - 2; )
-                    {
-                        var rect = new TileRect(x, y, LotSize, LotSize);
-                        bool clear = Clear(x, x + LotSize)
-                            && !(street == main && side && x + LotSize > poRect.X - 1 && x < poRect.X + poRect.W + 1);
-                        if (!clear) { x++; continue; }
-                        // A gap of two or three tiles between neighbours: room for a tree or a walk round.
-                        var lot = new Lot { Rect = rect, North = side };
-                        lot.MailboxX = (x + 2) * SimConstants.TileSize;
-                        lot.MailboxZ = side ? (y + LotSize) * SimConstants.TileSize + 1f : (y - 1) * SimConstants.TileSize + 1f;
-                        foreach (var seg in segments)
-                            if (seg.Street == street && x + 2 >= seg.X0 && x + 2 < seg.X1) { seg.Lots.Add(lot); break; }
-                        x += LotSize + 2 + towns.NextInt(2);
-                    }
-                }
-            }
-            Frontage(main, hasNorth: true, hasSouth: true);
-            Frontage(north, hasNorth: true, hasSouth: true);
-            Frontage(south, hasNorth: true, hasSouth: true);
-            segments.RemoveAll(s => s.Lots.Count == 0 && s.Street != main);
+            LayFrontage(main, main.X0, main.X1, cross, poRect, isMain: true, towns, segments);
+            LayFrontage(north, north.X0, north.X1, cross, poRect, isMain: false, towns, segments);
+            LayFrontage(south, south.X0, south.X1, cross, poRect, isMain: false, towns, segments);
+            segments.RemoveAll(s => s.Lots.Count == 0 && !s.Keep);
 
             // --- addresses (doc 02 §3.6): from the west end out, odd north, even south --------------
-            foreach (var street in new[] { main, north, south })
-            {
-                var northLots = new List<Lot>();
-                var southLots = new List<Lot>();
-                foreach (var seg in segments)
-                    if (seg.Street == street)
-                        foreach (var lot in seg.Lots) (lot.North ? northLots : southLots).Add(lot);
-                northLots.Sort((a, b) => a.Rect.X.CompareTo(b.Rect.X));
-                southLots.Sort((a, b) => a.Rect.X.CompareTo(b.Rect.X));
-                for (int i = 0; i < northLots.Count; i++) northLots[i].Number = 2 * i + 1;
-                for (int i = 0; i < southLots.Count; i++) southLots[i].Number = 2 * i + 2;
-            }
+            foreach (var street in new[] { main, north, south }) NumberStreetAddresses(street, segments);
 
             // --- districts (doc 02 §3.7): grown from the Post Office, whole segments at a time -------
-            float padX = (poRect.X * 2 + 10), padZ = (poRect.Y * 2 + 9);
-            segments.Sort((a, b) =>
-            {
-                int c = SegmentDistance(a, padX, padZ).CompareTo(SegmentDistance(b, padX, padZ));
-                return c != 0 ? c : a.X0.CompareTo(b.X0) != 0 ? a.X0.CompareTo(b.X0) : a.Street.Y.CompareTo(b.Street.Y);
-            });
+            float padX = poRect.X * 2 + 10, padZ = poRect.Y * 2 + 9;
+            SortSegmentsByDistance(segments, padX, padZ);
             int district = 1, inDistrict = 0, want = 8 + towns.NextInt(5);
             foreach (var seg in segments)
             {
@@ -210,23 +369,13 @@ namespace PerformativeMail.Sim.World
             int allRows = rows + ShallowRows + DeepRows;
             var tiles = new TileType[cols * allRows];
             var tileDistrict = new byte[cols * allRows];
-            void Fill(TileRect r, TileType type, int d)
-            {
-                for (int y = Math.Max(0, r.Y); y < Math.Min(rows, r.Y + r.H); y++)
-                    for (int x = Math.Max(0, r.X); x < Math.Min(cols, r.X + r.W); x++)
-                    {
-                        tiles[y * cols + x] = type;
-                        if (d > 0) tileDistrict[y * cols + x] = (byte)d;
-                    }
-            }
+            void Fill(TileRect r, TileType type, int d) => FillTiles(tiles, tileDistrict, cols, rows, r, type, d);
             Fill(new TileRect(0, rows - BeachRows, cols, BeachRows), TileType.Beach, 0);
             // Shelving water under the west half of the beach (for piers), deep along the rest of the quay (for a port).
             for (int i = cols * rows; i < tiles.Length; i++)
                 tiles[i] = i < cols * (rows + ShallowRows) && i % cols < cols / 2 ? TileType.Water : TileType.DeepWater;
 
-            var districts = new List<DistrictDef>();
-            for (int d = 1; d <= districtCount; d++)
-                districts.Add(new DistrictDef { Id = d, Name = d == 1 ? "Post Office District" : $"District {d}", UnlockShift = d });
+            var districts = MakeDistricts(districtCount);
 
             var streets = new List<StreetDef>();
             // The main street's segments first: the first street is the one the raiders come in by (RaidRules.Gate).
@@ -259,56 +408,10 @@ namespace PerformativeMail.Sim.World
             Fill(new TileRect(backX0, southY, backX1 - backX0, 2), TileType.Street, 0);
 
             // The Post Office (doc 02 §3.11): a 4 × 6 building with its yard to the east, on the main street.
-            var solid = new TileRect(poRect.X, poRect.Y, 4, 6);
-            Fill(poRect, TileType.Yard, 0);
-            Fill(solid, TileType.Building, 0);
-            float ox = poRect.X * SimConstants.TileSize, oz = poRect.Y * SimConstants.TileSize;
-            var po = new PostOfficeDef
-            {
-                Rect = poRect,
-                Solid = new[] { solid },
-                IntakeX = ox + 8f,
-                IntakeZ = oz + 6f,
-                HasShop = true,
-                ShopX = ox + 8f,
-                ShopZ = oz + 10f,
-                SpawnPadX = ox + 10f,
-                SpawnPadZ = oz + 9f,
-                // Down the main street, east, the way the round goes and the raiders come.
-                SpawnYaw = MathF.Atan2(-26f, -((mainY + 1) * SimConstants.TileSize - (oz + 9f))),
-            };
+            var po = BuildPostOffice(poRect, mainY, tiles, tileDistrict, cols, rows);
 
-            var house = content.DestinationType("house");
             var destinations = new List<DestinationDef>();
-            int variant = towns.NextInt(12);
-            foreach (var seg in segments)
-            {
-                var street = streets.Find(s => s.Id == seg.Id)!;
-                seg.Lots.Sort((a, b) => a.North != b.North ? (a.North ? -1 : 1) : a.Rect.X.CompareTo(b.Rect.X));
-                foreach (var lot in seg.Lots)
-                {
-                    // The house at the back of its lot, three tiles wide and two deep; the lawn before it.
-                    var building = lot.North
-                        ? new TileRect(lot.Rect.X, lot.Rect.Y, 3, 2)
-                        : new TileRect(lot.Rect.X, lot.Rect.Y + 2, 3, 2);
-                    Fill(lot.Rect, TileType.Lot, seg.District);
-                    Fill(building, TileType.Building, seg.District);
-                    // Neighbours never share a colour.
-                    variant = (variant + 1 + towns.NextInt(4)) % 12;
-                    destinations.Add(new DestinationDef
-                    {
-                        Id = (ushort)destinations.Count,
-                        Type = house,
-                        Address = new AddressId(seg.District, seg.Id, lot.Number),
-                        Street = street,
-                        Lot = lot.Rect,
-                        Building = building,
-                        MailboxX = lot.MailboxX,
-                        MailboxZ = lot.MailboxZ,
-                        Variant = variant,
-                    });
-                }
-            }
+            AddHouses(content, segments, streets, towns, tiles, tileDistrict, cols, rows, destinations);
 
             // Doc 02 §3.5: the medium town's Apartment Complex, in a district of shift 4 or 5; the PO Box Bank in front of the Post Office.
             Apartments.Place(content, seed, suffix, cols, tiles, tileDistrict, destinations, 4, 5);
@@ -316,53 +419,7 @@ namespace PerformativeMail.Sim.World
 
             // Doc 02 §3.5: "Small Island gets one [Business Dock] from shift 4", on a coastal lot with
             // deep water — the beach's east end, the farthest from the Post Office of the deep quay.
-            var dockType = content.DestinationType("business_dock");
-            for (int x = cols - 6; x >= cols / 2; x--)
-            {
-                var lot = new TileRect(x, rows - BeachRows, 4, BeachRows);
-                bool free = true;
-                for (int z = lot.Y; z < lot.Y + lot.H && free; z++)
-                    for (int tx = lot.X; tx < lot.X + lot.W && free; tx++)
-                        if (tiles[z * cols + tx] != TileType.Beach) free = false;
-                for (int tx = lot.X; tx < lot.X + lot.W && free; tx++)
-                    if (tiles[rows * cols + tx] != TileType.DeepWater) free = false;
-                if (!free) continue;
-                float mx = x * SimConstants.TileSize + 1f, mz = rows * SimConstants.TileSize - 1f;
-                StreetDef? near = null;
-                float best = float.MaxValue;
-                // On a street open by the dock's shift, so that it opens with it (districts open one a shift).
-                foreach (var st in streets)
-                {
-                    if (st.District > DockShift) continue;
-                    float sx = Math.Clamp(mx, st.Rect.X * SimConstants.TileSize, (st.Rect.X + st.Rect.W) * SimConstants.TileSize);
-                    float sz = Math.Clamp(mz, st.Rect.Y * SimConstants.TileSize, (st.Rect.Y + st.Rect.H) * SimConstants.TileSize);
-                    float d = (sx - mx) * (sx - mx) + (sz - mz) * (sz - mz);
-                    if (d < best) { best = d; near = st; }
-                }
-                if (near == null) break;
-                // Past the last number of the whole street (all its segments): a number of its segment's alone could be a
-                // house's further along ("14 Heron Bend" twice on seed 15).
-                int number = 1;
-                foreach (var d in destinations)
-                    if (d.Street.Name == near.Name) number = Math.Max(number, d.Address.Number + 1);
-                var building = new TileRect(x + 1, lot.Y, 3, 3);
-                Fill(lot, TileType.Lot, near.District);
-                Fill(building, TileType.Building, near.District);
-                destinations.Add(new DestinationDef
-                {
-                    Id = (ushort)destinations.Count,
-                    Type = dockType,
-                    Address = new AddressId(near.District, near.Id, number),
-                    Street = near,
-                    Lot = lot,
-                    Building = building,
-                    MailboxX = mx,
-                    MailboxZ = mz,
-                    UnlockShift = DockShift,
-                    LaidOn = TileType.Beach,
-                });
-                break;
-            }
+            PlaceBusinessDock(content, cols / 2, cols - 6, rows, cols, rows, DockShift, streets, tiles, tileDistrict, destinations);
 
             // Oil seeps (doc 02 §3.9; design choice 116): a Small Island has no marsh, so a few seeps
             // on open grass out of the town, from a stream of their own, far from the Post Office and
@@ -373,20 +430,10 @@ namespace PerformativeMail.Sim.World
             for (int tries = 0; tries < 400 && seeps.Count < SeepCount; tries++)
             {
                 int sx = 2 + oil.NextInt(cols - 4), sz = 2 + oil.NextInt(rows - BeachRows - 4);
-                if (Math.Abs(sx - poCx) + Math.Abs(sz - poCz) < 14) continue;
-                bool open = true;
-                for (int dz = -2; dz <= 2 && open; dz++)
-                    for (int dx = -2; dx <= 2 && open; dx++)
-                        if (tiles[(sz + dz) * cols + sx + dx] != TileType.Grass) open = false;
-                foreach (var (qx, qz) in seeps) if (Math.Abs(qx - sx) + Math.Abs(qz - sz) < 10) open = false;
-                if (open) seeps.Add((sx, sz));
+                if (IsOpenSeep(tiles, cols, sx, sz, poCx, poCz, seeps)) seeps.Add((sx, sz));
             }
 
-            var chests = new List<MapChestDef>
-            {
-                // In the yard's north-east corner: the tile north of the Intake is the outfeed's (doc 04 §2.6).
-                new MapChestDef { Id = 0, Container = content.Container("chest"), X = ox + 11f, Z = oz + 0.8f, Yaw = -MathF.PI * 0.5f },
-            };
+            var chests = MakePoChests(content, poRect);
 
             var map = new WorldMap
             {
@@ -409,14 +456,14 @@ namespace PerformativeMail.Sim.World
             return problem == null ? map : null;
         }
 
-        private static float SegmentDistance(Segment s, float x, float z)
+        internal static float SegmentDistance(Segment s, float x, float z)
         {
             float cx = (s.X0 + s.X1) * 0.5f * SimConstants.TileSize, cz = (s.Street.Y + 1) * SimConstants.TileSize;
             // Along the streets, not as the crow flies: across the blocks is the long way round.
             return MathF.Abs(cx - x) + MathF.Abs(cz - z) * 1.5f;
         }
 
-        private static int NearestDistrict(List<Segment> segments, int tx, int ty)
+        internal static int NearestDistrict(List<Segment> segments, int tx, int ty)
         {
             int best = 1;
             float bestD = float.MaxValue;

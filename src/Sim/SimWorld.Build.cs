@@ -259,14 +259,7 @@ namespace PerformativeMail.Sim
             MoveIntoBag(chest, bag.Container, 0);
             CommitContainer(bag.Id);
             // What a bag has no room for: mail is never destroyed (doc 03 §3.3).
-            bool mail = false;
-            foreach (var e in chest.Entries)
-            {
-                if (e.Stack.Kind != StackKind.Mail) continue;
-                foreach (var m in e.Stack.Mail) Spawner.ReturnToIntake(m);
-                mail = true;
-            }
-            if (mail) CommitContainer(Intake.Id);
+            if (ReturnMailToIntake(chest)) CommitContainer(Intake.Id);
             _bags.Add(bag);
             Events.Add(new BagDroppedEvent { ContainerId = bag.Id, Owner = bag.Owner, X = bag.X, Z = bag.Z, DespawnTick = bag.DespawnTick });
         }

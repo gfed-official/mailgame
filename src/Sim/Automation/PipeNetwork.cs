@@ -69,12 +69,12 @@ namespace PerformativeMail.Sim.Automation
     {
         private readonly WorldMap _map;
         private readonly ConstructField _field;
-        private int _fieldVersion = -1;
-        private int[] _sig = Array.Empty<int>(), _sigNext = Array.Empty<int>();
-        private int _sigLength;
+        private ConstructSignature _signature;
         private readonly List<PipeCapsule> _capsules = new List<PipeCapsule>();
         private readonly Dictionary<Construct, OutletNode> _outlets = new Dictionary<Construct, OutletNode>();
         private readonly Dictionary<Construct, InletNode> _inlets = new Dictionary<Construct, InletNode>();
+        private readonly List<OutletNode> _outletList = new List<OutletNode>();
+        private readonly List<InletNode> _inletList = new List<InletNode>();
         private readonly Dictionary<int, OutletNode> _outletAt = new Dictionary<int, OutletNode>();
         private readonly Dictionary<int, InletNode> _inletAt = new Dictionary<int, InletNode>();
         /// <summary>Per outlet tile: tiles to go from each pipe tile that reaches it (a breadth-first count), made when first asked.</summary>
@@ -88,8 +88,8 @@ namespace PerformativeMail.Sim.Automation
         public int Capacity { get; }
 
         public IReadOnlyList<PipeCapsule> Capsules => _capsules;
-        public IEnumerable<OutletNode> Outlets => _outlets.Values;
-        public IEnumerable<InletNode> Inlets => _inlets.Values;
+        public IReadOnlyList<OutletNode> Outlets => _outletList;
+        public IReadOnlyList<InletNode> Inlets => _inletList;
 
         public PipeNetwork(ContentDb content, WorldMap map, ConstructField field)
         {
@@ -147,53 +147,56 @@ namespace PerformativeMail.Sim.Automation
         /// or, with its outlet gone or out of reach, comes out with the mail of the outlets taken
         /// down (into <paramref name="orphans"/>). True if anything was compiled.
         /// </summary>
+        private static readonly Func<Construct, bool> MatchPipe = IsPipe;
+
         public bool Compile(List<PipeCapsule>? rerouted = null, List<MailItem>? orphans = null)
         {
-            if (_field.Version == _fieldVersion) return false;
-            _fieldVersion = _field.Version;
-            // As the belts': the last layout kept as numbers and compared in place, since a hit on any construct moves the version.
-            int len = 0;
-            foreach (var c in _field.All)
-                if (IsPipe(c))
-                {
-                    if (_sigNext.Length < len + 4) Array.Resize(ref _sigNext, Math.Max(64, _sigNext.Length * 2));
-                    _sigNext[len++] = c.Tx;
-                    _sigNext[len++] = c.Tz;
-                    _sigNext[len++] = c.Rotation;
-                    _sigNext[len++] = c.Def.Index;
-                }
-            if (len == _sigLength && _sigNext.AsSpan(0, len).SequenceEqual(_sig.AsSpan(0, len))) return false;
-            (_sig, _sigNext) = (_sigNext, _sig);
-            _sigLength = len;
+            if (!_signature.Changed(_field, MatchPipe)) return false;
             _distance.Clear();
 
             var outlets = new Dictionary<Construct, OutletNode>();
             var inlets = new Dictionary<Construct, InletNode>();
+            var nextOutlets = new List<OutletNode>();
+            var nextInlets = new List<InletNode>();
             foreach (var c in _field.All)
             {
-                if (c.Def.PipeRole == PipeRole.Outlet) outlets[c] = _outlets.TryGetValue(c, out var o) ? o : new OutletNode(c, TileIndex(c.Tx, c.Tz));
-                else if (c.Def.PipeRole == PipeRole.Inlet) inlets[c] = _inlets.TryGetValue(c, out var i) ? i : new InletNode(c, TileIndex(c.Tx, c.Tz));
+                if (c.Def.PipeRole == PipeRole.Outlet)
+                {
+                    var o = _outlets.TryGetValue(c, out var existing) ? existing : new OutletNode(c, TileIndex(c.Tx, c.Tz));
+                    outlets[c] = o;
+                    nextOutlets.Add(o);
+                }
+                else if (c.Def.PipeRole == PipeRole.Inlet)
+                {
+                    var i = _inlets.TryGetValue(c, out var existing) ? existing : new InletNode(c, TileIndex(c.Tx, c.Tz));
+                    inlets[c] = i;
+                    nextInlets.Add(i);
+                }
             }
-            foreach (var (c, o) in _outlets)
+            foreach (var o in _outletList)
             {
-                if (outlets.ContainsKey(c)) continue;
+                if (outlets.ContainsKey(o.Built)) continue;
                 orphans?.AddRange(o.Queue);
                 o.Queue.Clear();
             }
             _outlets.Clear();
             _outletAt.Clear();
-            foreach (var (c, o) in outlets)
+            _outletList.Clear();
+            foreach (var o in nextOutlets)
             {
-                _outlets[c] = o;
+                _outlets[o.Built] = o;
                 _outletAt[o.Tile] = o;
+                _outletList.Add(o);
                 o.InFlight = 0;
             }
             _inlets.Clear();
             _inletAt.Clear();
-            foreach (var (c, i) in inlets)
+            _inletList.Clear();
+            foreach (var i in nextInlets)
             {
-                _inlets[c] = i;
+                _inlets[i.Built] = i;
                 _inletAt[i.Tile] = i;
+                _inletList.Add(i);
             }
 
             for (int k = 0; k < _capsules.Count; k++)
@@ -366,7 +369,7 @@ namespace PerformativeMail.Sim.Automation
             var mail = new List<MailItem>();
             foreach (var cap in _capsules) mail.Add(cap.Mail);
             _capsules.Clear();
-            foreach (var o in _outlets.Values)
+            foreach (var o in _outletList)
             {
                 mail.AddRange(o.Queue);
                 o.Queue.Clear();
@@ -381,7 +384,7 @@ namespace PerformativeMail.Sim.Automation
             get
             {
                 int n = _capsules.Count;
-                foreach (var o in _outlets.Values) n += o.Queue.Count;
+                foreach (var o in _outletList) n += o.Queue.Count;
                 return n;
             }
         }

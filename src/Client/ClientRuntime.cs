@@ -1083,6 +1083,7 @@ namespace PerformativeMail.Client
                 return;
             }
             world.ReplaceMap(map, e.Seed, e.ChestContainerIds);
+            _beltResyncAsked.Clear();
             Input.YawRadians = map.PostOffice.SpawnYaw;
             Input.PitchRadians = 0f;
             WorldReplaced?.Invoke();
@@ -1208,6 +1209,7 @@ namespace PerformativeMail.Client
         /// <summary>The enemy list is complete: whoever is not in it has fallen or fled.</summary>
         private void ApplyEnemies(ClientWorld world, SnapshotMsg m)
         {
+            world.EnemiesTick = m.Tick;
             foreach (var snap in m.Enemies)
             {
                 if (snap.Kind >= _content.Enemies.Count) continue;

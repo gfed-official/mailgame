@@ -70,12 +70,7 @@ namespace PerformativeMail.Sim
                 }
             }
             // No room to shove it, or too big: it is struck down.
-            if (Tick < e.NextAttackTick) return true;
-            e.State = EnemyState.Windup;
-            e.StateEndTick = Tick + _combat.WindupTicks;
-            e.NextAttackTick = Tick + SimConstants.SecondsToTicks(e.Def.AttackRate);
-            e.StrikeTx = built.Tx;
-            e.StrikeTz = built.Tz;
+            StartConstructWindup(e, built);
             return true;
         }
 

@@ -186,6 +186,39 @@ namespace PerformativeMail.Sim.Automation
     /// mail from end to head and into mailboxes; a client runs the same code without one, for the
     /// look, and the server's events move its items between segments.
     /// </summary>
+    /// <summary>
+    /// Tracks whether the subset of constructs a network cares about (position, rotation, building) has changed since
+    /// the last compile, ignoring HP-only field version bumps during raids without allocating strings.
+    /// </summary>
+    internal struct ConstructSignature
+    {
+        private int _fieldVersion;
+        private int[]? _sig, _next;
+        private int _length;
+
+        public bool Changed(ConstructField field, Func<Construct, bool> match)
+        {
+            if (field.Version == _fieldVersion && _sig != null) return false;
+            _fieldVersion = field.Version;
+            _sig ??= Array.Empty<int>();
+            _next ??= Array.Empty<int>();
+            int len = 0;
+            foreach (var c in field.All)
+            {
+                if (!match(c)) continue;
+                if (_next.Length < len + 4) Array.Resize(ref _next, Math.Max(64, _next.Length * 2));
+                _next[len++] = c.Tx;
+                _next[len++] = c.Tz;
+                _next[len++] = c.Rotation;
+                _next[len++] = c.Def.Index;
+            }
+            if (len == _length && _next.AsSpan(0, len).SequenceEqual(_sig.AsSpan(0, len))) return false;
+            (_sig, _next) = (_next, _sig);
+            _length = len;
+            return true;
+        }
+    }
+
     public sealed class BeltNetwork
     {
         public const byte LaneLeft = 0, LaneRight = 1, LaneBoth = 2;
@@ -211,10 +244,7 @@ namespace PerformativeMail.Sim.Automation
         private readonly Dictionary<int, int> _mailboxAt = new Dictionary<int, int>();
         private readonly List<SorterNode> _sorters = new List<SorterNode>();
         private readonly int _intakeTile;
-        private int _fieldVersion = -1;
-        /// <summary>The layout the segments were last compiled from: x, z, rotation, def of each belt-like construct.</summary>
-        private int[] _sig = Array.Empty<int>(), _sigNext = Array.Empty<int>();
-        private int _sigLength;
+        private ConstructSignature _signature;
 
         public IReadOnlyList<BeltSegment> Segments => _segments;
         /// <summary>Times the segments were compiled again (a benchmark's figure).</summary>
@@ -432,28 +462,14 @@ namespace PerformativeMail.Sim.Automation
         /// gone goes to <paramref name="orphans"/>. <paramref name="changed"/> gets every segment that
         /// is not exactly as it was (its tiles, end or speed). True if anything was compiled.
         /// </summary>
+        private static readonly Func<Construct, bool> IsBeltPart = c =>
+            IsBelt(c) || c.Def.Behaviour == BuildingBehaviour.Sorter || c.Def.Behaviour == BuildingBehaviour.Inserter
+            || c.Def.PipeRole == PipeRole.Inlet || c.Def.PipeRole == PipeRole.Outlet;
+
         public bool Compile(List<BeltSegment>? changed = null, List<BeltItem>? orphans = null)
         {
-            if (_field.Version == _fieldVersion) return false;
-            _fieldVersion = _field.Version;
-            // What the belts are made of: a hit on a construct moves the field's version too, and in a raid
-            // that is most ticks, so the last layout is kept as numbers and compared in place (no string a tick).
-            int len = 0;
-            foreach (var c in _field.All)
-                if (IsBelt(c) || c.Def.Behaviour == BuildingBehaviour.Sorter || c.Def.Behaviour == BuildingBehaviour.Inserter
-                    || c.Def.PipeRole == PipeRole.Inlet || c.Def.PipeRole == PipeRole.Outlet)
-                {
-                    if (_sigNext.Length < len + 4) Array.Resize(ref _sigNext, Math.Max(64, _sigNext.Length * 2));
-                    _sigNext[len++] = c.Tx;
-                    _sigNext[len++] = c.Tz;
-                    _sigNext[len++] = c.Rotation;
-                    _sigNext[len++] = c.Def.Index;
-                }
-            // (An empty layout is where it starts, as the empty signature string was.)
-            if (len == _sigLength && _sigNext.AsSpan(0, len).SequenceEqual(_sig.AsSpan(0, len))) return false;
-            (_sig, _sigNext) = (_sigNext, _sig);
+            if (!_signature.Changed(_field, IsBeltPart)) return false;
             Compiles++;
-            _sigLength = len;
 
             var old = new List<BeltSegment>(_segments);
             var oldKeys = new Dictionary<int, string>();

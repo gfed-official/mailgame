@@ -260,5 +260,19 @@ namespace PerformativeMail.Sim.Tests
             var far = world.Map.Houses.Where(d => d.Address.District == 2).OrderByDescending(d => Math.Abs(d.MailboxX - host.Move.X)).First();
             Assert.True(SimDriver.WalkTo(world, host, far.MailboxX, far.MailboxZ, stopDistance: 1.5f, maxTicks: 6000, sprint: true));
         }
+
+        [Fact]
+        public void GoldenMapHashes_SeedsOneToSixteen_AreUnchanged()
+        {
+            ulong[] expected =
+            {
+                0x23322c19093e3d0eUL, 0xb8a24d985b944a52UL, 0x10aac2ef175bd94dUL, 0xbe99f7eab8e3a38aUL,
+                0x0a90c69c58d578b3UL, 0x1af1b48fdc0e3073UL, 0x6b1182477e298573UL, 0xf2f41122d2496d18UL,
+                0xa899e7e3d1ae5234UL, 0x7ea564edad9eccecUL, 0x275f0927d3c8e67eUL, 0x09008ccec8d03b31UL,
+                0xecd21f32958e04b1UL, 0x430f1fd437714230UL, 0x8ea0e5708e880079UL, 0x3c2c97ee83657193UL,
+            };
+            for (uint seed = 1; seed <= expected.Length; seed++)
+                Assert.Equal(expected[seed - 1], LargeIslandGenerator.Generate(Db, seed).MapHash);
+        }
     }
 }

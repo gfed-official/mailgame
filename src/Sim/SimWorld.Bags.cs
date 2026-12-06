@@ -73,6 +73,20 @@ namespace PerformativeMail.Sim
             _bagScratch.Sort((a, b) => a.EntryId.CompareTo(b.EntryId));
         }
 
+        /// <summary>Returns all mail in <paramref name="container"/> to the Intake in entry-id order; true if any was returned.</summary>
+        private bool ReturnMailToIntake(GridContainer container)
+        {
+            bool any = false;
+            SortedEntries(container);
+            foreach (var e in _bagScratch)
+            {
+                if (e.Stack.Kind != StackKind.Mail) continue;
+                foreach (var m in e.Stack.Mail) Spawner.ReturnToIntake(m);
+                any = true;
+            }
+            return any;
+        }
+
         private void StepBags()
         {
             for (int i = _bags.Count - 1; i >= 0; i--)

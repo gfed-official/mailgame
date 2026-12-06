@@ -212,18 +212,11 @@ namespace PerformativeMail.Sim.Inventory
             foreach (var target in targets)
             {
                 if (ReferenceEquals(target, from) || !Accepts(target, shape)) continue;
-                for (int pass = 0; pass < 2; pass++)
-                {
-                    bool rotated = pass == 1;
-                    if (rotated && shape.W == shape.H) break;
-                    int w = rotated ? shape.H : shape.W;
-                    int h = rotated ? shape.W : shape.H;
-                    if (!target.FindFreeSpot(w, h, out int x, out int y)) continue;
-                    from.Remove(entryId);
-                    entry.X = x; entry.Y = y; entry.Rotated = rotated; entry.W = w; entry.H = h;
-                    target.Add(entry);
-                    return OpResult.Ok;
-                }
+                if (!TryFindSpot(target, shape, out int x, out int y, out int w, out int h, out bool rotated)) continue;
+                from.Remove(entryId);
+                entry.X = x; entry.Y = y; entry.Rotated = rotated; entry.W = w; entry.H = h;
+                target.Add(entry);
+                return OpResult.Ok;
             }
             return moved ? OpResult.Ok : OpResult.DoesNotFit;
         }
@@ -238,17 +231,9 @@ namespace PerformativeMail.Sim.Inventory
             if (!Accepts(target, shape)) return false;
             MergeInto(target, stack, shape);
             if (stack.Count == 0) return true;
-            for (int pass = 0; pass < 2; pass++)
-            {
-                bool rotated = pass == 1;
-                if (rotated && shape.W == shape.H) break;
-                int w = rotated ? shape.H : shape.W;
-                int h = rotated ? shape.W : shape.H;
-                if (!target.FindFreeSpot(w, h, out int x, out int y)) continue;
-                target.Add(new GridEntry { EntryId = ids.Next(), X = x, Y = y, Rotated = rotated, W = w, H = h, Stack = stack });
-                return true;
-            }
-            return false;
+            if (!TryFindSpot(target, shape, out int x, out int y, out int w, out int h, out bool rotated)) return false;
+            target.Add(new GridEntry { EntryId = ids.Next(), X = x, Y = y, Rotated = rotated, W = w, H = h, Stack = stack });
+            return true;
         }
 
         /// <summary>True if <see cref="AutoPlace"/> would place the whole of a single new unit of this kind.</summary>
@@ -263,8 +248,22 @@ namespace PerformativeMail.Sim.Inventory
                     if (e.Stack.CanStackWith(stack)) room += target.MaxStackOf(shape) - e.Stack.Count;
                 if (room >= stack.Count) return true;
             }
-            return target.FindFreeSpot(shape.W, shape.H, out _, out _)
-                || (shape.W != shape.H && target.FindFreeSpot(shape.H, shape.W, out _, out _));
+            return TryFindSpot(target, shape, out _, out _, out _, out _, out _);
+        }
+
+        private static bool TryFindSpot(GridContainer target, in StackShape shape, out int x, out int y, out int w, out int h, out bool rotated)
+        {
+            for (int pass = 0; pass < 2; pass++)
+            {
+                rotated = pass == 1;
+                if (rotated && shape.W == shape.H) break;
+                w = rotated ? shape.H : shape.W;
+                h = rotated ? shape.W : shape.H;
+                if (target.FindFreeSpot(w, h, out x, out y)) return true;
+            }
+            x = y = w = h = 0;
+            rotated = false;
+            return false;
         }
 
         /// <summary>
@@ -287,13 +286,9 @@ namespace PerformativeMail.Sim.Inventory
                 var shape = StackShape.Of(content, e.Stack);
                 MergeInto(container, e.Stack, shape);
                 if (e.Stack.Count == 0) continue;
-                if (container.FindFreeSpot(shape.W, shape.H, out int x, out int y))
+                if (TryFindSpot(container, shape, out int x, out int y, out int w, out int h, out bool rotated))
                 {
-                    e.X = x; e.Y = y; e.Rotated = false; e.W = shape.W; e.H = shape.H;
-                }
-                else if (shape.W != shape.H && container.FindFreeSpot(shape.H, shape.W, out x, out y))
-                {
-                    e.X = x; e.Y = y; e.Rotated = true; e.W = shape.H; e.H = shape.W;
+                    e.X = x; e.Y = y; e.Rotated = rotated; e.W = w; e.H = h;
                 }
                 else { ok = false; break; }
                 container.Add(e);
