@@ -108,29 +108,32 @@ namespace PerformativeMail.Client.UI
             GrowVertical = GrowDirection.Both;
 
             var margin = new MarginContainer();
-            margin.AddThemeConstantOverride("margin_left", 14);
-            margin.AddThemeConstantOverride("margin_right", 14);
-            margin.AddThemeConstantOverride("margin_top", 10);
-            margin.AddThemeConstantOverride("margin_bottom", 10);
+            margin.AddThemeConstantOverride("margin_left", 10);
+            margin.AddThemeConstantOverride("margin_right", 10);
+            margin.AddThemeConstantOverride("margin_top", 0);
+            margin.AddThemeConstantOverride("margin_bottom", 0);
             AddChild(margin);
             var columns = new HBoxContainer();
-            columns.AddThemeConstantOverride("separation", 24);
+            columns.AddThemeConstantOverride("separation", 20);
             margin.AddChild(columns);
 
             var own = new VBoxContainer();
-            own.AddThemeConstantOverride("separation", 3);
+            own.AddThemeConstantOverride("separation", 2);
             columns.AddChild(own);
             // The shift's tallies, off the HUD's corner (UI polish plan item 4).
             _tally = new Label { Name = "Tally", Modulate = HintColour };
-            _tally.AddThemeFontSizeOverride("font_size", 13);
+            _tally.AddThemeFontSizeOverride("font_size", 12);
             own.AddChild(_tally);
-            own.AddChild(new Label { Text = "Hotbar" });
+            var hotbarTitle = new Label { Text = "Hotbar" };
+            hotbarTitle.AddThemeFontSizeOverride("font_size", 14);
+            own.AddChild(hotbarTitle);
             HotbarGrid = MakeGrid("HotbarGrid", world => world.Hotbar);
             own.AddChild(HotbarGrid);
             // The hotbar is not sorted: its slots are the number keys, and those stay where the player put them.
             InventoryGrid = MakeGrid("InventoryGrid", world => world.Inventory);
             var inventoryRow = MakeSortRow("InventorySort", InventoryGrid);
             var inventoryTitle = new Label { Text = "Inventory", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            inventoryTitle.AddThemeFontSizeOverride("font_size", 14);
             inventoryRow.AddChild(inventoryTitle);
             inventoryRow.MoveChild(inventoryTitle, 0);
             own.AddChild(inventoryRow);
@@ -138,7 +141,7 @@ namespace PerformativeMail.Client.UI
             // Doc 03 §3.1, doc 09 §2.5: divider row separating base inventory (and Big Pockets rows) from
             // the equipped backpack below it (ADR-0018: filled bar, no DrawLine).
             _backpackSection = new VBoxContainer { Name = "BackpackSection", Visible = false };
-            _backpackSection.AddThemeConstantOverride("separation", 3);
+            _backpackSection.AddThemeConstantOverride("separation", 2);
             var divider = new ColorRect
             {
                 Name = "BackpackDivider",
@@ -150,6 +153,7 @@ namespace PerformativeMail.Client.UI
             BackpackGrid = MakeGrid("BackpackGrid", world => world.ActiveBackpack);
             var backpackRow = MakeSortRow("BackpackSort", BackpackGrid);
             var backpackTitle = new Label { Text = "Backpack", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            backpackTitle.AddThemeFontSizeOverride("font_size", 14);
             backpackRow.AddChild(backpackTitle);
             backpackRow.MoveChild(backpackTitle, 0);
             _backpackSection.AddChild(backpackRow);
@@ -161,7 +165,7 @@ namespace PerformativeMail.Client.UI
                 AutowrapMode = TextServer.AutowrapMode.WordSmart,
                 CustomMinimumSize = new Vector2(8 * GridView.Cell, 0f),
             };
-            _hint.AddThemeFontSizeOverride("font_size", 13);
+            _hint.AddThemeFontSizeOverride("font_size", 12);
             own.AddChild(_hint);
 
             _externalSide = new VBoxContainer { Visible = false };
@@ -173,7 +177,7 @@ namespace PerformativeMail.Client.UI
             _externalSortAddress = _externalSort.GetNode<Button>("ExternalSortAddress");
             _externalSortSize = _externalSort.GetNode<Button>("ExternalSortSize");
             TakeAllButton = new Button { Name = "ExternalTakeAll", FocusMode = FocusModeEnum.None };
-            TakeAllButton.AddThemeFontSizeOverride("font_size", 13);
+            TakeAllButton.AddThemeFontSizeOverride("font_size", 12);
             TakeAllButton.Pressed += () =>
             {
                 PointerCancel();
@@ -233,7 +237,7 @@ namespace PerformativeMail.Client.UI
         private Button MakeSortButton(string name, string text, GridView grid, SortKey key)
         {
             var button = new Button { Name = name, Text = text, FocusMode = FocusModeEnum.None };
-            button.AddThemeFontSizeOverride("font_size", 13);
+            button.AddThemeFontSizeOverride("font_size", 12);
             button.Pressed += () =>
             {
                 PointerCancel();

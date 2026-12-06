@@ -3872,6 +3872,23 @@ Design decisions recorded before implementation (no Accepted ADR contradicted; n
 - **Client prediction**: `InventoryPrediction` replays `InventoryOps.TakeAllForDistrict` on scratch views so the taken
   mail appears immediately at 60 % opacity and snaps back cleanly on refusal.
 
+#### Spec-vs-choice notes & UI polish
+
+- **Currency (`10 §3` vs. choice 124)**: Backpack is priced at `150 g` (gold, not dollars/cents).
+- **Kits vs. shop (`03 §4.4` / `06 §6` vs. `10 §3`)**: all kits equip a backpack (`"backpack": true`) AND the shop sells
+  one (`150 g`, shift 1, Tools section) so carriers without a kit backpack (or after unequip/loss) can equip one;
+  carriers who already have one see `"EQUIPPED"` (`OpResult.AlreadyOwned`).
+- **Intake manifest (`09 §2.5` vs. choice 43)**: the Intake stays a manifest with Sort by address / Sort by size hidden
+  (choice 43), while `"Take all mail for [district]"` is shown above the manifest as well as beside the sort controls on
+  all external grids.
+- **1280×720 vertical fit polish**: windowed `--smoke --shots` under real Nunito/Fredoka font metrics showed 4 Inventory
+  rows (Big Pockets ×2) + divider + 2 Backpack rows + Hotbar sat a few pixels over the vertical budget between
+  `Hud.HintLineBottom` and `Hud.HotbarTop`. Trimmed redundant inner top/bottom `MarginContainer` padding (the kraft
+  `PanelContainer` `StyleBox` already pads top/bottom) and tightened `InventoryPanel` section/button typography (`14` /
+  `12` px), keeping all 6 rows + Hotbar cleanly between the hint line and bottom hotbar (verified in rendered shots).
+- **Tests**: Sim **747 → 762** (+15: 9 in `BackpackTests`, 6 in `TakeAllDistrictTests`), Net **305 → 312** (+7: 4 in
+  `BackpackFlowTests`, 3 in `TakeAllDistrictFlowTests`); **1,074** unit/net tests passing, 0 failures.
+
 ## How to build and check
 
 See "Commands" at the bottom (filled in as the tooling lands).
