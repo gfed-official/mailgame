@@ -131,15 +131,14 @@ namespace PerformativeMail.Sim
         /// </summary>
         private void CheckOperators()
         {
-            List<Player>? off = null;
-            foreach (var (c, p) in _turretOperators)
+            foreach (var p in _players)
             {
-                bool gone = Constructs.At(c.Tx, c.Tz) != c || !_players.Contains(p) || p.Dead || p.Away || p.Move.Riding;
+                var c = p.Turret;
+                if (c == null) continue;
+                bool gone = Constructs.At(c.Tx, c.Tz) != c || p.Dead || p.Away || p.Move.Riding;
                 float dx = p.Move.X - c.CentreX, dz = p.Move.Z - c.CentreZ;
-                if (gone || dx * dx + dz * dz > _serverInteractRange * _serverInteractRange) (off ??= new List<Player>()).Add(p);
+                if (gone || dx * dx + dz * dz > _serverInteractRange * _serverInteractRange) LetGoOfTurret(p);
             }
-            if (off == null) return;
-            foreach (var p in off) LetGoOfTurret(p);
         }
 
         private void LetGoOfTurret(Player p)

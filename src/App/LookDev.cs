@@ -164,14 +164,7 @@ namespace PerformativeMail.App
             if (_frames++ < SettleFrames) return;
             _frames = 0;
             _index++;
-            string path = $"{Dir}/{view.Name}.png";
-            Action? save = null;
-            save = () =>
-            {
-                RenderingServer.FramePostDraw -= save;
-                GetViewport().GetTexture().GetImage().SavePng(path);
-            };
-            RenderingServer.FramePostDraw += save;
+            Harness.SaveFrame(this, $"{Dir}/{view.Name}.png");
         }
     }
 }

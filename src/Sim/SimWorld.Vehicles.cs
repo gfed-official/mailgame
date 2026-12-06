@@ -234,19 +234,14 @@ namespace PerformativeMail.Sim
             if (!player.WasWithin(v.X, v.Z, _serverInteractRange + v.Def.BodyOffset, _rewindTicks)) return OpResult.OutOfRange;
             if (v.Fuel + v.Def.FuelSecondsPerCan > v.Def.TankSeconds + 0.5f) return OpResult.TankFull;
             var can = Content.Item("oil_can");
-            foreach (var pocket in new[] { player.Hotbar, player.Inventory })
+            foreach (var pocket in new[] { player.Hotbar, player.Inventory, player.ActiveBackpack })
             {
-                foreach (var e in pocket.Entries)
-                {
-                    if (e.Stack.Kind != StackKind.Item || e.Stack.DefIndex != can.Index) continue;
-                    if (e.Stack.ItemCount > 1) { e.Stack.ItemCount--; pocket.MarkDirty(e.EntryId); }
-                    else pocket.Remove(e.EntryId);
-                    CommitContainer(pocket.Id);
-                    v.Fuel = MathF.Min(v.Def.TankSeconds, v.Fuel + v.Def.FuelSecondsPerCan);
-                    if (GetPlayer(v.Rider) is { } skipper) skipper.Move.Becalmed = false;
-                    Events.Add(new VehicleFuelEvent { Vehicle = v.Id, Seconds = v.Fuel });
-                    return OpResult.Ok;
-                }
+                if (pocket == null || !TakeOne(pocket, can.Index)) continue;
+                CommitContainer(pocket.Id);
+                v.Fuel = MathF.Min(v.Def.TankSeconds, v.Fuel + v.Def.FuelSecondsPerCan);
+                if (GetPlayer(v.Rider) is { } skipper) skipper.Move.Becalmed = false;
+                Events.Add(new VehicleFuelEvent { Vehicle = v.Id, Seconds = v.Fuel });
+                return OpResult.Ok;
             }
             return OpResult.NoOilCan;
         }
@@ -297,9 +292,7 @@ namespace PerformativeMail.Sim
             if (rider != null) { rider.Move.Ride = 0; rider.Move.RideSpeed = 0f; }
             foreach (var p in _players)
                 if (p.OpenContainer == v.Cargo.Id) CloseExternal(p, notify: true);
-            foreach (var e in v.Cargo.Entries)
-                if (e.Stack.Kind == StackKind.Mail)
-                    foreach (var mail in e.Stack.Mail) Spawner.ReturnToIntake(mail);
+            ReturnMailToIntake(v.Cargo);
             CommitContainer(Intake.Id);
             _containers.Remove(v.Cargo.Id);
             _vehicles.Remove(v);

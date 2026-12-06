@@ -43,6 +43,74 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(new[] { ("axe", 1), ("rope", 2) }, Db.Kit("sea").Personal.Select(s => (s.Item.Id, s.Count)));
             Assert.Equal(new[] { ("pickaxe", 1) }, Db.Kit("pipes").Personal.Select(s => (s.Item.Id, s.Count)));
             Assert.Equal(new[] { ("iron_ingot", 10) }, Db.Kit("pipes").Team.Select(s => (s.Item.Id, s.Count)));
+            Assert.Equal(new[] { "bp_pipes", "bp_oil" }, Db.Kit("pipes").TeamBlueprints.Select(b => b.Id));
+            Assert.DoesNotContain("come with Pneumatics", Db.Kit("pipes").Description);
+        }
+
+        [Fact]
+        public void ThePipesKitGrantsPipesAndPumpBlueprints_AndTheShopDoesNotChargeForThem()
+        {
+            var pipes = Db.Kit("pipes");
+            var bpPipes = Db.ShopItem("bp_pipes");
+            var bpOil = Db.ShopItem("bp_oil");
+
+            // Shift 1: Pipes kit grants both blueprints immediately, allows building pipes and oil_pump,
+            // and trying to buy either in the shop returns AlreadyOwned without charging gold.
+            var shift1 = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false, StartingKits = true });
+            var host1 = shift1.AddPlayer("Ada")!;
+            shift1.SetRank(host1, pipes.Rank);
+            Assert.Equal(OpResult.Ok, Request(shift1, host1, SimRequest.SetKit(0, pipes.Index)));
+            Assert.Equal(OpResult.Ok, Request(shift1, host1, SimRequest.StartRun(0)));
+            Assert.True(shift1.OwnsBlueprint("bp_pipes"));
+            Assert.True(shift1.OwnsBlueprint("bp_oil"));
+            Assert.Contains(bpPipes, shift1.ShopOwned);
+            Assert.Contains(bpOil, shift1.ShopOwned);
+
+            shift1.Economy.AddLoot(2000);
+            SimDriver.Teleport(host1, shift1.Map.PostOffice.ShopX + 1f, shift1.Map.PostOffice.ShopZ);
+            SimDriver.StepTicks(shift1, 12);
+            Assert.Equal(OpResult.AlreadyOwned, Request(shift1, host1, SimRequest.Buy(0, bpPipes.Index)));
+            Assert.Equal(OpResult.AlreadyOwned, Request(shift1, host1, SimRequest.Buy(0, bpOil.Index)));
+            Assert.Equal(2000, shift1.Economy.Wallet);
+
+            // Can place both a pneumatic pipe and an oil pump on a seep in shift 1 without buying anything.
+            Assert.True(shift1.Give(host1.Inventory, ItemStack.OfItem(Db.Item("iron_ingot"), 10)));
+            Assert.True(shift1.Give(host1.Inventory, ItemStack.OfItem(Db.Item("glass"), 5)));
+            var (sx, sz) = shift1.Map.OilSeeps[0];
+            SimDriver.Teleport(host1, BuildRules.TileCentre(sx - 1), BuildRules.TileCentre(sz));
+            SimDriver.StepTicks(shift1, 12);
+            Assert.Equal(OpResult.Ok, Request(shift1, host1, SimRequest.PlaceConstruct(0, Db.Building("oil_pump").Index, sx, sz, 0)));
+            Assert.Equal(OpResult.Ok, Request(shift1, host1, SimRequest.PlaceConstruct(0, Db.Building("pipe").Index, sx, sz + 1, 0)));
+
+            // Shift 3 (when bp_pipes and bp_oil unlock on the counter): still owned, shop charges 0 gold.
+            var shift3 = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false, StartingKits = true });
+            var host3 = shift3.AddPlayer("Ada")!;
+            shift3.SetRank(host3, pipes.Rank);
+            shift3.SetPlaytest(host3, PlaytestFlags.None, 3);
+            Assert.Equal(OpResult.Ok, Request(shift3, host3, SimRequest.SetKit(0, pipes.Index)));
+            Assert.Equal(OpResult.Ok, Request(shift3, host3, SimRequest.StartRun(0)));
+            Assert.Equal((RunPhase.Prep, 3), (shift3.Run.Phase, shift3.Run.Shift));
+            shift3.Economy.AddLoot(2000);
+            SimDriver.Teleport(host3, shift3.Map.PostOffice.ShopX + 1f, shift3.Map.PostOffice.ShopZ);
+            SimDriver.StepTicks(shift3, 12);
+            Assert.Equal(OpResult.AlreadyOwned, Request(shift3, host3, SimRequest.Buy(0, bpPipes.Index)));
+            Assert.Equal(OpResult.AlreadyOwned, Request(shift3, host3, SimRequest.Buy(0, bpOil.Index)));
+            Assert.Equal(2000, shift3.Economy.Wallet);
+
+            // Control: without the Pipes kit in shift 3, the team does not own them and the shop charges normally.
+            var land = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false, StartingKits = true });
+            var hostLand = land.AddPlayer("Bo")!;
+            land.SetPlaytest(hostLand, PlaytestFlags.None, 3);
+            Assert.Equal(OpResult.Ok, Request(land, hostLand, SimRequest.StartRun(0)));
+            Assert.False(land.OwnsBlueprint("bp_pipes"));
+            Assert.False(land.OwnsBlueprint("bp_oil"));
+            land.Economy.AddLoot(2000);
+            SimDriver.Teleport(hostLand, land.Map.PostOffice.ShopX + 1f, land.Map.PostOffice.ShopZ);
+            SimDriver.StepTicks(land, 12);
+            Assert.Equal(OpResult.Ok, Request(land, hostLand, SimRequest.Buy(0, bpPipes.Index)));
+            Assert.Equal(2000 - bpPipes.Price, land.Economy.Wallet);
+            Assert.Equal(OpResult.Ok, Request(land, hostLand, SimRequest.Buy(0, bpOil.Index)));
+            Assert.Equal(2000 - bpPipes.Price - bpOil.Price, land.Economy.Wallet);
         }
 
         [Fact]

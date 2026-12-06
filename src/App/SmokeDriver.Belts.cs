@@ -666,19 +666,8 @@ namespace PerformativeMail.App
                 }
 
                 case 23:
-                {
-                    var belts = world.Belts;
-                    AimAtTile(belts.OutfeedX, belts.OutfeedZ);
-                    if (_beltFrames < 8) break;
-                    build.Update(1.0 / 30.0, false, false);
-                    hud.Refresh();
-                    Check(build.Ghost.State == OpResult.Ok && hud.PromptText.StartsWith("Build Inserter", StringComparison.Ordinal),
-                        $"the Inserter's ghost on the outfeed is {build.Ghost.State}, the prompt \"{hud.PromptText}\"");
-                    build.Update(1.0 / 30.0, true, false);
-                    _beltStep = 24;
-                    _beltFrames = 0;
-                    return true;
-                }
+                    if (BuildOnOutfeed(world, build, hud, "Inserter", nextStep: 24)) return true;
+                    break;
 
                 case 24:
                 {
@@ -848,19 +837,8 @@ namespace PerformativeMail.App
                 }
 
                 case 62:
-                {
-                    var belts = world.Belts;
-                    AimAtTile(belts.OutfeedX, belts.OutfeedZ);
-                    if (_beltFrames < 8) break;
-                    build.Update(1.0 / 30.0, false, false);
-                    hud.Refresh();
-                    Check(build.Ghost.State == OpResult.Ok && hud.PromptText.StartsWith("Build Pipe Inlet", StringComparison.Ordinal),
-                        $"the Pipe Inlet's ghost on the outfeed is {build.Ghost.State}, the prompt \"{hud.PromptText}\"");
-                    build.Update(1.0 / 30.0, true, false);
-                    _beltStep = 63;
-                    _beltFrames = 0;
-                    return true;
-                }
+                    if (BuildOnOutfeed(world, build, hud, "Pipe Inlet", nextStep: 63)) return true;
+                    break;
 
                 case 63:
                 {
@@ -1415,6 +1393,21 @@ namespace PerformativeMail.App
                 if (e.Stack.Kind == StackKind.Mail)
                     foreach (var m in e.Stack.Mail) oldest = Math.Min(oldest, m.Id);
             return oldest;
+        }
+
+        private bool BuildOnOutfeed(ClientWorld world, BuildController build, Client.UI.Hud hud, string buildingName, int nextStep)
+        {
+            var belts = world.Belts;
+            AimAtTile(belts.OutfeedX, belts.OutfeedZ);
+            if (_beltFrames < 8) return false;
+            build.Update(1.0 / 30.0, false, false);
+            hud.Refresh();
+            Check(build.Ghost.State == OpResult.Ok && hud.PromptText.StartsWith($"Build {buildingName}", StringComparison.Ordinal),
+                $"the {buildingName}'s ghost on the outfeed is {build.Ghost.State}, the prompt \"{hud.PromptText}\"");
+            build.Update(1.0 / 30.0, true, false);
+            _beltStep = nextStep;
+            _beltFrames = 0;
+            return true;
         }
 
         private static int IntakeMail(Sim.Inventory.GridContainer intake) => intake.Entries.Sum(e => e.Stack.Kind == StackKind.Mail ? e.Stack.Count : 0);

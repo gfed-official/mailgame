@@ -82,6 +82,7 @@ namespace PerformativeMail.Sim.Net
         Forecast = 72,
         RunEvent = 73,
         MailForecast = 74,
+        BackpackChanged = 75,
     }
 
     /// <summary>
@@ -166,6 +167,7 @@ namespace PerformativeMail.Sim.Net
             EventType.Forecast => new ForecastEvent(),
             EventType.RunEvent => new RunEventEvent(),
             EventType.MailForecast => new MailForecastEvent(),
+            EventType.BackpackChanged => new BackpackChangedEvent(),
             _ => null,
         };
 

@@ -53,9 +53,7 @@ namespace PerformativeMail.App
         private void Finish()
         {
             _step = -1;
-            if (_failures.Count == 0) GD.Print("SMOKE OK");
-            else foreach (string f in _failures) GD.PrintErr("SMOKE FAIL: ", f);
-            GetTree().Quit(_failures.Count == 0 ? 0 : 1);
+            Harness.Finish(this, _failures);
         }
 
         private void Next()

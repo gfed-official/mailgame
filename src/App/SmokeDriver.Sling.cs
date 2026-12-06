@@ -15,10 +15,11 @@ namespace PerformativeMail.App
     /// </summary>
     public partial class SmokeDriver
     {
-        private enum SlingStep { None, Arming, Loosing, Done }
+        private enum SlingStep { None, Arming, Loosing, WaitingSnapshot, Done }
 
         private SlingStep _slingStep;
         private int _slingStones;
+        private uint _slingHitTick;
 
         /// <summary>A frame of the Balloon step after its bomb. Returns true while the Slingshot is at work.</summary>
         private bool StepSlingAtBalloon()
@@ -55,9 +56,17 @@ namespace PerformativeMail.App
                 _slingStep = SlingStep.Loosing;
                 return true;
             }
-            // SlingStep.Loosing: until a Stone is drawn striking the Balloon and the server has it hurt.
-            if (_screen.Effects.SlingStonesThatHit == _slingStones || balloon.Hp >= balloon.MaxHp) return true;
-            client.Input.Buttons = InputButtons.None;
+            if (_slingStep == SlingStep.Loosing)
+            {
+                // Until a Stone is drawn striking the Balloon and the server has it hurt.
+                if (_screen.Effects.SlingStonesThatHit == _slingStones || balloon.Hp >= balloon.MaxHp) return true;
+                client.Input.Buttons = InputButtons.None;
+                _slingHitTick = server.Tick;
+                _slingStep = SlingStep.WaitingSnapshot;
+            }
+            // SlingshotFiredEvent is a 30 Hz reliable event while enemy HP rides the 10 Hz enemy snapshot
+            // (every third tick); wait for the first enemy snapshot at or after the hit, then check once.
+            if (world.EnemiesTick < _slingHitTick) return true;
             Check(client.LocalSlingShots > 0, "no Stone was loosed through the client's own input");
             Check(world.Enemies.TryGetValue((ushort)balloon.Id.Value, out var seen) && seen.Hp < 255, "the client does not see the Balloon hurt");
             Shot("slingshot");

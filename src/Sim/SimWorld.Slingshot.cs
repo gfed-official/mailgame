@@ -23,9 +23,10 @@ namespace PerformativeMail.Sim
             if (p.SlingLoaded == 0)
             {
                 var ammo = sling.Ammo!;
-                if (SlingRules.Ammo(ammo, p.Hotbar, p.Inventory) == 0) return;
+                if (SlingRules.Ammo(ammo, p.Hotbar, p.Inventory, p.ActiveBackpack) == 0) return;
                 TakeMaterials(p, ammo, 1);
                 CommitContainer(p.Inventory.Id);
+                if (p.HasBackpack) CommitContainer(p.Backpack.Id);
                 CommitContainer(p.Hotbar.Id);
                 p.SlingLoaded = sling.ShotsPerAmmo;
             }

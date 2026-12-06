@@ -162,103 +162,23 @@ namespace PerformativeMail.Client
                 _harvestNode = -1;
                 _hold = 0;
             }
+            if (prompt.Kind != InteractKind.Deliver && prompt.Kind != InteractKind.Harvest)
+            {
+                _hold = 0;
+                _deliverAllDest = -1;
+            }
             switch (prompt.Kind)
             {
-                case InteractKind.Mount:
-                    _hold = 0;
-                    _deliverAllDest = -1;
-                    if (_pressLatch > 0 && _awaiting == 0)
-                    {
-                        _pressLatch = 0;
-                        _awaiting = _client.Mount(prompt.Vehicle!.Id);
-                    }
+                case InteractKind.Deliver:
+                    StepDeliver(world, ref prompt, dt, interactHeld, deliverAllPressed);
                     break;
 
-                case InteractKind.RebuildRuin:
-                case InteractKind.ClearRuin:
-                    _hold = 0;
-                    _deliverAllDest = -1;
-                    if (_pressLatch > 0 && _awaiting == 0)
-                    {
-                        _pressLatch = 0;
-                        // A ruin that cannot be rebuilt yet is not cleared by the press that tried.
-                        if (prompt.Kind == InteractKind.RebuildRuin && world.RebuildState(prompt.Built!) != OpResult.Ok) break;
-                        _awaiting = _client.RebuildRuin(prompt.Built!.Tx, prompt.Built.Tz, prompt.Kind == InteractKind.RebuildRuin);
-                    }
-                    break;
-
-                case InteractKind.OperateTurret:
-                case InteractKind.LeaveTurret:
-                    _hold = 0;
-                    _deliverAllDest = -1;
-                    if (_pressLatch > 0 && _awaiting == 0)
-                    {
-                        _pressLatch = 0;
-                        _awaiting = _client.OperateTurret(prompt.Built!.Tx, prompt.Built.Tz, prompt.Kind == InteractKind.OperateTurret);
-                    }
-                    break;
-
-                case InteractKind.Refuel:
-                    _hold = 0;
-                    _deliverAllDest = -1;
-                    if (_pressLatch > 0 && _awaiting == 0)
-                    {
-                        _pressLatch = 0;
-                        _awaiting = _client.Refuel(prompt.Vehicle!.Id);
-                    }
-                    break;
-
-                case InteractKind.OpenRack:
-                    _hold = 0;
-                    _deliverAllDest = -1;
-                    if (_pressLatch > 0 && _awaiting == 0)
-                    {
-                        _pressLatch = 0;
-                        _awaiting = _client.OpenContainer(prompt.Vehicle!.CargoContainer);
-                    }
-                    break;
-
-                case InteractKind.CloseRack:
-                    _hold = 0;
-                    _deliverAllDest = -1;
-                    if (_pressLatch > 0 && _awaiting == 0)
-                    {
-                        _pressLatch = 0;
-                        _awaiting = _client.CloseContainer();
-                    }
-                    break;
-
-                case InteractKind.OpenIntake:
-                case InteractKind.OpenChest:
-                case InteractKind.OpenBag:
-                    _hold = 0;
-                    _deliverAllDest = -1;
-                    if (_pressLatch > 0 && _awaiting == 0)
-                    {
-                        _pressLatch = 0;
-                        _awaiting = _client.OpenContainer(
-                            prompt.Bag != null ? prompt.Bag.ContainerId
-                            : prompt.Built != null ? prompt.Built.ContainerId
-                            : prompt.Chest != null ? world.ChestContainerIds[prompt.Chest.Id] : world.IntakeContainerId);
-                    }
-                    break;
-
-                case InteractKind.CloseIntake:
-                case InteractKind.CloseChest:
-                case InteractKind.CloseBag:
-                    _hold = 0;
-                    _deliverAllDest = -1;
-                    if (_pressLatch > 0 && _awaiting == 0)
-                    {
-                        _pressLatch = 0;
-                        _awaiting = _client.CloseContainer();
-                    }
+                case InteractKind.Harvest:
+                    StepHarvest(world, ref prompt, dt, interactHeld);
                     break;
 
                 case InteractKind.OpenShop:
                 case InteractKind.CloseShop:
-                    _hold = 0;
-                    _deliverAllDest = -1;
                     // The cards are this client's own: nothing to wait for. A press on a closed counter is spent on it.
                     if (_pressLatch > 0)
                     {
@@ -271,8 +191,6 @@ namespace PerformativeMail.Client
 
                 case InteractKind.Configure:
                 case InteractKind.CloseFilters:
-                    _hold = 0;
-                    _deliverAllDest = -1;
                     // The filters are this client's to show: the server only hears which are up.
                     if (_pressLatch > 0)
                     {
@@ -282,29 +200,53 @@ namespace PerformativeMail.Client
                     }
                     break;
 
-                case InteractKind.Deliver:
-                    StepDeliver(world, ref prompt, dt, interactHeld, deliverAllPressed);
-                    break;
-
-                case InteractKind.Harvest:
-                    StepHarvest(world, ref prompt, dt, interactHeld);
-                    break;
-
                 case InteractKind.PushBelt:
-                    _hold = 0;
-                    _deliverAllDest = -1;
                     _pressLatch = 0;
                     _pushAgain = Math.Max(0, _pushAgain - dt);
                     prompt.Pushing = interactHeld || interactTapped;
                     if (prompt.Pushing && _pushAgain <= 0 && _client.PushBelt(prompt.Built!.Tx, prompt.Built.Tz) != 0) _pushAgain = PushRepeatSeconds;
                     break;
 
+                case InteractKind.None:
+                    break;
+
                 default:
-                    _hold = 0;
-                    _deliverAllDest = -1;
+                    if (_pressLatch > 0 && _awaiting == 0)
+                    {
+                        _pressLatch = 0;
+                        _awaiting = DispatchPress(world, prompt);
+                    }
                     break;
             }
             Prompt = prompt;
+        }
+
+        private uint DispatchPress(ClientWorld world, in InteractPrompt prompt)
+        {
+            switch (prompt.Kind)
+            {
+                case InteractKind.Mount: return _client.Mount(prompt.Vehicle!.Id);
+                case InteractKind.RebuildRuin:
+                    // A ruin that cannot be rebuilt yet is not cleared by the press that tried.
+                    return world.RebuildState(prompt.Built!) == OpResult.Ok ? _client.RebuildRuin(prompt.Built!.Tx, prompt.Built.Tz, true) : 0;
+                case InteractKind.ClearRuin: return _client.RebuildRuin(prompt.Built!.Tx, prompt.Built.Tz, false);
+                case InteractKind.OperateTurret:
+                case InteractKind.LeaveTurret: return _client.OperateTurret(prompt.Built!.Tx, prompt.Built.Tz, prompt.Kind == InteractKind.OperateTurret);
+                case InteractKind.Refuel: return _client.Refuel(prompt.Vehicle!.Id);
+                case InteractKind.OpenRack: return _client.OpenContainer(prompt.Vehicle!.CargoContainer);
+                case InteractKind.OpenIntake:
+                case InteractKind.OpenChest:
+                case InteractKind.OpenBag:
+                    return _client.OpenContainer(
+                        prompt.Bag != null ? prompt.Bag.ContainerId
+                        : prompt.Built != null ? prompt.Built.ContainerId
+                        : prompt.Chest != null ? world.ChestContainerIds[prompt.Chest.Id] : world.IntakeContainerId);
+                case InteractKind.CloseRack:
+                case InteractKind.CloseIntake:
+                case InteractKind.CloseChest:
+                case InteractKind.CloseBag: return _client.CloseContainer();
+                default: return 0;
+            }
         }
 
         private void Reset()
@@ -600,7 +542,8 @@ namespace PerformativeMail.Client
                 prompt.MailboxClosed = true;
                 return prompt;
             }
-            prompt.MatchingStacks =CountMatching(world.Hotbar, target) + CountMatching(world.Inventory, target);
+            prompt.MatchingStacks = CountMatching(world.Hotbar, target) + CountMatching(world.Inventory, target)
+                + (world.ActiveBackpack is { } bp ? CountMatching(bp, target) : 0);
             int slot = _client.Input.HeldSlot;
             var entry = slot > 0 ? world.Hotbar.EntryAt(slot, 0) : null;
             if (entry != null && entry.Stack.Kind == StackKind.Mail)
@@ -703,8 +646,9 @@ namespace PerformativeMail.Client
 
         private static (GridContainer?, GridEntry?) FirstMatching(ClientWorld world, DestinationDef dest)
         {
-            foreach (var container in new[] { world.Hotbar, world.Inventory })
+            foreach (var container in new[] { world.Hotbar, world.Inventory, world.ActiveBackpack })
             {
+                if (container == null) continue;
                 GridEntry? best = null;
                 foreach (var e in container.Entries)
                     if (Matches(world, e, dest) && (best == null || e.EntryId < best.EntryId)) best = e;

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Godot;
 using PerformativeMail.App.Net;
 using PerformativeMail.Client;
+using PerformativeMail.Client.Menu;
 using PerformativeMail.Client.Meta;
 using PerformativeMail.Server;
 using PerformativeMail.Server.Transport;
@@ -42,6 +43,15 @@ namespace PerformativeMail.App
         public bool ForceTips;
         /// <summary>Host: the UDP port remote clients join on, 0 when the host does not listen.</summary>
         public int ListenPort => _enetServer?.Port ?? 0;
+        /// <summary>True when this process hosts the authoritative server.</summary>
+        public bool IsHost => Server != null;
+        /// <summary>Remote client: host address and port passed to <see cref="StartRemote"/>.</summary>
+        public string? RemoteAddress { get; private set; }
+        public int RemotePort { get; private set; }
+        /// <summary>Shared client settings (mouse sensitivity, volume, fullscreen) for the input layer and Pause Menu.</summary>
+        public SettingsTracker? Settings;
+        /// <summary>True when the session was shut down intentionally (e.g. Pause Menu Leave), not lost unexpectedly.</summary>
+        public bool IntentionalLeave { get; private set; }
 
         /// <summary>Called every frame before the client ticks; the input layer fills <see cref="ClientRuntime.Input"/> here.</summary>
         public Action<double>? InputSource;
@@ -132,6 +142,8 @@ namespace PerformativeMail.App
         public bool StartRemote(ContentDb content, string address, int port, MetaProfile profile, IProfileStore store)
         {
             Content = content;
+            RemoteAddress = address;
+            RemotePort = port;
             _enetClient = EnetClientTransport.Connect(address, port, out var error);
             if (_enetClient == null)
             {
@@ -199,11 +211,23 @@ namespace PerformativeMail.App
             }
         }
 
-        public override void _ExitTree()
+        /// <summary>Join address and current seed code shown in the Pause Menu's Invite view (doc 09 §2.12).</summary>
+        public InviteInfo GetInviteInfo()
         {
+            string? localIp = IsHost ? InviteAddress.PickLocalIp(Godot.IP.GetLocalAddresses()) : null;
+            string? seed = Client?.World != null ? HudText.ShareString(Client.World) : null;
+            return InviteAddress.ForSession(IsHost, ListenPort, RemoteAddress, RemotePort, localIp, seed);
+        }
+
+        /// <summary>Disconnects the local client and closes the listen socket immediately (reusable on Leave before QueueFree).</summary>
+        public void Shutdown(bool intentionalLeave = false)
+        {
+            if (intentionalLeave) IntentionalLeave = true;
             _ended = true;
             Client?.Disconnect();
             _enetServer?.Close();
         }
+
+        public override void _ExitTree() => Shutdown();
     }
 }

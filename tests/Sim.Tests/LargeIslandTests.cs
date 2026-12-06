@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using PerformativeMail.Sim.Content;
@@ -269,6 +270,48 @@ namespace PerformativeMail.Sim.Tests
 
             var far = world.Map.Houses.Where(d => d.Address.District == 2).OrderByDescending(d => Math.Abs(d.MailboxX - host.Move.X)).First();
             Assert.True(SimDriver.WalkTo(world, host, far.MailboxX, far.MailboxZ, stopDistance: 1.5f, maxTicks: 6000, sprint: true));
+        }
+
+        [Fact]
+        public void LargeIslandNeverRunsOutOfStreetNames_AndShrinkTestProvesTheGuard()
+        {
+            // Doc 10 §7: ~120 unique street names give generous headroom over Large Island demand.
+            Assert.InRange(Db.StreetNames.Count, 110, 130);
+            var catalog = new HashSet<string>(Db.StreetNames, StringComparer.Ordinal);
+            Assert.Equal(Db.StreetNames.Count, catalog.Count);
+            int maxUsed = 0;
+            for (uint seed = 1; seed <= 50; seed++)
+            {
+                var map = LargeIslandGenerator.Generate(Db, seed);
+                var used = new HashSet<string>(map.Streets.Select(s => s.Name), StringComparer.Ordinal);
+                Assert.All(used, n => Assert.Contains(n, catalog));
+                if (used.Count > maxUsed) maxUsed = used.Count;
+            }
+            Assert.True(Db.StreetNames.Count >= maxUsed * 4, $"only {Db.StreetNames.Count} names for max {maxUsed} used");
+
+            // Proves the generator guard fires when streets.json is too small (keep only static maps' 7 names).
+            string root = DirectoryContentSource.FindContentRoot(AppContext.BaseDirectory)!;
+            var source = new MemoryContentSource();
+            foreach (string file in Directory.GetFiles(root, "*.json", SearchOption.AllDirectories))
+                source.Files[Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/')] = File.ReadAllText(file);
+            source.Files["streets.json"] = "{ \"names\": [\"Larch Lane\", \"Beacon Road\", \"Anvil Close\", \"Quayside\", \"Fern Hollow\", \"Ropewalk\", \"Cobble Hill\"] }";
+            var thin = ContentDb.Load(source);
+            var ex = Assert.Throws<InvalidOperationException>(() => LargeIslandGenerator.Generate(thin, 1));
+            Assert.Contains("not enough street names", ex.Message);
+        }
+
+        [Fact]
+        public void GoldenMapHashes_SeedsOneToSixteen_AreUnchanged()
+        {
+            ulong[] expected =
+            {
+                0x0aa4e4ab390176e4UL, 0x3567bf781f717042UL, 0x42cc5938b785c7e4UL, 0xf7b69a9845ff0804UL,
+                0x21ec6dcbdff643e5UL, 0xfd26bbb489c11fdaUL, 0x0e478f3d37c3c35fUL, 0x67a1fba9afd20322UL,
+                0xf5dcc1fa9698377eUL, 0x72a8d64cb3071e09UL, 0x466fda0ee439ab52UL, 0x303352ba56379a45UL,
+                0xe5b73fa431290f20UL, 0xeb93bd8ca9889387UL, 0x21b38b845c5f1a51UL, 0x77e179651d4e49deUL,
+            };
+            for (uint seed = 1; seed <= expected.Length; seed++)
+                Assert.Equal(expected[seed - 1], LargeIslandGenerator.Generate(Db, seed).MapHash);
         }
     }
 }

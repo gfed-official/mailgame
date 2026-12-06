@@ -19,6 +19,10 @@ namespace PerformativeMail.Sim.Players
         public byte Slot { get; }
         public GridContainer Hotbar { get; }
         public GridContainer Inventory { get; }
+        /// <summary>Doc 03 §3.1: equipped backpack (rows 3–4, 8×2). Allocated at spawn; usable only while <see cref="HasBackpack"/> is true.</summary>
+        public GridContainer Backpack { get; }
+        public bool HasBackpack;
+        public GridContainer? ActiveBackpack => HasBackpack ? Backpack : null;
 
         public PlayerMoveState Move;
         public byte HeldSlot;
@@ -132,12 +136,13 @@ namespace PerformativeMail.Sim.Players
         private int _histHead;
         private int _histCount;
 
-        public Player(EntityId id, string name, byte slot, GridContainer hotbar, GridContainer inventory)
+        public Player(EntityId id, string name, byte slot, GridContainer hotbar, GridContainer inventory, GridContainer backpack)
         {
-            Id = id; Name = name; Slot = slot; Hotbar = hotbar; Inventory = inventory;
+            Id = id; Name = name; Slot = slot; Hotbar = hotbar; Inventory = inventory; Backpack = backpack;
         }
 
-        public bool Owns(GridContainer c) => ReferenceEquals(c, Hotbar) || ReferenceEquals(c, Inventory);
+        public bool Owns(GridContainer c) =>
+            ReferenceEquals(c, Hotbar) || ReferenceEquals(c, Inventory) || (HasBackpack && ReferenceEquals(c, Backpack));
 
         public void RecordPosition()
         {

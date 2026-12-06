@@ -11,7 +11,6 @@ namespace PerformativeMail.Client.Presentation
     /// </summary>
     public static class ApartmentBuilder
     {
-        private const float Tile = SimConstants.TileSize;
         public const float Foundation = 0.3f, Storey = 3.0f, Storeys = 3;
         public static float Height => Foundation + Storey * Storeys;
         private static readonly Color[] Bricks = { new Color("9c4a3a"), new Color("8a5a44"), new Color("7d4f5a"), new Color("a0643f") };
