@@ -1,6 +1,9 @@
+using System;
 using Godot;
 using PerformativeMail.Client;
 using PerformativeMail.Client.InputHandling;
+using PerformativeMail.Client.Menu;
+using PerformativeMail.Client.Meta;
 using PerformativeMail.Client.Presentation;
 using PerformativeMail.Client.UI;
 using PerformativeMail.Sim.Combat;
@@ -41,6 +44,11 @@ namespace PerformativeMail.App
         public DebugWorldController? Debug { get; private set; }
         /// <summary>Whose the mouse is: the view's, or the pointer's while a panel is open (or it was let go).</summary>
         public MouseCapture Mouse { get; } = new MouseCapture();
+        /// <summary>Pause menu logic (doc 09 §2.12) and its overlay.</summary>
+        public PauseMenuController? PauseController { get; private set; }
+        public PauseMenuPanel? PauseMenu { get; private set; }
+        /// <summary>Raised when the player confirms Leave in the Pause Menu.</summary>
+        public event Action? LeaveRequested;
 
         private GameSession _session = null!;
         private PlayerInputController? _input;
@@ -78,6 +86,9 @@ namespace PerformativeMail.App
             int index = GetIndex();
             parent.RemoveChild(this);
             _input = null;
+            PauseController?.Dispose();
+            PauseController = null;
+            PauseMenu = null;
             foreach (var child in GetChildren())
             {
                 RemoveChild(child);
@@ -184,6 +195,14 @@ namespace PerformativeMail.App
             Map.BottomClear = () => Hud.FeedTop;
             Map.TopClear = () => Hud.HintBottom;
 
+            PauseController = new PauseMenuController(client, session.IsHost, session.GetInviteInfo);
+            PauseController.LeftSession += OnLeaveConfirmed;
+            PauseMenu = new PauseMenuPanel();
+            var settings = session.Settings ?? new SettingsTracker(GameSettings.Defaults(), new MemorySettingsStore());
+            PauseMenu.Setup(PauseController, settings, allowWindowMode: session.Settings != null);
+            layer.AddChild(PauseMenu);
+            Hud.PausePanel = PauseMenu;
+
             // World labels thin out with distance, give way to nearer ones and stay off the HUD.
             Labels = new LabelDeclutterer { Name = "Labels", KeepClear = Hud.KeepClear };
             AddChild(Labels);
@@ -199,6 +218,9 @@ namespace PerformativeMail.App
             if (!humanInput) return;
             _input = new PlayerInputController { Name = "Input" };
             if (Debug != null) _input.Suspended = () => Debug.FreeLook;
+            _input.Settings = session.Settings;
+            _input.PauseMenuOpen = () => PauseController?.IsOpen == true;
+            _input.PauseMenuBack += () => PauseController?.HandleEscape();
             _input.Setup(client, session.Interaction, Mouse, session.Build);
             _input.InventoryToggled += () => _inventoryOpen = !_inventoryOpen;
             _input.MapToggled += Map.Toggle;
@@ -256,8 +278,11 @@ namespace PerformativeMail.App
             if (Inventory.Visible) Inventory.KeepBetween(Hud.HintLineBottom + 6f, Hud.HotbarTop - 6f);
             // The Draft's cards take a click until the local player has chosen; then the mouse is the view's again.
             if (!world.ChoosingCard) _draftAside = false;
-            Mouse.SetPanelOpen(open || (world.ChoosingCard && !_draftAside));
+            PauseController?.SyncPause();
+            Mouse.SetPanelOpen(open || (world.ChoosingCard && !_draftAside) || PauseController?.IsOpen == true);
         }
+
+        private void OnLeaveConfirmed() => LeaveRequested?.Invoke();
 
         /// <summary>The shop's cards stand on the inventory screen, like an open chest.</summary>
         private bool InventoryOpen(ClientWorld? world) => _inventoryOpen || (world != null && (world.OpenContainerId != 0 || world.ShopOpen || world.FilterTarget != null));
@@ -267,6 +292,12 @@ namespace PerformativeMail.App
 
         public override void _ExitTree()
         {
+            if (PauseController != null)
+            {
+                PauseController.LeftSession -= OnLeaveConfirmed;
+                PauseController.Dispose();
+                PauseController = null;
+            }
             if (_session != null) _session.Client.WorldReplaced -= Rebuild;
             if (_session != null) _session.Client.WorldDrawn = null;
             if (_session != null) _session.ContentReloaded -= OnContentReloaded;
