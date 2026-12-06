@@ -958,6 +958,8 @@ namespace PerformativeMail.App
                     bool follows = summary.Shift < HudText.ShiftCount(world) && (summary.QuotaMet || world.QuotaWaived);
                     Check(!follows || hud.OverlayText.Contains("\nMail next shift: ~", StringComparison.Ordinal), $"at Payday of shift {summary.Shift} the card has no mail forecast for the next shift: \"{hud.OverlayText}\"");
                     if (follows && _forecastSeen++ == 0) GD.Print($"[smoke] payday: the card's mail forecast \"{lines[^1]}\"");
+                    Check(hud.OverlayCloseButtonText == HudText.PaydayContinueButton, $"at Payday the card has close button \"{hud.OverlayCloseButtonText}\", expected \"{HudText.PaydayContinueButton}\"");
+                    Check(!_screen.Mouse.Wanted && _screen.Mouse.PanelOpen, "at Payday the mouse is not free for the summary's close button");
                     Shot($"payday{summary.Shift}");
                     break;
                 }
@@ -984,8 +986,10 @@ namespace PerformativeMail.App
                         CheckProfile(world, results);
                         Check(hud.PhaseText.StartsWith("RESULTS", StringComparison.Ordinal), $"at Results the HUD phase line is \"{hud.PhaseText}\"");
                         // Doc 09 §2.11: "Play again (same seed)", "New seed", "Back to lobby" on the host's keys.
-                        Check(hud.HintText == $"{HudText.RerollKey} play again (same seed)   ·   {HudText.SeedKey} new seed   ·   {HudText.GoKey} back to the lobby",
+                        Check(hud.HintText == $"{HudText.RerollKey} play again (same seed)   ·   {HudText.SeedKey} new seed   ·   {HudText.SummaryCloseKeys} back to the lobby",
                             $"at Results the HUD hint is \"{hud.HintText}\"");
+                        Check(hud.OverlayCloseButtonText == HudText.ResultsBackToLobbyButton, $"at Results the card has close button \"{hud.OverlayCloseButtonText}\", expected \"{HudText.ResultsBackToLobbyButton}\"");
+                        Check(!_screen.Mouse.Wanted && _screen.Mouse.PanelOpen, "at Results the mouse is not free for the summary's buttons");
                         Shot("results");
                         // A slower clock again, so the picture is taken before the host leaves the screen.
                         _session.FixedTicksPerFrame = TicksPerFrame;

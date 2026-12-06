@@ -41,7 +41,11 @@ namespace PerformativeMail.Client.InputHandling
         public Func<bool>? Suspended;
         /// <summary>True while the Pause Menu overlay is open: world inputs and hotkeys are suppressed.</summary>
         public Func<bool>? PauseMenuOpen;
-        /// <summary>Raised on Esc when nothing else (panel/map/build) handles it, or while the Pause Menu is open.</summary>
+        /// <summary>True while inventory, an external container, the shop, or construct filters are open.</summary>
+        public Func<bool>? InventoryOrShopOpen;
+        /// <summary>True while Draft cards are actively open for picking (not set aside).</summary>
+        public Func<bool>? DraftChoosingActive;
+        /// <summary>Raised on Esc when nothing else (panel/map/build/summary) handles it, or while the Pause Menu is open.</summary>
         public event Action? PauseMenuBack;
         /// <summary>Shared client settings for mouse sensitivity and Invert Y.</summary>
         public SettingsTracker? Settings;
@@ -51,7 +55,7 @@ namespace PerformativeMail.Client.InputHandling
         private BuildController? _build;
         private readonly HotbarAssist _assist = new HotbarAssist();
         private MouseCapture _mouse = null!;
-        private bool _deliverAllQueued, _interactTapped, _attackSwallowed, _placeQueued, _wasPauseMenuOpen;
+        private bool _deliverAllQueued, _interactTapped, _attackSwallowed, _placeQueued, _wasPanelOpen;
 
         /// <param name="mouse">Whose the mouse is; the screen says when a panel is open, the keys and clicks here do the rest.</param>
         public void Setup(ClientRuntime client, InteractionController interaction, MouseCapture mouse, BuildController? build = null)
@@ -130,6 +134,21 @@ namespace PerformativeMail.Client.InputHandling
                     return;
 
                 case InputEventKey key when key.Pressed && !key.Echo:
+                    // Enter / Space dismiss an active host-dismissable Payday or Results summary instead of chat / jump.
+                    if (key.PhysicalKeycode == Key.Enter || key.PhysicalKeycode == Key.KpEnter || key.PhysicalKeycode == Key.Space
+                        || key.Keycode == Key.Enter || key.Keycode == Key.KpEnter || key.Keycode == Key.Space)
+                    {
+                        if (SummaryDismissPolicy.TryHandleSummaryConfirmKey(
+                                _client,
+                                pauseMenuOpen: false,
+                                inventoryOrShopOpen: HasInventoryOrShopOpen,
+                                mapOpen: MapOpen?.Invoke() == true,
+                                out _))
+                        {
+                            GetViewport()?.SetInputAsHandled();
+                            return;
+                        }
+                    }
                     // 1–9, 0 for the tenth, and the minus and equals keys beside it for the eleventh and twelfth (cards of the shop).
                     int digit = key.PhysicalKeycode == Key.Key0 ? 9 : key.PhysicalKeycode == Key.Minus ? 10 : key.PhysicalKeycode == Key.Equal ? 11
                         : key.PhysicalKeycode >= Key.Key1 && key.PhysicalKeycode <= Key.Key9 ? (int)key.PhysicalKeycode - (int)Key.Key1 : -1;
@@ -159,15 +178,36 @@ namespace PerformativeMail.Client.InputHandling
             }
             else if (ev.IsActionPressed(InputActions.Pause))
             {
-                if (UiOpen) Cancelled?.Invoke();
-                else if (MapOpen?.Invoke() == true) MapToggled?.Invoke();
-                // Esc puts Build mode down before opening the pause menu.
-                else if (Building) _build!.Leave();
-                else if (PauseMenuBack != null) PauseMenuBack.Invoke();
-                else
+                var action = SummaryDismissPolicy.ResolveEscape(
+                    _client.World,
+                    pauseMenuOpen: false,
+                    inventoryOrShopOpen: HasInventoryOrShopOpen,
+                    draftChoosingActive: DraftChoosingActive?.Invoke() == true,
+                    mapOpen: MapOpen?.Invoke() == true,
+                    buildActive: Building);
+                switch (action)
                 {
-                    _mouse.Toggle();
-                    ApplyMouseMode();
+                    case EscapeAction.CloseOverlay:
+                        Cancelled?.Invoke();
+                        break;
+                    case EscapeAction.CloseMap:
+                        MapToggled?.Invoke();
+                        break;
+                    case EscapeAction.LeaveBuild:
+                        _build!.Leave();
+                        break;
+                    case EscapeAction.DismissSummary:
+                        _client.DismissSummary();
+                        GetViewport()?.SetInputAsHandled();
+                        break;
+                    case EscapeAction.OpenPauseMenu:
+                        if (PauseMenuBack != null) PauseMenuBack.Invoke();
+                        else
+                        {
+                            _mouse.Toggle();
+                            ApplyMouseMode();
+                        }
+                        break;
                 }
             }
             else if (ev.IsActionPressed(InputActions.DeliverAll)) _deliverAllQueued = true;
@@ -220,8 +260,9 @@ namespace PerformativeMail.Client.InputHandling
         public void Sample(double delta)
         {
             bool pauseMenuOpen = PauseMenuOpen?.Invoke() == true;
-            if (_wasPauseMenuOpen && !pauseMenuOpen) _attackSwallowed = true;
-            _wasPauseMenuOpen = pauseMenuOpen;
+            bool anyPanelOpen = pauseMenuOpen || UiOpen;
+            if (_wasPanelOpen && !anyPanelOpen) _attackSwallowed = true;
+            _wasPanelOpen = anyPanelOpen;
             Ping?.Update(delta, !UiOpen && !Paused && Godot.Input.IsActionPressed(InputActions.Ping));
             bool suspended = Suspended?.Invoke() == true;
             var move = UiOpen || suspended
@@ -267,6 +308,10 @@ namespace PerformativeMail.Client.InputHandling
             _build?.Update(delta, _placeQueued && live, live && Godot.Input.IsActionPressed(InputActions.AltAttack), live && Godot.Input.IsActionPressed(InputActions.Attack));
             _placeQueued = false;
         }
+
+        private bool HasInventoryOrShopOpen =>
+            InventoryOrShopOpen?.Invoke() == true
+            || (_client.World is { } w && (w.OpenContainerId != 0 || w.ShopOpen || w.FilterTarget != null));
 
         private bool Building => _build != null && _build.Active;
 

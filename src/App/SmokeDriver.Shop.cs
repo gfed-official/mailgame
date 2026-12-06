@@ -412,7 +412,7 @@ namespace PerformativeMail.App
                 case 5:
                     if (_paydayShopFrames < 4) break;
                     Check(hud.Overlay.Visible && !_screen.Inventory.Visible, "the Payday summary is not back when the shop's cards are down");
-                    Check(_screen.Mouse.Wanted, "with the shop's cards down at Payday the mouse is not the view's again");
+                    Check(!_screen.Mouse.Wanted && _screen.Mouse.PanelOpen, "with the Payday summary back for the host the mouse is not free for its close button");
                     GD.Print($"[smoke] shop at Payday: {MathF.Sqrt((world.Local.X - po.ShopX) * (world.Local.X - po.ShopX) + (world.Local.Z - po.ShopZ) * (world.Local.Z - po.ShopZ)):0} m from the counter, "
                         + $"{_paydayCard!.Name} for {HudText.Gold(world.ShopPrice(_paydayCard))} and sold back for {HudText.Gold(_paydaySold)}; wallet {HudText.Gold(_paydayWallet)} -> {HudText.Gold(server.Economy.Wallet)}");
                     _paydayShopVisits++;
