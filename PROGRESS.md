@@ -3798,7 +3798,319 @@ determinism (replay and 32 golden map hashes), look, and every harness CLI flag 
   abstractions (`ClientWorld` `PoseRing`, `NetConditioner` `DelayQueue`) were reverted because they were net-neutral or
   net-longer.
 
-### 14. Belts: connect onto belts, corner pieces, resting items (Gemini 4 Neon, branch `gemini-neon/belts`)
+### 13. Spec gaps batch 2 (Gemini 4 Neon): Pipes kit and street names
+
+Branch `gemini-neon/batch2` stacked on `24679e2`. Scope is strictly two spec gaps — **Story A** (Pipes kit blueprints)
+and **Story B** (120 unique street names) — with no wire format changes, no Accepted ADR contradictions, and no ADR
+amendments needed.
+
+#### Design note
+
+- **Story A — Pipes kit grants pipes and one pump** (`design/drive/01` §5.2, `03` §4.4, `10` §3):
+  - **Spec-vs-tree note**: doc 03 §4.4 lists `"8 Pipe, 1 Pump blueprint, 10 Iron Ingot"` while doc 01 §5.2 says
+    `"pipes and one pump pre-unlocked"` and doc 10 §3 says `bp_pipes` is `"free with Pipes kit"`. In the tree, pipes and
+    `oil_pump` are placed constructs gated on `bp_pipes` and `bp_oil` (there is no inventory item for a pipe or pump),
+    so following the Sea / `bp_rowboat` pattern (`design choice 86`, `ContentDb` `teamBlueprints`, `SimWorld.Kits.GiveTeamKit`
+    calling `Grant(bp, host)`), add `"teamBlueprints": [ "bp_pipes", "bp_oil" ]` to `pipes` in `content/kits/kits.json`
+    and update its description so it no longer says the pipes and pump come only with Pneumatics.
+  - **Shop interaction (`ShopRules.Check`)**: `bp_pipes` and `bp_oil` remain fixed shop entries (`fromShift: 3`) for
+    teams that did not take the Pipes kit. When granted at run start by the Pipes kit, `SimWorld.Grant` adds both to
+    `ShopOwned` and emits zero-price `ShopBoughtEvent`s (replicated to all clients and included in `WelcomeMsg.ShopOwned`).
+    In `ShopRules.Check`, check `AlreadyOwned` before `FromShift > shift` (still after `Rotating`/`KitOnly` -> `BadRequest`,
+    preserving `bp_rowboat`'s `BadRequest` contract) so a Pipes-kit team cannot buy `bp_pipes` or `bp_oil` in any shift
+    (shifts 1–2 as well as shift 3+), is charged 0 gold, and sees `OWNED` / `"The team owns it"` rather than `"SHIFT 3"`
+    in shifts 1–2. Both `bp_pipes` and `bp_oil` recipes already have `unlockShift: 1`, so a Pipes-kit team can build pipes
+    and an oil pump from shift 1.
+  - **Tests**: verify pre-change failure, then verify green in `KitTests` (content `TeamBlueprints`, description, run-start
+    grant of `bp_pipes` + `bp_oil`, building pipe & `oil_pump` in shift 1, shop refusal with `AlreadyOwned` and 0 gold
+    charged in both shift 1 and shift 3+) and `KitFlowTests` (replicated `ShopOwned` and client `ShopState == AlreadyOwned`
+    over loopback).
+
+- **Story B — Street names (~120)** (`design/drive/02` §3.4, `10` §7):
+  - Grow `content/streets.json` from 32 to **120** unique names: keep all 32 existing names intact in place (preserving
+    `test_street.json`, `debug_world.json`, and `ContentReloadTests`'s `"Larch Lane",` hook; avoid `"Gull Row"` which
+    `ContentReloadTests` injects as a reload delta) and append 88 concise, unique postal/coastal/whimsical English town
+    street names (≤ 17 chars to stay crisp on street signs and keep `StreetLabelTests` collision-free at 1280×720).
+  - **Golden map hashes**: `WorldGenerator.PickName` draws from `content.StreetNames` via `addresses.NextInt(pool.Count)`
+    and `WorldMap.ComputeHash()` hashes every street's `Name` into `SceneryKey` and `MapHash`. Growing the pool from 32
+    to 120 therefore intentionally changes the 32 generated golden `MapHash` values in `WorldGeneratorTests` and
+    `LargeIslandTests` (static maps `test_street` and `debug_world` are unaffected). We will refresh those 32 hashes
+    deliberately after verifying all 50 Small Island and 100 Large Island seeds validate cleanly and `StreetLabelTests`
+    passes.
+  - **Tests**: verify pre-change failure, then verify green for street count (~120 unique non-empty non-numbered names),
+    Large Island generation never failing with `"not enough street names"` across 100+ seeds, and `StreetLabelTests`
+    staying overlap-free.
+
+#### Implementation and verification
+
+- [x] **Story A — Pipes kit grants `bp_pipes` and `bp_oil`** (`7d18092`):
+  - Added `"teamBlueprints": [ "bp_pipes", "bp_oil" ]` and updated the description of `pipes` in `content/kits/kits.json`.
+  - Checked `AlreadyOwned` before `FromShift > shift` in `ShopRules.Check` (keeping `Rotating`/`KitOnly` -> `BadRequest`
+    first), so a Pipes-kit team owns both blueprints from shift 1, can place pipes and `oil_pump` in shift 1, sees `OWNED`
+    in the shop from shift 1, and is refused with `AlreadyOwned` (0 gold charged) in shifts 1–2 and 3+.
+  - Tests added (verified failing pre-change): `KitTests.ThePipesKitGrantsPipesAndPumpBlueprints_AndTheShopDoesNotChargeForThem`
+    (plus content assertions in `KitTests.TheContentHasTheKitsOfTheDocs`) and
+    `KitFlowTests.PipesKitBlueprints_ReplicateToClients_AndShowAsOwnedAtTheShop`.
+- [x] **Story B — Street names grown to 120** (`8be70ea`):
+  - Expanded `content/streets.json` from 32 to 120 unique postal/coastal/whimsical names (preserving all 32 existing names
+    in place, no numbered duplicates, ≤ 17 chars).
+  - Deliberately refreshed the 32 generated golden `MapHash` values (Small Island and Large Island seeds 1–16 in
+    `WorldGeneratorTests` and `LargeIslandTests`) because `WorldGenerator.PickName` draws from `content.StreetNames` and
+    `WorldMap.ComputeHash` hashes street names into `SceneryKey` and `MapHash`. Static maps (`test_street`, `debug_world`)
+    are unchanged.
+  - Tests added (verified failing pre-change at 32 names): `ContentTests.StreetNamesHasAboutOneHundredTwentyUniquePostalNames`
+    and `LargeIslandTests.LargeIslandNeverRunsOutOfStreetNames_AndShrinkTestProvesTheGuard`.
+- **Tests**: Sim **747 → 750** (+3), Net **305 → 306** (+1); wire format (`WireGoldenTests`, protocol `m5.2`) unchanged.
+- **`tools/loadtest.sh --short`** (Debug, 8 bots, 120 s, Large Island #1, shift 5, 1500:5000 factory, 40 raiders,
+  `loadtest-results/20261206T043814Z/report.md`): **LOADTEST OK** on attempt 1; server tick mean **1.101 ms**, p50 **0.74 ms**,
+  p99 **6.52 ms** (≤ 8 ms), max **29.74 ms** over 4,085 ticks; RSS start **175 MB**, end/peak **251 MB** (≤ 512 MB);
+  factory **1500 tiles in 101 rings / 5000 items** (peak 4972), raiders peak **42**; worst client mean down **30.9 kbps**
+  (≤ 40), busiest second **63.2 kbps** (≤ 80), join state **88 KB** (≤ 2048), worst mean up **5.0 kbps** (≤ 8); **8/8 BOT OK**,
+  13 stacks delivered, **0** container desyncs, **0** bad packets, **0** belt resyncs.
+- **Spec-vs-choice conflicts / ADRs**: doc 03 §4.4 writes `"8 Pipe, 1 Pump blueprint"` while doc 01 §5.2 writes `"pipes and
+  one pump pre-unlocked"` and doc 10 §3 makes `bp_pipes` free with the Pipes kit; pipes and `oil_pump` are placed constructs
+  (not inventory items) in the codebase, so granting `teamBlueprints: ["bp_pipes", "bp_oil"]` matches the Sea / `bp_rowboat`
+  pattern and design choice 86. No Accepted ADR was contradicted and no ADR amendment was needed.
+
+### 14. Spec gaps batch 1 (Gemini 4 Neon): backpack and take-all
+
+Design decisions recorded before implementation (no Accepted ADR contradicted; no ADR amendment required).
+
+#### Story 1: Backpack (`03 §3.1`, `09 §2.5`, `10 §1.2 / §3`)
+
+- **Model**: each `Player` owns a dedicated `GridContainer Backpack` (`def = "backpack"`, `8×2`, `handCarried: true` from
+  `content/items/containers.json`) alongside `Hotbar` (`8×1`) and `Inventory` (`8×2`), gated by `bool HasBackpack`. The
+  container id is allocated at `AddPlayer` and sent in `WelcomeMsg` (along with `HasBackpack`), so client and server
+  always agree on its id without ambiguity against external containers; `Access()` and all pocket operations ignore or
+  refuse `Backpack` with `OpResult.NotOpen` while `!HasBackpack`.
+- **Stacking with Big Pockets (`big_pockets`, `+1` `InventoryRows`, `maxStacks: 2`)**:
+  - `player_inventory` keeps `ExtraRows` (`0 / 1 / 2` → 2 / 3 / 4 rows). `backpack` adds 2 rows below it when equipped.
+  - Combined carried inventory rows (excluding the 1×8 hotbar): **2 / 3 / 4 rows** without a backpack, **4 / 5 / 6
+    rows** (32 / 40 / 48 cells + 7 hotbar cells) with a backpack.
+  - **Divider placement**: `InventoryPanel` draws Hotbar → Inventory (with its sort buttons) → a horizontal divider row
+    (thin filled bar per ADR-0018, `"Backpack"` label, and Backpack's own Sort by address / Sort by size buttons) →
+    `BackpackGrid` (2×8), shown only when `HasBackpack`. At 0 Big Pockets, Inventory is rows 1–2, divider, Backpack is
+    rows 3–4 (matching `03 §3.1` and `09 §2.5`). Taking Big Pockets expands Inventory above the divider (rows 1–3 or
+    1–4) while Backpack remains below the divider (rows 4–5 or 5–6), so existing items never shift coordinates or cross
+    the divider.
+- **Starting kits vs. shop (spec tension)**: `03 §4.4` and `06 §6` give every starting kit (including Prep joiners) a
+  backpack, while `10 §3` lists Backpack in the shop (`150 g`, shift 1, `"For late joiners"`). Resolution: all starting
+  kits (`land`, `sea`, `pipes` in `content/kits/kits.json`) set `"backpack": true` and equip the backpack in
+  `GivePersonalKit`; AND `content/shop/shop.json` adds a `backpack` entry (`kind: "backpack"`, `price: 150`,
+  `fromShift: 1`, `slot: "fixed"`, Tools section, appended at the end of `shop.json` so existing shop hotkeys 1–12 and
+  specials RNG are undisturbed). Buying equips the backpack directly without needing free grid cells (`10 §1.2`
+  `"equipped, not in grid"`); buying when already equipped returns `OpResult.AlreadyOwned` (tile tagged `"EQUIPPED"`).
+  This covers runs with `StartingKits = false`, kits without a backpack, or a carrier who lost/unequipped theirs.
+- **Losing / dropping a backpack (`UnequipBackpack`)**: knockdown/respawn does **not** strip the backpack (the "lootable
+  backpack" of `01 §2.2` is the Death Bag of carried items). If a backpack is unequipped/lost via
+  `SimWorld.UnequipBackpack(player, dropOverflow: true)`, its entries (sorted by `EntryId`, ADR-0006) are moved via
+  `AutoPlace` into `Inventory` then `Hotbar`; any remaining overflow is dropped into a lootable death bag at the
+  player's feet (mail is never lost, `03 §3.3`). On `ReturnToLobby`, the backpack is cleared and unequipped.
+- **Death bag**: `DropBag` collects Hotbar (unless `keepHotbar`), Inventory, and Backpack (when equipped), sizing the
+  `death_bag` container (`8×4` base + `ExtraRows`) to `hotbar.Rows + inventory.Rows + (hasBackpack ? backpack.Rows : 0)`
+  (up to 7 rows with Big Pockets ×2 + Backpack): row 0 = Hotbar, rows `1..inv.Rows` = Inventory, rows
+  `1+inv.Rows..` = Backpack. On 30 s despawn (`ReturnBag`), mail returns to PO Intake and non-mail returns to
+  Hotbar/Inventory/Backpack.
+- **120 s rejoin grace (`SimWorld.Away`)**: while disconnected within the 120 s grace, `HasBackpack` and `Backpack`
+  contents stay on the frozen player; reconnecting within 120 s restores both via `WelcomeMsg`; if the grace expires,
+  `DropBag` drops Hotbar + Inventory + Backpack into an unclaimed bag before `RemovePlayer` removes all three containers.
+- **Carried-pocket integration**: Backpack contents count toward carrier weight (`RecomputeWeight`), quick-move (external
+  → Hotbar/Inventory/Backpack; own with no external open: Hotbar → Inventory/Backpack, Inventory → Hotbar/Backpack,
+  Backpack → Hotbar/Inventory), drag/drop, sort, `[F]` deliver-all, shop buy/sell/use, build/repair/ruin/harvest,
+  slingshot/cannon ammo, and vehicle refuel.
+- **Wire / protocol**: `WelcomeMsg` carries `HasBackpack` + `Backpack` `ContainerState`; new `BackpackChangedEvent`
+  (`EventType.BackpackChanged = 75`) signals equip/unequip; `Protocol.Schema` bumped (`m5.3`).
+
+#### Story 3: "Take all mail for this district" (`09 §2.5 / §3.2`)
+
+- **UI placement**: `"Take all mail for [district]"` sits in `_externalSort` directly beside `"Sort by address"` and
+  `"Sort by size"` on external grid containers (Chest, Depot, Vehicles, Death Bag) and is also shown on the Post Office
+  Intake manifest view (where the two sort buttons stay hidden per choice 43).
+- **Current district resolution (`WorldMap.DistrictAt(x, z)`)**: Post Office yard and open grass tiles have
+  `TileDistrict == 0`. `DistrictAt` returns `TileDistrict[tz * Cols + tx]` when non-zero, otherwise falls back to the
+  nearest `StreetDef` rectangle's district (deterministic tie-break by lowest district id, then `Districts[0].Id`). Both
+  server and UI call `WorldMap.DistrictAt`, so standing at the PO Intake or yard chest resolves to District 1 ("Post
+  Office District") and standing in District 2–5 resolves to that district.
+- **Server-authoritative op & capacity / reason model**: new `RequestKind.TakeAllDistrict = 31`
+  (`SimRequest.TakeAllDistrict(reqId, container, district)` using `Container` and `Count`, keeping `RequestMsg` at 28 B;
+  `Protocol.Schema` bumped to `m5.4`). Server checks `!player.Dead` (`OpResult.Dead`), `Access(player, container)`
+  (`UnknownContainer`/`NotOpen`/`OutOfRange`), external-only (`!player.Owns(from)`, else `OpResult.NotAllowed`), and
+  validates `district` against `Map.Districts` (defaulting `0` to `Map.DistrictAt(player.Move.X, player.Move.Z)`, else
+  `OpResult.BadRequest`). `InventoryOps.TakeAllForDistrict` scans matching mail (`Kind == Mail && Address.District ==
+  district`) in deterministic `EntryId` order (ADR-0006), skips non-hand-carryable mail (e.g. Cargo), and transfers into
+  `[Hotbar, Inventory, (Backpack if equipped)]` via `QuickMove` (stack merges first across targets, then placement;
+  supports partial merge when pockets fill). If at least 1 unit moves — including partial takes when full — touched
+  containers commit and the reply is `OpResult.Ok` (ADR-0009); if nothing moves, nothing is mutated and the reply is
+  `OpResult.NotMail` (no mail for that district in the container), `OpResult.NotAllowed` (only non-carryable mail
+  matched), or `OpResult.DoesNotFit` (pockets full).
+- **Client prediction**: `InventoryPrediction` replays `InventoryOps.TakeAllForDistrict` on scratch views so the taken
+  mail appears immediately at 60 % opacity and snaps back cleanly on refusal.
+
+#### Spec-vs-choice notes & UI polish
+
+- **Currency (`10 §3` vs. choice 124)**: Backpack is priced at `150 g` (gold, not dollars/cents).
+- **Kits vs. shop (`03 §4.4` / `06 §6` vs. `10 §3`)**: all kits equip a backpack (`"backpack": true`) AND the shop sells
+  one (`150 g`, shift 1, Tools section) so carriers without a kit backpack (or after unequip/loss) can equip one;
+  carriers who already have one see `"EQUIPPED"` (`OpResult.AlreadyOwned`).
+- **Intake manifest (`09 §2.5` vs. choice 43)**: the Intake stays a manifest with Sort by address / Sort by size hidden
+  (choice 43), while `"Take all mail for [district]"` is shown above the manifest as well as beside the sort controls on
+  all external grids.
+- **1280×720 vertical fit polish**: windowed `--smoke --shots` under real Nunito/Fredoka font metrics showed 4 Inventory
+  rows (Big Pockets ×2) + divider + 2 Backpack rows + Hotbar sat a few pixels over the vertical budget between
+  `Hud.HintLineBottom` and `Hud.HotbarTop`. Trimmed redundant inner top/bottom `MarginContainer` padding (the kraft
+  `PanelContainer` `StyleBox` already pads top/bottom) and tightened `InventoryPanel` section/button typography (`14` /
+  `12` px), keeping all 6 rows + Hotbar cleanly between the hint line and bottom hotbar (verified in rendered shots).
+- **Tests**: Sim **747 → 762** (+15: 9 in `BackpackTests`, 6 in `TakeAllDistrictTests`), Net **305 → 312** (+7: 4 in
+  `BackpackFlowTests`, 3 in `TakeAllDistrictFlowTests`); **1,074** unit/net tests passing, 0 failures.
+
+### 15. Pause menu and main menu (Gemini 4 Neon, branch gemini-neon/batch3)
+
+#### Design note
+
+- **Architecture and split**:
+  - Plain C# (Godot-free, unit-tested in `tests/Net.Tests`, zero changes to `src/Sim/` so `WireGoldenTests`, determinism,
+    and replay hashes stay untouched):
+    - `src/Client/Meta/GameSettings.cs`: `GameSettings` model, `ISettingsStore` (`FileSettingsStore`, `MemorySettingsStore`),
+      and `SettingsTracker`.
+    - `src/Client/Menu/LaunchPolicy.cs`: CLI flag-bypass decision (`ShouldShowMainMenu`, `ShouldRunMenuShots`).
+    - `src/Client/Menu/JoinAddress.cs`: direct IP/hostname/IPv6 + port parser and validator.
+    - `src/Client/Menu/InviteAddress.cs`: local LAN IP selection and invite display/copy formatter.
+    - `src/Client/Menu/MainMenuController.cs`: Main Menu state machine (`Home`, `Play`, `Profile`, `Settings`, `Connecting`)
+      plus profile name and cosmetic editing over existing `MetaProfile`, `IProfileStore`, and `Looks.IsOpen`.
+    - `src/Client/Menu/PauseMenuController.cs`: Pause Menu state machine (`Closed`, `Root`, `Settings`, `Invite`,
+      `ConfirmLeave`), solo-only pause rule (`IsOpen && world.CanPause`), and Leave confirmation reusing
+      `ClientRuntime.Disconnect()`.
+  - Thin Godot UI (`src/Client/UI/`, `src/App/`): `MenuStyle`, shared `SettingsPanel`, `MainMenuPanel`, `PauseMenuPanel`,
+    `MenuShotDriver`, and lifecycle hooks in `Boot`, `GameSession`, `GameScreen`, `Hud`, and `PlayerInputController`.
+  - No autoloads and no `ChangeSceneToFile` (ADR-0019 §1): `Boot` swaps child subtrees (`MainMenuPanel` vs
+    `GameSession` + `GameScreen`). No `DrawLine`/`DrawPolyline` (ADR-0018/0019). No HUD/wallet placement changes
+    (ADR-0018 / design choice 168). No `SceneTree.Paused` (ADR-0012 §7): solo pause uses the existing server-side
+    `SetPaused` request (`SimWorld.SetPausedOp`, choice 41).
+
+- **Layout and visual look**:
+  - Uses the existing project theme (`content/ui/theme.tres`), fonts (`UiTheme`: **Fredoka** display for titles/headers,
+    **Nunito** body, **PM Marks** fallback; only glyphs supported by the loaded faces so `FontCheck` stays clean), and
+    the warm kraft/postal palette (`Palette`: kraft panels with tan rim, postal red primary/danger accents, amber status,
+    match green, mismatch red).
+  - **Main Menu (`design/drive/09 §2.1`)**: full-screen warm dusk backdrop with a centered kraft card and the version +
+    protocol hash (`v1 (m5.2)   ·   protocol <8-hex>`) in the bottom-right corner inside `Hud.SafeMargin`.
+    - `Home`: title (`PERFORMATIVE MAIL`), Play, Profile, Settings, Quit (plus status banner on connection failure/return).
+    - `Play`: Host Arcade (starts listen server on `DefaultPort` 24565 into the Lobby), Join (address `LineEdit` with
+      live validation + Join button), Free Play (shown disabled with `LOCKED` badge, "Locked in v1 build").
+    - `Profile`: editable display name (saved to `MetaProfile`), Postal Rank + XP + lifetime stats readout, and Uniform /
+      Cap cosmetic selectors cycling through what `Looks.IsOpen` allows (persisted to `IProfileStore`).
+    - `Settings`: shared `SettingsPanel` (Mouse Sensitivity slider `0.20x–3.00x`, Invert Y toggle, Master Volume slider
+      `0–100%`, Fullscreen toggle, Reset Defaults, Back).
+    - `Connecting`: connecting status with Cancel button; failures return to `Play` with `HudText.ConnectionEnded` reason.
+  - **Pause Menu (`design/drive/09 §2.12`)**: translucent dark scrim over the live world with a centered kraft card drawn
+    above the HUD/Inventory in `GameScreen`'s UI layer (and registered with `Hud.KeepClear` so world labels stay clear and
+    the crosshair and duplicate HUD `PAUSED` banner stay hidden while the menu is open).
+    - `Root`: header (`PAUSED` in solo, `PAUSE MENU` in multiplayer), status badge (`Game paused (solo)` vs
+      `Multiplayer — world keeps running`), Resume, Settings, Invite, Leave.
+    - `Settings`: shared `SettingsPanel` (live-applies mouse sensitivity/Invert Y to `PlayerInputController`, master
+      volume to `AudioServer` bus 0, and fullscreen to `DisplayServer.WindowSetMode` outside headless mode).
+    - `Invite`: shows the direct-IP join address (`<ip>:<port>` for a listening host, server address for a remote guest,
+      or "Solo session (not listening)" for `--solo`), a Copy Address button, and the current Lobby/run seed code
+      (`HudText.ShareString`). Steam invite remains deferred (choice 185).
+    - `ConfirmLeave`: confirmation step stating the existing `disconnectGraceSeconds` (120 s) rule from `balance.json`
+      during a run (carrier frozen/protected for 120 s for reconnect, then inventory drops as a death bag; plus a host
+      warning if hosting other connected players). Cancel returns to `Root` with no side effect; Confirm invokes the
+      existing `ClientRuntime.Disconnect()` path (reusing `ServerRuntime.OnClientDisconnected` → `SimWorld.Disconnect`
+      and its 120 s grace, never inventing a new disconnect path), synchronously shuts down the local `GameSession`, and
+      returns to the Main Menu.
+
+- **Flow and input (`Esc`)**:
+  - Replaces the "Esc frees the mouse" stopgap in `PlayerInputController`: pressing `Esc` when no inventory/shop/filter/
+    draft panel, map, or Build mode is open opens the Pause Menu (`PauseMenuController.HandleEscape()`), which frees the
+    mouse via `MouseCapture.SetPanelOpen(true)` and suppresses world inputs/hotkeys while open.
+  - Pressing `Esc` inside Pause Menu subviews (`Settings`, `Invite`, `ConfirmLeave`) steps back to `Root`; pressing `Esc`
+    (or clicking Resume) from `Root` closes the Pause Menu, resumes the server if solo-paused, and recaptures the mouse on
+    the next frame without triggering a hammer swing.
+  - Solo-only pause rule: `PauseMenuController.SyncPause()` sends `SetPaused(true)` only when `world.CanPause` (`IsHost &&
+    Players.Count == 1`, choices 41 and 65). In multiplayer (or while any away seat is held), `SetPaused(true)` is never
+    requested and the world keeps running behind the overlay; if a second player joins while paused, the server unpauses
+    and the Pause Menu remains open with its multiplayer status text.
+  - `MouseCapture` and `Hud._mouseNote` remain intact so existing `MouseCaptureTests` and `SmokeDriver.Shop.CheckMouseNote`
+    continue to pass unchanged.
+
+- **Flag bypass (`LaunchPolicy`)**:
+  - Main Menu shows **only** on a plain windowed launch with zero user arguments (`godot --path .`), or when explicitly
+    opted in via `--menu` (not headless, not `--server`, not `--smoke`).
+  - Every existing CLI flag and harness combination (`--smoke`, `--debug-world`, `--bot`, `--join=...`, `--solo`,
+    `--port=...`, `--world=...`, `--map=...`, `--seed=...`, `--name=...`, `--profile=...`, `--quick`, `--low`,
+    `--shots=...`, `--lookdev=...`, `--perf-capture=...`, `--server`, all `--playtest-*` / `--shift=` / `--no-quota` /
+    `--raid` / `--event=` / `--boat-route` / `--net-*` flags) bypasses the Main Menu byte-for-byte as before.
+  - Headless (`DisplayServer.GetName() == "headless"`) and dedicated (`--server`) modes never show a menu, even if
+    `--menu` is passed.
+  - `--menu --shots=DIR` activates `MenuShotDriver` to capture Main Menu and Pause Menu screenshots via the existing
+    `Harness.SaveFrame` / `SHOTS OK` path; `--menu` is never passed by existing harnesses.
+
+- **Where settings are stored**:
+  - Saved as versioned JSON (`version: 1`) at `user://settings.json` (`FileSettingsStore`: atomic `.tmp` write + move;
+    unreadable/corrupt JSON is set aside to `settings.json.bad` and defaults are returned; missing file returns defaults
+    silently). Kept separate from `user://profile.json` so machine audio/display/mouse settings stay decoupled from
+    player rank/stats and `MetaProfile` serialization stays unchanged (choice 40).
+  - `--smoke`, `--bot`, headless runs, and `--menu --shots` use `MemorySettingsStore` (unless `--settings=FILE` is passed)
+    so automated runs never touch the player's real `user://settings.json`.
+
+- **What's in / what's out**:
+  - *In*: Main Menu (Play: Host Arcade / Join with validation / Free Play locked; Profile: name + stats + existing
+    cosmetics; Settings; Quit; version + protocol hash), Pause Menu (Resume, Settings, Invite address, Leave with 120 s
+    grace confirmation reusing existing disconnect path; solo-only pause), shared persistent settings (`user://settings.json`),
+    strict CLI flag bypass + `--menu` opt-in, unit tests, and rendered screenshots.
+  - *Out*: accessibility options, localisation, gamepad menu navigation, telemetry, Steam invite/relay, Free Play mode,
+    key rebinding, and any wire-format or Sim changes.
+
+#### What landed
+
+- **Godot-free menu logic and settings (`4b2300b`)**:
+  - `src/Client/Meta/GameSettings.cs`: versioned `GameSettings` (`MouseSensitivity`, `InvertY`, `MasterVolume`,
+    `Fullscreen`), `ISettingsStore`, `FileSettingsStore` (atomic `.tmp` + move, `.bad` set-aside), `MemorySettingsStore`,
+    and `SettingsTracker`.
+  - `src/Client/Menu/LaunchPolicy.cs`: CLI flag-bypass (`ShouldShowMainMenu`, `ShouldRunMenuShots`).
+  - `src/Client/Menu/JoinAddress.cs` & `src/Client/Menu/InviteAddress.cs`: direct IP/hostname/IPv6 + port parser/validator
+    and LAN IP / invite address formatter.
+  - `src/Client/Menu/MainMenuController.cs` & `src/Client/Menu/PauseMenuController.cs`: Godot-free state machines for
+    both menus, solo-only pause ownership (`_pauseOwned` + `ClientWorld.CanPause`), and Leave confirmation reusing
+    `ClientRuntime.Disconnect()`.
+- **Pause Menu & shared Settings UI (`579791a`, polished in `52bb91a`)**:
+  - `src/Client/UI/MenuStyle.cs`, `SettingsPanel.cs`, `PauseMenuPanel.cs`: warm kraft/postal UI using `content/ui/theme.tres`
+    and `UiTheme` (Fredoka + Nunito + PM Marks).
+  - Replaced the "Esc frees the mouse" stopgap in `PlayerInputController` (applying sensitivity and Invert Y from
+    `SettingsTracker`), wired `GameScreen`, `GameSession` (`Shutdown`, `GetInviteInfo`, `Settings`), and `Hud`
+    (`KeepClear`, crosshair/PAUSED suppression while `PauseMenu` is open).
+- **Main Menu UI, Boot flag-bypass, and `--menu --shots` (`4e7cd3e`, polished in `52bb91a`)**:
+  - `src/Client/UI/MainMenuPanel.cs`: Play (Host Arcade, Join with validation, Free Play locked), Profile (display name,
+    rank/stats, existing uniform & cap cosmetics), shared Settings, Quit, and bottom-right version + protocol hash
+    (`v1 (m5.2)   ·   protocol 007347a3`).
+  - `src/App/Boot.cs`: plain launch shows Main Menu; all existing CLI/harness flags bypass byte-for-byte; `--menu` opts
+    in; headless / `--server` never show a menu; synchronous session teardown on Leave back to Main Menu.
+  - `src/App/MenuShotDriver.cs`: captures all 8 menu screens (`01-main-menu-home.png` .. `08-pause-menu-leave.png`) into
+    `/workspace/repos/logs/neon4/shots/` under `--menu --shots=DIR` with `FontCheck` and solo-pause assertions.
+
+#### What was skipped and why
+
+- **Out of scope by brief**: accessibility options, localisation, gamepad menu navigation, telemetry, key rebinding, Steam
+  invite/relay (choice 185), Free Play implementation (locked in v1 per doc 09 §2.1), and any `src/Sim/` / wire-format
+  changes (`WireGoldenTests`, determinism, and replay hashes unchanged).
+- **Deferred to omarchy (planner instruction)**: final `tools/ci.sh loadtest` (`--short`) and `--debug-world --solo
+  --shots=...` verification were deferred to the planner's omarchy GPU machine (commits `1b06241` through `52bb91a` each
+  passed `tools/ci.sh` content + test + smoke before the machine handoff, and the 8 menu screenshots in
+  `/workspace/repos/logs/neon4/shots/` were captured and inspected from the earlier `xvfb-run` render at 1280×720).
+
+#### Test counts
+
+- **`PerformativeMail.Sim.Tests`**: **747 / 747** passed (0 failed, 0 skipped; unchanged).
+- **`PerformativeMail.Net.Tests`**: **380 / 380** passed (**+75** from 305; 0 failed, 0 skipped):
+  - `SettingsTests`: 4 passed (JSON/file round-trip, missing/corrupt `.bad` fallback, out-of-range/NaN clamping & reset,
+    write-failure recovery).
+  - `MenuTests`: 71 passed (plain launch / `--menu` / headless / dedicated + 38 harness flag combinations, 8 valid + 19
+    invalid Join addresses, Invite formatting, Main Menu navigation / version / profile name & cosmetics, Pause Menu
+    solo-only pause + multiplayer overlay + mid-pause join + rapid open/close + direct `TogglePause` preservation, Leave
+    confirm cancel vs confirm reusing the 120 s disconnect grace & reconnect + Lobby leave).
+  - `WireGoldenTests`: 2 / 2 passed (wire format unchanged).
+
+### 16. Belts: connect onto belts, corner pieces, resting items (Gemini 4 Neon, branch `gemini-neon/belts`)
 
 Root-cause fixes for Evan's playtest report on `a48c17d` (`logs/neon5/evan-belt-blocked.png`), keeping `WireGoldenTests`,
 determinism (`ReplayTests` and 32 golden map hashes), and existing CLI smoke/shot runs unchanged.
@@ -3813,7 +4125,7 @@ determinism (`ReplayTests` and 32 golden map hashes), and existing CLI smoke/sho
     nothing; `ClientWorld.LineStates` also ignored rotation and material netting.
   - **Fix**: Added shared `BuildRules.IsFlatBelt`, `CanReplaceBelt`, `ReplaceDelta`, `GiveItems`, and `ItemsFit` so
     server (`SimWorld.Build`) and client (`ClientWorld.PlaceState`, `LineStates`, `BuildController`, `HudText`) agree
-    tile-for-tile (choice 206). Same-level 1×1 non-ramp belts can now be re-oriented free in place (preserving `Hp`, no
+    tile-for-tile (choice 208). Same-level 1×1 non-ramp belts can now be re-oriented free in place (preserving `Hp`, no
     free-heal or `Built` inflation), replaced across belt tiers (`belt_mk1` ↔ `belt_mk2`) netting recipe inputs against
     phase/HP-scaled deconstruct refunds, and connected cleanly via drag lines starting/ending on existing belts. RMB
     hold-to-remove and `Q` pipette still work on `Ghost.Target`; real blockers (other constructs, ramps, cross-level
@@ -3829,7 +4141,7 @@ determinism (`ReplayTests` and 32 golden map hashes), and existing CLI smoke/sho
     `BeltNetwork.PointAt` snapped abruptly at `t = 0.5` (teleporting items `0.64–0.71 m` diagonally with a 90° yaw snap),
     and `BeltSegment.Length` treated every corner tile as `2.0 m` in both lanes.
   - **Fix**: Added neighbour-derived Factorio-style auto-corners in `BeltNetwork.Compile` (`InDirAt`, `TurnAt`,
-    `PreviewInDir`, zero wire change; choice 207) for both left and right turns on ground and elevated flat belts.
+    `PreviewInDir`, zero wire change; choice 209) for both left and right turns on ground and elevated flat belts.
     Added per-lane corner arc lengths (`CornerInnerLength = π/2 × 0.55 ≈ 0.864 m`, `CornerCenterLength = π/2 × 1.00 ≈
     1.571 m`, `CornerOuterLength = π/2 × 1.45 ≈ 2.278 m`), `TileProgress` cross-lane ordering, `ConvertPos` cross-lane
     frontier projection, smooth quarter-circle `PointAt(..., out float yaw)`, and `EntryLane` checking `_inDir[to.Head]`
@@ -3851,7 +4163,7 @@ determinism (`ReplayTests` and 32 golden map hashes), and existing CLI smoke/sho
     reset `_accumulator`. It also ignored `world.Paused`, `Stat.BeltSpeed`, and `PushTicks`.
   - **Fix**: Added zero-allocation `BeltNetwork.PreviewFrontPositions` sharing the exact per-lane `frontier`, `LimitFor`,
     `SetFrontierFor`, `speedMult`, and `PushMultiplier` logic of `Step`, plus Godot-free `Client.BeltItemRender` called
-    by `BeltItemsView.Refresh()` (freezing extrapolation when `world.Paused`; choice 208). Resting items stay bit-for-bit
+    by `BeltItemsView.Refresh()` (freezing extrapolation when `world.Paused`; choice 210). Resting items stay bit-for-bit
     stationary across all ticks and sub-tick frames; moving items glide smoothly into the queue with zero overshoot.
   - **Tests**: `BeltTests.RestingItemsAtABeltEnd_StayStrictlyPut_InSimAndSubTickPreview`,
     `BeltFlowTests.RestingItemsAtABeltEnd_DoNotVibrate_AcrossFramesAndTicks_OrWhenPaused` (failed pre-fix with
@@ -3864,7 +4176,7 @@ determinism (`ReplayTests` and 32 golden map hashes), and existing CLI smoke/sho
 
 #### Verification & design choices
 
-- **Design choices added**: #206, #207, #208 (no existing choice or Accepted ADR contradicted; `WireGoldenTests`
+- **Design choices added**: #208, #209, #210 (no existing choice or Accepted ADR contradicted; `WireGoldenTests`
   unchanged).
 - **Tests**: `PerformativeMail.Sim.Tests` **754 / 754** passed (+7); `PerformativeMail.Net.Tests` **308 / 308** passed
   (+3); `PerformativeMail.csproj` builds with **0 warnings, 0 errors**.
@@ -5800,7 +6112,24 @@ See "Commands" at the bottom (filled in as the tooling lands).
     count read is checked against what is left of the message for every two-byte list now (it threw a little later
     on such a malformed packet before; the packet is dropped either way).
 
-206. **Placing or dragging a belt onto an existing same-level belt re-orients or replaces it in place.** Any 1×1 flat
+206. **Backpack and Big Pockets (`03 §3.1`, `09 §2.5`, `10 §1.2/§3`).** Backpack is a dedicated `8×2` `GridContainer`
+    (`backpack`) on `Player`, gated by `HasBackpack`, shown below a divider row under `Inventory` in `InventoryPanel`.
+    Big Pockets still adds +1/+2 `ExtraRows` to `player_inventory` above the divider (total carried rows: 2–4 without
+    pack, 4–6 with pack), so items never cross the divider or shift coordinates. All starting kits equip a backpack
+    (`"backpack": true` in `kits.json`), and the shop sells one (`150 g`, shift 1, `ShopKind.Backpack`, equips directly
+    without grid space, `AlreadyOwned` if equipped) for carriers without one (resolving the `03 §4.4`/`06 §6` vs
+    `10 §3` "late joiners" tension). Knockdown keeps the backpack equipped and drops Hotbar + Inventory + Backpack into
+    a dynamically sized `death_bag` (up to 7 rows); 120 s rejoin grace keeps `HasBackpack` and contents; explicit
+    unequip spills overflow to a lootable bag (never losing mail). Protocol bumped to `m5.3`.
+
+207. **"Take all mail for this district" (`09 §2.5`, `§3.2`).** Added `RequestKind.TakeAllDistrict = 31` (`m5.4`) and
+    the button next to Sort by address / Sort by size on external containers (and above the Intake manifest). Both ends
+    resolve the carrier's current district via `WorldMap.DistrictAt(x, z)` (tile district, falling back to nearest
+    street's district with lowest-id tie-break so the PO yard resolves to District 1). Transfers matching hand-carryable
+    mail in `EntryId` order into Hotbar → Inventory → Backpack (partial take returns `Ok`; zero-move returns `NotMail`,
+    `NotAllowed`, or `DoesNotFit`), with optimistic client prediction.
+
+208. **Placing or dragging a belt onto an existing same-level belt re-orients or replaces it in place.** Any 1×1 flat
     non-ramp belt (`IsFlatBelt`) may be placed over another 1×1 flat belt on the same height level (`def.Level ==
     existing.Def.Level`) via `PlaceConstruct` or `PlaceLine`, shared between `BuildRules.CheckPlacement`,
     `SimWorld.Build`, `ClientWorld.PlaceState`/`LineStates`, and `BuildController`. Same-def same-rotation is a free
@@ -5811,7 +6140,7 @@ See "Commands" at the bottom (filled in as the tooling lands).
     tiles for ground belts, water, fixtures) remain `Blocked`, and RMB hold-to-remove / `Q` pipette still act on
     `Ghost.Target`.
 
-207. **Curved conveyor corners are neighbour-derived (zero wire change) with exact quarter-circle per-lane arc lengths.**
+209. **Curved conveyor corners are neighbour-derived (zero wire change) with exact quarter-circle per-lane arc lengths.**
     `BeltNetwork.Compile` derives each flat non-ramp belt tile's incoming direction (`_inDir`) from its directional
     feeders (Factorio auto-corner rule): straight if fed from behind (including the Intake outfeed), if fed from both
     sides, or if unfed from either side; left or right 90° corner if fed exclusively from one side by a belt, splitter,
@@ -5823,7 +6152,7 @@ See "Commands" at the bottom (filled in as the tooling lands).
     and continuous tangent `yaw`, and `EntryLane` checks `_inDir[to.Head]` so feeding a curved head preserves both lanes
     while side-loading a straight belt still forces that side's lane (choice 94). No protocol or wire fields changed.
 
-208. **Sub-tick belt rendering previews against the per-lane frontier and freezes while paused.** `BeltItemsView` and
+210. **Sub-tick belt rendering previews against the per-lane frontier and freezes while paused.** `BeltItemsView` and
     Godot-free tests share `Client.BeltItemRender.ComputeFrontPositions` → `BeltNetwork.PreviewFrontPositions`, which
     advances each item over `TickFraction * TickDt` using the same per-lane `frontier`, `Stat.BeltSpeed`, and
     `PushMultiplier` as `BeltNetwork.Step`, clamping `ahead = 0` when `world.Paused`. Resting items backed up behind a

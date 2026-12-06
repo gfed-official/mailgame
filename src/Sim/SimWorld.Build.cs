@@ -92,7 +92,7 @@ namespace PerformativeMail.Sim
                     var depot = BuildDepot;
                     BuildRules.ReplaceDelta(def, existing, BuildRules.RefundRatio(Content.Balance, Run.Phase), _replaceTake, _replaceGive);
                     foreach (var (item, count) in _replaceTake)
-                        if (BuildRules.Have(player.Hotbar, player.Inventory, item, depot) < count) return OpResult.MissingMaterials;
+                        if (BuildRules.Have(player.Hotbar, player.Inventory, item, depot, player.ActiveBackpack) < count) return OpResult.MissingMaterials;
                     if (_replaceGive.Count > 0 && !BuildRules.ItemsFit(Content, _replaceGive, player.Inventory, player.Hotbar))
                         return OpResult.DoesNotFit;
                     foreach (var (item, count) in _replaceTake) TakeMaterials(player, item, count, depot);
@@ -124,9 +124,10 @@ namespace PerformativeMail.Sim
             if (!Unlimited)
             {
                 var depot = BuildDepot;
-                if (!BuildRules.HasMaterials(recipe, player.Hotbar, player.Inventory, depot)) return OpResult.MissingMaterials;
+                if (!BuildRules.HasMaterials(recipe, player.Hotbar, player.Inventory, depot, player.ActiveBackpack)) return OpResult.MissingMaterials;
                 foreach (var input in recipe.Inputs) TakeMaterials(player, input.Item, input.Count, depot);
                 CommitContainer(player.Inventory.Id);
+                if (player.HasBackpack) CommitContainer(player.Backpack.Id);
                 CommitContainer(player.Hotbar.Id);
                 if (depot != null) CommitContainer(depot.Id);
             }
@@ -195,10 +196,11 @@ namespace PerformativeMail.Sim
             if (built.ContainerId != 0 && GetContainer(built.ContainerId) is { EntryCount: > 0 }) return OpResult.NotEmpty;
             var recipe = built.Def.Recipe;
             double ratio = BuildRules.RefundRatio(Content.Balance, Run.Phase);
-            if (!BuildRules.RefundFits(Content, recipe, ratio, built.Hp, player.Inventory, player.Hotbar)) return OpResult.DoesNotFit;
+            if (!BuildRules.RefundFits(Content, recipe, ratio, built.Hp, player.Inventory, player.Hotbar, player.ActiveBackpack)) return OpResult.DoesNotFit;
 
-            BuildRules.GiveRefund(Content, recipe, ratio, built.Hp, player.Inventory, player.Hotbar, _entryIds);
+            BuildRules.GiveRefund(Content, recipe, ratio, built.Hp, player.Inventory, player.Hotbar, _entryIds, player.ActiveBackpack);
             CommitContainer(player.Inventory.Id);
+            if (player.HasBackpack) CommitContainer(player.Backpack.Id);
             CommitContainer(player.Hotbar.Id);
             RemoveConstruct(built, player.Id, destroyed: false);
             return OpResult.Ok;
@@ -220,13 +222,13 @@ namespace PerformativeMail.Sim
         /// </summary>
         private GridContainer? BuildDepot => TeamHas(RuleFlag.SharedBuild) && _mapChests.Count > 0 ? _mapChests[0] : null;
 
-        /// <summary>Out of the inventory first, then the hotbar, then <paramref name="depot"/> if any; stacks in entry order. The caller commits.</summary>
+        /// <summary>Out of the inventory first, then backpack (if equipped), then hotbar, then <paramref name="depot"/> if any; stacks in entry order. The caller commits.</summary>
         private void TakeMaterials(Player player, ItemDef item, int count, GridContainer? depot = null)
         {
-            for (int i = 0; i < 3 && count > 0; i++)
+            for (int i = 0; i < 4 && count > 0; i++)
             {
-                var container = i == 0 ? player.Inventory : i == 1 ? player.Hotbar : depot;
-                if (container == null) break;
+                var container = i == 0 ? player.Inventory : i == 1 ? player.ActiveBackpack : i == 2 ? player.Hotbar : depot;
+                if (container == null) continue;
                 SortedEntries(container);
                 foreach (var e in _bagScratch)
                 {

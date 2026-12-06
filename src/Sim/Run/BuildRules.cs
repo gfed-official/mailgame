@@ -24,12 +24,9 @@ namespace PerformativeMail.Sim.Run
             return recipe.UnlockShift > shift ? OpResult.RecipeLocked : OpResult.Ok;
         }
 
-        /// <summary>Units of an item in the hotbar and the inventory together.</summary>
-        public static int Have(GridContainer hotbar, GridContainer inventory, ItemDef item) => Count(hotbar, item) + Count(inventory, item);
-
-        /// <summary>The pockets and, with Shared Build (doc 10 §4.2), the Post Office's depot as well; null: the pockets alone.</summary>
-        public static int Have(GridContainer hotbar, GridContainer inventory, ItemDef item, GridContainer? depot) =>
-            Have(hotbar, inventory, item) + (depot == null ? 0 : Count(depot, item));
+        /// <summary>Units of an item in the pockets (and with Shared Build, the Post Office's depot as well).</summary>
+        public static int Have(GridContainer hotbar, GridContainer inventory, ItemDef item, GridContainer? depot = null, GridContainer? backpack = null) =>
+            Count(hotbar, item) + Count(inventory, item) + (backpack == null ? 0 : Count(backpack, item)) + (depot == null ? 0 : Count(depot, item));
 
         public static int Count(GridContainer container, ItemDef item)
         {
@@ -44,17 +41,17 @@ namespace PerformativeMail.Sim.Run
         public static int RuinCost(int count, float ratio) => Math.Min(count, (int)Math.Ceiling(count * ratio - 1e-6));
 
         /// <summary>Whether the pockets hold what rebuilding the ruin of <paramref name="def"/> takes.</summary>
-        public static bool HasRuinMaterials(BuildingDef def, GridContainer hotbar, GridContainer inventory, GridContainer? depot = null)
+        public static bool HasRuinMaterials(BuildingDef def, GridContainer hotbar, GridContainer inventory, GridContainer? depot = null, GridContainer? backpack = null)
         {
             foreach (var input in def.Recipe.Inputs)
-                if (Have(hotbar, inventory, input.Item, depot) < RuinCost(input.Count, def.RuinRebuildRatio)) return false;
+                if (Have(hotbar, inventory, input.Item, depot, backpack) < RuinCost(input.Count, def.RuinRebuildRatio)) return false;
             return true;
         }
 
-        public static bool HasMaterials(RecipeDef recipe, GridContainer hotbar, GridContainer inventory, GridContainer? depot = null)
+        public static bool HasMaterials(RecipeDef recipe, GridContainer hotbar, GridContainer inventory, GridContainer? depot = null, GridContainer? backpack = null)
         {
             foreach (var input in recipe.Inputs)
-                if (Have(hotbar, inventory, input.Item, depot) < input.Count) return false;
+                if (Have(hotbar, inventory, input.Item, depot, backpack) < input.Count) return false;
             return true;
         }
 
@@ -328,7 +325,7 @@ namespace PerformativeMail.Sim.Run
         /// Puts what a construct gives back into the pockets, the inventory first. False (with
         /// whatever fitted put in) if not all of it has room: try it on copies first.
         /// </summary>
-        public static bool GiveRefund(ContentDb content, RecipeDef recipe, double ratio, int hp, GridContainer inventory, GridContainer hotbar, EntryIdAllocator ids)
+        public static bool GiveRefund(ContentDb content, RecipeDef recipe, double ratio, int hp, GridContainer inventory, GridContainer hotbar, EntryIdAllocator ids, GridContainer? backpack = null)
         {
             var counts = RefundCounts(recipe.Inputs, ratio, hp, recipe.Building.Hp);
             for (int i = 0; i < recipe.Inputs.Count; i++)
@@ -339,7 +336,9 @@ namespace PerformativeMail.Sim.Run
                 {
                     int n = Math.Min(left, Math.Max(1, input.Item.MaxStack));
                     var stack = ItemStack.OfItem(input.Item, n);
-                    if (!InventoryOps.AutoPlace(content, inventory, stack, ids) && !InventoryOps.AutoPlace(content, hotbar, stack, ids)) return false;
+                    if (!InventoryOps.AutoPlace(content, inventory, stack, ids)
+                        && (backpack == null || !InventoryOps.AutoPlace(content, backpack, stack, ids))
+                        && !InventoryOps.AutoPlace(content, hotbar, stack, ids)) return false;
                     left -= n;
                 }
             }
@@ -347,7 +346,7 @@ namespace PerformativeMail.Sim.Run
         }
 
         /// <summary>True if everything the construct gives back has room in the pockets.</summary>
-        public static bool RefundFits(ContentDb content, RecipeDef recipe, double ratio, int hp, GridContainer inventory, GridContainer hotbar) =>
-            GiveRefund(content, recipe, ratio, hp, inventory.Clone(), hotbar.Clone(), new EntryIdAllocator(uint.MaxValue / 2));
+        public static bool RefundFits(ContentDb content, RecipeDef recipe, double ratio, int hp, GridContainer inventory, GridContainer hotbar, GridContainer? backpack = null) =>
+            GiveRefund(content, recipe, ratio, hp, inventory.Clone(), hotbar.Clone(), new EntryIdAllocator(uint.MaxValue / 2), backpack?.Clone());
     }
 }

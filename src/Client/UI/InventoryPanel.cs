@@ -35,6 +35,9 @@ namespace PerformativeMail.Client.UI
         private ItemList _manifest = null!;
         private VBoxContainer _externalSide = null!;
         private HBoxContainer _externalSort = null!;
+        private Button _externalSortAddress = null!, _externalSortSize = null!;
+        private int _takeAllDistrict;
+        private VBoxContainer _backpackSection = null!;
         private Label _hint = null!, _tally = null!;
         /// <summary>The head line of the shift's tallies, empty between runs.</summary>
         public string TallyText => _tally.Visible ? _tally.Text : "";
@@ -61,8 +64,12 @@ namespace PerformativeMail.Client.UI
 
         public GridView HotbarGrid { get; private set; } = null!;
         public GridView InventoryGrid { get; private set; } = null!;
+        /// <summary>The equipped backpack (rows 3–4, below the divider row); hidden when no backpack is equipped.</summary>
+        public GridView BackpackGrid { get; private set; } = null!;
         /// <summary>The open container when it is shown as a grid (a chest); hidden for the Intake's manifest.</summary>
         public GridView ExternalGrid { get; private set; } = null!;
+        /// <summary>Doc 09 §2.5/§3.2: "Take all mail for [current district]" beside the external sort controls.</summary>
+        public Button TakeAllButton { get; private set; } = null!;
         /// <summary>The cards of the shop, on the right while the local player stands at the counter with them up.</summary>
         public ShopPanel Shop { get; private set; } = null!;
         /// <summary>The filters of a sorter or a splitter, on the right while they are up.</summary>
@@ -101,37 +108,64 @@ namespace PerformativeMail.Client.UI
             GrowVertical = GrowDirection.Both;
 
             var margin = new MarginContainer();
-            foreach (string side in new[] { "margin_left", "margin_right", "margin_top", "margin_bottom" })
-                margin.AddThemeConstantOverride(side, 14);
+            margin.AddThemeConstantOverride("margin_left", 10);
+            margin.AddThemeConstantOverride("margin_right", 10);
+            margin.AddThemeConstantOverride("margin_top", 0);
+            margin.AddThemeConstantOverride("margin_bottom", 0);
             AddChild(margin);
             var columns = new HBoxContainer();
-            columns.AddThemeConstantOverride("separation", 24);
+            columns.AddThemeConstantOverride("separation", 20);
             margin.AddChild(columns);
 
             var own = new VBoxContainer();
+            own.AddThemeConstantOverride("separation", 2);
             columns.AddChild(own);
             // The shift's tallies, off the HUD's corner (UI polish plan item 4).
             _tally = new Label { Name = "Tally", Modulate = HintColour };
-            _tally.AddThemeFontSizeOverride("font_size", 13);
+            _tally.AddThemeFontSizeOverride("font_size", 12);
             own.AddChild(_tally);
-            own.AddChild(new Label { Text = "Hotbar" });
+            var hotbarTitle = new Label { Text = "Hotbar" };
+            hotbarTitle.AddThemeFontSizeOverride("font_size", 14);
+            own.AddChild(hotbarTitle);
             HotbarGrid = MakeGrid("HotbarGrid", world => world.Hotbar);
             own.AddChild(HotbarGrid);
             // The hotbar is not sorted: its slots are the number keys, and those stay where the player put them.
             InventoryGrid = MakeGrid("InventoryGrid", world => world.Inventory);
             var inventoryRow = MakeSortRow("InventorySort", InventoryGrid);
             var inventoryTitle = new Label { Text = "Inventory", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            inventoryTitle.AddThemeFontSizeOverride("font_size", 14);
             inventoryRow.AddChild(inventoryTitle);
             inventoryRow.MoveChild(inventoryTitle, 0);
             own.AddChild(inventoryRow);
             own.AddChild(InventoryGrid);
+            // Doc 03 §3.1, doc 09 §2.5: divider row separating base inventory (and Big Pockets rows) from
+            // the equipped backpack below it (ADR-0018: filled bar, no DrawLine).
+            _backpackSection = new VBoxContainer { Name = "BackpackSection", Visible = false };
+            _backpackSection.AddThemeConstantOverride("separation", 2);
+            var divider = new ColorRect
+            {
+                Name = "BackpackDivider",
+                Color = new Color(0.84f, 0.74f, 0.56f, 0.55f),
+                CustomMinimumSize = new Vector2(8 * GridView.Cell, 2f),
+                MouseFilter = MouseFilterEnum.Ignore,
+            };
+            _backpackSection.AddChild(divider);
+            BackpackGrid = MakeGrid("BackpackGrid", world => world.ActiveBackpack);
+            var backpackRow = MakeSortRow("BackpackSort", BackpackGrid);
+            var backpackTitle = new Label { Text = "Backpack", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            backpackTitle.AddThemeFontSizeOverride("font_size", 14);
+            backpackRow.AddChild(backpackTitle);
+            backpackRow.MoveChild(backpackTitle, 0);
+            _backpackSection.AddChild(backpackRow);
+            _backpackSection.AddChild(BackpackGrid);
+            own.AddChild(_backpackSection);
             _hint = new Label
             {
                 Modulate = HintColour,
                 AutowrapMode = TextServer.AutowrapMode.WordSmart,
                 CustomMinimumSize = new Vector2(8 * GridView.Cell, 0f),
             };
-            _hint.AddThemeFontSizeOverride("font_size", 13);
+            _hint.AddThemeFontSizeOverride("font_size", 12);
             own.AddChild(_hint);
 
             _externalSide = new VBoxContainer { Visible = false };
@@ -140,6 +174,17 @@ namespace PerformativeMail.Client.UI
             _externalSide.AddChild(_externalTitle);
             ExternalGrid = MakeGrid("ExternalGrid", world => world.OpenContainer is { } open && open.Def.View != ManifestView ? open : null);
             _externalSort = MakeSortRow("ExternalSort", ExternalGrid);
+            _externalSortAddress = _externalSort.GetNode<Button>("ExternalSortAddress");
+            _externalSortSize = _externalSort.GetNode<Button>("ExternalSortSize");
+            TakeAllButton = new Button { Name = "ExternalTakeAll", FocusMode = FocusModeEnum.None };
+            TakeAllButton.AddThemeFontSizeOverride("font_size", 12);
+            TakeAllButton.Pressed += () =>
+            {
+                PointerCancel();
+                var open = _client.World?.OpenContainer;
+                LastRequestId = open == null || _takeAllDistrict <= 0 ? 0 : _client.TakeAllForDistrict(open.Id, _takeAllDistrict);
+            };
+            _externalSort.AddChild(TakeAllButton);
             _externalSide.AddChild(_externalSort);
             _externalSide.AddChild(ExternalGrid);
             _manifest = new ItemList
@@ -192,7 +237,7 @@ namespace PerformativeMail.Client.UI
         private Button MakeSortButton(string name, string text, GridView grid, SortKey key)
         {
             var button = new Button { Name = name, Text = text, FocusMode = FocusModeEnum.None };
-            button.AddThemeFontSizeOverride("font_size", 13);
+            button.AddThemeFontSizeOverride("font_size", 12);
             button.Pressed += () =>
             {
                 PointerCancel();
@@ -368,7 +413,12 @@ namespace PerformativeMail.Client.UI
         {
             if (result == OpResult.Ok || !Visible) return;
             if (InventoryPrediction.Predicts(request.Kind)) Notice(HudText.MoveRefused(result));
-            else if (request.Kind == RequestKind.Buy || request.Kind == RequestKind.Sell) Notice(HudText.ShopRefused(result));
+            else if (request.Kind == RequestKind.Buy || request.Kind == RequestKind.Sell)
+            {
+                var def = request.Kind == RequestKind.Buy && _client.World is { } w && request.Count < w.Content.ShopItems.Count
+                    ? w.Content.ShopItems[request.Count] : null;
+                Notice(HudText.ShopRefused(result, def));
+            }
         }
 
         public override void _Process(double delta)
@@ -382,20 +432,28 @@ namespace PerformativeMail.Client.UI
                 _noticeLeft = 0;
                 return;
             }
-            // The dragged stack can vanish under the cursor: delivered, taken by someone else, its container shut.
-            if (_drag.Active && _drag.Entry == null) PointerCancel();
+            // The dragged stack can vanish under the cursor: delivered, taken by someone else, its container shut, or backpack unequipped.
+            if (_drag.Active && (_drag.Entry == null || (!world.OwnsContainer(_drag.FromContainer) && _drag.FromContainer != world.OpenContainerId)))
+                PointerCancel();
             if (_drag.Active)
             {
                 Aim(world);
                 _overlay.QueueRedraw();
             }
 
+            _backpackSection.Visible = world.HasBackpack;
             var external = world.OpenContainer;
             bool manifest = external != null && external.Def.View == ManifestView;
+            int district = world.HasLocal ? world.Map.DistrictAt(world.Local.X, world.Local.Z) : (world.Map.Districts.Count > 0 ? world.Map.Districts[0].Id : 0);
+            _takeAllDistrict = district;
             _externalSide.Visible = external != null;
             _manifest.Visible = manifest;
             ExternalGrid.Visible = external != null && !manifest;
-            _externalSort.Visible = external != null && !manifest;
+            _externalSortAddress.Visible = external != null && !manifest;
+            _externalSortSize.Visible = external != null && !manifest;
+            TakeAllButton.Visible = external != null && district > 0;
+            if (TakeAllButton.Visible) TakeAllButton.Text = HudText.TakeAllDistrict(world.Map, district);
+            _externalSort.Visible = external != null && (!manifest || TakeAllButton.Visible);
             Shop.Refresh(world);
             Filters.Refresh(world);
 

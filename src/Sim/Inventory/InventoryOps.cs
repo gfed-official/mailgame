@@ -222,6 +222,34 @@ namespace PerformativeMail.Sim.Inventory
         }
 
         /// <summary>
+        /// Moves every hand-carryable mail stack addressed to <paramref name="district"/> from
+        /// <paramref name="from"/> into <paramref name="targets"/> in deterministic EntryId order
+        /// (doc 09 §2.5/§3.2, ADR-0006, ADR-0009). Partial takes when pockets fill commit what moved
+        /// and return Ok; if zero units move, nothing is mutated and the reason is returned:
+        /// NotMail (no matching mail present), NotAllowed (only non-carryable mail matched), or DoesNotFit.
+        /// </summary>
+        public static OpResult TakeAllForDistrict(ContentDb content, GridContainer from, int district,
+            IReadOnlyList<GridContainer> targets)
+        {
+            var matching = new List<uint>();
+            foreach (var e in from.Entries)
+                if (e.Stack.Kind == StackKind.Mail && e.Stack.Address.District == district) matching.Add(e.EntryId);
+            if (matching.Count == 0) return OpResult.NotMail;
+            matching.Sort();
+
+            bool anyMoved = false;
+            bool anyCarryable = false;
+            foreach (uint entryId in matching)
+            {
+                var result = QuickMove(content, from, entryId, targets);
+                if (result == OpResult.Ok) { anyMoved = true; anyCarryable = true; }
+                else if (result != OpResult.NotAllowed) anyCarryable = true;
+            }
+            if (anyMoved) return OpResult.Ok;
+            return anyCarryable ? OpResult.DoesNotFit : OpResult.NotAllowed;
+        }
+
+        /// <summary>
         /// Auto-places a loose stack into a container: merges first, then unrotated, then rotated.
         /// Returns false (and places nothing more) if the remainder has no free spot; partial merges stay.
         /// </summary>

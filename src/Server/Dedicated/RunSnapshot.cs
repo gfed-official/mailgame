@@ -82,7 +82,8 @@ namespace PerformativeMail.Server.Dedicated
         {
             int mail = 0, mailStacks = 0;
             var items = new SortedDictionary<string, int>();
-            foreach (var c in new[] { p.Hotbar, p.Inventory })
+            foreach (var c in new[] { p.Hotbar, p.Inventory, p.ActiveBackpack })
+                if (c != null)
                 foreach (var e in c.Entries)
                 {
                     if (e.Stack.Kind == StackKind.Mail) { mail += e.Stack.Count; mailStacks++; continue; }
