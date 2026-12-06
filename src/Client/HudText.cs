@@ -69,22 +69,35 @@ namespace PerformativeMail.Client
 
         public static string PhaseName(RunPhase phase) => phase.ToString().ToUpperInvariant();
 
-        /// <summary>The run's shifts: five, a practice run's two (doc 09 §6).</summary>
+        /// <summary>The mode's fixed shift limit: 2 for Practice, 0 (<see cref="RunModes.Endless"/>) for endless Arcade.</summary>
         public static int ShiftCount(ClientWorld world) => RunModes.ShiftCount(world.Content, world.Global.Mode);
 
-        /// <summary>"Shift 2 / 5   DELIVERY 03:12"; the phases that wait for people have no shift and no clock.</summary>
-        public static string ShiftAndPhase(ClientWorld world)
+        /// <summary>Whether the current run mode is endless.</summary>
+        public static bool IsEndless(ClientWorld world) => RunModes.IsEndless(world.Content, world.Global.Mode);
+
+        /// <summary>Whether <paramref name="shift"/> is the last shift of the current mode.</summary>
+        public static bool IsLastShift(ClientWorld world, int shift) => RunModes.IsLastShift(world.Content, world.Global.Mode, shift);
+
+        /// <summary>
+        /// "Shift 7   DELIVERY 03:12" (or "Shift 7 · best 9   DELIVERY 03:12" with a recorded best shift; Practice keeps
+        /// "Shift 1 / 2"); the phases that wait for people have no shift and no clock.
+        /// </summary>
+        public static string ShiftAndPhase(ClientWorld world, int bestShift = 0)
         {
             var g = world.Global;
             switch (g.Phase)
             {
                 case RunPhase.Lobby: return "LOBBY";
                 case RunPhase.Generating: return "GENERATING";
-                case RunPhase.Results: return g.Outcome == RunOutcome.Victory ? "RESULTS   VICTORY" : "RESULTS   RUN OVER";
+                case RunPhase.Results: return g.Outcome == RunOutcome.Victory && g.Mode == RunMode.Practice ? "RESULTS   PRACTICE DONE" : "RESULTS   RUN OVER";
             }
             string clock = world.PhaseHasClock ? " " + Clock(world.PhaseSecondsLeft) : "";
             if (world.ClockStopped) clock += " " + ClockStoppedTag;
-            return $"Shift {g.Shift} / {ShiftCount(world)}   {PhaseName(g.Phase)}{clock}";
+            int count = ShiftCount(world);
+            string shift = count > 0
+                ? $"Shift {g.Shift} / {count}"
+                : bestShift > 0 ? $"Shift {g.Shift} · best {bestShift}" : $"Shift {g.Shift}";
+            return $"{shift}   {PhaseName(g.Phase)}{clock}";
         }
 
         /// <summary>After the time of a shift whose clock a playtest flag has stopped (nit 10).</summary>
@@ -490,14 +503,14 @@ namespace PerformativeMail.Client
                     var s = world.LastSummary;
                     string clock = Clock(world.PhaseSecondsLeft);
                     if (s == null) return "";
-                    bool last = s.Shift >= ShiftCount(world);
+                    bool last = IsLastShift(world, s.Shift);
                     // The counter serves the team where it stands, for as long as the summary is up.
                     string shop = world.ShopServes ? $"   ·   {ShopKey} shop" : "";
                     // One word for a waived quota everywhere: "QUOTA OFF" on the card, "Quota off" here and in the feed (the e36633c playtest).
                     if (!s.QuotaMet && world.QuotaWaived && !last) return $"Quota off — {QuotaWaivedTag}   ·   shift {s.Shift + 1} in {clock}{shop}";
                     if (!s.QuotaMet && world.QuotaWaived) return $"Quota off — results in {clock}";
                     if (!s.QuotaMet) return $"Quota missed — results in {clock}";
-                    return s.Shift >= ShiftCount(world) ? $"Final quota met — results in {clock}" : $"Quota met — shift {s.Shift + 1} in {clock}{shop}";
+                    return last ? $"Final quota met — results in {clock}" : $"Quota met — shift {s.Shift + 1} in {clock}{shop}";
                 }
                 case RunPhase.Draft:
                 {
@@ -562,7 +575,7 @@ namespace PerformativeMail.Client
             return new List<string>
             {
                 "HOW TO PLAY",
-                $"A run is {shifts} shifts; each is Prep, Delivery and Payday",
+                shifts > 0 ? $"A run is {shifts} shifts; each is Prep, Delivery and Payday" : "A run is endless; each shift is Prep, Delivery and Payday",
                 "Prep: build, buy at the Post Office counter, then " + GoKey + " ready",
                 "Delivery: take mail from the Intake and match each address",
                 "Belts, sorters and trucks carry mail once they are built",
@@ -741,7 +754,7 @@ namespace PerformativeMail.Client
         {
             var lines = new List<string>();
             int next = s.Shift + 1;
-            if (next > ShiftCount(world) || (!s.QuotaMet && !world.QuotaWaived)) return lines;
+            if (IsLastShift(world, s.Shift) || (!s.QuotaMet && !world.QuotaWaived)) return lines;
             var map = world.Map;
             int early = world.DistrictsEarly;
             var opening = new List<DestinationDef>();
@@ -848,11 +861,11 @@ namespace PerformativeMail.Client
 
         public static string GradeLine(int good, int total) => "Grade " + PostalGrade(good, total);
 
-        /// <summary>The Results screen (doc 01 §1 RunOver / Victory): title, totals, then one line per player.</summary>
-        /// <param name="profile">The local player's profile and what this run added to it; adds the Postal Rank line.</param>
+        /// <summary>The Results screen (doc 01 §1 RunOver; Practice Done for Practice): title, totals, then one line per player.</summary>
+        /// <param name="profile">The local player's profile and what this run added to it; adds best-shift and Postal Rank lines.</param>
         public static List<string> ResultsLines(ClientWorld world, RunResults r, MetaProfile? profile, ProfileGain? gain)
         {
-            var lines = ResultsLines(world, r);
+            var lines = ResultsLinesCore(world, r, profile, gain);
             if (profile == null || gain == null) return lines;
             int perRank = RankXpPerRank(world.Content);
             string rank = Rank(profile, perRank);
@@ -887,14 +900,16 @@ namespace PerformativeMail.Client
             return parts.Count == 0 ? "× the stamps" : parts.Count == 1 ? $"× {total} {parts[0].Substring(0, parts[0].LastIndexOf(' '))}" : $"× {total} ({string.Join(" × ", parts)})";
         }
 
-        public static List<string> ResultsLines(ClientWorld world, RunResults r)
+        public static List<string> ResultsLines(ClientWorld world, RunResults r) => ResultsLinesCore(world, r, null, null);
+
+        private static List<string> ResultsLinesCore(ClientWorld world, RunResults r, MetaProfile? profile, ProfileGain? gain)
         {
             var lines = new List<string>
             {
                 ResultsHeadline(world, r),
                 ResultsStamp(r, out _),
                 GradeLine(r.Deliveries, r.Deliveries + r.Misdeliveries),
-                $"{ShiftsLine(world, r)}   ·   Score {Gold(r.Score)}{(r.Score != r.TotalEarned && r.TotalEarned > 0 ? $" = {Gold(r.TotalEarned)} {StampsMultLine(world)}" : "")}",
+                $"{ShiftsLine(world, r, profile, gain)}   ·   Score {Gold(r.Score)}{(r.Score != r.TotalEarned && r.TotalEarned > 0 ? $" = {Gold(r.TotalEarned)} {StampsMultLine(world)}" : "")}",
                 $"Delivered {r.Deliveries}   ·   Misdelivered {r.Misdeliveries}{(r.ConstructsLost > 0 ? $"   ·   Constructs lost {r.ConstructsLost}" : "")}",
             };
             // Doc 09 §2.11 "run stats": what each carrier fought and built besides the mail, where they did.
@@ -915,20 +930,25 @@ namespace PerformativeMail.Client
         public static string SeedCopied(ClientWorld world) => $"Seed {ShareString(world)} copied";
 
         /// <summary>
-        /// "Shifts completed 3 / 5" of the shifts the run set out to play (from the one it started at); with the
-        /// quota waived the shifts met say nothing of how far it went — "Shifts played 4–5   ·   quota off"
-        /// (the e36633c playtest read "Shifts completed 0 / 2" after shift 4 was played and ended with G).
+        /// Endless Arcade: "Shifts completed N" (with "(NEW BEST!)" when beating the profile's record or "(best M)" when
+        /// one exists); Practice keeps "Shifts completed N / 2"; quota-off runs show "Shifts played A–B   ·   quota off".
         /// </summary>
-        public static string ShiftsLine(ClientWorld world, RunResults r)
+        public static string ShiftsLine(ClientWorld world, RunResults r, MetaProfile? profile = null, ProfileGain? gain = null)
         {
-            if (!r.QuotaWaived) return $"Shifts completed {r.ShiftsCompleted} / {ShiftCount(world) - r.FirstShift + 1}";
-            string span = r.LastShift > r.FirstShift ? $"{r.FirstShift}–{r.LastShift}" : $"{r.LastShift}";
-            return $"Shifts played {span}   ·   quota off";
+            if (r.QuotaWaived)
+            {
+                string span = r.LastShift > r.FirstShift ? $"{r.FirstShift}–{r.LastShift}" : $"{r.LastShift}";
+                return $"Shifts played {span}   ·   quota off";
+            }
+            int count = ShiftCount(world);
+            if (count > 0) return $"Shifts completed {r.ShiftsCompleted} / {Math.Max(1, count - r.FirstShift + 1)}";
+            if (gain is { NewBestShift: true }) return $"Shifts completed {r.ShiftsCompleted} (NEW BEST!)";
+            if (profile is { BestShift: > 0 }) return $"Shifts completed {r.ShiftsCompleted} (best {profile.BestShift})";
+            return $"Shifts completed {r.ShiftsCompleted}";
         }
 
         /// <summary>
-        /// "VICTORY — all 5 shifts delivered" / "RUN OVER — quota missed on shift 2"; a run started later
-        /// (--shift=N, the debug world) names its shifts, and one with the quota waived says what was played.
+        /// "RUN OVER — quota missed on shift N" / "RUN OVER — the Post Office fell in shift N" / "PRACTICE DONE — all 2 shifts delivered".
         /// </summary>
         public static string ResultsHeadline(ClientWorld world, RunResults r)
         {
@@ -937,9 +957,8 @@ namespace PerformativeMail.Client
             if (r.Outcome == RunOutcome.PostOfficeLost) return $"RUN OVER — the Post Office fell in shift {r.LastShift}";
             if (r.QuotaWaived && r.ShiftsCompleted < played)
                 return $"RUN OVER — {span} played, quota off ({r.ShiftsCompleted} of {played} met)";
-            if (r.Outcome == RunOutcome.Victory)
-                return world.Global.Mode == RunMode.Practice ? $"PRACTICE DONE — all {ShiftCount(world)} shifts delivered"
-                    : r.FirstShift <= 1 ? $"VICTORY — all {ShiftCount(world)} shifts delivered" : $"VICTORY — {span} delivered";
+            if (r.Outcome == RunOutcome.Victory && world.Global.Mode == RunMode.Practice)
+                return $"PRACTICE DONE — all {ShiftCount(world)} shifts delivered";
             return $"RUN OVER — quota missed on shift {r.LastShift}";
         }
 

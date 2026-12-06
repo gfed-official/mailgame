@@ -199,7 +199,8 @@ namespace PerformativeMail.App
                 case BuildStep.Wall:
                     if (built == null || server.Constructs.At(_buildTx, _buildTz) == null || client.PendingRequestCount > 0) break;
                     view.Refresh();
-                    Check(built.Def.Id == "wall_wood" && built.Rotation == 1 && CarriedLogs(world) == _buildLogs - 3, $"built a {built.Def.Id} turned {built.Rotation}, {_buildLogs} Logs became {CarriedLogs(world)}");
+                    int wallLogs = built.Def.Recipe!.Inputs[0].Count;
+                    Check(built.Def.Id == "wall_wood" && built.Rotation == 1 && CarriedLogs(world) == _buildLogs - wallLogs, $"built a {built.Def.Id} turned {built.Rotation}, {_buildLogs} Logs became {CarriedLogs(world)}");
                     Check(view.Drawn == 1, $"{view.Drawn} constructs drawn with one built");
                     Check(_session.Feed.Entries.Any(e => e.Text == "You built a Wooden Wall"), "the feed does not say \"You built a Wooden Wall\"");
                     Shot("build-wall");
@@ -267,7 +268,8 @@ namespace PerformativeMail.App
                         break;
                     }
                     if (server.Constructs.At(_buildTx, _buildTz) == null || client.PendingRequestCount > 0) break;
-                    Check(built.Def.Id == "chest" && built.ContainerId != 0 && CarriedLogs(world) == _buildLogs - 4, $"built a {built.Def.Id} (container {built.ContainerId}) for {_buildLogs - CarriedLogs(world)} Logs");
+                    int chestLogs = built.Def.Recipe!.Inputs[0].Count;
+                    Check(built.Def.Id == "chest" && built.ContainerId != 0 && CarriedLogs(world) == _buildLogs - chestLogs, $"built a {built.Def.Id} (container {built.ContainerId}) for {_buildLogs - CarriedLogs(world)} Logs");
                     NextBuildStep(BuildStep.Open);
                     break;
 

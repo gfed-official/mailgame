@@ -580,7 +580,12 @@ namespace PerformativeMail.Client.UI
             var global = world.Global;
             bool between = global.Phase == RunPhase.Lobby || global.Phase == RunPhase.Generating || global.Phase == RunPhase.Results;
 
-            _phase.Text = HudText.ShiftAndPhase(world);
+            _phase.Text = HudText.ShiftAndPhase(world, Profile?.Profile.BestShift ?? 0);
+            if (_phase.GetThemeFont("font") is { } phaseFont)
+            {
+                int fit = TopCorner.PhaseFit(s => phaseFont.GetStringSize(_phase.Text, HorizontalAlignment.Left, -1, s).X, TopCorner.Width);
+                _phase.AddThemeFontSizeOverride("font_size", fit);
+            }
             double left = world.PhaseSecondsLeft;
             bool timed = global.Phase == RunPhase.Delivery;
             var urgency = timed && left < RedSeconds ? Palette.Mismatch : timed && left < AmberSeconds ? Palette.Amber : Colors.White;

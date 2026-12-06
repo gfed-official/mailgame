@@ -21,8 +21,7 @@ namespace PerformativeMail.App
     public partial class SmokeDriver
     {
         private int _fortifyStep, _fortifyFrames, _fortifyVisits, _fortifyWallet;
-        private int _stripTx, _stripTz, _stoneBefore;
-        private const int StoneWallStone = 4;
+        private int _stripTx, _stripTz, _stoneBefore, _stoneWallCost;
 
         private static int Carried(Sim.SimWorld server, Sim.Players.Player player, string item)
         {
@@ -86,7 +85,7 @@ namespace PerformativeMail.App
                     Check(_session.Feed.Entries.Any(e => e.Text == HudText.BlueprintBought(world, fortify)), "the feed does not say what the blueprint lets the team build");
                     Shot("fortify-bought");
                     client.CloseShop();
-                    Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("iron_ingot"), 2)), "no room for two Iron Ingots");
+                    Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("iron_ingot"), spikes.Inputs[0].Count)), "no room for Iron Ingot");
                     if (!StandAtBuildSite()) Fail("no open ground to put the Spike Strip on");
                     next = true;
                     break;
@@ -127,10 +126,11 @@ namespace PerformativeMail.App
                         $"on the Spike Strip the host stands at {world.Local.X} (tile middle {BuildRules.TileCentre(_buildTx)}) with {player.Hp} HP");
                     _stripTx = _buildTx;
                     _stripTz = _buildTz;
-                    // The blueprint's other building: a Stone Wall from four Stone (playtest c59d497: it had no check).
+                    // The blueprint's other building: a Stone Wall from its recipe Stone (playtest c59d497: it had no check).
+                    _stoneWallCost = stoneWall.Inputs[0].Count;
                     _stoneBefore = Carried(server, player, "stone");
-                    Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("stone"), StoneWallStone)), "no room for four Stone");
-                    _stoneBefore += StoneWallStone;
+                    Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("stone"), _stoneWallCost)), $"no room for {_stoneWallCost} Stone");
+                    _stoneBefore += _stoneWallCost;
                     if (!StandAtBuildSite()) Fail("no open ground to put the Stone Wall on");
                     next = true;
                     break;
@@ -160,12 +160,12 @@ namespace PerformativeMail.App
                         $"built a {wall.Def.Id} at ({_buildTx}, {_buildTz}) that blocks the way: {world.Constructs.Blocks(_buildTx, _buildTz)}");
                     Check(built.Hp == built.MaxHp && built.Def.Hp == 800, $"the Stone Wall stands with {built.Hp} of {built.MaxHp} HP");
                     int stone = Carried(server, player, "stone");
-                    Check(stone == _stoneBefore - StoneWallStone, $"the Stone Wall took {_stoneBefore - stone} Stone, not {StoneWallStone}");
+                    Check(stone == _stoneBefore - _stoneWallCost, $"the Stone Wall took {_stoneBefore - stone} Stone, not {_stoneWallCost}");
                     build.Leave();
                     _screen.Constructs.Refresh();
                     Check(_screen.Constructs.Drawn >= 2, $"{_screen.Constructs.Drawn} constructs drawn with a Spike Strip and a Stone Wall built");
                     Shot("fortify-stone-wall");
-                    GD.Print($"[smoke] fortify: Blueprint: Fortify bought with its key for {HudText.Gold(_fortifyWallet - world.Global.Wallet)}, a Spike Strip built at ({_stripTx}, {_stripTz}) and walked over, a Stone Wall ({built.Def.Hp} HP{(built.MaxHp != built.Def.Hp ? $", {built.MaxHp} Reinforced" : "")}, {StoneWallStone} Stone) at ({_buildTx}, {_buildTz})");
+                    GD.Print($"[smoke] fortify: Blueprint: Fortify bought with its key for {HudText.Gold(_fortifyWallet - world.Global.Wallet)}, a Spike Strip built at ({_stripTx}, {_stripTz}) and walked over, a Stone Wall ({built.Def.Hp} HP{(built.MaxHp != built.Def.Hp ? $", {built.MaxHp} Reinforced" : "")}, {_stoneWallCost} Stone) at ({_buildTx}, {_buildTz})");
                     _fortifyVisits++;
                     _fortifyStep = 0;
                     _session.FixedTicksPerFrame = RunOutTicksPerFrame;

@@ -109,7 +109,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(PlaytestSpot.MailCount, hand.Prompt.Stack!.Stack.Count);
             Assert.Equal(0, host.World.Hotbar.EntryCount);
 
-            const string clock = "Shift 1 / 5   DELIVERY 04:00 (stopped)";
+            const string clock = "Shift 1   DELIVERY 04:00 (stopped)";
             Assert.True(world.ClockStopped && host.World.ClockStopped);
             for (int i = 0; i < 20 * 30; i++)
             {
@@ -140,7 +140,7 @@ namespace PerformativeMail.Net.Tests
             s.Step(10);
             Assert.Equal(RunPhase.Payday, world.Global.Phase);
             Assert.Equal(RunPhase.Payday, host.World.Global.Phase);
-            Assert.StartsWith("Shift 1 / 5   PAYDAY 00:", HudText.ShiftAndPhase(world));
+            Assert.StartsWith("Shift 1   PAYDAY 00:", HudText.ShiftAndPhase(world));
             Assert.Equal(0, guest.ContainerDesyncs + host.ContainerDesyncs + guest.BadPackets + host.BadPackets);
         }
 
@@ -165,7 +165,7 @@ namespace PerformativeMail.Net.Tests
             Assert.InRange(MathF.Abs(host.World.Local.X - po.SpawnPadX) + MathF.Abs(host.World.Local.Z - po.SpawnPadZ), 0f, 6f);
 
             s.Step(30 * 30);
-            Assert.Equal("Shift 1 / 5   DELIVERY 04:00 (stopped)", HudText.ShiftAndPhase(world));
+            Assert.Equal("Shift 1   DELIVERY 04:00 (stopped)", HudText.ShiftAndPhase(world));
 
             // The one who asked leaves: the guest is the host now and the clock runs from where it stood.
             host.Disconnect();
@@ -178,7 +178,7 @@ namespace PerformativeMail.Net.Tests
             Assert.InRange(world.PhaseSecondsLeft, 238.0, 240.0);
             s.Step(60 * 30);
             Assert.InRange(world.PhaseSecondsLeft, 178.0, 180.0);
-            Assert.StartsWith("Shift 1 / 5   DELIVERY 03:00", HudText.ShiftAndPhase(world));
+            Assert.StartsWith("Shift 1   DELIVERY 03:00", HudText.ShiftAndPhase(world));
         }
 
         [Fact]
@@ -221,8 +221,8 @@ namespace PerformativeMail.Net.Tests
             // The host starts the run: it is shift 2 for both, with shift 2's quota for two.
             Assert.NotEqual(0u, host.PressGo());
             s.Step(5);
-            Assert.StartsWith("Shift 2 / 5   PREP 01:", HudText.ShiftAndPhase(world));
-            Assert.StartsWith("Shift 2 / 5   PREP 01:", HudText.ShiftAndPhase(host.World));
+            Assert.StartsWith("Shift 2   PREP 01:", HudText.ShiftAndPhase(world));
+            Assert.StartsWith("Shift 2   PREP 01:", HudText.ShiftAndPhase(host.World));
             Assert.Equal(QuotaFormula.Quota(Shared.Content.Balance, 2, 2), world.Global.Quota);
             host.PressGo();
             guest.PressGo();
@@ -244,7 +244,7 @@ namespace PerformativeMail.Net.Tests
             Assert.StartsWith("Raid   ·   ", HudText.RaidTracker(world));
             // The clock of the shift runs as ever.
             Assert.DoesNotContain(HudText.ClockStoppedTag, HudText.ShiftAndPhase(world));
-            Assert.StartsWith("Shift 2 / 5   DELIVERY 04:2", HudText.ShiftAndPhase(world));
+            Assert.StartsWith("Shift 2   DELIVERY 04:2", HudText.ShiftAndPhase(world));
 
             // Nobody delivers: the quota is missed, and the run goes on to shift 3 all the same.
             while (server.Run.Phase == RunPhase.Delivery) s.Step(30);
@@ -262,7 +262,7 @@ namespace PerformativeMail.Net.Tests
             while (server.Run.Phase == RunPhase.Payday) s.Step(30);
             s.Step(10);
             Assert.Equal((RunPhase.Prep, (byte)3, RunOutcome.None), (world.Global.Phase, world.Global.Shift, world.Global.Outcome));
-            Assert.StartsWith("Shift 3 / 5   PREP ", HudText.ShiftAndPhase(host.World));
+            Assert.StartsWith("Shift 3   PREP ", HudText.ShiftAndPhase(host.World));
             Assert.Equal(RaidState.None, world.Raid);
             Assert.Empty(world.Enemies);
 
@@ -286,16 +286,15 @@ namespace PerformativeMail.Net.Tests
             var results = HudText.ResultsLines(host.World, host.World.Results!);
             Assert.Equal("RUN OVER — quota missed on shift 3", results[0]);
             Assert.Equal("RETURNED", results[HudText.StampLine]);
-            Assert.StartsWith("Shifts completed 0 / 4   ·   Score ", results[3]);
+            Assert.StartsWith("Shifts completed 0   ·   Score ", results[3]);
             Assert.Equal(0, host.ContainerDesyncs + host.BadPackets + guest.BadPackets);
         }
 
         [Fact]
-        public void AHostWithShift3AndNoQuota_PlaysShifts3To5_AndTheResultsSayTheQuotaWasOff()
+        public void AHostWithShift3AndNoQuota_AdvancesPastShift5_AndQuotaOffResultsSayWhatWasPlayed()
         {
-            // The 0abedd1 playtest: --shift=3 --no-quota --raid --playtest-no-timer read
-            // "RUN OVER — quota missed on shift 1" at the end of the run. Without the raids: a host who
-            // answers none loses the Post Office to shift 5's Tank (design choice 141).
+            // In endless mode --shift=3 --no-quota advances past shift 5 into shift 6 without ending;
+            // and Results formatting for a quota-off run names the span played and stamps QUOTA OFF.
             var s = new Session(raids: false);
             var host = s.AddClient("Ada", PlaytestFlags.NoQuota, 3);
             s.Step(10);
@@ -303,19 +302,19 @@ namespace PerformativeMail.Net.Tests
             var server = s.Server.World;
             Assert.NotEqual(0u, host.PressGo());
             s.Step(5);
-            Assert.StartsWith("Shift 3 / 5   PREP", HudText.ShiftAndPhase(world));
-            for (int guard = 0; server.Run.Phase != RunPhase.Results && guard < 200; guard++)
+            Assert.StartsWith("Shift 3   PREP", HudText.ShiftAndPhase(world));
+            for (int guard = 0; server.Run.Shift < 6 && guard < 200; guard++)
             {
                 if (server.Run.Phase is RunPhase.Prep or RunPhase.Draft) host.PressGo();
                 s.Step(30 * 10);
             }
             s.Step(10);
-            Assert.Equal(RunPhase.Results, world.Global.Phase);
-            var r = world.Results!;
-            Assert.Equal((3, 5, true, 0), (r.FirstShift, r.LastShift, r.QuotaWaived, r.ShiftsCompleted));
+            Assert.Equal((RunPhase.Prep, (byte)6), (world.Global.Phase, world.Global.Shift));
+            Assert.StartsWith("Shift 6   PREP", HudText.ShiftAndPhase(world));
+
+            var r = new RunResults { Outcome = RunOutcome.QuotaMissed, FirstShift = 3, LastShift = 5, QuotaWaived = true, ShiftsCompleted = 0 };
             var lines = HudText.ResultsLines(world, r);
             Assert.Equal("RUN OVER — shifts 3–5 played, quota off (0 of 3 met)", lines[0]);
-            // The e36633c playtest: "Shifts completed 0 / 2" after shift 4 was played with the quota off.
             Assert.Equal("QUOTA OFF", lines[HudText.StampLine]);
             Assert.StartsWith("Shifts played 3–5   ·   quota off   ·   Score ", lines[3]);
             Assert.Equal(0, host.ContainerDesyncs + host.BadPackets);
@@ -381,7 +380,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal((InteractKind.Deliver, dest), (hand.Prompt.Kind, hand.Prompt.Destination));
             Assert.True(hand.Prompt.AddressMatches);
             Assert.Equal(PlaytestSpot.MailCount, world.Hotbar.Entries.Where(e => e.Stack.Kind == StackKind.Mail).Sum(e => e.Stack.Count));
-            Assert.StartsWith("Shift 1 / 5   DELIVERY 0", HudText.ShiftAndPhase(world));
+            Assert.StartsWith("Shift 1   DELIVERY 0", HudText.ShiftAndPhase(world));
             Assert.DoesNotContain(HudText.ClockStoppedTag, HudText.ShiftAndPhase(world));
         }
     }
