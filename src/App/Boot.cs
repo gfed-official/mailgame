@@ -61,7 +61,7 @@ namespace PerformativeMail.App
         private uint _seed = 1;
         private string? _shots, _join, _lookDev, _lookDevViews, _perfCapture, _forcedEvent;
         private string[]? _forcedPerks;
-        private bool _smoke, _quick, _debugWorld, _solo, _bot, _low, _forceTips, _boatRoute, _menuShots;
+        private bool _smoke, _quick, _debugWorld, _solo, _bot, _low, _forceTips, _boatRoute, _menuShots, _beltShots;
         private int? _port;
         private int _waitPlayers = 1, _startShift, _startWallet, _raidersAlive;
         private double _quitAfter, _netLatency, _netJitter, _netLoss, _perfSeconds = 60;
@@ -118,6 +118,7 @@ namespace PerformativeMail.App
                 else if (arg == "--quick") _quick = true;
                 // Design choice 119: the showcase map, everything built and running, the debug toggles on.
                 else if (arg == "--debug-world") { _debugWorld = true; _mapId = "debug_world"; }
+                else if (arg == "--belt-shots") _beltShots = true;
                 // Doc 02: the seed's own Small Island town instead of the test street.
                 else if (arg == "--world=island") _mapId = WorldGenerator.SmallIsland;
                 else if (arg == "--world=large") _mapId = LargeIslandGenerator.LargeIsland;
@@ -362,7 +363,7 @@ namespace PerformativeMail.App
                 GD.Print($"[boot] joined as {session.Client.World!.LocalId} on {session.Client.World.Map.Name}");
                 if (fromMenu) HideMainMenu();
                 var screen = new GameScreen { Name = "Screen" };
-                screen.Setup(session, humanInput: !_smoke && !_bot && _lookDev == null && !_menuShots);
+                screen.Setup(session, humanInput: !_smoke && !_bot && !_beltShots && _lookDev == null && !_menuShots);
                 screen.LeaveRequested += OnSessionLeaveRequested;
                 _screen = screen;
                 AddChild(screen);
@@ -388,9 +389,9 @@ namespace PerformativeMail.App
                     botDriver.Setup(session, _waitPlayers);
                     AddChild(botDriver);
                 }
-                if (_debugWorld && (_smoke || _shots != null))
+                if (_debugWorld && (_smoke || _shots != null || _beltShots))
                 {
-                    var tourer = new DebugWorldDriver { Name = "DebugWorldDriver", ShotDir = _shots, Smoke = _smoke };
+                    var tourer = new DebugWorldDriver { Name = "DebugWorldDriver", ShotDir = _shots, Smoke = _smoke, BeltShots = _beltShots };
                     tourer.Setup(session, screen);
                     AddChild(tourer);
                     return;

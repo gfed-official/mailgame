@@ -4110,6 +4110,79 @@ Design decisions recorded before implementation (no Accepted ADR contradicted; n
     confirm cancel vs confirm reusing the 120 s disconnect grace & reconnect + Lobby leave).
   - `WireGoldenTests`: 2 / 2 passed (wire format unchanged).
 
+### 16. Belts: connect onto belts, corner pieces, resting items (Gemini 4 Neon, branch `gemini-neon/belts`)
+
+Root-cause fixes for Evan's playtest report on `a48c17d` (`logs/neon5/evan-belt-blocked.png`), keeping `WireGoldenTests`,
+determinism (`ReplayTests` and 32 golden map hashes), and existing CLI smoke/shot runs unchanged.
+
+#### Bug fixes (each verified with a test that fails without the fix)
+
+- [x] **Placing or dragging onto/across existing belts returned `Blocked` ("Something stands there")** (`f59097d`):
+  - **Root cause**: `BuildRules.CheckPlacement` rejected any occupied tile (`constructs.Taken(tx, tz)`) via `CheckTile`,
+    even when placing a belt onto an existing belt. On top of that, `AimBox.Built` for `belt_mk1` covered only
+    `1.3 m × 1.3 m` of a `2 m × 2 m` tile, so aiming at the outer `0.35 m` margin fell through to `BuildAim.Place` and
+    flashed red `"Something stands there"`, while aiming at the middle selected `BuildAim.Construct` where LMB/drag did
+    nothing; `ClientWorld.LineStates` also ignored rotation and material netting.
+  - **Fix**: Added shared `BuildRules.IsFlatBelt`, `CanReplaceBelt`, `ReplaceDelta`, `GiveItems`, and `ItemsFit` so
+    server (`SimWorld.Build`) and client (`ClientWorld.PlaceState`, `LineStates`, `BuildController`, `HudText`) agree
+    tile-for-tile (choice 208). Same-level 1×1 non-ramp belts can now be re-oriented free in place (preserving `Hp`, no
+    free-heal or `Built` inflation), replaced across belt tiers (`belt_mk1` ↔ `belt_mk2`) netting recipe inputs against
+    phase/HP-scaled deconstruct refunds, and connected cleanly via drag lines starting/ending on existing belts. RMB
+    hold-to-remove and `Q` pipette still work on `Ghost.Target`; real blockers (other constructs, ramps, cross-level
+    belts, ruins, ground belts on streets, water, fixtures) remain `Blocked`.
+  - **Tests**: `BeltTests.PlacingABelt_OnAnExistingBelt_ReorientsFree_KeepsHpAndMail_AndKeepsRealBlockersBlocked`,
+    `BeltTests.ADragLine_StartingOrEndingOnAnExistingBelt_ConnectsAndChargesOnlyNewTiles`,
+    `BeltTests.UpgradingAConveyorBeltToFastBelt_InPlace_NetsOnlyTheExtraMaterial`,
+    `BeltFlowTests.BuildMode_AimingOrDraggingOntoAnExistingBelt_GhostMatchesServer_AndStillAllowsRemoveAndPipette`.
+
+- [x] **No curved conveyor belts** (`e0abe5b`):
+  - **Root cause**: `ConstructsView.BeltEntry` only checked `k > 0` inside a single segment (so segment heads never
+    curved), `BeltTile` drew two overlapping 90° straight boxes whose side rails cut across the rubber belt surface,
+    `BeltNetwork.PointAt` snapped abruptly at `t = 0.5` (teleporting items `0.64–0.71 m` diagonally with a 90° yaw snap),
+    and `BeltSegment.Length` treated every corner tile as `2.0 m` in both lanes.
+  - **Fix**: Added neighbour-derived Factorio-style auto-corners in `BeltNetwork.Compile` (`InDirAt`, `TurnAt`,
+    `PreviewInDir`, zero wire change; choice 209) for both left and right turns on ground and elevated flat belts.
+    Added per-lane corner arc lengths (`CornerInnerLength = π/2 × 0.55 ≈ 0.864 m`, `CornerCenterLength = π/2 × 1.00 ≈
+    1.571 m`, `CornerOuterLength = π/2 × 1.45 ≈ 2.278 m`), `TileProgress` cross-lane ordering, `ConvertPos` cross-lane
+    frontier projection, smooth quarter-circle `PointAt(..., out float yaw)`, and `EntryLane` checking `_inDir[to.Head]`
+    so feeding into a curved head preserves both lanes while side-loading a straight belt still forces that side's lane.
+    Added cached procedural `MeshKit.QuarterArc` and curved `ConstructsView.BeltTile` / `ElevatedTile` (rubber, steel
+    bed, concentric inner/outer steel rails + yellow/blue caps, tangent chevrons, curved-frame legs, radial elevated
+    posts/crossbeam) plus curved ghost previews (`PreviewInDir`) and continuous yaw in `BeltItemsView`.
+  - **Tests**: `BeltTests.CurvedCorner_InnerLaneArrivesBeforeOuterLane_AndPathHasNoTeleport`,
+    `BeltTests.CurvedCorners_AutoFormLeftAndRight_NotWhenBackFedOrDualSideFed`,
+    `BeltTests.CurvedBelts_OverManyTicks_AreDeterministic_AndNeverLoseOrReorderMail`,
+    `BeltFlowTests.CurvedBeltLine_SyncsIdenticallyBetweenServerAndClient_AndLateJoiner` (plus updated per-lane invariants
+    in `BeltFuzzTests` and `BeltTests` 2×2 ring helpers).
+
+- [x] **Items vibrate at a belt end instead of resting** (`d90bd39`):
+  - **Root cause**: `BeltItemsView.Refresh()` extrapolated every item forward by `s.Speed * TickFraction * TickDt` while
+    clamping only against `s.Length`, ignoring the per-lane `frontier` of the item ahead. On any backed-up dead-end belt,
+    every queued item behind the frontmost piece extrapolated forward up to `+6.7 cm` (Mk1) or `+13.3 cm` (Mk2) into the
+    item ahead over each 33.3 ms tick interval, then snapped backward at 30 Hz when `ClientRuntime` stepped the sim and
+    reset `_accumulator`. It also ignored `world.Paused`, `Stat.BeltSpeed`, and `PushTicks`.
+  - **Fix**: Added zero-allocation `BeltNetwork.PreviewFrontPositions` sharing the exact per-lane `frontier`, `LimitFor`,
+    `SetFrontierFor`, `speedMult`, and `PushMultiplier` logic of `Step`, plus Godot-free `Client.BeltItemRender` called
+    by `BeltItemsView.Refresh()` (freezing extrapolation when `world.Paused`; choice 210). Resting items stay bit-for-bit
+    stationary across all ticks and sub-tick frames; moving items glide smoothly into the queue with zero overshoot.
+  - **Tests**: `BeltTests.RestingItemsAtABeltEnd_StayStrictlyPut_InSimAndSubTickPreview`,
+    `BeltFlowTests.RestingItemsAtABeltEnd_DoNotVibrate_AcrossFramesAndTicks_OrWhenPaused` (failed pre-fix with
+    `0.0167 m` drift at `frac=0.25` / `0.0660 m` at `frac=0.99`; passes at `0.0000 m`).
+
+- [x] **GPU screenshot hook** (`8c5694a`): Added flag-gated `--belt-shots` in `Boot.cs` and `DebugWorldDriver.cs` (off by
+  default; existing `--debug-world --smoke` / `--shots` unchanged) that builds an Mk1 S-curve + dead-end and an Mk2
+  double-turn on open grass, exercises in-place belt re-orientation, asserts zero resting vibration across 20 live
+  rendered frames, and saves `debug-belt-corners.png` and `debug-belt-resting.png`.
+
+#### Verification & design choices
+
+- **Design choices added**: #208, #209, #210 (no existing choice or Accepted ADR contradicted; `WireGoldenTests`
+  unchanged).
+- **Tests**: `PerformativeMail.Sim.Tests` **754 / 754** passed (+7); `PerformativeMail.Net.Tests` **308 / 308** passed
+  (+3); `PerformativeMail.csproj` builds with **0 warnings, 0 errors**.
+- **Skipped on this host**: Godot runtime (`tools/smoke.sh`, `--debug-world --shots`, `--belt-shots`) not executed here
+  per host constraints; left for the planner on the GPU machine (`omarchy`).
+
 ## How to build and check
 
 See "Commands" at the bottom (filled in as the tooling lands).
@@ -6055,6 +6128,36 @@ See "Commands" at the bottom (filled in as the tooling lands).
     street's district with lowest-id tie-break so the PO yard resolves to District 1). Transfers matching hand-carryable
     mail in `EntryId` order into Hotbar → Inventory → Backpack (partial take returns `Ok`; zero-move returns `NotMail`,
     `NotAllowed`, or `DoesNotFit`), with optimistic client prediction.
+
+208. **Placing or dragging a belt onto an existing same-level belt re-orients or replaces it in place.** Any 1×1 flat
+    non-ramp belt (`IsFlatBelt`) may be placed over another 1×1 flat belt on the same height level (`def.Level ==
+    existing.Def.Level`) via `PlaceConstruct` or `PlaceLine`, shared between `BuildRules.CheckPlacement`,
+    `SimWorld.Build`, `ClientWorld.PlaceState`/`LineStates`, and `BuildController`. Same-def same-rotation is a free
+    idempotent no-op; same-def different-rotation re-orients free while preserving `existing.Hp` (preventing free-heal
+    exploits or `Built` stat inflation); different belt tiers (`belt_mk1` ↔ `belt_mk2`) net new recipe inputs against
+    phase/HP-scaled deconstruct refunds (returning `DoesNotFit` if refunds cannot fit in pockets). Items riding the tile
+    migrate via `BeltNetwork.Compile`. Real blockers (other construct types, ramps, cross-level belts, ruins, street
+    tiles for ground belts, water, fixtures) remain `Blocked`, and RMB hold-to-remove / `Q` pipette still act on
+    `Ghost.Target`.
+
+209. **Curved conveyor corners are neighbour-derived (zero wire change) with exact quarter-circle per-lane arc lengths.**
+    `BeltNetwork.Compile` derives each flat non-ramp belt tile's incoming direction (`_inDir`) from its directional
+    feeders (Factorio auto-corner rule): straight if fed from behind (including the Intake outfeed), if fed from both
+    sides, or if unfed from either side; left or right 90° corner if fed exclusively from one side by a belt, splitter,
+    merger, ramp, or sorter at the same height level (splitters, mergers, and ramps never curve). On a 2 m tile with
+    `LaneOffset = 0.45 m`, corner arc lengths are exact quarter-circles: inner `r = 0.55 m` (`π/2 × 0.55 ≈ 0.864 m`),
+    center/Cargo `r = 1.00 m` (`π/2 × 1.00 ≈ 1.571 m`), outer `r = 1.45 m` (`π/2 × 1.45 ≈ 2.278 m`), keeping world speed
+    constant and tile-boundary seams continuous. Corners remain part of one `BeltSegment`, items are ordered by
+    cross-section `TileProgress` with `ConvertPos` cross-lane frontier clamping, `PointAt` outputs smooth world `(x, z)`
+    and continuous tangent `yaw`, and `EntryLane` checks `_inDir[to.Head]` so feeding a curved head preserves both lanes
+    while side-loading a straight belt still forces that side's lane (choice 94). No protocol or wire fields changed.
+
+210. **Sub-tick belt rendering previews against the per-lane frontier and freezes while paused.** `BeltItemsView` and
+    Godot-free tests share `Client.BeltItemRender.ComputeFrontPositions` → `BeltNetwork.PreviewFrontPositions`, which
+    advances each item over `TickFraction * TickDt` using the same per-lane `frontier`, `Stat.BeltSpeed`, and
+    `PushMultiplier` as `BeltNetwork.Step`, clamping `ahead = 0` when `world.Paused`. Resting items backed up behind a
+    dead end or full downstream segment therefore stay strictly stationary between ticks instead of extrapolating forward
+    into the item ahead and snapping back at 30 Hz.
 
 ## Commands
 
