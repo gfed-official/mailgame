@@ -7,6 +7,7 @@ using PerformativeMail.Sim.Players;
 using PerformativeMail.Sim.Run;
 using PerformativeMail.Sim.World;
 using Xunit;
+using static PerformativeMail.Sim.Run.BuildRules;
 
 namespace PerformativeMail.Sim.Tests
 {
@@ -36,8 +37,6 @@ namespace PerformativeMail.Sim.Tests
             return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
         }
 
-        private static float Centre(int t) => BuildRules.TileCentre(t);
-
         /// <summary>One tick of input: <paramref name="buttons"/> held, facing <paramref name="yaw"/>; the shots it fired.</summary>
         private static int Hold(SimWorld world, Player p, InputButtons buttons, float yaw, int ticks = 1)
         {
@@ -62,7 +61,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(world.Grant(Db.ShopItem("bp_turret"), host.Id));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("iron_ingot"), 6)));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("stone"), 2)));
-            SimDriver.Teleport(host, Centre(Tx), Centre(Tz) + 2.6f);
+            SimDriver.Teleport(host, TileCentre(Tx), TileCentre(Tz) + 2.6f);
             SimDriver.StepTicks(world, 12);
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Turret.Index, Tx, Tz, 0)));
             var built = world.Constructs.At(Tx, Tz)!;

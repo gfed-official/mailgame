@@ -39,12 +39,6 @@ namespace PerformativeMail.Sim.Tests
             return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
         }
 
-        private static void RunUntil(SimWorld world, Func<bool> done, int maxSeconds)
-        {
-            for (int i = 0; i < maxSeconds * Tps && !done(); i++) world.Step();
-            Assert.True(done(), $"not done after {maxSeconds} s (phase {world.Run.Phase})");
-        }
-
         /// <summary>A depot facing east on x 14–16, rows 21–23, a truck in its bay; Prep of the shift asked for.</summary>
         private (SimWorld World, Player Host, Construct Depot, Vehicle Truck) Setup(int shift = 2, int wallet = 3000)
         {
@@ -78,12 +72,10 @@ namespace PerformativeMail.Sim.Tests
                 Assert.True(world.Give(truck.Cargo, ItemStack.OfMail(TestContent.Mail("letter", dest.Address, _nextMail++, 2))));
         }
 
-        private static int MailIn(GridContainer c) => c.Entries.Where(e => e.Stack.Kind == StackKind.Mail).Sum(e => e.Stack.Mail.Count);
-
         private void ToDelivery(SimWorld world, Player host)
         {
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
-            RunUntil(world, () => world.Run.Phase == RunPhase.Delivery, 5);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Delivery, 5);
         }
 
         [Fact]
@@ -126,7 +118,7 @@ namespace PerformativeMail.Sim.Tests
             ToDelivery(world, host);
 
             var d = world.DriverAt(depot)!;
-            RunUntil(world, () => d.State == DriverState.Out, 6);
+            SimDriver.RunUntil(world, () => d.State == DriverState.Out, 6);
             Assert.True(truck.NpcDriving);
             Assert.Equal(new[] { a, b, c }, d.Houses.ToArray());
             Assert.Null(world.LoadingFaceOn(14, 22));
@@ -152,7 +144,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.All(delivered, e => Assert.Equal(DeliveryMachine.Driver, e.Machine));
             Assert.Equal(new[] { (a.Id, 2), (b.Id, 1), (c.Id, 3) }, delivered.GroupBy(e => e.DestId).Select(g => (g.Key, g.Count())).OrderBy(t => Array.IndexOf(new[] { a.Id, b.Id, c.Id }, t.Key)));
             Assert.Equal(paidBefore + 6, world.Economy.ShiftDeliveries);
-            Assert.Equal(2, MailIn(truck.Cargo));
+            Assert.Equal(2, SimDriver.MailIn(truck.Cargo));
             Assert.Equal(0, world.Economy.ShiftMisdeliveries);
             // Back in the bay, parked, loadable again; it burned fuel on the way.
             Assert.Same(truck, world.InBay(depot));
@@ -171,7 +163,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.Ok, Hire(world, host));
             ToDelivery(world, host);
             var d = world.DriverAt(depot)!;
-            RunUntil(world, () => d.State == DriverState.Out && truck.X > 40f, 20);
+            SimDriver.RunUntil(world, () => d.State == DriverState.Out && truck.X > 40f, 20);
 
             // Beside it, the carrier gets in: in that tick the driver moves over and the carrier drives.
             SimDriver.Teleport(host, truck.X, truck.Z + 1.5f);
@@ -202,7 +194,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.False(truck.Ridden);
             Assert.True(truck.NpcDriving);
             Assert.Equal(DriverState.Returning, d.State);
-            RunUntil(world, () => d.State == DriverState.Waiting, 60);
+            SimDriver.RunUntil(world, () => d.State == DriverState.Waiting, 60);
             Assert.Same(truck, world.InBay(depot));
         }
 
@@ -216,11 +208,11 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.Ok, Hire(world, host));
             ToDelivery(world, host);
             var d = world.DriverAt(depot)!;
-            RunUntil(world, () => d.State == DriverState.Out, 6);
+            SimDriver.RunUntil(world, () => d.State == DriverState.Out, 6);
             world.SpawnEnemy(Db.Enemy("barbarian"), far.MailboxX, far.MailboxZ + 2f);
-            RunUntil(world, () => d.State == DriverState.Fleeing, 2);
-            RunUntil(world, () => d.State == DriverState.Waiting, 60);
-            Assert.Equal(2, MailIn(truck.Cargo));
+            SimDriver.RunUntil(world, () => d.State == DriverState.Fleeing, 2);
+            SimDriver.RunUntil(world, () => d.State == DriverState.Waiting, 60);
+            Assert.Equal(2, SimDriver.MailIn(truck.Cargo));
             Assert.Same(truck, world.InBay(depot));
         }
 
@@ -234,12 +226,12 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.Ok, Hire(world, host));
             ToDelivery(world, host);
             var d = world.DriverAt(depot)!;
-            RunUntil(world, () => d.State == DriverState.Out, 6);
+            SimDriver.RunUntil(world, () => d.State == DriverState.Out, 6);
             SimDriver.StepTicks(world, Tps);
             Assert.True(truck.NpcDriving && world.InBay(depot) == null);
             // The clock runs out with the truck on the road.
             world.Run.PhaseEndTick = world.Tick + 1;
-            RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 2);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 2);
             world.Step();
             Assert.Equal(DriverState.None, d.State);
             Assert.False(truck.NpcDriving);
