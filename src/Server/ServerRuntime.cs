@@ -322,6 +322,8 @@ namespace PerformativeMail.Server
                 Global = World.GetGlobalState(),
                 Hotbar = player.Hotbar.Snapshot(),
                 Inventory = player.Inventory.Snapshot(),
+                HasBackpack = player.HasBackpack,
+                Backpack = player.Backpack.Snapshot(),
             };
             foreach (var chest in World.MapChests) welcome.ChestContainerIds.Add(chest.Id);
             foreach (var bag in World.Bags)

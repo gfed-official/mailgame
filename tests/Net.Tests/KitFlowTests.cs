@@ -55,7 +55,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Same(content.Kit("sea"), bo.LocalKit);
             Assert.Equal(content.Kit("sea").Index, a.Players[b.LocalId].Kit);
             Assert.EndsWith("[K] kit: Sea   ·   [H] how to play", HudText.PhaseHint(b));
-            Assert.Contains(boFeed.Entries, e => e.Text == "Your kit: Sea — Axe, Rope ×2 for you   ·   Log ×10 for the team");
+            Assert.Contains(boFeed.Entries, e => e.Text == "Your kit: Sea — Backpack, Axe, Rope ×2 for you   ·   Log ×10 for the team");
             // Round again: back to Land.
             bo.CycleKit();
             Run(10);
@@ -73,8 +73,8 @@ namespace PerformativeMail.Net.Tests
             int Count(ClientWorld w, string item) => w.Inventory.Entries.Where(e => e.Stack.Kind == StackKind.Item && content.Items[e.Stack.DefIndex].Id == item).Sum(e => e.Stack.Count);
             Assert.Equal((1, 4), (Count(a, "axe"), Count(a, "fiber")));
             Assert.Equal((1, 2), (Count(b, "axe"), Count(b, "rope")));
-            Assert.Contains(adaFeed.Entries, e => e.Text == "Your Land kit is in your pockets: Axe, Fiber ×4");
-            Assert.Contains(boFeed.Entries, e => e.Text == "Your Sea kit is in your pockets: Axe, Rope ×2");
+            Assert.Contains(adaFeed.Entries, e => e.Text == "Your Land kit is in your pockets: Backpack, Axe, Fiber ×4");
+            Assert.Contains(boFeed.Entries, e => e.Text == "Your Sea kit is in your pockets: Backpack, Axe, Rope ×2");
             Assert.DoesNotContain(boFeed.Entries, e => e.Text.StartsWith("Your Land kit", System.StringComparison.Ordinal));
             // Ada hosts: hers is the team's.
             Assert.Contains(adaFeed.Entries, e => e.Text == "The team's kit (your Land kit): Log ×10 in the chest by the Post Office   ·   a Bike by the counter");

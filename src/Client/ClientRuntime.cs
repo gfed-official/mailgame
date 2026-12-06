@@ -281,6 +281,7 @@ namespace PerformativeMail.Client
         public uint Move(uint fromContainer, uint entryId, uint toContainer, int x, int y, bool rotated = false, int count = 0) =>
             Send(SimRequest.Move(0, fromContainer, entryId, toContainer, x, y, rotated, count));
         public uint Sort(uint containerId, SortKey key) => Send(SimRequest.Sort(0, containerId, key));
+        public uint TakeAllForDistrict(uint containerId, int district = 0) => Send(SimRequest.TakeAllDistrict(0, containerId, district));
         public uint Deliver(uint containerId, uint entryId, int destId) => Send(SimRequest.Deliver(0, containerId, entryId, destId));
         public uint StartRun() => Send(SimRequest.StartRun(0));
         public uint SetReady(bool ready) => Send(SimRequest.SetReady(0, ready));
@@ -920,7 +921,7 @@ namespace PerformativeMail.Client
                 var world = World;
                 if (world == null || world.HotbarId == 0) return 0;
                 var sling = SlingRules.Held(_content, world.Hotbar, Input.HeldSlot);
-                return sling == null ? 0 : SlingRules.Shots(sling, SlingLoaded, world.Hotbar, world.Inventory);
+                return sling == null ? 0 : SlingRules.Shots(sling, SlingLoaded, world.Hotbar, world.Inventory, world.ActiveBackpack);
             }
         }
 
@@ -931,7 +932,7 @@ namespace PerformativeMail.Client
             {
                 var world = World;
                 if (world == null || world.HotbarId == 0) return 0;
-                return CountAmmo(world.Hotbar) + CountAmmo(world.Inventory);
+                return CountAmmo(world.Hotbar) + CountAmmo(world.Inventory) + (world.ActiveBackpack is { } bp ? CountAmmo(bp) : 0);
             }
         }
 
@@ -1053,8 +1054,11 @@ namespace PerformativeMail.Client
             world.Local.Yaw = PlayerInput.QuantizeYaw(map.PostOffice.SpawnYaw);
             world.HotbarId = m.Hotbar.ContainerId;
             world.InventoryId = m.Inventory.ContainerId;
+            world.BackpackId = m.Backpack.ContainerId;
+            world.HasBackpack = m.HasBackpack;
             LoadContainer(m.Hotbar);
             LoadContainer(m.Inventory);
+            LoadContainer(m.Backpack);
             State = ClientState.Joined;
             // The server has parked this player already; its event may have come before the Welcome.
             if ((Playtest & PlaytestFlags.AtMailbox) != 0 && world.Players.TryGetValue(m.PlayerId, out var self))
@@ -1289,7 +1293,7 @@ namespace PerformativeMail.Client
                     if (world.Players.TryGetValue(e.Player, out var back)) back.Away = false;
                     break;
                 case ContainerStateEvent e:
-                    if (LoadContainer(e.State) != null && e.State.ContainerId != world.HotbarId && e.State.ContainerId != world.InventoryId)
+                    if (LoadContainer(e.State) != null && e.State.ContainerId != world.HotbarId && e.State.ContainerId != world.InventoryId && e.State.ContainerId != world.BackpackId)
                     {
                         if (world.OpenContainerId != 0 && world.OpenContainerId != e.State.ContainerId)
                             world.Containers.Remove(world.OpenContainerId);
@@ -1298,6 +1302,13 @@ namespace PerformativeMail.Client
                         // One thing at a time on the right of the inventory screen.
                         world.ShopOpen = false;
                         if (world.FilterTarget != null) CloseFilters();
+                    }
+                    break;
+                case BackpackChangedEvent e:
+                    if (e.Player == world.LocalId)
+                    {
+                        world.HasBackpack = e.Equipped;
+                        world.Prediction.Invalidate();
                     }
                     break;
                 case ContainerDeltaEvent e:
@@ -1338,6 +1349,7 @@ namespace PerformativeMail.Client
                         world.LastSummary = null;
                         world.LocalKills = 0;
                         world.LocalLootCoins = 0;
+                        world.HasBackpack = false;
                         world.ClearPerks();
                         world.ClearShop();
                         world.Nodes.Regrow(all: true);

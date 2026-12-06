@@ -1,19 +1,19 @@
 [
-  { "id": "land", "name": "Land", "rank": 1,
+  { "id": "land", "name": "Land", "rank": 1, "backpack": true,
     "personal": [ { "item": "axe", "count": 1 }, { "item": "fiber", "count": 4 } ],
     "team": [ { "item": "log", "count": 10 } ],
     "teamVehicles": [ "bike" ],
-    "description": "The default: an Axe and Fiber for you; a Bike and Logs for the team." },
-  { "id": "sea", "name": "Sea", "rank": 2,
+    "description": "The default: a Backpack, an Axe and Fiber for you; a Bike and Logs for the team." },
+  { "id": "sea", "name": "Sea", "rank": 2, "backpack": true,
     "personal": [ { "item": "axe", "count": 1 }, { "item": "rope", "count": 2 } ],
     "team": [ { "item": "log", "count": 10 } ],
     "teamVehicles": [],
     "teamBlueprints": [ "bp_rowboat" ],
-    "description": "An Axe and Rope for you; Logs and the Rowboat blueprint for the team." },
-  { "id": "pipes", "name": "Pipes", "rank": 10,
+    "description": "A Backpack, an Axe and Rope for you; Logs and the Rowboat blueprint for the team." },
+  { "id": "pipes", "name": "Pipes", "rank": 10, "backpack": true,
     "personal": [ { "item": "pickaxe", "count": 1 } ],
     "team": [ { "item": "iron_ingot", "count": 10 } ],
     "teamVehicles": [],
     "teamBlueprints": [ "bp_pipes", "bp_oil" ],
-    "description": "A Pickaxe for you; Iron Ingots and the Pneumatics and Oil Pump blueprints for the team." }
+    "description": "A Backpack and a Pickaxe for you; Iron Ingots and the Pneumatics and Oil Pump blueprints for the team." }
 ]

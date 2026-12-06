@@ -38,7 +38,7 @@ namespace PerformativeMail.Sim
             var prop = Map.Props[index];
             if (!player.WasWithin(prop.X, prop.Z, _serverInteractRange + prop.Radius, _rewindTicks)) return OpResult.OutOfRange;
             var held = HarvestRules.Held(Content, player.Hotbar, r.X);
-            var verdict = HarvestRules.Check(Content, node, Nodes.HitsLeft(index), held, player.Hotbar, player.Inventory);
+            var verdict = HarvestRules.Check(Content, node, Nodes.HitsLeft(index), held, player.Hotbar, player.Inventory, player.ActiveBackpack);
             if (verdict != OpResult.Ok) return verdict;
             if (player.HasHarvested && Tick - player.LastHarvestTick < MinHarvestIntervalTicks(node, held)) return OpResult.TooFast;
 
@@ -47,9 +47,13 @@ namespace PerformativeMail.Sim
             var first = hotbarFirst ? player.Hotbar : player.Inventory;
             var second = hotbarFirst ? player.Inventory : player.Hotbar;
             var stack = ItemStack.OfItem(node.Item, count);
-            if (!InventoryOps.AutoPlace(Content, first, stack, _entryIds)) InventoryOps.AutoPlace(Content, second, stack, _entryIds);
+            if (!InventoryOps.AutoPlace(Content, first, stack, _entryIds)
+                && !InventoryOps.AutoPlace(Content, second, stack, _entryIds)
+                && player.HasBackpack)
+                InventoryOps.AutoPlace(Content, player.Backpack, stack, _entryIds);
             CommitContainer(first.Id);
             CommitContainer(second.Id);
+            if (player.HasBackpack) CommitContainer(player.Backpack.Id);
 
             Nodes.Set(index, Nodes.HitsLeft(index) - 1);
             player.LastHarvestTick = Tick;

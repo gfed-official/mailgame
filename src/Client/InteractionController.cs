@@ -542,7 +542,8 @@ namespace PerformativeMail.Client
                 prompt.MailboxClosed = true;
                 return prompt;
             }
-            prompt.MatchingStacks =CountMatching(world.Hotbar, target) + CountMatching(world.Inventory, target);
+            prompt.MatchingStacks = CountMatching(world.Hotbar, target) + CountMatching(world.Inventory, target)
+                + (world.ActiveBackpack is { } bp ? CountMatching(bp, target) : 0);
             int slot = _client.Input.HeldSlot;
             var entry = slot > 0 ? world.Hotbar.EntryAt(slot, 0) : null;
             if (entry != null && entry.Stack.Kind == StackKind.Mail)
@@ -645,8 +646,9 @@ namespace PerformativeMail.Client
 
         private static (GridContainer?, GridEntry?) FirstMatching(ClientWorld world, DestinationDef dest)
         {
-            foreach (var container in new[] { world.Hotbar, world.Inventory })
+            foreach (var container in new[] { world.Hotbar, world.Inventory, world.ActiveBackpack })
             {
+                if (container == null) continue;
                 GridEntry? best = null;
                 foreach (var e in container.Entries)
                     if (Matches(world, e, dest) && (best == null || e.EntryId < best.EntryId)) best = e;

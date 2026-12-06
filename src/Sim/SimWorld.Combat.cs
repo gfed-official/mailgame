@@ -323,7 +323,7 @@ namespace PerformativeMail.Sim
         /// </summary>
         private void FireCannon(Player p)
         {
-            if (!TakeAmmo(p, p.Hotbar) && !TakeAmmo(p, p.Inventory)) return;
+            if (!TakeAmmo(p, p.Hotbar) && !TakeAmmo(p, p.Inventory) && !(p.HasBackpack && TakeAmmo(p, p.Backpack))) return;
             p.CannonReadyTick = Tick + _combat.CannonCooldownTicks;
             float yaw = PlayerInput.YawToRadians(p.Move.Yaw);
             float fx = -MathF.Sin(yaw), fz = -MathF.Cos(yaw);
@@ -350,7 +350,7 @@ namespace PerformativeMail.Sim
         }
 
         /// <summary>True if the carrier has a package the cannon can fire.</summary>
-        public bool HasAmmo(Player p) => HasAmmo(p.Hotbar) || HasAmmo(p.Inventory);
+        public bool HasAmmo(Player p) => HasAmmo(p.Hotbar) || HasAmmo(p.Inventory) || (p.HasBackpack && HasAmmo(p.Backpack));
 
         private bool HasAmmo(GridContainer container) => CountAmmo(container) > 0;
 
@@ -1296,13 +1296,19 @@ namespace PerformativeMail.Sim
                     var stack = ItemStack.OfItem(Content.Items[item.Item], item.Count);
                     // Placed whole, the stack itself is in the grid now; otherwise what merged is gone from it.
                     int left = InventoryOps.AutoPlace(Content, p.Inventory, stack, _entryIds) ? 0 : stack.Count;
+                    if (left > 0 && p.HasBackpack)
+                        left = InventoryOps.AutoPlace(Content, p.Backpack, stack, _entryIds) ? 0 : stack.Count;
                     int got = item.Count - left;
                     if (got <= 0) continue;
                     taken.Items.Add(new LootItem { Item = item.Item, Count = (byte)got });
                     if (left == 0) bundle.Items.RemoveAt(k);
                     else bundle.Items[k] = new LootItem { Item = item.Item, Count = (byte)left };
                 }
-                if (taken.Items.Count > 0) CommitContainer(p.Inventory.Id);
+                if (taken.Items.Count > 0)
+                {
+                    CommitContainer(p.Inventory.Id);
+                    if (p.HasBackpack) CommitContainer(p.Backpack.Id);
+                }
                 taken.Gone = bundle.Items.Count == 0;
                 if (taken.Gone) _loot.RemoveAt(i);
                 else bundle.PickupTick = Tick + LootRetryTicks;

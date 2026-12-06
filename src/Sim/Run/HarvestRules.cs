@@ -32,13 +32,13 @@ namespace PerformativeMail.Sim.Run
         /// Whether a swing at the node lands, phase and distance aside. A hit that does not fit
         /// into the pockets is not spent.
         /// </summary>
-        public static OpResult Check(ContentDb content, NodeDef node, int hitsLeft, ItemDef? held, GridContainer hotbar, GridContainer inventory)
+        public static OpResult Check(ContentDb content, NodeDef node, int hitsLeft, ItemDef? held, GridContainer hotbar, GridContainer inventory, GridContainer? backpack = null)
         {
             if (hitsLeft <= 0) return OpResult.Depleted;
             int count = Yield(node, held);
             if (count <= 0) return OpResult.NeedsTool;
             bool hotbarFirst = HotbarFirst(node);
-            return ShopRules.Fits(content, hotbarFirst ? hotbar : inventory, hotbarFirst ? inventory : hotbar, node.Item, count)
+            return ShopRules.Fits(content, hotbarFirst ? hotbar : inventory, hotbarFirst ? inventory : hotbar, node.Item, count, backpack)
                 ? OpResult.Ok : OpResult.DoesNotFit;
         }
 
