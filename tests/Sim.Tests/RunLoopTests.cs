@@ -483,7 +483,7 @@ namespace PerformativeMail.Sim.Tests
             var hostA = withDraft.AddPlayer("host")!;
             StartDelivery(withDraft, hostA);
             Assert.Equal(OpResult.Ok, Deliver(withDraft, hostA, withDraft.Run.Quota));
-            RunUntil(withDraft, () => withDraft.Run.Phase == RunPhase.Payday, 241);
+            SimDriver.RunUntil(withDraft, () => withDraft.Run.Phase == RunPhase.Payday, 241);
             uint draftPaydayEnd = withDraft.Run.PhaseEndTick;
             Assert.True(draftPaydayEnd - withDraft.Tick > 10 * Tps);
 
@@ -497,7 +497,7 @@ namespace PerformativeMail.Sim.Tests
             var hostB = noDraft.AddPlayer("host")!;
             StartDelivery(noDraft, hostB);
             Assert.Equal(OpResult.Ok, Deliver(noDraft, hostB, noDraft.Run.Quota));
-            RunUntil(noDraft, () => noDraft.Run.Phase == RunPhase.Payday, 241);
+            SimDriver.RunUntil(noDraft, () => noDraft.Run.Phase == RunPhase.Payday, 241);
             uint prepPaydayEnd = noDraft.Run.PhaseEndTick;
 
             Assert.Equal(OpResult.Ok, Request(noDraft, hostB, SimRequest.ContinueRun(0)));
@@ -512,7 +512,7 @@ namespace PerformativeMail.Sim.Tests
             var missed = NewWorld(raids: false);
             var hostA = missed.AddPlayer("host")!;
             StartDelivery(missed, hostA);
-            RunUntil(missed, () => missed.Run.Phase == RunPhase.Payday, 241);
+            SimDriver.RunUntil(missed, () => missed.Run.Phase == RunPhase.Payday, 241);
             Assert.False(missed.Run.LastSummary!.QuotaMet);
             uint missedEnd = missed.Run.PhaseEndTick;
 
@@ -528,7 +528,7 @@ namespace PerformativeMail.Sim.Tests
             StartDelivery(finalShift, hostB);
             Assert.Equal(5, finalShift.Run.Shift);
             Assert.Equal(OpResult.Ok, Deliver(finalShift, hostB, finalShift.Run.Quota));
-            RunUntil(finalShift, () => finalShift.Run.Phase == RunPhase.Payday, 301);
+            SimDriver.RunUntil(finalShift, () => finalShift.Run.Phase == RunPhase.Payday, 301);
             Assert.True(finalShift.Run.LastSummary!.QuotaMet);
             uint victoryEnd = finalShift.Run.PhaseEndTick;
 
@@ -545,7 +545,7 @@ namespace PerformativeMail.Sim.Tests
             var host = world.AddPlayer("host")!;
             var guest = world.AddPlayer("guest")!;
             StartDelivery(world, host);
-            RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 241);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 241);
             uint paydayEnd = world.Run.PhaseEndTick;
             uint paydayTicks = (uint)(world.Content.Balance.GetDouble("paydaySeconds") * Tps);
             Assert.Equal(world.Tick + paydayTicks, paydayEnd);
