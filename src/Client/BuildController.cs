@@ -207,7 +207,7 @@ namespace PerformativeMail.Client
             if (!Active) return false;
             var world = _client.World;
             var target = Ghost.Target;
-            if (world == null || Ghost.Aim != BuildAim.Construct || target == null) return true;
+            if (world == null || target == null) return true;
             for (int i = 0; i < world.Content.Recipes.Count; i++)
             {
                 if (world.Content.Recipes[i].Building != target.Def) continue;
@@ -244,41 +244,69 @@ namespace PerformativeMail.Client
             Aim(world, ref ghost);
             // A drag stays on the ground it began on, whatever the crosshair passes over.
             if (_dragging && ghost.Aim == BuildAim.Construct) AimGround(world, ref ghost);
+            // Placing a flat belt onto an existing same-level flat belt re-orients or replaces it (and starts drags there),
+            // while keeping the existing belt as Target so RMB still removes it and Q still pipettes it.
+            if (!_dragging && BuildRules.IsFlatBelt(recipe.Building))
+            {
+                if (ghost.Aim == BuildAim.Construct && BuildRules.CanReplaceBelt(recipe.Building, ghost.Target))
+                {
+                    ghost.Aim = BuildAim.Place;
+                    ghost.Tx = ghost.Target!.Tx;
+                    ghost.Tz = ghost.Target.Tz;
+                }
+                else if (ghost.Aim == BuildAim.Place && world.Constructs.At(ghost.Tx, ghost.Tz) is { } existing && BuildRules.CanReplaceBelt(recipe.Building, existing))
+                    ghost.Target = existing;
+            }
 
             if (ghost.Aim == BuildAim.Construct)
             {
                 _dragging = false;
                 ghost.State = world.RemoveState(ghost.Target!);
-                if (_holdTarget != ghost.Target) _hold = 0;
-                _holdTarget = ghost.Target;
-                if (!removeHeld || _refusedTarget != ghost.Target) _refusedTarget = null;
-                if (removeHeld && ghost.State == OpResult.Ok && _refusedTarget == null)
-                {
-                    // Held on as long as the last request is on its way; it goes when the answer is here.
-                    _hold = Math.Min(RemoveHoldSeconds, _hold + dt);
-                    if (_hold >= RemoveHoldSeconds && _awaiting == 0)
-                    {
-                        _hold = 0;
-                        _awaiting = _removing = _client.RemoveConstruct(ghost.Target!);
-                    }
-                }
-                else _hold = 0;
-                ghost.HoldProgress = (float)Math.Min(1.0, _hold / RemoveHoldSeconds);
+                StepRemoveHold(dt, removeHeld, ghost.Target!, ghost.State, ref ghost);
             }
             else
             {
-                _hold = 0;
-                _holdTarget = _refusedTarget = null;
                 if (ghost.Aim == BuildAim.Place)
                 {
                     ghost.State = world.PlaceState(recipe, ghost.Tx, ghost.Tz, ghost.Rotation);
                     if (recipe.Building.Drags) Drag(world, recipe, ref ghost, placePressed, placeHeld);
                     else if (placePressed && ghost.State == OpResult.Ok && _awaiting == 0)
                         _awaiting = _client.PlaceConstruct(recipe, ghost.Tx, ghost.Tz, ghost.Rotation);
+                    if (!_dragging && ghost.Target != null)
+                        StepRemoveHold(dt, removeHeld, ghost.Target, world.RemoveState(ghost.Target), ref ghost);
+                    else
+                    {
+                        _hold = 0;
+                        _holdTarget = _refusedTarget = null;
+                    }
                 }
-                else _dragging = false;
+                else
+                {
+                    _dragging = false;
+                    _hold = 0;
+                    _holdTarget = _refusedTarget = null;
+                }
             }
             Ghost = ghost;
+        }
+
+        private void StepRemoveHold(double dt, bool removeHeld, Construct target, OpResult removeState, ref BuildGhost ghost)
+        {
+            if (_holdTarget != target) _hold = 0;
+            _holdTarget = target;
+            if (!removeHeld || _refusedTarget != target) _refusedTarget = null;
+            if (removeHeld && removeState == OpResult.Ok && _refusedTarget == null)
+            {
+                // Held on as long as the last request is on its way; it goes when the answer is here.
+                _hold = Math.Min(RemoveHoldSeconds, _hold + dt);
+                if (_hold >= RemoveHoldSeconds && _awaiting == 0)
+                {
+                    _hold = 0;
+                    _awaiting = _removing = _client.RemoveConstruct(target);
+                }
+            }
+            else _hold = 0;
+            ghost.HoldProgress = (float)Math.Min(1.0, _hold / RemoveHoldSeconds);
         }
 
         /// <summary>
@@ -309,7 +337,7 @@ namespace PerformativeMail.Client
                 rotation = recipe.Building.Carries ? dir : (dir & 1) % Math.Max(1, recipe.Building.Rotations);
             }
             _line.Clear();
-            world.LineStates(recipe, _dragX, _dragZ, ex, ez, _line);
+            world.LineStates(recipe, _dragX, _dragZ, ex, ez, _line, rotation);
             ghost.Line = new List<(int, int, OpResult)>(_line);
             ghost.Rotation = rotation;
             ghost.Tx = _dragX;
@@ -320,7 +348,9 @@ namespace PerformativeMail.Client
             if (_awaiting != 0) return;
             if (single)
             {
-                if (ghost.State == OpResult.Ok) _awaiting = _client.PlaceConstruct(recipe, _dragX, _dragZ, rotation);
+                var existing = world.Constructs.At(_dragX, _dragZ);
+                bool unchanged = existing != null && existing.Def == recipe.Building && existing.Rotation == rotation % Math.Max(1, recipe.Building.Rotations);
+                if (ghost.State == OpResult.Ok && !unchanged) _awaiting = _client.PlaceConstruct(recipe, _dragX, _dragZ, rotation);
             }
             else _awaiting = _client.PlaceLine(recipe, _dragX, _dragZ, ex, ez, rotation);
             Rotation = rotation;

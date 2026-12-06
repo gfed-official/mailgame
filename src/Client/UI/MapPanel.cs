@@ -48,8 +48,6 @@ namespace PerformativeMail.Client.UI
         public RouteEditor Editor { get; private set; } = null!;
         /// <summary>True while the map is up over a console: clicks set its stops.</summary>
         public bool Editing => Visible && Editor.Active;
-        /// <summary>The district labels a click makes a stop, where they were drawn.</summary>
-        public IReadOnlyList<(int District, Rect2 Rect)> DistrictLabels => _districtLabels;
         private readonly List<(int District, Rect2 Rect)> _districtLabels = new List<(int, Rect2)>();
         /// <summary>The edited route's stop markers as drawn: the stop and where.</summary>
         public IReadOnlyList<(int Stop, Vector2 At)> StopMarkers => _stopMarkers;

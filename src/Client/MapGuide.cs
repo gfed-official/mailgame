@@ -47,7 +47,8 @@ namespace PerformativeMail.Client
             _points.Clear();
             Carried.Clear();
             if (!world.HasLocal) return;
-            foreach (var container in new[] { world.Hotbar, world.Inventory })
+            foreach (var container in new[] { world.Hotbar, world.Inventory, world.ActiveBackpack })
+                if (container != null)
                 foreach (var e in container.Entries)
                     // By the destination's own address: an apartment's or a bank's mail is for one of its units.
                     if (e.Stack.Kind == StackKind.Mail) Carried.Add(world.Map.FindDestination(e.Stack.Address)?.Address ?? e.Stack.Address);

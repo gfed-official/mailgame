@@ -37,7 +37,7 @@ namespace PerformativeMail.Sim
         {
             var verdict = CheckPlace(player, r, out var def);
             if (verdict != OpResult.Ok) return verdict;
-            int x1 = (int)(r.ToContainer & 0xFF), z1 = (int)((r.ToContainer >> 8) & 0xFF);
+            int x1 = (ushort)r.ToContainer, z1 = (ushort)(r.ToContainer >> 16);
             if (!BuildRules.LineTiles(r.X, r.Y, x1, z1, _lineScratch)) return OpResult.BadRequest;
             OpResult first = OpResult.Ok;
             int built = 0;
@@ -65,6 +65,9 @@ namespace PerformativeMail.Sim
             return BuildRules.CheckRecipe(recipe, Run.Shift, recipe.Blueprint == null || _shopOwned.Contains(recipe.Blueprint) || Unlimited);
         }
 
+        private readonly List<(ItemDef Item, int Count)> _replaceTake = new List<(ItemDef, int)>();
+        private readonly List<(ItemDef Item, int Count)> _replaceGive = new List<(ItemDef, int)>();
+
         private OpResult PlaceOne(Player player, BuildingDef def, int tx, int tz, int rotation)
         {
             var recipe = def.Recipe;
@@ -72,6 +75,35 @@ namespace PerformativeMail.Sim
             if (verdict != OpResult.Ok) return verdict;
             float cx = BuildRules.TileCentre(tx), cz = BuildRules.TileCentre(tz);
             if (!player.WasWithin(cx, cz, _serverBuildRange, _rewindTicks)) return OpResult.OutOfRange;
+            var existing = Constructs.At(tx, tz);
+            if (BuildRules.CanReplaceBelt(def, existing))
+            {
+                int rot = rotation % Math.Max(1, def.Rotations);
+                if (existing!.Def == def)
+                {
+                    // Same belt facing the same way: idempotent no-op.
+                    if (existing.Rotation == rot) return OpResult.Ok;
+                    // Re-orient in place for free, preserving existing HP (no free repair).
+                    Erect(def, tx, tz, rot, player.Id, hpOverride: existing.Hp, countBuild: false);
+                    return OpResult.Ok;
+                }
+                if (!Unlimited)
+                {
+                    var depot = BuildDepot;
+                    BuildRules.ReplaceDelta(def, existing, BuildRules.RefundRatio(Content.Balance, Run.Phase), _replaceTake, _replaceGive);
+                    foreach (var (item, count) in _replaceTake)
+                        if (BuildRules.Have(player.Hotbar, player.Inventory, item, depot, player.ActiveBackpack) < count) return OpResult.MissingMaterials;
+                    if (_replaceGive.Count > 0 && !BuildRules.ItemsFit(Content, _replaceGive, player.Inventory, player.Hotbar))
+                        return OpResult.DoesNotFit;
+                    foreach (var (item, count) in _replaceTake) TakeMaterials(player, item, count, depot);
+                    if (_replaceGive.Count > 0) BuildRules.GiveItems(Content, _replaceGive, player.Inventory, player.Hotbar, _entryIds);
+                    CommitContainer(player.Inventory.Id);
+                    CommitContainer(player.Hotbar.Id);
+                    if (depot != null) CommitContainer(depot.Id);
+                }
+                Erect(def, tx, tz, rot, player.Id);
+                return OpResult.Ok;
+            }
             if (def.IsVehicleDepot && VehicleDepotCount() >= VehicleDepotLimit) return OpResult.DepotLimit;
             // What lies flat is laid under the feet.
             if (def.Solid)
@@ -92,9 +124,10 @@ namespace PerformativeMail.Sim
             if (!Unlimited)
             {
                 var depot = BuildDepot;
-                if (!BuildRules.HasMaterials(recipe, player.Hotbar, player.Inventory, depot)) return OpResult.MissingMaterials;
+                if (!BuildRules.HasMaterials(recipe, player.Hotbar, player.Inventory, depot, player.ActiveBackpack)) return OpResult.MissingMaterials;
                 foreach (var input in recipe.Inputs) TakeMaterials(player, input.Item, input.Count, depot);
                 CommitContainer(player.Inventory.Id);
+                if (player.HasBackpack) CommitContainer(player.Backpack.Id);
                 CommitContainer(player.Hotbar.Id);
                 if (depot != null) CommitContainer(depot.Id);
             }
@@ -118,7 +151,7 @@ namespace PerformativeMail.Sim
         }
 
         /// <summary>Puts a construct up on (tx, tz) turned so, the placement already judged; <paramref name="by"/> is told as its builder.</summary>
-        private Construct Erect(BuildingDef def, int tx, int tz, int rotation, EntityId by)
+        private Construct Erect(BuildingDef def, int tx, int tz, int rotation, EntityId by, int hpOverride = 0, bool countBuild = true)
         {
             float cx = BuildRules.TileCentre(tx), cz = BuildRules.TileCentre(tz);
             uint containerId = 0;
@@ -131,9 +164,10 @@ namespace PerformativeMail.Sim
                 if (def.Width > 1) info.Reach = def.Radius;
                 containerId = info.Container.Id;
             }
-            var built = Constructs.Add(def, tx, tz, rotation, Constructs.MaxHpOf(def), containerId);
+            int hp = hpOverride > 0 ? Math.Clamp(hpOverride, 1, Constructs.MaxHpOf(def)) : Constructs.MaxHpOf(def);
+            var built = Constructs.Add(def, tx, tz, rotation, hp, containerId);
             if (containerId != 0) ApplyContainerRows();
-            if (GetPlayer(by) is { } builder)
+            if (countBuild && GetPlayer(by) is { } builder)
             {
                 builder.ShiftBuilt++;
                 builder.Built++;
@@ -162,10 +196,11 @@ namespace PerformativeMail.Sim
             if (built.ContainerId != 0 && GetContainer(built.ContainerId) is { EntryCount: > 0 }) return OpResult.NotEmpty;
             var recipe = built.Def.Recipe;
             double ratio = BuildRules.RefundRatio(Content.Balance, Run.Phase);
-            if (!BuildRules.RefundFits(Content, recipe, ratio, built.Hp, player.Inventory, player.Hotbar)) return OpResult.DoesNotFit;
+            if (!BuildRules.RefundFits(Content, recipe, ratio, built.Hp, player.Inventory, player.Hotbar, player.ActiveBackpack)) return OpResult.DoesNotFit;
 
-            BuildRules.GiveRefund(Content, recipe, ratio, built.Hp, player.Inventory, player.Hotbar, _entryIds);
+            BuildRules.GiveRefund(Content, recipe, ratio, built.Hp, player.Inventory, player.Hotbar, _entryIds, player.ActiveBackpack);
             CommitContainer(player.Inventory.Id);
+            if (player.HasBackpack) CommitContainer(player.Backpack.Id);
             CommitContainer(player.Hotbar.Id);
             RemoveConstruct(built, player.Id, destroyed: false);
             return OpResult.Ok;
@@ -187,13 +222,13 @@ namespace PerformativeMail.Sim
         /// </summary>
         private GridContainer? BuildDepot => TeamHas(RuleFlag.SharedBuild) && _mapChests.Count > 0 ? _mapChests[0] : null;
 
-        /// <summary>Out of the inventory first, then the hotbar, then <paramref name="depot"/> if any; stacks in entry order. The caller commits.</summary>
+        /// <summary>Out of the inventory first, then backpack (if equipped), then hotbar, then <paramref name="depot"/> if any; stacks in entry order. The caller commits.</summary>
         private void TakeMaterials(Player player, ItemDef item, int count, GridContainer? depot = null)
         {
-            for (int i = 0; i < 3 && count > 0; i++)
+            for (int i = 0; i < 4 && count > 0; i++)
             {
-                var container = i == 0 ? player.Inventory : i == 1 ? player.Hotbar : depot;
-                if (container == null) break;
+                var container = i == 0 ? player.Inventory : i == 1 ? player.ActiveBackpack : i == 2 ? player.Hotbar : depot;
+                if (container == null) continue;
                 SortedEntries(container);
                 foreach (var e in _bagScratch)
                 {
@@ -259,14 +294,7 @@ namespace PerformativeMail.Sim
             MoveIntoBag(chest, bag.Container, 0);
             CommitContainer(bag.Id);
             // What a bag has no room for: mail is never destroyed (doc 03 §3.3).
-            bool mail = false;
-            foreach (var e in chest.Entries)
-            {
-                if (e.Stack.Kind != StackKind.Mail) continue;
-                foreach (var m in e.Stack.Mail) Spawner.ReturnToIntake(m);
-                mail = true;
-            }
-            if (mail) CommitContainer(Intake.Id);
+            if (ReturnMailToIntake(chest)) CommitContainer(Intake.Id);
             _bags.Add(bag);
             Events.Add(new BagDroppedEvent { ContainerId = bag.Id, Owner = bag.Owner, X = bag.X, Z = bag.Z, DespawnTick = bag.DespawnTick });
         }

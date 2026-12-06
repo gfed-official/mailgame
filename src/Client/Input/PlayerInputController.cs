@@ -1,5 +1,6 @@
 using System;
 using Godot;
+using PerformativeMail.Client.Meta;
 using PerformativeMail.Sim.Players;
 
 namespace PerformativeMail.Client.InputHandling
@@ -38,14 +39,19 @@ namespace PerformativeMail.Client.InputHandling
         public PingController? Ping;
         /// <summary>True while the debug world's free camera has the keys and the mouse: the carrier stands still.</summary>
         public Func<bool>? Suspended;
+        /// <summary>True while the Pause Menu overlay is open: world inputs and hotkeys are suppressed.</summary>
+        public Func<bool>? PauseMenuOpen;
+        /// <summary>Raised on Esc when nothing else (panel/map/build) handles it, or while the Pause Menu is open.</summary>
+        public event Action? PauseMenuBack;
+        /// <summary>Shared client settings for mouse sensitivity and Invert Y.</summary>
+        public SettingsTracker? Settings;
 
         private ClientRuntime _client = null!;
         private InteractionController _interaction = null!;
         private BuildController? _build;
         private readonly HotbarAssist _assist = new HotbarAssist();
         private MouseCapture _mouse = null!;
-        private bool _deliverAllQueued, _interactTapped, _attackSwallowed, _placeQueued;
-        private uint _pauseRequest;
+        private bool _deliverAllQueued, _interactTapped, _attackSwallowed, _placeQueued, _wasPauseMenuOpen;
 
         /// <param name="mouse">Whose the mouse is; the screen says when a panel is open, the keys and clicks here do the rest.</param>
         public void Setup(ClientRuntime client, InteractionController interaction, MouseCapture mouse, BuildController? build = null)
@@ -54,7 +60,6 @@ namespace PerformativeMail.Client.InputHandling
             _interaction = interaction;
             _build = build;
             _mouse = mouse;
-            client.RequestCompleted += (request, _) => { if (request.RequestId == _pauseRequest) _pauseRequest = 0; };
         }
 
         /// <summary>Turns the view: yaw wraps, pitch stops short of straight up and down.</summary>
@@ -83,6 +88,16 @@ namespace PerformativeMail.Client.InputHandling
 
         public override void _UnhandledInput(InputEvent ev)
         {
+            if (PauseMenuOpen?.Invoke() == true)
+            {
+                if (ev.IsActionPressed(InputActions.Pause))
+                {
+                    PauseMenuBack?.Invoke();
+                    GetViewport()?.SetInputAsHandled();
+                }
+                return;
+            }
+
             switch (ev)
             {
                 case InputEventMouseMotion motion when Captured && Ping?.WheelOpen == true:
@@ -91,7 +106,9 @@ namespace PerformativeMail.Client.InputHandling
                 case InputEventMouseMotion when Suspended?.Invoke() == true:
                     return;
                 case InputEventMouseMotion motion when Captured:
-                    Look(-motion.Relative.X * MouseSensitivity, -motion.Relative.Y * MouseSensitivity);
+                    float sens = MouseSensitivity * (Settings?.Settings.MouseSensitivity ?? 1f);
+                    float ySign = Settings?.Settings.InvertY == true ? 1f : -1f;
+                    Look(-motion.Relative.X * sens, ySign * motion.Relative.Y * sens);
                     return;
 
                 case InputEventMouseButton button when button.Pressed:
@@ -144,8 +161,9 @@ namespace PerformativeMail.Client.InputHandling
             {
                 if (UiOpen) Cancelled?.Invoke();
                 else if (MapOpen?.Invoke() == true) MapToggled?.Invoke();
-                // Esc puts Build mode down before it lets the mouse go.
+                // Esc puts Build mode down before opening the pause menu.
                 else if (Building) _build!.Leave();
+                else if (PauseMenuBack != null) PauseMenuBack.Invoke();
                 else
                 {
                     _mouse.Toggle();
@@ -198,23 +216,12 @@ namespace PerformativeMail.Client.InputHandling
             else if (ev.IsActionPressed(InputActions.ReloadContent) && OS.IsDebugBuild()) ContentReloadAsked?.Invoke();
         }
 
-        /// <summary>
-        /// Doc 09 §2.12: Esc "pauses the server in solo". Until there is a pause menu, the freed
-        /// mouse is that menu: a solo host's run stands still exactly while the mouse is let go.
-        /// </summary>
-        private void SyncPause()
-        {
-            var world = _client.World;
-            if (world == null || _pauseRequest != 0) return;
-            bool want = _mouse.Released;
-            if (want == world.Paused || (want && !world.CanPause)) return;
-            _pauseRequest = _client.SetPaused(want);
-        }
-
         /// <summary>Fills the client's input for the ticks of this frame; hooked to <c>GameSession.InputSource</c>.</summary>
         public void Sample(double delta)
         {
-            SyncPause();
+            bool pauseMenuOpen = PauseMenuOpen?.Invoke() == true;
+            if (_wasPauseMenuOpen && !pauseMenuOpen) _attackSwallowed = true;
+            _wasPauseMenuOpen = pauseMenuOpen;
             Ping?.Update(delta, !UiOpen && !Paused && Godot.Input.IsActionPressed(InputActions.Ping));
             bool suspended = Suspended?.Invoke() == true;
             var move = UiOpen || suspended
@@ -250,8 +257,8 @@ namespace PerformativeMail.Client.InputHandling
             _client.Input.Buttons = suspended ? InputButtons.None : buttons;
             if (suspended || UiOpen) _client.Input.Tapped = InputButtons.None;
 
-            // The Intake closes with the same key that opened it, so interact stays live under the panel.
-            bool interactKey = !suspended && Godot.Input.IsActionPressed(InputActions.Interact);
+            // The Intake closes with the same key that opened it, so interact stays live under the panel (not under Pause Menu).
+            bool interactKey = !suspended && !pauseMenuOpen && Godot.Input.IsActionPressed(InputActions.Interact);
             _assist.Update(_client);
             _interaction.Update(delta, interactKey, _deliverAllQueued && !UiOpen, _interactTapped);
             _deliverAllQueued = false;

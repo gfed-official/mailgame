@@ -162,8 +162,6 @@ namespace PerformativeMail.Sim.Net
         public NetIo(NetReader r) => _r = r;
 
         public bool Reading => _r != null;
-        /// <summary>The reader, when reading (for a count checked against what is left).</summary>
-        public NetReader? Reader => _r;
 
         public delegate void Item<T>(NetIo io, ref T value);
 

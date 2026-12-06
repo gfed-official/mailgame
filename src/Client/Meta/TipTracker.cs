@@ -77,7 +77,7 @@ namespace PerformativeMail.Client.Meta
 
         private static bool Carrying(ClientWorld world)
         {
-            foreach (var c in new[] { world.Hotbar, world.Inventory })
+            foreach (var c in new[] { world.Hotbar, world.Inventory, world.ActiveBackpack })
                 if (c != null)
                     foreach (var e in c.Entries)
                         if (e.Stack.Kind == StackKind.Mail) return true;

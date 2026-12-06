@@ -149,6 +149,26 @@ namespace PerformativeMail.Sim.Content
                 return list;
             }
 
+            List<StatModifier> ReadModifiers(JsonCtx ctx, JsonElement e, string id, bool allowTeam = true)
+            {
+                var modifiers = new List<StatModifier>();
+                if (!e.TryGetProperty("modifiers", out var el)) return modifiers;
+                if (el.ValueKind != JsonValueKind.Array) { ctx.Error($"'{id}': 'modifiers' must be an array"); return modifiers; }
+                foreach (var m in el.EnumerateArray())
+                {
+                    if (m.ValueKind != JsonValueKind.Object) { ctx.Error($"'{id}': modifiers must be objects"); continue; }
+                    string statName = J.Str(ctx, m, "stat");
+                    string op = J.Str(ctx, m, "op");
+                    double value = J.Num(ctx, m, "value");
+                    if (!Stats.TryParse(statName, out var stat)) { ctx.Error($"'{id}': unknown stat '{statName}'"); continue; }
+                    if (op != "mul" && op != "add") { ctx.Error($"'{id}': modifier op must be 'mul' or 'add', not '{op}'"); continue; }
+                    if (!allowTeam && Stats.IsTeam(stat)) ctx.Error($"'{id}': a personal perk cannot change the team stat {stat}");
+                    if (op == "mul" && value < 0) ctx.Error($"'{id}': the multiplier on {stat} must not be negative");
+                    modifiers.Add(new StatModifier(stat, op == "mul" ? ModifierOp.Mul : ModifierOp.Add, (float)value));
+                }
+                return modifiers;
+            }
+
             // --- destination types -------------------------------------------------------------
             {
                 var list = LoadAll(new[] { "mail/destinations.json" }, db._destTypesById, d => d.Id, (ctx, e, index) =>
@@ -760,23 +780,7 @@ namespace PerformativeMail.Sim.Content
                         bool team = scope == "team";
                         if (!team && scope != "personal") ctx.Error($"'{id}': unknown scope '{scope}'");
 
-                        var modifiers = new List<StatModifier>();
-                        if (e.TryGetProperty("modifiers", out var modsEl) && modsEl.ValueKind == JsonValueKind.Array)
-                        {
-                            foreach (var m in modsEl.EnumerateArray())
-                            {
-                                if (m.ValueKind != JsonValueKind.Object) { ctx.Error($"'{id}': modifiers must be objects"); continue; }
-                                string statName = J.Str(ctx, m, "stat");
-                                string op = J.Str(ctx, m, "op");
-                                double value = J.Num(ctx, m, "value");
-                                if (!Stats.TryParse(statName, out var stat)) { ctx.Error($"'{id}': unknown stat '{statName}'"); continue; }
-                                if (op != "mul" && op != "add") { ctx.Error($"'{id}': modifier op must be 'mul' or 'add', not '{op}'"); continue; }
-                                if (!team && Stats.IsTeam(stat)) ctx.Error($"'{id}': a personal perk cannot change the team stat {stat}");
-                                if (op == "mul" && value < 0) ctx.Error($"'{id}': the multiplier on {stat} must not be negative");
-                                modifiers.Add(new StatModifier(stat, op == "mul" ? ModifierOp.Mul : ModifierOp.Add, (float)value));
-                            }
-                        }
-                        else if (e.TryGetProperty("modifiers", out _)) ctx.Error($"'{id}': 'modifiers' must be an array");
+                        var modifiers = ReadModifiers(ctx, e, id, allowTeam: team);
 
                         // Doc 08 §2.9 "rules": the closed set of rule flags (ADR-0010 RuleFlag).
                         var rules = new List<RuleFlag>();
@@ -940,11 +944,13 @@ namespace PerformativeMail.Sim.Content
                         Name = J.Str(ctx, e, "name"),
                         Description = J.Str(ctx, e, "description", ""),
                         Rank = J.Int(ctx, e, "rank", 1),
+                        Backpack = J.Bool(ctx, e, "backpack", false),
                         Personal = Stacks("personal"),
                         Team = Stacks("team"),
                         TeamVehicles = vehicles,
                     };
                     foreach (string bp in J.StrArray(ctx, e, "teamBlueprints", optional: true)) kitBlueprints.Add((def, bp, ctx));
+                    if (def.Backpack && !db._containersById.ContainsKey("backpack")) ctx.Error($"'{id}': grants backpack, but container 'backpack' is missing");
                     if (def.Rank < 1) ctx.Error($"'{id}': rank must be >= 1");
                     if (index == 0 && def.Rank != 1) ctx.Error($"'{id}': the first kit is the default and must be open from rank 1");
                     if (index >= byte.MaxValue) { ctx.Error($"'{id}': too many kits"); return null; }
@@ -1015,23 +1021,7 @@ namespace PerformativeMail.Sim.Content
                             default: ctx.Error($"'{id}': unknown rule '{rule}' (known: cursed_mail, heavy_load, double_raids)"); break;
                         }
                     }
-                    var stampMods = new List<StatModifier>();
-                    if (e.TryGetProperty("modifiers", out var smEl))
-                    {
-                        if (smEl.ValueKind != JsonValueKind.Array) ctx.Error($"'{id}': 'modifiers' must be an array");
-                        else
-                            foreach (var m in smEl.EnumerateArray())
-                            {
-                                if (m.ValueKind != JsonValueKind.Object) { ctx.Error($"'{id}': modifiers must be objects"); continue; }
-                                string statName = J.Str(ctx, m, "stat");
-                                string op = J.Str(ctx, m, "op");
-                                double value = J.Num(ctx, m, "value");
-                                if (!Stats.TryParse(statName, out var stat)) { ctx.Error($"'{id}': unknown stat '{statName}'"); continue; }
-                                if (op != "mul" && op != "add") { ctx.Error($"'{id}': modifier op must be 'mul' or 'add', not '{op}'"); continue; }
-                                if (op == "mul" && value < 0) ctx.Error($"'{id}': the multiplier on {stat} must not be negative");
-                                stampMods.Add(new StatModifier(stat, op == "mul" ? ModifierOp.Mul : ModifierOp.Add, (float)value));
-                            }
-                    }
+                    var stampMods = ReadModifiers(ctx, e, id);
                     if (rules.Count == 0 && stampMods.Count == 0) ctx.Error($"'{id}': a stamp without a rule or a modifier does nothing");
                     float chance = 0f, valueMult = 1f;
                     if (e.TryGetProperty("params", out var ps) && ps.ValueKind == JsonValueKind.Object)
@@ -1129,6 +1119,12 @@ namespace PerformativeMail.Sim.Content
                                 count = J.Int(ctx, grants, "amount", 0);
                                 if (service == ShopService.PostOfficeRepair && count < 1) ctx.Error($"'{id}': a PO repair needs grants.amount >= 1 (HP)");
                                 break;
+                            // Doc 10 §3: equipped on the buyer, not placed in a grid cell.
+                            case "backpack":
+                                kind = ShopKind.Backpack;
+                                if (hasGrants && !J.Bool(ctx, grants, "backpack", false)) ctx.Error($"'{id}': kind 'backpack' needs 'grants.backpack': true");
+                                if (!db._containersById.ContainsKey("backpack")) ctx.Error($"'{id}': grants backpack, but container 'backpack' is missing");
+                                break;
                             // Hires are made at a depot's or a port's console (doc 10 §3), not at the counter.
                             case "hire":
                                 ctx.Error($"'{id}': kind 'hire' is not sold at the counter (hire at a Route Console)");
@@ -1177,6 +1173,7 @@ namespace PerformativeMail.Sim.Content
                         if (def.FromShift < 1) ctx.Error($"'{id}': availability.fromShift must be >= 1");
                         // Doc 04 §1.3: a blueprint is bought once per run and is the whole team's.
                         if (kind == ShopKind.Blueprint && !def.OncePerRun) ctx.Error($"'{id}': a blueprint is bought once per run");
+                        if (kind == ShopKind.Backpack && def.OncePerRun) ctx.Error($"'{id}': a backpack is personal, not team oncePerRun");
                         if (def.KitOnly && kind != ShopKind.Blueprint) ctx.Error($"'{id}': only a blueprint is given by a kit alone (availability.slot 'kit')");
                         if (def.Rotating && !def.Special) ctx.Error($"'{id}': a rotating entry must be tagged 'special', or it is never on the counter");
                         // Bought and sold straight back must never pay: not at the list price, not as a special.
@@ -1518,23 +1515,7 @@ namespace PerformativeMail.Sim.Content
                             default: ctx.Error($"'{id}': unknown rule '{rule}' (known: street_festival, lost_parcels, wildfire, overtime, neighbourhood_watch, mega_parcels, bulk_drop, sea_fog)"); break;
                         }
                     }
-                    var mods = new List<StatModifier>();
-                    if (e.TryGetProperty("modifiers", out var mEl))
-                    {
-                        if (mEl.ValueKind != JsonValueKind.Array) ctx.Error($"'{id}': 'modifiers' must be an array");
-                        else
-                            foreach (var m in mEl.EnumerateArray())
-                            {
-                                if (m.ValueKind != JsonValueKind.Object) { ctx.Error($"'{id}': modifiers must be objects"); continue; }
-                                string statName = J.Str(ctx, m, "stat");
-                                string op = J.Str(ctx, m, "op");
-                                double value = J.Num(ctx, m, "value");
-                                if (!Stats.TryParse(statName, out var stat)) { ctx.Error($"'{id}': unknown stat '{statName}'"); continue; }
-                                if (op != "mul" && op != "add") { ctx.Error($"'{id}': modifier op must be 'mul' or 'add', not '{op}'"); continue; }
-                                if (op == "mul" && value < 0) ctx.Error($"'{id}': the multiplier on {stat} must not be negative");
-                                mods.Add(new StatModifier(stat, op == "mul" ? ModifierOp.Mul : ModifierOp.Add, (float)value));
-                            }
-                    }
+                    var mods = ReadModifiers(ctx, e, id);
                     if (rules.Count == 0 && mods.Count == 0) ctx.Error($"'{id}': an event without a rule or a modifier does nothing");
                     var ps = new Dictionary<string, double>(StringComparer.Ordinal);
                     if (e.TryGetProperty("params", out var pEl))

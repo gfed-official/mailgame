@@ -158,6 +158,7 @@ namespace PerformativeMail.Net.Tests
         private static readonly string[] Golden =
         {
             "AttackEvent=17:89262512",
+            "BackpackChangedEvent=6:6568972e",
             "BagDroppedEvent=21:ffc6aa2c",
             "BagGoneEvent=8:05c1eb24",
             "BeltChecksumEvent=11:1f195e75",
@@ -236,7 +237,7 @@ namespace PerformativeMail.Net.Tests
             "Inputs=30:57c86d0a",
             "Reject=2:d3e50810",
             "Request=28:95a5f099",
-            "Welcome=436:5f5c7d49",
+            "Welcome=489:64f34f53",
         };
 
         [Fact]

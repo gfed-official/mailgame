@@ -44,12 +44,13 @@ namespace PerformativeMail.Sim
             if (verdict != OpResult.Ok) return verdict;
             if (def.IsVehicleDepot && VehicleDepotCount() >= VehicleDepotLimit) return OpResult.DepotLimit;
             var depot = BuildDepot;
-            if (!Unlimited && !BuildRules.HasRuinMaterials(def, player.Hotbar, player.Inventory, depot)) return OpResult.MissingMaterials;
+            if (!Unlimited && !BuildRules.HasRuinMaterials(def, player.Hotbar, player.Inventory, depot, player.ActiveBackpack)) return OpResult.MissingMaterials;
             verdict = Raise(ruin, player.Id, () =>
             {
                 if (Unlimited) return;
                 foreach (var input in recipe.Inputs) TakeMaterials(player, input.Item, BuildRules.RuinCost(input.Count, def.RuinRebuildRatio), depot);
                 CommitContainer(player.Inventory.Id);
+                if (player.HasBackpack) CommitContainer(player.Backpack.Id);
                 CommitContainer(player.Hotbar.Id);
                 if (depot != null) CommitContainer(depot.Id);
             });

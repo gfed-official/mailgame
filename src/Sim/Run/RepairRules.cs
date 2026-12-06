@@ -95,17 +95,17 @@ namespace PerformativeMail.Sim.Run
         /// The first thing the pockets have none of that mending the construct (or the Post Office)
         /// takes; null if nothing is missing. (The server also keeps the part of a unit already paid.)
         /// </summary>
-        public static ItemDef? Missing(ContentDb content, Construct? c, bool postOffice, ItemDef hammer, GridContainer hotbar, GridContainer inventory)
+        public static ItemDef? Missing(ContentDb content, Construct? c, bool postOffice, ItemDef hammer, GridContainer hotbar, GridContainer inventory, GridContainer? backpack = null)
         {
             if (hammer.RepairCostRatio <= 0f) return null;
             if (postOffice)
             {
                 var log = content.Item(PostOfficeItem);
-                return content.Balance.GetFloat("postOfficeRepairLogs") > 0f && BuildRules.Have(hotbar, inventory, log) == 0 ? log : null;
+                return content.Balance.GetFloat("postOfficeRepairLogs") > 0f && BuildRules.Have(hotbar, inventory, log, backpack: backpack) == 0 ? log : null;
             }
             if (c?.Def.Recipe == null) return null;
             foreach (var input in c.Def.Recipe.Inputs)
-                if (input.Count > 0 && BuildRules.Have(hotbar, inventory, input.Item) == 0) return input.Item;
+                if (input.Count > 0 && BuildRules.Have(hotbar, inventory, input.Item, backpack: backpack) == 0) return input.Item;
             return null;
         }
     }

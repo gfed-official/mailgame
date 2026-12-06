@@ -427,23 +427,29 @@ namespace PerformativeMail.Sim
         /// <summary>One piece out of a vehicle's cargo into a destination, if it holds one the destination takes by the belts' rules.</summary>
         private bool UnloadOne(GridContainer cargo, DestinationDef dest, DeliveryMachine machine)
         {
+            GridEntry? pick = null;
+            int index = -1;
             foreach (var e in cargo.Entries)
             {
                 if (e.Stack.Kind != StackKind.Mail || !dest.Takes(e.Stack.Address)) continue;
+                if (pick != null && e.EntryId >= pick.EntryId) continue;
                 var list = e.Stack.Mail;
                 for (int i = 0; i < list.Count; i++)
                 {
                     if (!AutomatedDelivers(dest, list[i])) continue;
-                    var mail = list[i];
-                    list.RemoveAt(i);
-                    if (list.Count == 0) cargo.Remove(e.EntryId);
-                    else cargo.MarkDirty(e.EntryId);
-                    CommitContainer(cargo.Id);
-                    DeliverAutomated(dest, mail, machine);
-                    return true;
+                    pick = e;
+                    index = i;
+                    break;
                 }
             }
-            return false;
+            if (pick == null) return false;
+            var mail = pick.Stack.Mail[index];
+            pick.Stack.Mail.RemoveAt(index);
+            if (pick.Stack.Mail.Count == 0) cargo.Remove(pick.EntryId);
+            else cargo.MarkDirty(pick.EntryId);
+            CommitContainer(cargo.Id);
+            DeliverAutomated(dest, mail, machine);
+            return true;
         }
 
         /// <summary>Doc 04 §3.2 "if enemies are within 20 m of the route": of the truck, or of a house still to come.</summary>

@@ -265,5 +265,45 @@ namespace PerformativeMail.Sim.Tests
             Assert.InRange(Moved(false), 4, 6);
             Assert.InRange(Moved(true), 9, 11);
         }
+
+        [Fact]
+        public void FromAChest_PicksByLowestEntryId_NotDictionarySlotOrder()
+        {
+            // Two chests with identical logical entries (and identical ComputeHash), one with Dictionary free-list slot
+            // reuse (remove slot 0, insert a higher EntryId into slot 0) and one loaded cleanly from its snapshot:
+            // the inserter must pick the same piece (lowest EntryId) in both (ADR-0006 rule 3).
+            (SimWorld World, GridContainer Chest, uint SecondMailId) Setup(bool reloadSnapshot)
+            {
+                var (world, host) = InPrep(BuildRules.TileCentre(15), BuildRules.TileCentre(23));
+                Assert.Equal(OpResult.Ok, Place(world, host, Chest, 14, 21, 0));
+                Assert.Equal(OpResult.Ok, Place(world, host, Inserter, 15, 21, 0));
+                Assert.Equal(OpResult.Ok, Place(world, host, Belt, 16, 21, 0));
+                var chest = world.GetContainer(world.Constructs.At(14, 21)!.ContainerId)!;
+                var m1 = TestContent.Mail("letter", world.Map.Destinations[0].Address, 980001, world.Run.Shift);
+                var m2 = TestContent.Mail("letter", world.Map.Destinations[1].Address, 980002, world.Run.Shift);
+                var m3 = TestContent.Mail("letter", world.Map.Destinations[2].Address, 980003, world.Run.Shift);
+                Assert.True(world.Give(chest, ItemStack.OfMail(m1)));
+                Assert.True(world.Give(chest, ItemStack.OfMail(m2)));
+                // Removing the first entry frees slot 0 in GridContainer._entries; giving m3 reuses slot 0 ahead of m2.
+                uint firstId = chest.Entries.Single(e => e.Stack.Mail[0].Id == m1.Id).EntryId;
+                Assert.NotNull(chest.Remove(firstId));
+                Assert.True(world.Give(chest, ItemStack.OfMail(m3)));
+                if (reloadSnapshot) chest.Load(chest.Snapshot());
+                world.Events.Clear();
+                return (world, chest, m2.Id);
+            }
+
+            var (mutated, mutatedChest, expectedMailId) = Setup(reloadSnapshot: false);
+            var (reloaded, reloadedChest, _) = Setup(reloadSnapshot: true);
+            Assert.Equal(reloadedChest.ComputeHash(), mutatedChest.ComputeHash());
+
+            mutated.Step();
+            reloaded.Step();
+            uint pickedMutated = mutated.Events.OfType<BeltItemAddedEvent>().Single().Item.MailId;
+            uint pickedReloaded = reloaded.Events.OfType<BeltItemAddedEvent>().Single().Item.MailId;
+            Assert.Equal(expectedMailId, pickedReloaded);
+            Assert.Equal(pickedReloaded, pickedMutated);
+            Assert.Equal(reloadedChest.ComputeHash(), mutatedChest.ComputeHash());
+        }
     }
 }

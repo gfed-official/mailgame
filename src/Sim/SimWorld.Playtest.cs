@@ -120,6 +120,13 @@ namespace PerformativeMail.Sim
                 }
         }
 
+        private ItemDef? FindItem(string id)
+        {
+            foreach (var item in Content.Items)
+                if (item.Id == id) return item;
+            return null;
+        }
+
         /// <summary>
         /// Tops a player who asked for <see cref="PlaytestFlags.Materials"/> up to <see cref="PlaytestMask.Materials"/>,
         /// in the inventory before the hotbar (the hotbar's slots are for tools and mail), while one may build.
@@ -129,15 +136,13 @@ namespace PerformativeMail.Sim
             if ((p.Playtest & PlaytestFlags.Materials) == 0 || !BuildRules.IsOpen(Run.Phase) || p.Dead || p.Away) return;
             foreach (var (id, count) in PlaytestMask.Materials)
             {
-                ItemDef? def = null;
-                foreach (var item in Content.Items)
-                    if (item.Id == id) { def = item; break; }
+                var def = FindItem(id);
                 if (def == null) continue;
-                for (int want = count - BuildRules.Have(p.Hotbar, p.Inventory, def); want > 0;)
+                for (int want = count - BuildRules.Have(p.Hotbar, p.Inventory, def, backpack: p.ActiveBackpack); want > 0;)
                 {
                     int n = Math.Min(want, Math.Max(1, def.MaxStack));
                     var stack = ItemStack.OfItem(def, n);
-                    if (!Give(p.Inventory, stack) && !Give(p.Hotbar, stack)) break;
+                    if (!Give(p.Inventory, stack) && !(p.HasBackpack && Give(p.Backpack, stack)) && !Give(p.Hotbar, stack)) break;
                     want -= n;
                 }
             }
@@ -154,17 +159,16 @@ namespace PerformativeMail.Sim
             if ((p.Playtest & PlaytestFlags.Materials) == 0 || !BuildRules.IsOpen(Run.Phase) || p.Away) return;
             foreach (var (id, count) in PlaytestMask.Materials)
             {
-                ItemDef? def = null;
-                foreach (var item in Content.Items)
-                    if (item.Id == id) { def = item; break; }
+                var def = FindItem(id);
                 if (def == null) continue;
                 int kept = keepHotbar ? BuildRules.Count(p.Hotbar, def) : 0;
-                int bagged = BuildRules.Have(p.Hotbar, p.Inventory, def) - kept;
-                // Out of the inventory first, then the hotbar: never out of a hotbar that is kept.
+                int bagged = BuildRules.Have(p.Hotbar, p.Inventory, def, backpack: p.ActiveBackpack) - kept;
+                // Out of the inventory/backpack first, then the hotbar: never out of a hotbar that is kept.
                 int take = Math.Min(bagged, Math.Max(0, count - kept));
                 if (take <= 0) continue;
                 TakeMaterials(p, def, take);
                 CommitContainer(p.Inventory.Id);
+                if (p.HasBackpack) CommitContainer(p.Backpack.Id);
                 CommitContainer(p.Hotbar.Id);
             }
         }
@@ -190,7 +194,7 @@ namespace PerformativeMail.Sim
                     if (DeliveryRules.KindAccepted(kind, d.Type)) { dest = d; break; }
             }
             if (dest == null) return;
-            for (int have = CountAmmo(p.Hotbar) + CountAmmo(p.Inventory); have < PlaytestMask.PackageCount; have++)
+            for (int have = CountAmmo(p.Hotbar) + CountAmmo(p.Inventory) + (p.HasBackpack ? CountAmmo(p.Backpack) : 0); have < PlaytestMask.PackageCount; have++)
             {
                 var item = new MailItem
                 {
@@ -201,7 +205,8 @@ namespace PerformativeMail.Sim
                     SpawnShift = (byte)Run.Shift,
                     DeadlineShift = (byte)(Run.Shift + kind.DeadlineOffsetShifts),
                 };
-                if (!Give(p.Hotbar, ItemStack.OfMail(item)) && !Give(p.Inventory, ItemStack.OfMail(item))) break;
+                var stack = ItemStack.OfMail(item);
+                if (!Give(p.Hotbar, stack) && !Give(p.Inventory, stack) && !(p.HasBackpack && Give(p.Backpack, stack))) break;
             }
         }
 
@@ -241,7 +246,8 @@ namespace PerformativeMail.Sim
 
         private void GivePlaytestMail(Player p, DestinationDef dest)
         {
-            if (Run.Phase != RunPhase.Delivery || CarriesMailFor(p.Hotbar, dest.MailAddress) || CarriesMailFor(p.Inventory, dest.MailAddress)) return;
+            if (Run.Phase != RunPhase.Delivery || CarriesMailFor(p.Hotbar, dest.MailAddress) || CarriesMailFor(p.Inventory, dest.MailAddress)
+                || (p.HasBackpack && CarriesMailFor(p.Backpack, dest.MailAddress))) return;
             MailKindDef? kind = null;
             foreach (var k in Content.MailKinds)
                 if (DeliveryRules.KindAccepted(k, dest.Type)) { kind = k; break; }
@@ -257,7 +263,8 @@ namespace PerformativeMail.Sim
                     SpawnShift = (byte)Run.Shift,
                     DeadlineShift = (byte)(Run.Shift + kind.DeadlineOffsetShifts),
                 };
-                if (!Give(p.Hotbar, ItemStack.OfMail(item)) && !Give(p.Inventory, ItemStack.OfMail(item))) break;
+                var stack = ItemStack.OfMail(item);
+                if (!Give(p.Hotbar, stack) && !Give(p.Inventory, stack) && !(p.HasBackpack && Give(p.Backpack, stack))) break;
             }
         }
 

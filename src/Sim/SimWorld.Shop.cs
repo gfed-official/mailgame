@@ -110,6 +110,7 @@ namespace PerformativeMail.Sim
             bool special = _shopSpecials.Contains(def);
             var verdict = ShopRules.Check(def, Run.Shift, special, _shopOwned.Contains(def) || BoughtThisShift(def));
             if (verdict != OpResult.Ok) return verdict;
+            if (def.Kind == ShopKind.Backpack && player.HasBackpack) return OpResult.AlreadyOwned;
             verdict = ShopRules.ServiceCheck(def, Run.Phase, Run.Shift, ShiftCount, (int)MathF.Ceiling(PostOfficeHp), (int)PostOfficeMaxHp);
             if (verdict != OpResult.Ok) return verdict;
             if (def.Requires != null && !_shopOwned.Contains(def.Requires)) return OpResult.NeedsBlueprint;
@@ -128,13 +129,18 @@ namespace PerformativeMail.Sim
                 bool hotbarFirst = ShopRules.HotbarFirst(item);
                 var first = hotbarFirst ? player.Hotbar : player.Inventory;
                 var second = hotbarFirst ? player.Inventory : player.Hotbar;
-                if (!ShopRules.Fits(Content, first, second, item, def.Count)) return OpResult.DoesNotFit;
+                if (!ShopRules.Fits(Content, first, second, item, def.Count, player.ActiveBackpack)) return OpResult.DoesNotFit;
                 var stack = ItemStack.OfItem(item, def.Count);
-                if (!InventoryOps.AutoPlace(Content, first, stack, _entryIds)) InventoryOps.AutoPlace(Content, second, stack, _entryIds);
+                if (!InventoryOps.AutoPlace(Content, first, stack, _entryIds)
+                    && !InventoryOps.AutoPlace(Content, second, stack, _entryIds)
+                    && player.HasBackpack)
+                    InventoryOps.AutoPlace(Content, player.Backpack, stack, _entryIds);
                 CommitContainer(first.Id);
                 CommitContainer(second.Id);
+                if (player.HasBackpack) CommitContainer(player.Backpack.Id);
             }
             Economy.Spend(price);
+            if (def.Kind == ShopKind.Backpack) EquipBackpack(player);
             if (def.OncePerRun) _shopOwned.Add(def);
             if (def.OncePerShift) _shopBoughtShift[def] = Run.Shift;
             Events.Add(new ShopBoughtEvent { Player = player.Id, Item = def.Index, Price = (ushort)price });
@@ -154,7 +160,7 @@ namespace PerformativeMail.Sim
             var at = AtShop(player);
             if (at != OpResult.Ok) return at;
             if (!_containers.TryGetValue(r.Container, out var info)) return OpResult.UnknownContainer;
-            if (info.Owner != player.Id) return OpResult.NotAllowed;
+            if (info.Owner != player.Id || !player.Owns(info.Container)) return OpResult.NotAllowed;
             var entry = info.Container.Get(r.EntryId);
             if (entry == null) return OpResult.UnknownEntry;
             if (entry.Stack.Kind != StackKind.Item) return OpResult.NotSellable;
@@ -178,7 +184,7 @@ namespace PerformativeMail.Sim
         {
             if (player.Dead) return OpResult.Dead;
             if (!_containers.TryGetValue(r.Container, out var info)) return OpResult.UnknownContainer;
-            if (info.Owner != player.Id) return OpResult.NotAllowed;
+            if (info.Owner != player.Id || !player.Owns(info.Container)) return OpResult.NotAllowed;
             var entry = info.Container.Get(r.EntryId);
             if (entry == null) return OpResult.UnknownEntry;
             if (entry.Stack.Kind != StackKind.Item) return OpResult.NotUsable;

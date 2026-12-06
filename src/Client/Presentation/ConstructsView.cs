@@ -520,7 +520,12 @@ namespace PerformativeMail.Client.Presentation
             bool ok = ghost.Line != null ? ghost.LineOk > 0 : ghost.State == OpResult.Ok;
             GhostGreen = ok;
             GhostTiles = ghost.Line?.Count ?? 1;
-            string line = ghost.Line == null ? "" : string.Join(";", ghost.Line);
+            var tiles = ghost.Line ?? new System.Collections.Generic.List<(int, int, OpResult)> { (ghost.Tx, ghost.Tz, ghost.State) };
+            bool canCurve = def.Behaviour == BuildingBehaviour.Belt && !def.Ramp;
+            int[] inDirs = new int[tiles.Count];
+            for (int k = 0; k < tiles.Count; k++)
+                inDirs[k] = canCurve ? world.Belts.PreviewInDir(tiles[k].Item1, tiles[k].Item2, def, ghost.Rotation, ghost.Line) : ghost.Rotation & 3;
+            string line = ghost.Line == null ? $"{inDirs[0]}" : string.Join(";", tiles) + "|" + string.Join(",", inDirs);
             var shape = (def, ghost.Rotation, ok, line);
             if (shape != _ghostShape)
             {
@@ -533,17 +538,18 @@ namespace PerformativeMail.Client.Presentation
                 var batch = new MeshBatch();
                 var good = GhostMat(GhostOk);
                 var bad = GhostMat(GhostBad);
-                var tiles = ghost.Line ?? new System.Collections.Generic.List<(int, int, OpResult)> { (ghost.Tx, ghost.Tz, ghost.State) };
                 int arms = (ghost.Rotation & 1) != 0 ? ConstructField.ArmSouth | ConstructField.ArmNorth : ConstructField.ArmEast | ConstructField.ArmWest;
-                foreach (var (tx, tz, state) in tiles)
+                for (int k = 0; k < tiles.Count; k++)
                 {
+                    var (tx, tz, state) = tiles[k];
+                    int inDir = inDirs[k];
                     var mat = state == OpResult.Ok ? good : bad;
                     var offset = new Vector3((tx - ghost.Tx) * SimConstants.TileSize, 0f, (tz - ghost.Tz) * SimConstants.TileSize);
                     if (def.Ramp) RampTile(batch, offset, ghost.Rotation & 3, ghost.Rotation < 4, mat, false);
-                    else if (def.Level > 0) ElevatedTile(batch, offset, ghost.Rotation & 3, ghost.Rotation & 3, mat, false, def.Speed);
+                    else if (def.Level > 0) ElevatedTile(batch, offset, inDir, ghost.Rotation & 3, mat, false, def.Speed);
                     else if (def.Carries)
                     {
-                        BeltTile(batch, offset, ghost.Rotation & 3, ghost.Rotation & 3, mat, false, def.Speed);
+                        BeltTile(batch, offset, inDir, ghost.Rotation & 3, mat, false, def.Speed);
                         if (def.Behaviour != BuildingBehaviour.Belt) Housing(batch, offset, ghost.Rotation & 3, def.Behaviour == BuildingBehaviour.Splitter, mat);
                     }
                     else Draw(batch, def, offset + FootprintCentre(def, ghost.Rotation), arms, ghost.Rotation, mat, false);
@@ -563,16 +569,8 @@ namespace PerformativeMail.Client.Presentation
         /// <summary>Tiles the ghost stands on: more than one while a drag line is held.</summary>
         public int GhostTiles { get; private set; }
 
-        /// <summary>The way mail comes onto a belt's tile: from the belt before it in its segment, else straight from behind.</summary>
-        private static int BeltEntry(ClientWorld world, Construct c)
-        {
-            var belts = world.Belts;
-            var seg = belts.SegmentAt(c.Tx, c.Tz);
-            int k = belts.IndexInSegment(c.Tx, c.Tz);
-            if (seg == null || k <= 0) return c.Rotation & 3;
-            int prev = seg.Tiles[k - 1];
-            return world.Constructs.At(prev % world.Map.Cols, prev / world.Map.Cols) is { } p ? p.Rotation & 3 : c.Rotation & 3;
-        }
+        /// <summary>The derived incoming flow direction of a belt tile (curves automatically when side-fed).</summary>
+        private static int BeltEntry(ClientWorld world, Construct c) => world.Belts.InDirAt(c.Tx, c.Tz);
 
         private static readonly Color BeltRubber = new Color("2b2b2e"), BeltSteel = new Color("8d939b"), BeltYellow = new Color("e0a526"), BeltArrow = new Color("c8c2b0");
         /// <summary>A Fast Belt's rail caps (doc 04 §2.1 Mk2): the tier is seen from across the street.</summary>
@@ -585,8 +583,8 @@ namespace PerformativeMail.Client.Presentation
         /// <summary>
         /// A Conveyor Belt tile in the look of the reference factory: a steel frame on four legs with
         /// yellow-capped side rails, a dark rubber belt between them and pale chevrons the way it
-        /// runs. A corner is an L: half from the edge it comes in by to the middle, half on to the
-        /// edge it faces.
+        /// runs. When <paramref name="inDir"/> turns 90° into <paramref name="dir"/>, the belt sweeps
+        /// a smooth quarter-circle arc with concentric side rails and tangent chevrons.
         /// </summary>
         public static void BeltTile(MeshBatch batch, Vector3 at, int inDir, int dir, Material? only, bool worn, float speed = BeltBaseSpeed)
         {
@@ -597,13 +595,60 @@ namespace PerformativeMail.Client.Presentation
             var arrow = only ?? Mat(BeltArrow);
             float half = SimConstants.TileSize * 0.5f;
             const float width = 1.4f;
+            sbyte turn = BeltNetwork.TurnOf(inDir, dir);
+            if (turn != BeltNetwork.TurnNone)
+            {
+                var u = Dir(inDir);
+                var v = Dir(dir);
+                var pivot = at + (-u + v) * half;
+                // Pure right-handed rotation around Y (det = +1) mapping local +X/+Z onto the entry/exit edges.
+                var axisX = turn == BeltNetwork.TurnRight ? -v : u;
+                var axisZ = turn == BeltNetwork.TurnRight ? u : -v;
+                var arcBasis = new Basis(axisX, Vector3.Up, axisZ);
+                void Arc(float rIn, float rOut, float h, float yOff, Material mat) =>
+                    batch.Add(MeshKit.QuarterArc(rIn, rOut, h), mat, new Transform3D(arcBasis, pivot + new Vector3(0f, yOff, 0f)));
+                float halfW = width * 0.5f;
+                Arc(half - halfW, half + halfW, 0.07f, BeltTop - 0.04f, rubber);
+                Arc(half - halfW - 0.02f, half + halfW + 0.02f, 0.08f, BeltTop - 0.12f, steel);
+                // Concentric inner and outer side rails with yellow/blue caps matching the straight belt profile.
+                Arc(half - halfW - 0.09f, half - halfW - 0.01f, 0.12f, BeltTop + 0.02f, steel);
+                Arc(half + halfW + 0.01f, half + halfW + 0.09f, 0.12f, BeltTop + 0.02f, steel);
+                Arc(half - halfW - 0.095f, half - halfW - 0.005f, 0.03f, BeltTop + 0.1f, yellow);
+                Arc(half + halfW + 0.005f, half + halfW + 0.095f, 0.03f, BeltTop + 0.1f, yellow);
+                // Chevrons tangent to the curve, pointing along flow from entry to exit.
+                int count = fast ? 3 : 2;
+                for (int n = 0; n < count; n++)
+                {
+                    float theta = (n + 0.5f) / count * Mathf.Pi * 0.5f;
+                    float c = Mathf.Cos(theta), s = Mathf.Sin(theta);
+                    var arcPos = pivot + (-v * c + u * s) * half;
+                    var tan = u * c + v * s;
+                    float yaw = Mathf.Atan2(tan.X, tan.Z);
+                    for (int arm = -1; arm <= 1; arm += 2)
+                    {
+                        var basis = new Basis(Vector3.Up, yaw + arm * 0.75f);
+                        var tip = arcPos + tan * 0.08f + new Vector3(0f, BeltTop + 0.002f, 0f) + basis * new Vector3(0f, 0f, -0.18f);
+                        batch.Add(MeshKit.Box(new Vector3(0.07f, 0.01f, 0.4f)), arrow, new Transform3D(basis, tip));
+                    }
+                }
+                // Four legs under the curved steel bed near the entry and exit edges.
+                float legH = BeltTop - 0.16f;
+                foreach (float frac in new[] { 0.18f, 0.82f })
+                {
+                    float theta = frac * Mathf.Pi * 0.5f;
+                    var rad = -v * Mathf.Cos(theta) + u * Mathf.Sin(theta);
+                    foreach (float r in new[] { half - halfW + 0.06f, half + halfW - 0.06f })
+                        batch.Box(pivot + rad * r + new Vector3(0f, legH * 0.5f, 0f), new Vector3(0.08f, legH, 0.08f), steel, 0.01f);
+                }
+                return;
+            }
             for (int part = 0; part < 2; part++)
             {
                 int d = part == 0 ? inDir : dir;
                 var v = Dir(d);
                 // Entry half: from the edge behind to the middle; exit half: from the middle on.
                 var mid = part == 0 ? at - v * (half * 0.5f) : at + v * (half * 0.5f);
-                float len = half + (inDir != dir ? width * 0.5f : 0f);
+                float len = half;
                 var lenAxis = new Vector3(Mathf.Abs(v.X), 0f, Mathf.Abs(v.Z));
                 var across = new Vector3(Mathf.Abs(v.Z), 0f, Mathf.Abs(v.X));
                 batch.Box(mid + new Vector3(0f, BeltTop - 0.04f, 0f), lenAxis * len + across * width + new Vector3(0f, 0.07f, 0f), rubber, 0.02f);
@@ -639,8 +684,21 @@ namespace PerformativeMail.Client.Presentation
             var steel = only ?? MeshKit.Mat(BeltSteel, 0.45f, 0.6f);
             const float lift = BeltNetwork.LevelHeight;
             BeltTile(batch, at + new Vector3(0f, lift, 0f), inDir, dir, only, worn, speed);
-            var across = Dir(dir).Z != 0f ? Vector3.Right : Vector3.Back;
             float top = lift + BeltTop - 0.16f;
+            if (BeltNetwork.TurnOf(inDir, dir) != BeltNetwork.TurnNone)
+            {
+                float half = SimConstants.TileSize * 0.5f;
+                var u = Dir(inDir);
+                var v = Dir(dir);
+                var pivot = at + (-u + v) * half;
+                var diag = (-v + u).Normalized();
+                foreach (float r in new[] { 0.36f, 1.64f })
+                    batch.Box(pivot + diag * r + new Vector3(0f, top * 0.5f, 0f), new Vector3(0.14f, top, 0.14f), steel, 0.02f);
+                var beamBasis = new Basis(Vector3.Up, Mathf.Atan2(diag.X, diag.Z));
+                batch.Add(MeshKit.RoundedBox(new Vector3(0.12f, 0.12f, 1.42f), 0.02f), steel, new Transform3D(beamBasis, pivot + diag * half + new Vector3(0f, top - 0.06f, 0f)));
+                return;
+            }
+            var across = Dir(dir).Z != 0f ? Vector3.Right : Vector3.Back;
             for (int side = -1; side <= 1; side += 2)
                 batch.Box(at + across * side * 0.82f + new Vector3(0f, top * 0.5f, 0f), new Vector3(0.14f, top, 0.14f), steel, 0.02f);
             batch.Box(at + new Vector3(0f, top - 0.06f, 0f), across * 1.78f + new Vector3(0.12f, 0.12f, 0.12f) - across * 0.12f, steel, 0.02f);

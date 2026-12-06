@@ -294,6 +294,68 @@ namespace PerformativeMail.Client.Presentation
             return Meshes[key] = new TorusMesh { InnerRadius = innerRadius, OuterRadius = outerRadius, Rings = 24, RingSegments = 12 };
         }
 
+        /// <summary>
+        /// A quarter-circle annular prism centred on the origin, sweeping 90° from +X to +Z in the
+        /// XZ plane with thickness <paramref name="height"/> along Y (used for curved belt tiles).
+        /// </summary>
+        public static Mesh QuarterArc(float innerRadius, float outerRadius, float height, int segments = 12)
+        {
+            if (LowDetail) segments = Mathf.Max(4, segments / 2);
+            string key = $"qarc{innerRadius:0.###}/{outerRadius:0.###}/{height:0.###}/{segments}";
+            if (Meshes.TryGetValue(key, out var cached)) return cached;
+            var b = new MeshBuilder();
+            float halfH = height * 0.5f;
+            int n = segments + 1;
+            var topIn = new int[n];
+            var topOut = new int[n];
+            var botIn = new int[n];
+            var botOut = new int[n];
+            var outTop = new int[n];
+            var outBot = new int[n];
+            var inTop = new int[n];
+            var inBot = new int[n];
+            for (int i = 0; i < n; i++)
+            {
+                float u = i / (float)segments;
+                float theta = u * Mathf.Pi * 0.5f;
+                float c = Mathf.Cos(theta), s = Mathf.Sin(theta);
+                var rad = new Vector3(c, 0f, s);
+                var pTI = new Vector3(innerRadius * c, halfH, innerRadius * s);
+                var pTO = new Vector3(outerRadius * c, halfH, outerRadius * s);
+                var pBI = new Vector3(innerRadius * c, -halfH, innerRadius * s);
+                var pBO = new Vector3(outerRadius * c, -halfH, outerRadius * s);
+                topIn[i] = b.Add(pTI, Vector3.Up, new Vector2(u, 0f));
+                topOut[i] = b.Add(pTO, Vector3.Up, new Vector2(u, 1f));
+                botIn[i] = b.Add(pBI, Vector3.Down, new Vector2(u, 0f));
+                botOut[i] = b.Add(pBO, Vector3.Down, new Vector2(u, 1f));
+                outTop[i] = b.Add(pTO, rad, new Vector2(u, 1f));
+                outBot[i] = b.Add(pBO, rad, new Vector2(u, 0f));
+                inTop[i] = b.Add(pTI, -rad, new Vector2(u, 1f));
+                inBot[i] = b.Add(pBI, -rad, new Vector2(u, 0f));
+            }
+            for (int i = 0; i < segments; i++)
+            {
+                b.Quad(topIn[i], topOut[i], topOut[i + 1], topIn[i + 1]);
+                b.Quad(botIn[i], botOut[i], botOut[i + 1], botIn[i + 1]);
+                b.Quad(outBot[i], outTop[i], outTop[i + 1], outBot[i + 1]);
+                b.Quad(inBot[i], inTop[i], inTop[i + 1], inBot[i + 1]);
+            }
+            // Start cap at theta = 0 (z = 0, facing -Z) and end cap at theta = pi/2 (x = 0, facing -X).
+            var n0 = new Vector3(0f, 0f, -1f);
+            b.Quad(
+                b.Add(new Vector3(innerRadius, -halfH, 0f), n0),
+                b.Add(new Vector3(outerRadius, -halfH, 0f), n0),
+                b.Add(new Vector3(outerRadius, halfH, 0f), n0),
+                b.Add(new Vector3(innerRadius, halfH, 0f), n0));
+            var n1 = new Vector3(-1f, 0f, 0f);
+            b.Quad(
+                b.Add(new Vector3(0f, -halfH, innerRadius), n1),
+                b.Add(new Vector3(0f, -halfH, outerRadius), n1),
+                b.Add(new Vector3(0f, halfH, outerRadius), n1),
+                b.Add(new Vector3(0f, halfH, innerRadius), n1));
+            return Meshes[key] = b.Build();
+        }
+
         /// <summary>A plain surface: soft, slightly glossy, the way the video's painted wood and metal read.</summary>
         public static Material Mat(Color colour, float roughness = 0.75f, float metallic = 0f)
         {
