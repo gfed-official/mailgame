@@ -471,6 +471,87 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(Layout(sim.Belts), Layout(host.World!.Belts));
             Assert.Equal(0, host.World.BeltMismatches);
         }
+
+        [Fact]
+        public void BuildMode_AimingOrDraggingOntoAnExistingBelt_GhostMatchesServer_AndStillAllowsRemoveAndPipette()
+        {
+            var session = new Session();
+            var host = session.Join("host");
+            Assert.NotEqual(0u, host.PressGo());
+            session.Run(10);
+            var truth = session.Truth(host);
+            truth.Move.X = Centre(8);
+            truth.Move.Z = Centre(Row) + 2f;
+            Assert.True(session.Sim.Give(truth.Inventory, ItemStack.OfItem(session.Content.Item("plank"), 4)));
+            Assert.True(session.Sim.Give(truth.Inventory, ItemStack.OfItem(session.Content.Item("iron_ingot"), 4)));
+            Assert.True(session.Sim.Give(truth.Inventory, ItemStack.OfItem(session.Content.Item("log"), 3)));
+            session.Run(10);
+
+            var belt = session.Content.Recipes.Single(r => r.Building.Id == "belt_mk1");
+            var wall = session.Content.Recipes.Single(r => r.Building.Id == "wall_wood");
+            // Lay two East belts at (7, Row) and (8, Row) (2 planks + 2 ingots left) and a wall at (9, Row).
+            Assert.NotEqual(0u, host.PlaceLine(belt, 7, Row, 8, Row, 0));
+            Assert.NotEqual(0u, host.PlaceConstruct(wall, 9, Row, 0));
+            session.Run(10);
+
+            var world = host.World!;
+            var build = new BuildController(host);
+            Assert.True(build.Toggle());
+            build.Select(belt);
+
+            // Rotate ghost to North (3) and aim at both the center and outer margin of the existing belt at (8, Row).
+            for (int r = 0; r < 3; r++) Assert.True(build.Rotate());
+            var box = AimBox.Built(world.Map, world.Constructs.At(8, Row)!);
+            ViewRay.Aim(world.Local, box.X, box.Y, box.Z, out host.Input.YawRadians, out host.Input.PitchRadians);
+            build.Update(Dt, false, false);
+            Assert.Equal((BuildAim.Place, 8, Row, OpResult.Ok), (build.Ghost.Aim, build.Ghost.Tx, build.Ghost.Tz, build.Ghost.State));
+            Assert.Same(world.Constructs.At(8, Row), build.Ghost.Target);
+
+            // Aiming at the outer ground edge of the same belt tile also shows valid placement (never "Something stands there").
+            ViewRay.Aim(world.Local, Centre(8), 0f, Centre(Row) + 0.85f, out host.Input.YawRadians, out host.Input.PitchRadians);
+            build.Update(Dt, false, false);
+            Assert.Equal((BuildAim.Place, 8, Row, OpResult.Ok), (build.Ghost.Aim, build.Ghost.Tx, build.Ghost.Tz, build.Ghost.State));
+
+            // Click LMB: turns (8, Row) to North on both server and client, spending 0 materials.
+            build.Update(Dt, true, false, placeHeld: false);
+            session.Run(10);
+            Assert.Equal(3, session.Sim.Constructs.At(8, Row)!.Rotation);
+            Assert.Equal(3, world.Constructs.At(8, Row)!.Rotation);
+            Assert.Equal(2, BuildRules.Have(world.Hotbar, world.Inventory, session.Content.Item("plank")));
+
+            // Drag north starting ON existing belt (8, Row) to (8, Row - 2): all 3 tiles Ok with only 2 planks!
+            LookAt(host, 8, Row);
+            build.Update(Dt, true, false, placeHeld: true);
+            LookAt(host, 8, Row - 2);
+            build.Update(Dt, false, false, placeHeld: true);
+            Assert.Equal(3, build.Ghost.Line!.Count);
+            Assert.Equal(3, build.Ghost.LineOk);
+            Assert.All(build.Ghost.Line!, t => Assert.Equal(OpResult.Ok, t.State));
+            build.Update(Dt, false, false, placeHeld: false);
+            session.Run(10);
+            Assert.Equal(3, session.Sim.Constructs.At(8, Row)!.Rotation);
+            Assert.Equal(3, session.Sim.Constructs.At(8, Row - 1)!.Rotation);
+            Assert.Equal(3, session.Sim.Constructs.At(8, Row - 2)!.Rotation);
+            Assert.Equal(0, BuildRules.Have(world.Hotbar, world.Inventory, session.Content.Item("plank")));
+
+            // Pipette (Q) still copies an existing belt's rotation even while belt recipe is selected.
+            build.Rotate(); // now East (0)
+            Assert.Equal(0, build.Rotation);
+            LookAt(host, 8, Row - 1);
+            build.Update(Dt, false, false);
+            Assert.True(build.Pipette());
+            Assert.Equal(3, build.Rotation);
+
+            // Holding RMB on an existing belt still removes it.
+            LookAt(host, 7, Row);
+            for (int i = 0; i < 20; i++) build.Update(Dt, false, true);
+            session.Run(10);
+            Assert.Null(session.Sim.Constructs.At(7, Row));
+            Assert.Null(world.Constructs.At(7, Row));
+
+            // A wall tile stays Blocked for belt placement (ghost and server agree).
+            Assert.Equal(OpResult.Blocked, world.PlaceState(belt, 9, Row, 0));
+        }
     }
 
     internal static class TestMail

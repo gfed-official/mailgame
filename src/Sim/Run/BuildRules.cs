@@ -94,9 +94,67 @@ namespace PerformativeMail.Sim.Run
             return OpResult.Ok;
         }
 
+        /// <summary>A 1×1 non-ramp conveyor belt: may be re-oriented or replaced in place by another belt on the same level.</summary>
+        public static bool IsFlatBelt(BuildingDef def) => def.Behaviour == BuildingBehaviour.Belt && !def.Ramp && def.TileCount == 1;
+
+        /// <summary>True if placing <paramref name="def"/> on a tile may re-orient or replace <paramref name="existing"/> in place.</summary>
+        public static bool CanReplaceBelt(BuildingDef def, Construct? existing) =>
+            existing != null && IsFlatBelt(def) && IsFlatBelt(existing.Def) && def.Level == existing.Def.Level;
+
+        /// <summary>
+        /// Net materials taken and refunded when replacing <paramref name="existing"/> with <paramref name="def"/> in place.
+        /// Same-def re-orientation is free (both lists empty); changing belt tier on the same level nets the new recipe
+        /// against the old belt's phase/HP-scaled deconstruct refund.
+        /// </summary>
+        public static void ReplaceDelta(BuildingDef def, Construct existing, double refundRatio,
+            List<(ItemDef Item, int Count)> take, List<(ItemDef Item, int Count)> give)
+        {
+            take.Clear();
+            give.Clear();
+            if (existing.Def == def) return;
+            var oldInputs = existing.Def.Recipe.Inputs;
+            var refund = RefundCounts(oldInputs, refundRatio, existing.Hp, existing.Def.Hp);
+            var net = new List<(ItemDef Item, int Count)>();
+            void Add(ItemDef item, int delta)
+            {
+                for (int i = 0; i < net.Count; i++)
+                    if (net[i].Item == item) { net[i] = (item, net[i].Count + delta); return; }
+                net.Add((item, delta));
+            }
+            foreach (var input in def.Recipe.Inputs) Add(input.Item, input.Count);
+            for (int i = 0; i < oldInputs.Count; i++) if (refund[i] > 0) Add(oldInputs[i].Item, -refund[i]);
+            foreach (var (item, count) in net)
+            {
+                if (count > 0) take.Add((item, count));
+                else if (count < 0) give.Add((item, -count));
+            }
+        }
+
+        /// <summary>Puts arbitrary item counts into pockets, inventory first; false if not all of it fits.</summary>
+        public static bool GiveItems(ContentDb content, IReadOnlyList<(ItemDef Item, int Count)> items, GridContainer inventory, GridContainer hotbar, EntryIdAllocator ids)
+        {
+            for (int i = 0; i < items.Count; i++)
+            {
+                var (item, left) = items[i];
+                while (left > 0)
+                {
+                    int n = Math.Min(left, Math.Max(1, item.MaxStack));
+                    var stack = ItemStack.OfItem(item, n);
+                    if (!InventoryOps.AutoPlace(content, inventory, stack, ids) && !InventoryOps.AutoPlace(content, hotbar, stack, ids)) return false;
+                    left -= n;
+                }
+            }
+            return true;
+        }
+
+        /// <summary>True if all <paramref name="items"/> have room in the pockets.</summary>
+        public static bool ItemsFit(ContentDb content, IReadOnlyList<(ItemDef Item, int Count)> items, GridContainer inventory, GridContainer hotbar) =>
+            items.Count == 0 || GiveItems(content, items, inventory.Clone(), hotbar.Clone(), new EntryIdAllocator(uint.MaxValue / 2));
+
         /// <summary>
         /// Whether a building turned so takes the ground from a tile on: every tile it would stand
         /// on (a Belt Ramp's two), by <see cref="CheckTile"/>; the first one's verdict that is not Ok.
+        /// A flat conveyor belt may also replace or re-orient an existing flat belt on the same level.
         /// </summary>
         public static OpResult CheckPlacement(WorldMap map, ConstructField constructs, BuildingDef def, int tx, int tz, int rotation)
         {
@@ -104,6 +162,13 @@ namespace PerformativeMail.Sim.Run
             // Doc 10 §2.3: an Oil Pump goes on an oil seep.
             if (def.IsPump && map.InBounds(tx, tz) && !map.IsSeep(tx, tz)) return OpResult.NotOnSeep;
             if (def.IsPort) return CheckPort(map, constructs, def, tx, tz, rotation);
+            if (IsFlatBelt(def) && map.InBounds(tx, tz) && constructs.RuinAt(tx, tz) == null && CanReplaceBelt(def, constructs.At(tx, tz)))
+            {
+                if (map.GetTile(tx, tz) == TileType.Street && !def.OnStreet) return OpResult.OnStreet;
+                if (map.IsWater(tx, tz)) return OpResult.NotOnWater;
+                if (map.IsNavBlocked(tx, tz) || HoldsFixture(map, tx, tz)) return OpResult.Blocked;
+                return OpResult.Ok;
+            }
             for (int i = 0; i < Math.Max(1, def.TileCount); i++)
             {
                 var (x, z) = Construct.TileOf(tx, tz, rotation, i % def.Length, i / def.Length);

@@ -564,5 +564,102 @@ namespace PerformativeMail.Sim.Tests
             }
             Assert.Equal(new uint[] { 901, 903, 902, 904 }, order);
         }
+
+        [Fact]
+        public void PlacingABelt_OnAnExistingBelt_ReorientsFree_KeepsHpAndMail_AndKeepsRealBlockersBlocked()
+        {
+            var (world, host) = InPrep(planks: 1, ingots: 1);
+            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 7, Row, 0)));
+            world.Step();
+            var built = world.Constructs.At(7, Row)!;
+            world.DamageConstruct(built, 30f);
+            Assert.Equal(50, built.Hp);
+            var seg = world.Belts.SegmentAt(7, Row)!;
+            Assert.True(world.Belts.TryInsert(seg, Letter(world, NumberOne(world)), out var letter));
+            world.Step();
+            Assert.Equal((0, 0), (Count(host.Inventory, "plank"), Count(host.Inventory, "iron_ingot")));
+
+            // Empty pockets: re-orienting the existing belt in place is free, keeps its HP and its mail.
+            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 7, Row, 3)));
+            var turned = world.Constructs.At(7, Row)!;
+            Assert.Equal((Belt, (byte)3, 50), (turned.Def, turned.Rotation, turned.Hp));
+            Assert.Equal(letter.Mail.Id, world.Belts.SegmentAt(7, Row)!.Items.Single().Mail.Id);
+
+            // Exact same belt and rotation: idempotent no-op, no extra ConstructPlacedEvent.
+            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 7, Row, 3)));
+            Assert.Empty(world.Events.OfType<ConstructPlacedEvent>());
+            Assert.Equal(50, world.Constructs.At(7, Row)!.Hp);
+
+            // Real blockers stay blocked: wall, splitter, elevated belt, street tile, mailbox tile.
+            Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("log"), 3)));
+            Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("plank"), 10)));
+            Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("iron_ingot"), 10)));
+            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Db.Building("wall_wood").Index, 8, Row, 0)));
+            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Db.Building("splitter").Index, 9, Row, 0)));
+            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Db.Building("belt_mk1_elevated").Index, 10, Row, 0)));
+
+            Assert.Equal(OpResult.Blocked, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 8, Row, 1)));
+            Assert.Equal(OpResult.Blocked, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, Row, 1)));
+            Assert.Equal(OpResult.Blocked, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 10, Row, 1)));
+            Assert.Equal(OpResult.OnStreet, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 7, Row + 1, 0)));
+            Assert.Equal(OpResult.Blocked, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, MailboxTx, Row, 0)));
+        }
+
+        [Fact]
+        public void ADragLine_StartingOrEndingOnAnExistingBelt_ConnectsAndChargesOnlyNewTiles()
+        {
+            // Lay 3 belts east (6..8, Row), leaving 2 planks and 2 ingots.
+            var (world, host) = InPrep(planks: 5, ingots: 5);
+            Assert.Equal(OpResult.Ok, Line(world, host, 6, Row, 8, Row, 0));
+            Assert.Equal((2, 2), (Count(host.Inventory, "plank"), Count(host.Inventory, "iron_ingot")));
+
+            // Drag north starting ON (8, Row) to (8, Row - 2): re-orients (8, Row) free and builds 2 new tiles.
+            Assert.Equal(OpResult.Ok, Line(world, host, 8, Row, 8, Row - 2, 3));
+            Assert.Equal((0, 0), (Count(host.Inventory, "plank"), Count(host.Inventory, "iron_ingot")));
+            Assert.Equal(3, world.Constructs.At(8, Row)!.Rotation);
+            Assert.Equal(3, world.Constructs.At(8, Row - 1)!.Rotation);
+            Assert.Equal(3, world.Constructs.At(8, Row - 2)!.Rotation);
+            world.Step();
+            var seg = Assert.Single(world.Belts.Segments);
+            Assert.Equal(5, seg.Tiles.Count);
+
+            // Drag west ENDING ON (8, Row) from (10, Row) with 2 planks: builds (10, Row) & (9, Row) and re-orients (8, Row) free.
+            Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("plank"), 2)));
+            Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("iron_ingot"), 2)));
+            Assert.Equal(OpResult.Ok, Line(world, host, 10, Row, 8, Row, 2));
+            Assert.Equal((0, 0), (Count(host.Inventory, "plank"), Count(host.Inventory, "iron_ingot")));
+            Assert.Equal(2, world.Constructs.At(10, Row)!.Rotation);
+            Assert.Equal(2, world.Constructs.At(9, Row)!.Rotation);
+            Assert.Equal(2, world.Constructs.At(8, Row)!.Rotation);
+        }
+
+        [Fact]
+        public void UpgradingAConveyorBeltToFastBelt_InPlace_NetsOnlyTheExtraMaterial()
+        {
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
+            var host = world.AddPlayer("host")!;
+            world.SetPlaytest(host, PlaytestFlags.None, startShift: 3);
+            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            world.Economy.AddLoot(1000);
+            var po = world.Map.PostOffice;
+            SimDriver.Teleport(host, po.ShopX + 1.0f, po.ShopZ);
+            SimDriver.StepTicks(world, 2);
+            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Buy(0, Db.ShopItem("bp_fast_belts").Index)));
+            SimDriver.Teleport(host, Centre(9), Centre(Row) + 1f);
+            SimDriver.StepTicks(world, 15);
+
+            // Build 2 Mk1 belts (cost 2 planks, 2 ingots), leaving 0 planks and 2 ingots.
+            Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("plank"), 2)));
+            Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("iron_ingot"), 4)));
+            Assert.Equal(OpResult.Ok, Line(world, host, 7, Row, 8, Row, 0));
+            Assert.Equal((0, 2), (Count(host.Inventory, "plank"), Count(host.Inventory, "iron_ingot")));
+
+            // Drag Fast Belt over both in Prep: net cost is 1 ingot per tile (0 planks needed!).
+            var fast = Db.Building("belt_mk2");
+            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceLine(0, fast.Index, 7, Row, 8, Row, 0)));
+            Assert.Equal((0, 0), (Count(host.Inventory, "plank"), Count(host.Inventory, "iron_ingot")));
+            Assert.Equal(fast, world.Constructs.At(7, Row)!.Def);
+            Assert.Equal(fast, world.Constructs.At(8, Row)!.Def);
+        }
     }
 }

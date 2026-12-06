@@ -2012,10 +2012,19 @@ namespace PerformativeMail.Client
             OpResult.NotFromShore => "A Pier is built out from the shore or another pier",
             OpResult.NotOnSeep => "An Oil Pump stands on an oil seep",
             OpResult.OnePerCarrier => $"One {recipe.Building.Name} for each carrier is on the water already",
+            OpResult.DoesNotFit => "No room in your pockets",
             _ => "Cannot be built here",
         };
 
         public const string BuildClosed = "Building is done in Prep and during Delivery";
+
+        private static string ItemList(IReadOnlyList<(ItemDef Item, int Count)> items)
+        {
+            if (items.Count == 0) return "free";
+            var parts = new List<string>(items.Count);
+            foreach (var (item, count) in items) parts.Add($"{item.Name} {Count(count)}");
+            return string.Join(", ", parts);
+        }
 
         /// <summary>The prompt line in Build mode: the ghost's verdict, or what taking down what is looked at gives back.</summary>
         public static string BuildPrompt(ClientWorld world, in BuildGhost g, out PromptTone tone)
@@ -2037,9 +2046,27 @@ namespace PerformativeMail.Client
                     }
                     tone = PromptTone.Match;
                     string of = ok == n ? "" : $" of {n.ToString(CultureInfo.InvariantCulture)}";
-                    return $"Lay {ok.ToString(CultureInfo.InvariantCulture)}{of} {name}   ·   {Times(recipe.Inputs, ok)}{OutfeedNote(world, recipe.Building, g.Tx, g.Tz, g.Rotation)}   [let go]";
+                    string cost = ItemList(world.LineTakeCosts(recipe, g.Line));
+                    return $"Lay {ok.ToString(CultureInfo.InvariantCulture)}{of} {name}   ·   {cost}{OutfeedNote(world, recipe.Building, g.Tx, g.Tz, g.Rotation)}   [let go]";
                 }
                 case BuildAim.Place:
+                    if (g.Target != null && BuildRules.CanReplaceBelt(recipe.Building, g.Target))
+                    {
+                        if (g.State != OpResult.Ok)
+                        {
+                            tone = PromptTone.Mismatch;
+                            return $"{recipe.Building.Name}   ·   {PlaceReason(world, recipe, g.State)}";
+                        }
+                        if (g.Target.Def == recipe.Building && g.Target.Rotation == g.Rotation % Math.Max(1, recipe.Building.Rotations))
+                            return $"{recipe.Building.Name}{OutfeedNote(world, recipe.Building, g.Tx, g.Tz, g.Rotation)}   ·   [R] turn · [LMB drag] extend · [hold RMB] remove";
+                        tone = PromptTone.Match;
+                        if (g.Target.Def == recipe.Building)
+                            return $"Turn {recipe.Building.Name}   ·   free{OutfeedNote(world, recipe.Building, g.Tx, g.Tz, g.Rotation)}   [LMB]   ·   [hold RMB] remove";
+                        var take = new List<(ItemDef Item, int Count)>();
+                        var give = new List<(ItemDef Item, int Count)>();
+                        BuildRules.ReplaceDelta(recipe.Building, g.Target, world.RefundRatio, take, give);
+                        return $"Replace with {recipe.Building.Name}   ·   {ItemList(take)}{OutfeedNote(world, recipe.Building, g.Tx, g.Tz, g.Rotation)}   [LMB]   ·   [hold RMB] remove";
+                    }
                     if (g.State == OpResult.Ok)
                     {
                         tone = PromptTone.Match;
