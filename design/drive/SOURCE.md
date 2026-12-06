@@ -25,4 +25,4 @@ These Markdown files are exports of the Performative Mail design docs from Googl
 
 ## Local spec revisions (owner decisions)
 
-- **2026-12-05 (Evan):** Arcade runs are now **endless** (no 5-shift limit or shift-5 Victory; Practice keeps its fixed 2-shift run) and build recipe costs are cut by **~33%** (× ~0.67, min 1 per listed resource, preserving tier order). Updated: `00-readme.md`, `01-run-structure.md`, `03-mail-destinations-inventory-economy.md`, `04-automation.md`, `05-combat.md`, `08-data-schemas.md`, `09-ui-and-ux.md`, `10-content-tables.md`, `11-balance-baselines.md`, `12-milestones.md`. See `PROGRESS.md` design choice 206.
+- **2026-12-05 (Evan):** Arcade runs are now **endless** (no 5-shift limit or shift-5 Victory; Practice keeps its fixed 2-shift run) and build recipe costs are cut by **~33%** (× ~0.67, min 1 per listed resource, preserving tier order). Updated: `00-readme.md`, `01-run-structure.md`, `03-mail-destinations-inventory-economy.md`, `04-automation.md`, `05-combat.md`, `08-data-schemas.md`, `09-ui-and-ux.md`, `10-content-tables.md`, `11-balance-baselines.md`, `12-milestones.md`. See `PROGRESS.md` design choice 213.
