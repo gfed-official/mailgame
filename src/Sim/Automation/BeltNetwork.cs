@@ -1019,6 +1019,33 @@ namespace PerformativeMail.Sim.Automation
             foreach (var node in _sorters) StepSorter(node, sink, tick);
         }
 
+        /// <summary>
+        /// Computes each item's sub-tick interpolated front position <paramref name="aheadSeconds"/> into the
+        /// upcoming tick using the exact same per-lane frontier, speed multiplier, and push multiplier as
+        /// <see cref="Step"/>. Resting items backed up behind the segment end or behind another resting item
+        /// stay strictly stationary instead of extrapolating into the item ahead and snapping back at 30 Hz.
+        /// </summary>
+        public void PreviewFrontPositions(BeltSegment s, float aheadSeconds, float speedMult, Span<float> frontOut)
+        {
+            var items = s.Items;
+            int count = Math.Min(items.Count, frontOut.Length);
+            if (count == 0) return;
+            float step = aheadSeconds > 0f
+                ? s.Speed * speedMult * (s.PushTicks > 0 ? PushMultiplier : 1f) * aheadSeconds
+                : 0f;
+            Span<float> frontier = stackalloc float[2];
+            frontier[0] = s.LaneLength(LaneLeft);
+            frontier[1] = s.LaneLength(LaneRight);
+            for (int i = 0; i < count; i++)
+            {
+                var it = items[i];
+                float limit = LimitFor(s, frontier, it.Lane);
+                float pos = step > 0f && it.Pos < limit ? Math.Min(it.Pos + step, limit) : it.Pos;
+                frontOut[i] = pos;
+                SetFrontierFor(s, frontier, it.Lane, pos - it.Length);
+            }
+        }
+
         /// <summary>The sorters' rate as a share of their defs' (doc 10 §4.2 Postmaster's Eye); the server sets it each tick.</summary>
         public float SorterThroughputMult { get; set; } = 1f;
 

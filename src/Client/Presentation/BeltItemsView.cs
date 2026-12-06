@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Godot;
 using PerformativeMail.Sim.Automation;
@@ -35,6 +36,7 @@ namespace PerformativeMail.Client.Presentation
         private readonly Dictionary<BeltSegment, Lod> _lods = new Dictionary<BeltSegment, Lod>();
         private MultiMeshInstance3D? _farInstances;
         private MultiMesh? _farMesh;
+        private float[] _frontScratch = new float[64];
         private int _frame;
         private bool _farChanged;
 
@@ -91,8 +93,7 @@ namespace PerformativeMail.Client.Presentation
                 _mesh.InstanceCount = (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)n);
             }
             int i = 0;
-            // Between ticks the items go on a little at their speed, as far as the belt lets them.
-            float ahead = _client!.TickFraction * SimConstants.TickDt;
+            float tickFraction = _client!.TickFraction;
             _frame++;
             var camera = GetViewport()?.GetCamera3D();
             var eye = EyeOverride ?? (camera != null ? camera.GlobalPosition : Vector3.Zero);
@@ -109,11 +110,16 @@ namespace PerformativeMail.Client.Presentation
                     far++;
                     continue;
                 }
-                foreach (var it in s.Items)
+                int count = s.Items.Count;
+                if (count == 0) continue;
+                if (_frontScratch.Length < count) _frontScratch = new float[System.Math.Max(count, _frontScratch.Length * 2)];
+                var fronts = _frontScratch.AsSpan(0, count);
+                BeltItemRender.ComputeFrontPositions(world, s, tickFraction, fronts);
+                for (int j = 0; j < count; j++)
                 {
                     if (i >= _mesh.InstanceCount) break;
-                    float pos = Mathf.Min(it.Pos + s.Speed * ahead, s.LaneLength(it.Lane)) - it.Length * 0.5f;
-                    float center = Mathf.Max(0f, pos);
+                    var it = s.Items[j];
+                    float center = Mathf.Max(0f, fronts[j] - it.Length * 0.5f);
                     belts.PointAt(s, center, it.Lane, out float x, out float z, out float yaw);
                     var kind = it.Mail.Kind < world.Content.MailKinds.Count ? world.Content.MailKinds[it.Mail.Kind] : null;
                     var size = Size(kind?.Id);

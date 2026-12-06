@@ -601,6 +601,101 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(Layout(sim.Belts), Layout(late.World.Belts));
             Assert.Equal(0, late.World.BeltMismatches);
         }
+
+        [Fact]
+        public void RestingItemsAtABeltEnd_DoNotVibrate_AcrossFramesAndTicks_OrWhenPaused()
+        {
+            var session = new Session(delay: 1);
+            var host = session.Join("host");
+            var sim = session.Sim;
+            Assert.NotEqual(0u, host.StartRun());
+            session.Run(6);
+            var hp = session.Truth(host);
+            sim.Give(hp.Inventory, ItemStack.OfItem(session.Content.Item("plank"), 30));
+            sim.Give(hp.Inventory, ItemStack.OfItem(session.Content.Item("iron_ingot"), 30));
+            var belt = session.Content.Recipes.Single(r => r.Building.Id == "belt_mk1");
+            hp.Move.X = Centre(10);
+            hp.Move.Z = Centre(5);
+            session.Run(6);
+
+            // Build a dead-end belt with a corner: (8, 5) East -> (9, 5) South -> (9, 6) South -> (9, 7) South.
+            host.PlaceConstruct(belt, 8, 5, 0);
+            host.PlaceConstruct(belt, 9, 5, 1);
+            host.PlaceConstruct(belt, 9, 6, 1);
+            host.PlaceConstruct(belt, 9, 7, 1);
+            session.Run(12);
+
+            var seg = sim.Belts.SegmentAt(8, 5)!;
+            var to = sim.Map.Destinations.Single(d => d.Address.Number == 1);
+            uint id = 980000;
+            // Put 6 letters (both lanes) plus a Cargo behind them so items back up tightly against the open end.
+            for (int k = 0; k < 6; k++)
+            {
+                Assert.True(sim.PutOnBelt(seg, TestMail.Letter(session.Content, to.Address, id++, sim.Run.Shift)));
+                session.Run(10);
+            }
+            // Wait for the letters to clear the head before placing Cargo (Length = 2 m).
+            session.Run(45);
+            var cargoKind = session.Content.MailKind("cargo");
+            var cargo = new MailItem { Id = id++, Kind = cargoKind.Index, Address = to.Address, Value = 10, SpawnShift = 1, DeadlineShift = 2 };
+            Assert.True(sim.PutOnBelt(seg, cargo));
+            // Let everything pack firmly against the dead end on both server and client.
+            session.Run(180);
+
+            var clientWorld = host.World!;
+            var clientSeg = clientWorld.Belts.SegmentAt(8, 5)!;
+            Assert.Equal(7, clientSeg.Items.Count);
+            Assert.Equal(Layout(sim.Belts), Layout(clientWorld.Belts));
+
+            // Capture baseline rendered poses at tickFraction = 0.
+            var baseline = new BeltItemPose[clientSeg.Items.Count];
+            var scratch = new float[clientSeg.Items.Count];
+            var current = new BeltItemPose[clientSeg.Items.Count];
+            Assert.Equal(7, BeltItemRender.ComputePoses(clientWorld, clientSeg, 0f, baseline, scratch));
+
+            // Sweep sub-tick frames (120 FPS = 4 rendered frames per 30 Hz sim tick) across 30 sim ticks:
+            // every resting item (front AND backed-up queue AND cargo) must stay strictly stationary.
+            float[] fractions = { 0f, 0.25f, 0.5f, 0.75f, 0.99f };
+            for (int tick = 0; tick < 30; tick++)
+            {
+                foreach (float frac in fractions)
+                {
+                    int n = BeltItemRender.ComputePoses(clientWorld, clientSeg, frac, current, scratch);
+                    Assert.Equal(baseline.Length, n);
+                    for (int i = 0; i < n; i++)
+                    {
+                        float dx = current[i].X - baseline[i].X;
+                        float dy = current[i].Y - baseline[i].Y;
+                        float dz = current[i].Z - baseline[i].Z;
+                        float drift = System.MathF.Sqrt(dx * dx + dy * dy + dz * dz);
+                        Assert.True(drift <= 1e-5f,
+                            $"item #{i} (id={current[i].MailId}, lane={current[i].Lane}) vibrated {drift:0.0000} m at tick {tick}, frac={frac:0.00} (front {baseline[i].FrontPos:0.0000} -> {current[i].FrontPos:0.0000})");
+                        Assert.Equal(baseline[i].Yaw, current[i].Yaw, 5);
+                    }
+                }
+                session.Run(1);
+            }
+
+            // While paused, even a moving item on a fresh belt must not vibrate across sub-tick fractions!
+            host.PlaceConstruct(belt, 11, 5, 0);
+            host.PlaceConstruct(belt, 12, 5, 0);
+            session.Run(8);
+            var movingSeg = sim.Belts.SegmentAt(11, 5)!;
+            Assert.True(sim.PutOnBelt(movingSeg, TestMail.Letter(session.Content, to.Address, id++, sim.Run.Shift)));
+            session.Run(6);
+            Assert.NotEqual(0u, host.SetPaused(true));
+            session.Run(6);
+            Assert.True(clientWorld.Paused);
+            var clientMoving = clientWorld.Belts.SegmentAt(11, 5)!;
+            Assert.Single(clientMoving.Items);
+            var pausedBase = new BeltItemPose[1];
+            var pausedCur = new BeltItemPose[1];
+            var pausedScratch = new float[1];
+            BeltItemRender.ComputePoses(clientWorld, clientMoving, 0f, pausedBase, pausedScratch);
+            BeltItemRender.ComputePoses(clientWorld, clientMoving, 0.95f, pausedCur, pausedScratch);
+            Assert.Equal(pausedBase[0].X, pausedCur[0].X, 5);
+            Assert.Equal(pausedBase[0].Z, pausedCur[0].Z, 5);
+        }
     }
 
     internal static class TestMail

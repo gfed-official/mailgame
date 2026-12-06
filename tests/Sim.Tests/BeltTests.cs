@@ -865,5 +865,71 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(a.RightIds, a.Seg.Items.Where(x => x.Lane == BeltNetwork.LaneRight).Select(x => x.Mail.Id).ToArray());
             Assert.Contains(a.Seg.Items, x => x.Mail.Id == a.CargoId && x.Lane == BeltNetwork.LaneBoth);
         }
+
+        [Fact]
+        public void RestingItemsAtABeltEnd_StayStrictlyPut_InSimAndSubTickPreview()
+        {
+            var (world, host) = InPrep(planks: 30, ingots: 30);
+            SimDriver.Teleport(host, Centre(10), Centre(5));
+            SimDriver.StepTicks(world, 2);
+
+            // Both a straight dead-end belt and a curved dead-end belt.
+            Assert.Equal(OpResult.Ok, Line(world, host, 8, 4, 11, 4, 0));
+            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 8, 5, 0)));
+            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 5, 1)));
+            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 6, 1)));
+            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 7, 1)));
+            world.Step();
+
+            var straight = world.Belts.SegmentAt(8, 4)!;
+            var curved = world.Belts.SegmentAt(8, 5)!;
+            var to = NumberOne(world);
+            foreach (var seg in new[] { straight, curved })
+            {
+                for (int k = 0; k < 6; k++)
+                {
+                    Assert.True(world.PutOnBelt(seg, Letter(world, to)));
+                    SimDriver.StepTicks(world, 10);
+                }
+                SimDriver.StepTicks(world, 45);
+                var cargo = new MailItem { Id = _nextMail++, Kind = Db.MailKind("cargo").Index, Address = to.Address, Value = 10, SpawnShift = 1, DeadlineShift = 2 };
+                Assert.True(world.PutOnBelt(seg, cargo));
+            }
+            // Let every item settle against the belt ends.
+            SimDriver.StepTicks(world, 180);
+
+            foreach (var seg in new[] { straight, curved })
+            {
+                Assert.Equal(7, seg.Items.Count);
+                float[] settled = seg.Items.Select(it => it.Pos).ToArray();
+                float[] preview = new float[seg.Items.Count];
+                // Sim positions remain bit-for-bit identical across 120 ticks, even when pushed or with speedMult > 1.
+                for (int tick = 0; tick < 120; tick++)
+                {
+                    if (tick == 40) seg.PushTicks = 20;
+                    world.Step();
+                    for (int i = 0; i < seg.Items.Count; i++)
+                        Assert.Equal(settled[i], seg.Items[i].Pos);
+                    foreach (float ahead in new[] { 0f, SimConstants.TickDt * 0.5f, SimConstants.TickDt * 0.99f })
+                    {
+                        world.Belts.PreviewFrontPositions(seg, ahead, speedMult: 1.5f, preview);
+                        for (int i = 0; i < seg.Items.Count; i++)
+                            Assert.Equal(settled[i], preview[i]);
+                    }
+                }
+            }
+
+            // A moving item behind a gap STILL previews smoothly forward up to its frontier without overshooting.
+            var moving = world.Belts.SegmentAt(8, 4)!;
+            Assert.True(world.PutOnBelt(moving, Letter(world, to)));
+            int lastIdx = moving.Items.Count - 1;
+            float basePos = moving.Items[lastIdx].Pos;
+            float[] movingPreview = new float[moving.Items.Count];
+            world.Belts.PreviewFrontPositions(moving, SimConstants.TickDt * 0.5f, speedMult: 1f, movingPreview);
+            Assert.Equal(basePos + moving.Speed * SimConstants.TickDt * 0.5f, movingPreview[lastIdx], 4);
+            // All resting items ahead of it remain strictly untouched.
+            for (int i = 0; i < lastIdx; i++)
+                Assert.Equal(moving.Items[i].Pos, movingPreview[i]);
+        }
     }
 }
