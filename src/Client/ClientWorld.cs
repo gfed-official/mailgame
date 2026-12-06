@@ -1069,10 +1069,23 @@ namespace PerformativeMail.Client
         {
             var state = RecipeState(recipe);
             if (state != OpResult.Ok && state != OpResult.MissingMaterials) return state;
-            var tile = BuildRules.CheckPlacement(Map, Constructs, recipe.Building, tx, tz, rotation);
+            var def = recipe.Building;
+            var tile = BuildRules.CheckPlacement(Map, Constructs, def, tx, tz, rotation);
             if (tile != OpResult.Ok) return tile;
             if (!BuildRules.InRange(tx, tz, Local.X, Local.Z, Content.Balance.GetFloat("buildRange"))) return OpResult.OutOfRange;
-            var def = recipe.Building;
+            var existing = Constructs.At(tx, tz);
+            if (BuildRules.CanReplaceBelt(def, existing))
+            {
+                if (existing!.Def == def || Unlimited) return OpResult.Ok;
+                var take = new List<(ItemDef Item, int Count)>();
+                var give = new List<(ItemDef Item, int Count)>();
+                BuildRules.ReplaceDelta(def, existing, RefundRatio, take, give);
+                if (!BuildBlind)
+                    foreach (var (item, count) in take)
+                        if (BuildRules.Have(Hotbar, Inventory, item, BuildDepot, ActiveBackpack) < count) return OpResult.MissingMaterials;
+                if (give.Count > 0 && !BuildRules.ItemsFit(Content, give, Inventory, Hotbar)) return OpResult.DoesNotFit;
+                return OpResult.Ok;
+            }
             if (def.IsVehicleDepot && VehicleDepotCount() >= VehicleDepotLimit) return OpResult.DepotLimit;
             // What lies flat is laid under the feet.
             if (def.Solid)
@@ -1108,24 +1121,80 @@ namespace PerformativeMail.Client
         /// line on, so the tiles past what the pockets hold are MissingMaterials. False (no tiles)
         /// for a line that is no row or column, or too long.
         /// </summary>
-        public bool LineStates(RecipeDef recipe, int x0, int z0, int x1, int z1, List<(int Tx, int Tz, OpResult State)> states)
+        public bool LineStates(RecipeDef recipe, int x0, int z0, int x1, int z1, List<(int Tx, int Tz, OpResult State)> states, int rotation = 0)
         {
             states.Clear();
             var tiles = new List<(int, int)>();
             if (!BuildRules.LineTiles(x0, z0, x1, z1, tiles)) return false;
-            int afford = int.MaxValue;
-            if (HotbarId != 0 && !Unlimited && !BuildBlind)
-                foreach (var input in recipe.Inputs)
-                    afford = Math.Min(afford, input.Count <= 0 ? int.MaxValue : BuildRules.Have(Hotbar, Inventory, input.Item, BuildDepot, ActiveBackpack) / input.Count);
-            int spent = 0;
+            bool trackMaterials = HotbarId != 0 && !Unlimited && !BuildBlind;
+            Dictionary<ItemDef, int>? remaining = trackMaterials ? new Dictionary<ItemDef, int>() : null;
+            int HaveLeft(ItemDef item)
+            {
+                if (!remaining!.TryGetValue(item, out int have))
+                    remaining[item] = have = BuildRules.Have(Hotbar, Inventory, item, BuildDepot, ActiveBackpack);
+                return have;
+            }
+            var take = new List<(ItemDef Item, int Count)>();
+            var give = new List<(ItemDef Item, int Count)>();
+            bool stoppedForMaterials = false;
+            var def = recipe.Building;
             foreach (var (tx, tz) in tiles)
             {
-                var state = PlaceState(recipe, tx, tz);
-                if (state == OpResult.Ok && spent >= afford) state = OpResult.MissingMaterials;
-                if (state == OpResult.Ok) spent++;
+                var state = PlaceState(recipe, tx, tz, rotation);
+                if (state == OpResult.MissingMaterials) stoppedForMaterials = true;
+                else if (state == OpResult.Ok && stoppedForMaterials) state = OpResult.MissingMaterials;
+                else if (state == OpResult.Ok && trackMaterials)
+                {
+                    var existing = Constructs.At(tx, tz);
+                    if (BuildRules.CanReplaceBelt(def, existing))
+                    {
+                        BuildRules.ReplaceDelta(def, existing!, RefundRatio, take, give);
+                        foreach (var (item, count) in take)
+                            if (HaveLeft(item) < count) { state = OpResult.MissingMaterials; stoppedForMaterials = true; break; }
+                        if (state == OpResult.Ok)
+                        {
+                            foreach (var (item, count) in take) remaining![item] = HaveLeft(item) - count;
+                            foreach (var (item, count) in give) remaining![item] = HaveLeft(item) + count;
+                        }
+                    }
+                    else
+                    {
+                        foreach (var input in recipe.Inputs)
+                            if (HaveLeft(input.Item) < input.Count) { state = OpResult.MissingMaterials; stoppedForMaterials = true; break; }
+                        if (state == OpResult.Ok)
+                            foreach (var input in recipe.Inputs) remaining![input.Item] = HaveLeft(input.Item) - input.Count;
+                    }
+                }
                 states.Add((tx, tz, state));
             }
             return true;
+        }
+
+        /// <summary>Net materials required across all Ok tiles of a drag line (free belt re-orients add nothing).</summary>
+        public List<(ItemDef Item, int Count)> LineTakeCosts(RecipeDef recipe, IReadOnlyList<(int Tx, int Tz, OpResult State)> line)
+        {
+            var totals = new List<(ItemDef Item, int Count)>();
+            var take = new List<(ItemDef Item, int Count)>();
+            var give = new List<(ItemDef Item, int Count)>();
+            void Add(ItemDef item, int count)
+            {
+                for (int i = 0; i < totals.Count; i++)
+                    if (totals[i].Item == item) { totals[i] = (item, totals[i].Count + count); return; }
+                totals.Add((item, count));
+            }
+            foreach (var (tx, tz, state) in line)
+            {
+                if (state != OpResult.Ok) continue;
+                var existing = Constructs.At(tx, tz);
+                if (BuildRules.CanReplaceBelt(recipe.Building, existing))
+                {
+                    BuildRules.ReplaceDelta(recipe.Building, existing!, RefundRatio, take, give);
+                    foreach (var (item, count) in take) Add(item, count);
+                }
+                else
+                    foreach (var input in recipe.Inputs) Add(input.Item, input.Count);
+            }
+            return totals;
         }
 
         /// <summary>True if a carrier or a raider this client knows of stands on the tile or reaches onto it.</summary>

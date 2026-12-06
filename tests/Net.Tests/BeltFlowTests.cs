@@ -297,7 +297,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(Layout(sim.Belts), Layout(host.World!.Belts));
             // Never ahead of the server: nothing drawn past a segment's end.
             foreach (var s in host.World.Belts.Segments)
-                Assert.All(s.Items, it => Assert.True(it.Pos <= s.Length + 1e-3f));
+                Assert.All(s.Items, it => Assert.True(it.Pos <= s.LaneLength(it.Lane) + 1e-3f));
             session.Run(3 * 30);
             Assert.Equal(0, host.World.BeltMismatches);
 
@@ -470,6 +470,231 @@ namespace PerformativeMail.Net.Tests
             Assert.True(sim.Belts.SegmentAt(12, 5)!.Items.Count > 0);
             Assert.Equal(Layout(sim.Belts), Layout(host.World!.Belts));
             Assert.Equal(0, host.World.BeltMismatches);
+        }
+
+        [Fact]
+        public void BuildMode_AimingOrDraggingOntoAnExistingBelt_GhostMatchesServer_AndStillAllowsRemoveAndPipette()
+        {
+            var session = new Session();
+            var host = session.Join("host");
+            Assert.NotEqual(0u, host.PressGo());
+            session.Run(10);
+            var truth = session.Truth(host);
+            truth.Move.X = Centre(8);
+            truth.Move.Z = Centre(Row) + 2f;
+            Assert.True(session.Sim.Give(truth.Inventory, ItemStack.OfItem(session.Content.Item("plank"), 4)));
+            Assert.True(session.Sim.Give(truth.Inventory, ItemStack.OfItem(session.Content.Item("iron_ingot"), 4)));
+            Assert.True(session.Sim.Give(truth.Inventory, ItemStack.OfItem(session.Content.Item("log"), 3)));
+            session.Run(10);
+
+            var belt = session.Content.Recipes.Single(r => r.Building.Id == "belt_mk1");
+            var wall = session.Content.Recipes.Single(r => r.Building.Id == "wall_wood");
+            // Lay two East belts at (7, Row) and (8, Row) (2 planks + 2 ingots left) and a wall at (9, Row).
+            Assert.NotEqual(0u, host.PlaceLine(belt, 7, Row, 8, Row, 0));
+            Assert.NotEqual(0u, host.PlaceConstruct(wall, 9, Row, 0));
+            session.Run(10);
+
+            var world = host.World!;
+            var build = new BuildController(host);
+            Assert.True(build.Toggle());
+            build.Select(belt);
+
+            // Rotate ghost to North (3) and aim at both the center and outer margin of the existing belt at (8, Row).
+            for (int r = 0; r < 3; r++) Assert.True(build.Rotate());
+            var box = AimBox.Built(world.Map, world.Constructs.At(8, Row)!);
+            ViewRay.Aim(world.Local, box.X, box.Y, box.Z, out host.Input.YawRadians, out host.Input.PitchRadians);
+            build.Update(Dt, false, false);
+            Assert.Equal((BuildAim.Place, 8, Row, OpResult.Ok), (build.Ghost.Aim, build.Ghost.Tx, build.Ghost.Tz, build.Ghost.State));
+            Assert.Same(world.Constructs.At(8, Row), build.Ghost.Target);
+
+            // Aiming at the outer ground edge of the same belt tile also shows valid placement (never "Something stands there").
+            ViewRay.Aim(world.Local, Centre(8), 0f, Centre(Row) + 0.85f, out host.Input.YawRadians, out host.Input.PitchRadians);
+            build.Update(Dt, false, false);
+            Assert.Equal((BuildAim.Place, 8, Row, OpResult.Ok), (build.Ghost.Aim, build.Ghost.Tx, build.Ghost.Tz, build.Ghost.State));
+
+            // Click LMB: turns (8, Row) to North on both server and client, spending 0 materials.
+            build.Update(Dt, true, false, placeHeld: false);
+            session.Run(10);
+            Assert.Equal(3, session.Sim.Constructs.At(8, Row)!.Rotation);
+            Assert.Equal(3, world.Constructs.At(8, Row)!.Rotation);
+            Assert.Equal(2, BuildRules.Have(world.Hotbar, world.Inventory, session.Content.Item("plank")));
+
+            // Drag north starting ON existing belt (8, Row) to (8, Row - 2): all 3 tiles Ok with only 2 planks!
+            LookAt(host, 8, Row);
+            build.Update(Dt, true, false, placeHeld: true);
+            LookAt(host, 8, Row - 2);
+            build.Update(Dt, false, false, placeHeld: true);
+            Assert.Equal(3, build.Ghost.Line!.Count);
+            Assert.Equal(3, build.Ghost.LineOk);
+            Assert.All(build.Ghost.Line!, t => Assert.Equal(OpResult.Ok, t.State));
+            build.Update(Dt, false, false, placeHeld: false);
+            session.Run(10);
+            Assert.Equal(3, session.Sim.Constructs.At(8, Row)!.Rotation);
+            Assert.Equal(3, session.Sim.Constructs.At(8, Row - 1)!.Rotation);
+            Assert.Equal(3, session.Sim.Constructs.At(8, Row - 2)!.Rotation);
+            Assert.Equal(0, BuildRules.Have(world.Hotbar, world.Inventory, session.Content.Item("plank")));
+
+            // Pipette (Q) still copies an existing belt's rotation even while belt recipe is selected.
+            build.Rotate(); // now East (0)
+            Assert.Equal(0, build.Rotation);
+            LookAt(host, 8, Row - 1);
+            build.Update(Dt, false, false);
+            Assert.True(build.Pipette());
+            Assert.Equal(3, build.Rotation);
+
+            // Holding RMB on an existing belt still removes it.
+            LookAt(host, 7, Row);
+            for (int i = 0; i < 20; i++) build.Update(Dt, false, true);
+            session.Run(10);
+            Assert.Null(session.Sim.Constructs.At(7, Row));
+            Assert.Null(world.Constructs.At(7, Row));
+
+            // A wall tile stays Blocked for belt placement (ghost and server agree).
+            Assert.Equal(OpResult.Blocked, world.PlaceState(belt, 9, Row, 0));
+        }
+
+        [Fact]
+        public void CurvedBeltLine_SyncsIdenticallyBetweenServerAndClient_AndLateJoiner()
+        {
+            var session = new Session(delay: 2);
+            var host = session.Join("host");
+            var sim = session.Sim;
+            Assert.NotEqual(0u, host.StartRun());
+            session.Run(8);
+            var hp = session.Truth(host);
+            sim.Give(hp.Inventory, ItemStack.OfItem(session.Content.Item("plank"), 20));
+            sim.Give(hp.Inventory, ItemStack.OfItem(session.Content.Item("iron_ingot"), 20));
+            var belt = session.Content.Recipes.Single(r => r.Building.Id == "belt_mk1");
+            hp.Move.X = Centre(10);
+            hp.Move.Z = Centre(5);
+            session.Run(6);
+
+            // Build an S-curve with both right and left turns via normal client requests.
+            host.PlaceConstruct(belt, 8, 5, 0);
+            host.PlaceConstruct(belt, 9, 5, 1);
+            host.PlaceConstruct(belt, 9, 6, 0);
+            host.PlaceConstruct(belt, 10, 6, 0);
+            host.PlaceConstruct(belt, 11, 6, 0);
+            session.Run(16);
+
+            Assert.Equal(BeltNetwork.TurnRight, sim.Belts.TurnAt(9, 5));
+            Assert.Equal(BeltNetwork.TurnLeft, sim.Belts.TurnAt(9, 6));
+            Assert.Equal(BeltNetwork.TurnRight, host.World!.Belts.TurnAt(9, 5));
+            Assert.Equal(BeltNetwork.TurnLeft, host.World.Belts.TurnAt(9, 6));
+
+            var seg = sim.Belts.SegmentAt(8, 5)!;
+            var to = sim.Map.Destinations.Single(d => d.Address.Number == 1);
+            uint id = 970000;
+            for (int tick = 0; tick < 120; tick++)
+            {
+                if (tick % 12 == 0) sim.PutOnBelt(seg, TestMail.Letter(session.Content, to.Address, id++, sim.Run.Shift));
+                session.Run(1);
+            }
+            session.Run(180);
+            Assert.Equal(Layout(sim.Belts), Layout(host.World.Belts));
+            Assert.Equal(0, host.World.BeltMismatches);
+
+            var late = session.Join("late");
+            session.Run(12);
+            Assert.Equal(BeltNetwork.TurnRight, late.World!.Belts.TurnAt(9, 5));
+            Assert.Equal(BeltNetwork.TurnLeft, late.World.Belts.TurnAt(9, 6));
+            Assert.Equal(Layout(sim.Belts), Layout(late.World.Belts));
+            Assert.Equal(0, late.World.BeltMismatches);
+        }
+
+        [Fact]
+        public void RestingItemsAtABeltEnd_DoNotVibrate_AcrossFramesAndTicks_OrWhenPaused()
+        {
+            var session = new Session(delay: 1);
+            var host = session.Join("host");
+            var sim = session.Sim;
+            Assert.NotEqual(0u, host.StartRun());
+            session.Run(6);
+            var hp = session.Truth(host);
+            sim.Give(hp.Inventory, ItemStack.OfItem(session.Content.Item("plank"), 30));
+            sim.Give(hp.Inventory, ItemStack.OfItem(session.Content.Item("iron_ingot"), 30));
+            var belt = session.Content.Recipes.Single(r => r.Building.Id == "belt_mk1");
+            hp.Move.X = Centre(10);
+            hp.Move.Z = Centre(5);
+            session.Run(6);
+
+            // Build a dead-end belt with a corner: (8, 5) East -> (9, 5) South -> (9, 6) South -> (9, 7) South.
+            host.PlaceConstruct(belt, 8, 5, 0);
+            host.PlaceConstruct(belt, 9, 5, 1);
+            host.PlaceConstruct(belt, 9, 6, 1);
+            host.PlaceConstruct(belt, 9, 7, 1);
+            session.Run(12);
+
+            var seg = sim.Belts.SegmentAt(8, 5)!;
+            var to = sim.Map.Destinations.Single(d => d.Address.Number == 1);
+            uint id = 980000;
+            // Put 6 letters (both lanes) plus a Cargo behind them so items back up tightly against the open end.
+            for (int k = 0; k < 6; k++)
+            {
+                Assert.True(sim.PutOnBelt(seg, TestMail.Letter(session.Content, to.Address, id++, sim.Run.Shift)));
+                session.Run(10);
+            }
+            // Wait for the letters to clear the head before placing Cargo (Length = 2 m).
+            session.Run(45);
+            var cargoKind = session.Content.MailKind("cargo");
+            var cargo = new MailItem { Id = id++, Kind = cargoKind.Index, Address = to.Address, Value = 10, SpawnShift = 1, DeadlineShift = 2 };
+            Assert.True(sim.PutOnBelt(seg, cargo));
+            // Let everything pack firmly against the dead end on both server and client.
+            session.Run(180);
+
+            var clientWorld = host.World!;
+            var clientSeg = clientWorld.Belts.SegmentAt(8, 5)!;
+            Assert.Equal(7, clientSeg.Items.Count);
+            Assert.Equal(Layout(sim.Belts), Layout(clientWorld.Belts));
+
+            // Capture baseline rendered poses at tickFraction = 0.
+            var baseline = new BeltItemPose[clientSeg.Items.Count];
+            var scratch = new float[clientSeg.Items.Count];
+            var current = new BeltItemPose[clientSeg.Items.Count];
+            Assert.Equal(7, BeltItemRender.ComputePoses(clientWorld, clientSeg, 0f, baseline, scratch));
+
+            // Sweep sub-tick frames (120 FPS = 4 rendered frames per 30 Hz sim tick) across 30 sim ticks:
+            // every resting item (front AND backed-up queue AND cargo) must stay strictly stationary.
+            float[] fractions = { 0f, 0.25f, 0.5f, 0.75f, 0.99f };
+            for (int tick = 0; tick < 30; tick++)
+            {
+                foreach (float frac in fractions)
+                {
+                    int n = BeltItemRender.ComputePoses(clientWorld, clientSeg, frac, current, scratch);
+                    Assert.Equal(baseline.Length, n);
+                    for (int i = 0; i < n; i++)
+                    {
+                        float dx = current[i].X - baseline[i].X;
+                        float dy = current[i].Y - baseline[i].Y;
+                        float dz = current[i].Z - baseline[i].Z;
+                        float drift = System.MathF.Sqrt(dx * dx + dy * dy + dz * dz);
+                        Assert.True(drift <= 1e-5f,
+                            $"item #{i} (id={current[i].MailId}, lane={current[i].Lane}) vibrated {drift:0.0000} m at tick {tick}, frac={frac:0.00} (front {baseline[i].FrontPos:0.0000} -> {current[i].FrontPos:0.0000})");
+                        Assert.Equal(baseline[i].Yaw, current[i].Yaw, 5);
+                    }
+                }
+                session.Run(1);
+            }
+
+            // While paused, even a moving item on a fresh belt must not vibrate across sub-tick fractions!
+            host.PlaceConstruct(belt, 11, 5, 0);
+            host.PlaceConstruct(belt, 12, 5, 0);
+            session.Run(8);
+            var movingSeg = sim.Belts.SegmentAt(11, 5)!;
+            Assert.True(sim.PutOnBelt(movingSeg, TestMail.Letter(session.Content, to.Address, id++, sim.Run.Shift)));
+            session.Run(6);
+            Assert.NotEqual(0u, host.SetPaused(true));
+            session.Run(6);
+            Assert.True(clientWorld.Paused);
+            var clientMoving = clientWorld.Belts.SegmentAt(11, 5)!;
+            Assert.Single(clientMoving.Items);
+            var pausedBase = new BeltItemPose[1];
+            var pausedCur = new BeltItemPose[1];
+            var pausedScratch = new float[1];
+            BeltItemRender.ComputePoses(clientWorld, clientMoving, 0f, pausedBase, pausedScratch);
+            BeltItemRender.ComputePoses(clientWorld, clientMoving, 0.95f, pausedCur, pausedScratch);
+            Assert.Equal(pausedBase[0].X, pausedCur[0].X, 5);
+            Assert.Equal(pausedBase[0].Z, pausedCur[0].Z, 5);
         }
     }
 
