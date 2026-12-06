@@ -37,12 +37,6 @@ namespace PerformativeMail.Sim.Tests
             return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
         }
 
-        private static void RunUntil(SimWorld world, Func<bool> done, int maxSeconds)
-        {
-            for (int i = 0; i < maxSeconds * Tps && !done(); i++) world.Step();
-            Assert.True(done(), $"still in {world.Run.Phase} of shift {world.Run.Shift} after {maxSeconds} s");
-        }
-
         /// <summary>A run in its first Prep.</summary>
         private (SimWorld World, Player Host) InPrep(uint seed = 7)
         {
@@ -101,7 +95,7 @@ namespace PerformativeMail.Sim.Tests
             SimDriver.StepTicks(world, 15);
             var entry = carrier.Hotbar.Entries.Single(e => e.Stack.Kind == StackKind.Mail);
             Assert.Equal(OpResult.Ok, Request(world, carrier, SimRequest.Deliver(0, carrier.Hotbar.Id, entry.EntryId, home.Id)));
-            RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 310);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 310);
         }
 
         /// <summary>The real content with these files in place of its own.</summary>
@@ -329,7 +323,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.Depleted, Swing(world, host, pile, shovel));
 
             IntoPayday(world, host);
-            RunUntil(world, () => world.Run.Phase == RunPhase.Prep && world.Run.Shift == 2, 30);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Prep && world.Run.Shift == 2, 30);
             Assert.False(world.Nodes.Touched(pile));
         }
 
@@ -499,7 +493,7 @@ namespace PerformativeMail.Sim.Tests
 
             IntoPayday(world, host);
             Assert.True(world.Nodes.Depleted(bush));
-            RunUntil(world, () => world.Run.Phase == RunPhase.Prep && world.Run.Shift == 2, 30);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Prep && world.Run.Shift == 2, 30);
 
             Assert.False(world.Nodes.Touched(bush) || world.Nodes.Touched(berries));
             Assert.True(world.Nodes.Depleted(tree));
@@ -515,7 +509,7 @@ namespace PerformativeMail.Sim.Tests
 
             // The run ends on a missed quota; back in the Lobby the town is whole again.
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
-            RunUntil(world, () => world.Run.Phase == RunPhase.Results, 310);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Results, 310);
             Assert.True(world.Nodes.Depleted(tree));
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.ContinueRun(0)));
             Assert.Equal(RunPhase.Lobby, world.Run.Phase);

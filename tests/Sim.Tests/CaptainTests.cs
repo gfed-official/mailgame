@@ -41,17 +41,6 @@ namespace PerformativeMail.Sim.Tests
             return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
         }
 
-        private static void RunUntil(SimWorld world, Func<bool> done, int maxSeconds, Action? each = null)
-        {
-            for (int i = 0; i < maxSeconds * Tps; i++)
-            {
-                if (done()) return;
-                world.Step();
-                each?.Invoke();
-            }
-            Assert.True(done(), $"not done after {maxSeconds} s (phase {world.Run.Phase})");
-        }
-
         /// <summary>A Small Port as far west on the deep quay as it fits, a Motor Boat in its bay, in Prep of the shift.</summary>
         private (SimWorld World, Player Host, Construct Port, Vehicle Boat) Setup(int shift = 3)
         {
@@ -79,8 +68,6 @@ namespace PerformativeMail.Sim.Tests
             Request(world, p, SimRequest.Configure(0, port.Tx, port.Tz, what, output, 0, filter));
 
         private static DestinationDef Dock(SimWorld world) => world.Map.Destinations.Single(d => d.IsDock);
-
-        private static int MailIn(GridContainer c) => c.Entries.Where(e => e.Stack.Kind == StackKind.Mail).Sum(e => e.Stack.Mail.Count);
 
         [Fact]
         public void TheWaterNavmesh_SailsRoundAPier_FindsNoWayOntoLand_AndBerthsByTheDockOnly()
@@ -142,7 +129,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(world.Give(boat.Cargo, ItemStack.OfMail(TestContent.Mail("cargo", dock.Address, _nextMail++, 3))));
             Assert.True(world.Give(boat.Cargo, ItemStack.OfMail(TestContent.Mail("letter", world.Map.Destinations[0].Address, _nextMail++, 3))));
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
-            RunUntil(world, () => world.Run.Phase == RunPhase.Delivery, 5);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Delivery, 5);
             var d = world.DriverAt(port)!;
 
             bool onWater = true;
@@ -152,7 +139,7 @@ namespace PerformativeMail.Sim.Tests
                 int tx = (int)MathF.Floor(boat.X / 2f), tz = (int)MathF.Floor(boat.Z / 2f);
                 onWater &= PlayerMovement.BoatGoes(world.Map, world.Constructs, tx, tz);
             }
-            RunUntil(world, () => d.State == DriverState.Out, 8, Check);
+            SimDriver.RunUntil(world, () => d.State == DriverState.Out, 8, Check);
             Assert.True(boat.NpcDriving);
             Assert.Equal(dock.Id, d.Houses.Single().Id);
             // Under way: 60 % of 9 m/s.
@@ -168,12 +155,12 @@ namespace PerformativeMail.Sim.Tests
 
             world.Events.Clear();
             var delivered = new List<DeliveredEvent>();
-            RunUntil(world, () => d.State == DriverState.Waiting, 60, () => { Check(); delivered.AddRange(world.Events.OfType<DeliveredEvent>()); world.Events.Clear(); });
+            SimDriver.RunUntil(world, () => d.State == DriverState.Waiting, 60, () => { Check(); delivered.AddRange(world.Events.OfType<DeliveredEvent>()); world.Events.Clear(); });
             Assert.True(onWater, "the boat left the water");
             var crate = Assert.Single(delivered);
             Assert.Equal((DeliveryMachine.Captain, dock.Id), (crate.Machine, crate.DestId));
             // The letter rode home; the boat is back in the bay.
-            Assert.Equal(1, MailIn(boat.Cargo));
+            Assert.Equal(1, SimDriver.MailIn(boat.Cargo));
             Assert.Same(boat, world.InBay(port));
             Assert.Equal(1, d.Delivered);
         }
@@ -187,13 +174,13 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.Ok, Configure(world, host, port, SimRequest.ConfigureHire));
             Assert.True(world.Give(boat.Cargo, ItemStack.OfMail(TestContent.Mail("cargo", dock.Address, _nextMail++, 3))));
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
-            RunUntil(world, () => world.Run.Phase == RunPhase.Delivery, 5);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Delivery, 5);
             var d = world.DriverAt(port)!;
-            RunUntil(world, () => d.State == DriverState.Out, 8);
+            SimDriver.RunUntil(world, () => d.State == DriverState.Out, 8);
             SimDriver.StepTicks(world, Tps);
             Assert.True(boat.NpcDriving && world.InBay(port) == null);
             world.Run.PhaseEndTick = world.Tick + 1;
-            RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 2);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 2);
             SimDriver.StepTicks(world, 2);
             Assert.Equal(DriverState.None, d.State);
             Assert.False(boat.NpcDriving);
