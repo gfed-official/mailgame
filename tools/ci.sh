@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # What CI runs (doc 07 §10), in order, on the box and in .github/workflows/ci.yml alike:
-#   content  the validator over content/ (doc 07 §6), and that it still turns broken content away
+#   content  the validator over content/ (doc 07 §6), and that it still turns broken content away; tools/check-progress.sh
 #   test     the Sim and Net unit tests
 #   smoke    tools/smoke.sh: the headless game, two runs, the island bot, the dedicated server (needs Godot)
 # and two stages that only run when named (not part of the default three):
@@ -25,6 +25,7 @@ stages=("$@")
 
 stage_content() {
     echo "== content"
+    tools/check-progress.sh
     tools/validate-content.sh content
     # The validator must also fail: a copy of the content with a recipe for an item nobody defines.
     local broken
