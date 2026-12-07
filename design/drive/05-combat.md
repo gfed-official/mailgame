@@ -75,7 +75,7 @@ Normal material/coin drops are WorldItems with a 2 min (120 s) despawn.
 
 **Perk pickups** drop alongside normal loot on enemy death (never on Wall Breaker self-destruct) and are rolled deterministically on the `perks` RNG stream:
 - Rare weight increases by +5 per shift beyond shift 1; Mega enemies add +35% drop chance and [+0, +15, +25] rarity weights.
-- **First-raid-wave guarantee**: pulse 1 of every shift's raid marks its highest-cost spawned enemy as a guaranteed perk drop when killed.
+- **First-raid-wave guarantee**: pulse 1 of every shift's raid marks the N highest-cost spawned enemies (tie-break: Mega first, then spawn order) as guaranteed perk drops when killed, where `N = present players × perkFirstRaidWaveGuaranteedPerPlayer` (baseline 1 per present player). If pulse 1 spawns fewer than N enemies, the remainder carries over to the next pulse(s) of that raid.
 - **Pity counter**: each kill without a perk drop increments a run-scoped dry-kill counter (reset to 0 on any perk drop). After 6 dry kills, each further kill adds +10% drop chance (100% by the 15th dry kill).
 - **Rank 4 Lucky Drops**: if the host is Postal Rank 4+ (or `--playtest-stamps`), base enemy perk drop chances are multiplied by ×1.25.
 - **Despawn**: perk pickups last 300 s (5 min) and persist through Payday so late-raid drops can be collected before the next shift's Prep clears combat entities.

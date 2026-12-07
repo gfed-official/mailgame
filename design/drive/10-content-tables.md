@@ -225,7 +225,7 @@ Perks drop from defeated enemies as glowing world pickups (replacing the end-of-
 | giant | 25% | 35 / 45 / 20 |  |  
 | tank | 50% | 20 / 45 / 35 |  |
 
-Modifiers (`balance.json`): Mega enemies +35% additive chance (capped at 100%) and [+0, +15, +25] rarity weights; Rare weight +5 per shift beyond shift 1; Postal Rank 4 Lucky Drops ×1.25 base chance; first raid wave (pulse 1) highest-cost enemy guaranteed to drop; pity +10% per dry kill after 6 dry kills (100% by dry kill 15); 300 s despawn (persists through Payday, cleared at next Prep).
+Modifiers (`balance.json`): Mega enemies +35% additive chance (capped at 100%) and [+0, +15, +25] rarity weights; Rare weight +5 per shift beyond shift 1; Postal Rank 4 Lucky Drops ×1.25 base chance; first raid wave (pulse 1) marks the N highest-cost enemies as guaranteed drops (`N = present players × perkFirstRaidWaveGuaranteedPerPlayer`, default 1/player, carrying any remainder to subsequent pulses of that raid if pulse 1 spawns fewer than N enemies); pity +10% per dry kill after 6 dry kills (100% by dry kill 15); 300 s despawn (persists through Payday, cleared at next Prep).
 
 ## 5. Enemies
 

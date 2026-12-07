@@ -300,6 +300,130 @@ namespace PerformativeMail.Sim.Tests
         }
 
         [Fact]
+        public void FirstRaidWave_FourPresentPlayers_MarksFourHighestCostEnemies_AndIgnoresAwayPlayers()
+        {
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = true });
+            var players = new[]
+            {
+                world.AddPlayer("Ada")!,
+                world.AddPlayer("Bob")!,
+                world.AddPlayer("Cy")!,
+                world.AddPlayer("Dana")!,
+            };
+            players[0].Playtest = PlaytestFlags.RaidNow | PlaytestFlags.NoQuota;
+            players[0].PlaytestShift = 2;
+            Submit(world, players[0], SimRequest.StartRun(0));
+            foreach (var p in players) Submit(world, p, SimRequest.SetReady(0, true));
+            Assert.Equal(2, world.Run.Shift);
+            Assert.Equal(RunPhase.Delivery, world.Run.Phase);
+
+            // Wait for pulse 0 to spawn its enemies (4-player shift 2 budget = 246 -> pulse 0 spawns >= 4 enemies).
+            for (int t = 0; t < Tps * 15 && world.Enemies.Count == 0; t++) world.Step();
+            Assert.True(world.Enemies.Count >= 4, $"expected >= 4 enemies in 4-player pulse 0, got {world.Enemies.Count}");
+
+            var marked = world.Enemies.Where(e => e.GuaranteedPerkDrop).ToList();
+            var unmarked = world.Enemies.Where(e => !e.GuaranteedPerkDrop).ToList();
+            Assert.Equal(4, marked.Count);
+            if (unmarked.Count > 0)
+            {
+                int minMarkedCost = marked.Min(e => e.Def.Cost);
+                int maxUnmarkedCost = unmarked.Max(e => e.Def.Cost);
+                Assert.True(minMarkedCost >= maxUnmarkedCost,
+                    $"marked costs [{string.Join(",", marked.Select(e => e.Def.Cost))}] must be the 4 highest (max unmarked {maxUnmarkedCost})");
+            }
+
+            // Park players away from drops and kill all 4 marked enemies -> 4 guaranteed perk drops immediately.
+            foreach (var p in players) SimDriver.Teleport(p, 6f, 28f);
+            foreach (var e in marked) world.DamageEnemy(e, 99999f, players[0]);
+            Assert.Equal(4, world.PerkDrops.Count);
+
+            // Pulse 1 must mark 0 additional guaranteed enemies once all 4 were assigned in pulse 0.
+            for (int t = 0; t < Tps * 25 && world.RaidPulsesSpawned < 2; t++) world.Step();
+            Assert.Equal(2, world.RaidPulsesSpawned);
+            Assert.DoesNotContain(world.Enemies, e => e.GuaranteedPerkDrop);
+
+            // Verify Away players are NOT counted toward present players (4 joined, 1 Away -> 3 guaranteed).
+            var wAway = new SimWorld(Db, new SimSettings { Seed = 7, Raids = true });
+            var pA = wAway.AddPlayer("Ada")!;
+            var pB = wAway.AddPlayer("Bob")!;
+            var pC = wAway.AddPlayer("Cy")!;
+            var pD = wAway.AddPlayer("Dana")!;
+            pA.Playtest = PlaytestFlags.RaidNow | PlaytestFlags.NoQuota;
+            pA.PlaytestShift = 2;
+            Submit(wAway, pA, SimRequest.StartRun(0));
+            foreach (var p in new[] { pA, pB, pC, pD }) Submit(wAway, p, SimRequest.SetReady(0, true));
+            Assert.True(wAway.Disconnect(pD.Id));
+            Assert.Equal(3, wAway.PresentCount);
+            for (int t = 0; t < Tps * 15 && wAway.Enemies.Count == 0; t++) wAway.Step();
+            Assert.Equal(3, wAway.Enemies.Count(e => e.GuaranteedPerkDrop));
+        }
+
+        [Fact]
+        public void FirstRaidWave_SmallPulse1_CarriesRemainderToSubsequentPulsesDeterministically()
+        {
+            // Small shift 2 baseBudget (35) for 4 present players -> waveBudget = 35 * 2.05 = 71.75,
+            // ~11.96 budget/pulse -> pulse 0 spawns only 1-2 enemies (< 4), so the remainder carries
+            // over deterministically to pulse 1, pulse 2, ... until all 4 guarantees are placed.
+            var src = SourceWithBalanceAndPerks();
+            src.Files["waves/waves.json"] = src.Files["waves/waves.json"].Replace(
+                "\"baseBudget\": [0, 120, 150, 250, 360]",
+                "\"baseBudget\": [0, 35, 150, 250, 360]");
+            var smallWaveDb = ContentDb.Load(src);
+
+            List<(int Pulse, uint Id, int Cost)> RunCarryCheck()
+            {
+                var world = new SimWorld(smallWaveDb, new SimSettings { Seed = 13, Raids = true });
+                var players = new[]
+                {
+                    world.AddPlayer("Ada")!,
+                    world.AddPlayer("Bob")!,
+                    world.AddPlayer("Cy")!,
+                    world.AddPlayer("Dana")!,
+                };
+                players[0].Playtest = PlaytestFlags.RaidNow | PlaytestFlags.NoQuota;
+                players[0].PlaytestShift = 2;
+                Submit(world, players[0], SimRequest.StartRun(0));
+                foreach (var p in players) Submit(world, p, SimRequest.SetReady(0, true));
+                foreach (var p in players) SimDriver.Teleport(p, 6f, 28f);
+
+                var seenIds = new HashSet<uint>();
+                var markedLog = new List<(int Pulse, uint Id, int Cost)>();
+                int pulse0Total = 0, pulse0Marked = 0;
+
+                for (int t = 0; t < Tps * 120 && world.RaidPulsesSpawned < 6; t++)
+                {
+                    int prevPulses = world.RaidPulsesSpawned;
+                    world.Step();
+                    if (world.RaidPulsesSpawned > prevPulses)
+                    {
+                        int pulseIndex = world.RaidPulsesSpawned - 1;
+                        var newEnemies = world.Enemies.Where(e => seenIds.Add(e.Id.Value)).ToList();
+                        var newMarked = newEnemies.Where(e => e.GuaranteedPerkDrop).ToList();
+                        if (pulseIndex == 0)
+                        {
+                            pulse0Total = newEnemies.Count;
+                            pulse0Marked = newMarked.Count;
+                        }
+                        foreach (var m in newMarked) markedLog.Add((pulseIndex, m.Id.Value, m.Def.Cost));
+                        // Clear spawned enemies so later pulses are never blocked by MaxAlive.
+                        foreach (var e in newEnemies) world.DamageEnemy(e, 99999f, players[0]);
+                    }
+                }
+
+                // Pulse 0 had fewer than 4 enemies, so every enemy in pulse 0 was marked and remainder carried over.
+                Assert.InRange(pulse0Total, 1, 3);
+                Assert.Equal(pulse0Total, pulse0Marked);
+                Assert.Equal(4, markedLog.Count);
+                Assert.True(markedLog.Any(x => x.Pulse >= 1), "remainder did not carry over to pulse 2+");
+                return markedLog;
+            }
+
+            var runA = RunCarryCheck();
+            var runB = RunCarryCheck();
+            Assert.Equal(runA, runB);
+        }
+
+        [Fact]
         public void PersonalPerkCap_BlocksCappedPlayerAndLeavesDropForUncappedTeammate()
         {
             var world = NewDeliveryWorld(seed: 19, raids: false);

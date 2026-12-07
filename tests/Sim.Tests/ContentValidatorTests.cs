@@ -219,7 +219,7 @@ namespace PerformativeMail.Sim.Tests
                 .Replace("\"perkDropDespawnSeconds\": 300", "\"perkDropDespawnSeconds\": 0")
                 .Replace("\"perkPityStartKills\": 6", "\"perkPityStartKills\": 0")
                 .Replace("\"perkPityStepChance\": 0.10", "\"perkPityStepChance\": 1.5")
-                .Replace("\"perkFirstRaidWaveGuaranteed\": 1", "\"perkFirstRaidWaveGuaranteed\": 2")
+                .Replace("\"perkFirstRaidWaveGuaranteedPerPlayer\": 1", "\"perkFirstRaidWaveGuaranteedPerPlayer\": -1")
                 .Replace("\"megaPerkRarityBonus\": [0, 15, 25]", "\"megaPerkRarityBonus\": [0, -5, 25]")
                 .Replace("\"perkLuckBonus\": 0.25", "\"perkLuckBonus\": -0.1"));
 
@@ -231,7 +231,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Contains("'perkDropDespawnSeconds' must be > 0", err);
             Assert.Contains("'perkPityStartKills' must be >= 1", err);
             Assert.Contains("'perkPityStepChance' must be in 0..1", err);
-            Assert.Contains("'perkFirstRaidWaveGuaranteed' must be 0 or 1", err);
+            Assert.Contains("'perkFirstRaidWaveGuaranteedPerPlayer' must be >= 0", err);
             Assert.Contains("'megaPerkRarityBonus' must be 3 non-negative numbers [common, uncommon, rare]", err);
             Assert.Contains("'perkLuckBonus' must be >= 0", err);
         }

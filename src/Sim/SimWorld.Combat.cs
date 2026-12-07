@@ -32,8 +32,7 @@ namespace PerformativeMail.Sim
             public readonly uint PerkDropDespawnTicks;
             public readonly int PerkRareWeightPerShift, MegaPerkChanceBonusPermille;
             public readonly int[] MegaPerkRarityBonus;
-            public readonly int PerkPityStartKills, PerkPityStepPermille, PerkLuckRank, PerkLuckBonusPermille;
-            public readonly bool PerkFirstRaidWaveGuaranteed;
+            public readonly int PerkPityStartKills, PerkPityStepPermille, PerkFirstRaidWaveGuaranteedPerPlayer, PerkLuckRank, PerkLuckBonusPermille;
             public readonly float FleeSpeedMult, LootPickupRange;
             public readonly uint ProtectionTicks, ProvokedTicks;
             public readonly float RaidStandoff, LeashMult, WaitDistance, YardRadius;
@@ -73,7 +72,7 @@ namespace PerformativeMail.Sim
                 };
                 PerkPityStartKills = Math.Max(1, b.GetInt("perkPityStartKills"));
                 PerkPityStepPermille = Math.Clamp((int)Math.Round(b.GetDouble("perkPityStepChance") * 1000.0), 0, 1000);
-                PerkFirstRaidWaveGuaranteed = b.GetInt("perkFirstRaidWaveGuaranteed") != 0;
+                PerkFirstRaidWaveGuaranteedPerPlayer = Math.Max(0, b.GetInt("perkFirstRaidWaveGuaranteedPerPlayer"));
                 PerkLuckRank = Math.Max(1, b.GetInt("perkLuckRank"));
                 PerkLuckBonusPermille = Math.Max(0, (int)Math.Round(b.GetDouble("perkLuckBonus") * 1000.0));
                 BagDespawnTicks = SimConstants.SecondsToTicks(b.GetDouble("deathBagDespawnSeconds"));
@@ -111,6 +110,9 @@ namespace PerformativeMail.Sim
         private readonly List<Shot> _shots = new List<Shot>();
         private readonly TilePathfinder.Scratch _navScratch = new TilePathfinder.Scratch();
         private readonly List<KeyValuePair<EnemyDef, int>> _affordable = new List<KeyValuePair<EnemyDef, int>>();
+        private readonly List<Enemy> _pulseSpawned = new List<Enemy>();
+        private int _raidPerkGuaranteesLeft;
+        private bool _shiftRaidGuaranteeGiven;
         private RngStream _waveRng = null!;
         private RngStream _lootRng = null!;
 
@@ -1086,6 +1088,11 @@ namespace PerformativeMail.Sim
                 _raidBudget = WaveBudget(waves, _raidShift, Run.PlayerCount, Economy.Complaint);
                 _raidCarry = 0;
                 _raidPulse = 0;
+                if (!_shiftRaidGuaranteeGiven)
+                {
+                    _shiftRaidGuaranteeGiven = true;
+                    _raidPerkGuaranteesLeft = Math.Max(0, PresentCount) * _combat.PerkFirstRaidWaveGuaranteedPerPlayer;
+                }
                 PlanRaid(waves);
                 SetRaid(RaidState.Active, _earlyRaidEndTick != 0 ? _earlyRaidEndTick : Run.PhaseEndTick);
             }
@@ -1147,7 +1154,7 @@ namespace PerformativeMail.Sim
             int lead = 0;
             // Doc 10 §6 Sea Fog: no Balloon finds its way in while it lies.
             bool fog = LiveRuleOn(RunEventRule.SeaFog);
-            Enemy? firstWaveHero = null;
+            _pulseSpawned.Clear();
             while (_enemies.Count < waves.MaxAlive)
             {
                 EnemyDef def;
@@ -1188,15 +1195,28 @@ namespace PerformativeMail.Sim
                 var spawned = SpawnEnemy(def, x, z, mega);
                 if (spawned == null) break;
                 spawned.Edge = edge.Index;
-                if (pulse == 0 && (firstWaveHero == null || def.Cost > firstWaveHero.Def.Cost)) firstWaveHero = spawned;
+                _pulseSpawned.Add(spawned);
                 if (mega) Events.Add(new MegaSightedEvent { Enemy = spawned.Id, Kind = def.Index, Edge = (sbyte)edge.Index });
                 if (led) { lead++; continue; }
                 _raidSpawnedOf[def] = _raidSpawnedOf.TryGetValue(def, out int before) ? before + 1 : 1;
                 budget -= def.Cost;
             }
-            // Bad-luck protection (doc 05 §2.2): the first raid wave's highest-cost enemy guarantees a perk drop when killed.
-            if (pulse == 0 && _combat.PerkFirstRaidWaveGuaranteed && firstWaveHero != null)
-                firstWaveHero.GuaranteedPerkDrop = true;
+            // Bad-luck protection (doc 01 §2.5, doc 05 §2.2): mark the N highest-cost enemies of pulse 1
+            // (N = present players × perkFirstRaidWaveGuaranteedPerPlayer), carrying any unspent remainder to
+            // subsequent pulses of the same raid when a pulse spawns fewer than N enemies.
+            if (_raidPerkGuaranteesLeft > 0 && _pulseSpawned.Count > 0)
+            {
+                _pulseSpawned.Sort((a, b) =>
+                {
+                    int cost = b.Def.Cost.CompareTo(a.Def.Cost);
+                    if (cost != 0) return cost;
+                    int mega = b.Mega.CompareTo(a.Mega);
+                    return mega != 0 ? mega : a.Id.Value.CompareTo(b.Id.Value);
+                });
+                int mark = Math.Min(_raidPerkGuaranteesLeft, _pulseSpawned.Count);
+                for (int i = 0; i < mark; i++) _pulseSpawned[i].GuaranteedPerkDrop = true;
+                _raidPerkGuaranteesLeft -= mark;
+            }
             // A lead that found the field full comes with the next pulse.
             if (leads != null && lead < leads.Count && pulse + 1 < _raidLeads.Count)
                 _raidLeads[pulse + 1].InsertRange(0, leads.GetRange(lead, leads.Count - lead));
@@ -1217,6 +1237,7 @@ namespace PerformativeMail.Sim
         {
             _raidWarnTick = _raidStartTick = 0;
             _raidAtStart = false;
+            _raidPerkGuaranteesLeft = 0;
             _shots.Clear();
             if (_enemies.Count == 0 && Raid == RaidState.None) return;
             _fleeEndTick = Tick + _combat.FleeTicks;
@@ -1248,6 +1269,8 @@ namespace PerformativeMail.Sim
             ReturnAllBags();
             _raidWarnTick = _raidStartTick = _fleeEndTick = 0;
             _raidAtStart = false;
+            _raidPerkGuaranteesLeft = 0;
+            _shiftRaidGuaranteeGiven = false;
             _earlyRaidEndTick = 0;
             _lateRaidDue = false;
             SetRaid(RaidState.None, 0);

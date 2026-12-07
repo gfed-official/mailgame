@@ -183,9 +183,10 @@ Constructs always run at full rated speed. There are no wattage, brownout, or ge
 | Mega HP / dmg / scale / speed | ×2.5 / ×1.5 / ×1.4 / ×0.9 |  
 | Warning | 15 s (+20 s with Early Warning, +15 s per Alarm Post in range, max 45 s) |  
 | Perk drop despawn | 300 s (persists through Payday, cleared at next Prep) |  
-| Perk pity / wave guarantee | Pulse 1 highest-cost enemy guaranteed; +10%/kill after 6 dry kills (100% at 15) |  
+| Perk pity / wave guarantee | Pulse 1 marks top `N = present players × perkFirstRaidWaveGuaranteedPerPlayer` (1/player) highest-cost enemies (remainder carries to later pulses of that raid); +10%/kill after 6 dry kills (100% at 15) |  
 | Mega perk drop bonus | +35% chance, [+0, +15, +25] rarity weights; Rare +5/shift beyond shift 1 |  
-| Expected perks per shift (team) | Shift 1: 0 (no raid); Shift 2: ~1.5; Shift 3: ~1.8–2.2; Shifts 4–5: ~2.5–4 |
+| Expected perks per shift (1 player) | Shift 1: 0 (no raid); Shift 2: ~1.5–2; Shift 3: ~2–2.5; Shifts 4–5: ~2.5–4.5 |  
+| Expected perks per shift (4 players) | Shift 1: 0 (no raid); Shift 2: ~5.5–6; Shift 3: ~6–7; Shifts 4–5: ~7.5–10 |
 
 ### 10.1 Sanity checks
 

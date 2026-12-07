@@ -4210,8 +4210,11 @@ smoke drivers, and tests).
   | Shift Rare scaling (`perkRareWeightPerShift`) | — | +5 Rare / shift > 1 | Applied before integer weight draw |
 
 - **Bad-luck protection & despawn** (`content/balance.json`):
-  - **First-raid-wave guarantee** (`perkFirstRaidWaveGuaranteed: 1`): Pulse 1 of each shift's raid marks its
-    highest-cost enemy (`GuaranteedPerkDrop = true`) so killing it always drops a perk (fleeing unkilled grants none).
+  - **First-raid-wave guarantee** (`perkFirstRaidWaveGuaranteedPerPlayer: 1`): Pulse 1 of each shift's raid marks
+    the `N = present players × perkFirstRaidWaveGuaranteedPerPlayer` highest-cost enemies (`GuaranteedPerkDrop = true`,
+    tie-break: Mega first, then spawn order) so multiplayer matches the old Draft's per-player cadence (1 player → 1,
+    4 players → 4). If pulse 1 spawns fewer than N enemies, the remainder carries over to subsequent pulses of that
+    same raid (fleeing unkilled grants none).
   - **Per-kill pity** (`perkPityStartKills: 6`, `perkPityStepChance: 0.10`): Consecutive non-dropping kills increment
     `PerkDryKills`; starting at dry kill 6, each dry kill adds +10% (100 permille) to the next drop roll (100% by
     dry kill 15) and resets to 0 on any drop. All chance and rarity math uses integer permille arithmetic on the
@@ -4258,12 +4261,12 @@ smoke drivers, and tests).
   - Content: `content/balance.json`, `content/enemies/enemies.json`
   - Sim & Server: `src/Sim/{SimWorld,SimWorld.Combat,SimWorld.Kits,SimWorld.Perks,SimWorld.Playtest,SimWorld.PostOffice,SimWorld.Requests,SimWorld.Run,SimRequest,SimEvents}.cs`, `src/Sim/Combat/Enemy.cs`, `src/Sim/Content/{ContentDb,Defs}.cs`, `src/Sim/Inventory/InventoryOps.cs`, `src/Sim/Net/{EventCodec,Messages}.cs`, `src/Sim/Players/Player.cs`, `src/Sim/Run/RunState.cs`, `src/Server/ServerRuntime.cs`
   - Client & App: `src/Client/{ClientRuntime,ClientWorld,EventFeed,HudText,MouseCapture,PerkToast}.cs`, `src/Client/Bot/DeliveryBot.cs`, `src/Client/Meta/{MetaProfile,RankUnlocks}.cs`, `src/Client/Menu/PauseMenuController.cs`, `src/Client/Presentation/{CombatEffects,Palette}.cs`, `src/Client/UI/Hud.cs` (deleted `DraftPanel.cs`), `src/Client/Input/PlayerInputController.cs`, `src/App/{Boot,GameScreen,PerkDropShotDriver,SmokeDriver,SmokeDriver.Bag,SmokeDriver.PerkDrop,SmokeDriver.Playtest}.cs` (deleted `SmokeDriver.Draft.cs`), `tools/smoke.sh`
-  - Tests: added `tests/Sim.Tests/PerkDropTests.cs` (12 tests) and `tests/Net.Tests/PerkDropFlowTests.cs` (2 tests), added legacy save migration test in `tests/Net.Tests/ProfileTests.cs` and validator test in `tests/Sim.Tests/ContentValidatorTests.cs`, deleted `tests/Sim.Tests/DraftTests.cs` and `tests/Net.Tests/DraftFlowTests.cs`, updated `WireGoldenTests.cs`, `CodecTests.cs`, `ReplayTests.cs`, `PlaytestFlowTests.cs`, and `SimSettings` across test files.
+  - Tests: added `tests/Sim.Tests/PerkDropTests.cs` (14 tests) and `tests/Net.Tests/PerkDropFlowTests.cs` (2 tests), added legacy save migration test in `tests/Net.Tests/ProfileTests.cs` and validator test in `tests/Sim.Tests/ContentValidatorTests.cs`, deleted `tests/Sim.Tests/DraftTests.cs` and `tests/Net.Tests/DraftFlowTests.cs`, updated `WireGoldenTests.cs`, `CodecTests.cs`, `ReplayTests.cs`, `PlaytestFlowTests.cs`, and `SimSettings` across test files.
 - **Verification**:
   - `PerformativeMail.sln`: builds with **0 warnings, 0 errors**.
-  - `PerformativeMail.Sim.Tests`: **755 / 755** passed.
+  - `PerformativeMail.Sim.Tests`: **757 / 757** passed.
   - `PerformativeMail.Net.Tests`: **383 / 383** passed.
-  - `ContentValidator`: `content OK` (`content hash 61218c90`).
+  - `ContentValidator`: `content OK` (`content hash d3a4b628`).
   - **Skipped on this host**: Godot runtime (`tools/smoke.sh`, `--perk-drop-shot`) left for the planner.
 
 ## How to build and check
@@ -6282,15 +6285,18 @@ See "Commands" at the bottom (filled in as the tooling lands).
     present player if all are down when a turret/spike gets a kill).
 
 214. **Bad-luck protection and perk pickup despawn.** Two complementary rules in `content/balance.json` keep expected
-    yield near the old Draft pace (~1.5 perks on shift 2, ~1.8–2.2 on shift 3, ~2.5–4 on shifts 4–5):
-    (a) **First-raid-wave guarantee** (`perkFirstRaidWaveGuaranteed: 1`): when pulse 1 of a shift's raid finishes
-    spawning, its highest-cost enemy (first spawned on a tie) is marked `GuaranteedPerkDrop = true` and always drops a
-    perk if killed (fleeing unkilled grants nothing); (b) **Per-kill pity** (`perkPityStartKills: 6`,
-    `perkPityStepChance: 0.10`): a run-scoped dry-kill counter increments on every non-dropping enemy kill and resets to
-    0 whenever any perk drops; from the 6th dry kill onward, each dry kill adds +10% (100 permille) to the next drop
-    roll, reaching 100% by the 15th dry kill. Perk pickups last `perkDropDespawnSeconds: 300` (5 min, vs 120 s for
-    normal loot) and remain on the ground through Payday so late-raid drops can be grabbed before the next Prep's
-    `ClearCombat()` sweeps them.
+    yield near or above the old Draft's per-player cadence (1 player: ~1.5–2 on shift 2, ~2–2.5 on shift 3, ~2.5–4.5
+    on shifts 4–5; 4 players: ~5.5–6 on shift 2, ~6–7 on shift 3, ~7.5–10 on shifts 4–5):
+    (a) **First-raid-wave guarantee** (`perkFirstRaidWaveGuaranteedPerPlayer: 1`): when a shift's first raid begins,
+    it budgets `N = present players × perkFirstRaidWaveGuaranteedPerPlayer` guaranteed drops (excluding `Away` players);
+    pulse 1 marks its `min(N, spawned)` highest-cost enemies (deterministic tie-break: Mega desc, then `EntityId` asc)
+    with `GuaranteedPerkDrop = true`, and if pulse 1 spawns fewer than N enemies the unspent remainder carries over to
+    pulse 2+ of that same raid (cleared on `EndRaid()` / `ClearCombat()`; fleeing unkilled grants nothing);
+    (b) **Per-kill pity** (`perkPityStartKills: 6`, `perkPityStepChance: 0.10`): a run-scoped dry-kill counter
+    increments on every non-dropping enemy kill and resets to 0 whenever any perk drops; from the 6th dry kill onward,
+    each dry kill adds +10% (100 permille) to the next drop roll, reaching 100% by the 15th dry kill. Perk pickups
+    last `perkDropDespawnSeconds: 300` (5 min, vs 120 s for normal loot) and remain on the ground through Payday so
+    late-raid drops can be grabbed before the next Prep's `ClearCombat()` sweeps them.
 
 215. **Walk-over pickup, strict 5-personal-perk cap, and team perks.** Perk drops use the existing walk-over model
     (`lootPickupRange` 2.5 m after `LootSettleTicks` 15 ticks / 0.5 s), scanning living present players in range

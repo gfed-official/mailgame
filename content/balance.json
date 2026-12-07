@@ -12,7 +12,7 @@
   "megaPerkRarityBonus": [0, 15, 25],
   "perkPityStartKills": 6,
   "perkPityStepChance": 0.10,
-  "perkFirstRaidWaveGuaranteed": 1,
+  "perkFirstRaidWaveGuaranteedPerPlayer": 1,
   "perkLuckRank": 4,
   "perkLuckBonus": 0.25,
   "largeIslandRank": 3,

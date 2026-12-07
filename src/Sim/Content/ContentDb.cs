@@ -524,10 +524,10 @@ namespace PerformativeMail.Sim.Content
                     double step = db.Balance.GetDouble("perkPityStepChance");
                     if (step < 0 || step > 1) ctx.Error("'perkPityStepChance' must be in 0..1");
                 }
-                if (db.Balance.Has("perkFirstRaidWaveGuaranteed"))
+                if (db.Balance.Has("perkFirstRaidWaveGuaranteedPerPlayer"))
                 {
-                    int g = db.Balance.GetInt("perkFirstRaidWaveGuaranteed");
-                    if (g != 0 && g != 1) ctx.Error("'perkFirstRaidWaveGuaranteed' must be 0 or 1");
+                    int g = db.Balance.GetInt("perkFirstRaidWaveGuaranteedPerPlayer");
+                    if (g < 0) ctx.Error("'perkFirstRaidWaveGuaranteedPerPlayer' must be >= 0");
                 }
                 if (db.Balance.Has("perkLuckRank") && db.Balance.GetInt("perkLuckRank") < 1)
                     ctx.Error("'perkLuckRank' must be >= 1");
@@ -1657,7 +1657,7 @@ namespace PerformativeMail.Sim.Content
             "enemyWindupSeconds", "enemyFleeSeconds", "enemyFleeSpeedMult", "lootDespawnSeconds", "lootPickupRange",
             "deathBagDespawnSeconds", "respawnProtectionSeconds", "respawnYardMetres", "raidStandoffMetres", "enemyLeashMult", "enemyProvokedSeconds",
             "maxAttackersPerCarrier", "attackerWaitMetres", "disconnectGraceSeconds",
-            "generatingSeconds", "perkDropDespawnSeconds", "perkRareWeightPerShift", "megaPerkChanceBonus", "megaPerkRarityBonus", "perkPityStartKills", "perkPityStepChance", "perkFirstRaidWaveGuaranteed", "perkLuckRank", "perkLuckBonus", "personalPerkCap", "priorityMailChance", "priorityValueMult", "priorityMailSeconds", "doubleRaidSeconds", "doubleRaidWarnSeconds", "stampTierRanks", "practiceSeed", "practiceShifts", "largeIslandRank",
+            "generatingSeconds", "perkDropDespawnSeconds", "perkRareWeightPerShift", "megaPerkChanceBonus", "megaPerkRarityBonus", "perkPityStartKills", "perkPityStepChance", "perkFirstRaidWaveGuaranteedPerPlayer", "perkLuckRank", "perkLuckBonus", "personalPerkCap", "priorityMailChance", "priorityValueMult", "priorityMailSeconds", "doubleRaidSeconds", "doubleRaidWarnSeconds", "stampTierRanks", "practiceSeed", "practiceShifts", "largeIslandRank",
             "shopSpecialSlots", "shopSpecialDiscount", "shopRange", "serverShopRange", "harvestSwingSeconds",
             "buildRange", "serverBuildRange", "deconstructHoldSeconds", "deconstructRefundPrep", "deconstructRefundDelivery",
             "beltPushMultiplier", "beltPushSeconds", "pipeSpeed", "pipeSpacing", "pipeOutletRate", "pipeOutletCapacity",
