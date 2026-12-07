@@ -152,7 +152,7 @@ namespace PerformativeMail.Sim.Tests
         {
             // The tools came with harvesting (HarvestTests); they are never a special, so the roll is as it was; so is the Repair Hammer (RepairTests).
             // So did the Fortify blueprint with building (FortifyTests), the Shovel with the beach and the Bike (VehicleTests).
-            Assert.Equal(new[] { "bandage_x3", "plank_x20", "rope_x10", "glass_x10", "iron_ingot_x10", "oil_can_x3", "first_aid_kit", "axe", "pickaxe", "shovel", "repair_hammer", "slingshot", "bike", "bp_defense", "bp_fast_belts", "bp_sorting", "bp_truck", "mail_truck", "bp_rowboat", "rowboat", "bp_motorboat", "motorboat", "bp_oil", "bp_pipes", "bp_turret", "forecast", "po_repair", "backpack" },
+            Assert.Equal(new[] { "bandage_x3", "plank_x20", "rope_x10", "glass_x10", "iron_ingot_x10", "starter_belt_pack", "oil_can_x3", "first_aid_kit", "axe", "pickaxe", "shovel", "repair_hammer", "slingshot", "bike", "bp_defense", "bp_fast_belts", "bp_sorting", "bp_truck", "mail_truck", "bp_rowboat", "rowboat", "bp_motorboat", "motorboat", "bp_oil", "bp_pipes", "bp_turret", "forecast", "po_repair", "backpack" },
                 Db.ShopItems.Select(s => s.Id).ToArray());
             for (int i = 0; i < Db.ShopItems.Count; i++) Assert.Equal(i, Db.ShopItems[i].Index);
 
@@ -189,7 +189,7 @@ namespace PerformativeMail.Sim.Tests
 
             // Nothing the counter sells is worth more when it is sold straight back.
             foreach (var entry in Db.ShopItems)
-                if (entry.Item != null) Assert.True(ShopRules.Price(entry, entry.Special, discount) >= ShopRules.SaleValue(entry.Item, entry.Count), entry.Id);
+                if (entry.Items.Count > 0) Assert.True(ShopRules.Price(entry, entry.Special, discount) >= ShopRules.SaleValue(entry.Items), entry.Id);
         }
 
         [Fact]
@@ -722,6 +722,149 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(0f, host.HealPool);
             Assert.Equal(OpResult.Dead, Request(world, host, SimRequest.Use(0, host.Hotbar.Id, berries)));
             Assert.Equal(OpResult.Dead, Request(world, host, SimRequest.Buy(0, 0)));
+        }
+
+        // --- multi-stack packs & Starter Belt Pack (Evan 2026-12-06, design choice 214) ---------
+
+        [Fact]
+        public void StarterBeltPack_IsShiftOneFixedSpecialAt250_CheaperThanBundleUnitRates_AndBuildsEightBelts()
+        {
+            var pack = Db.ShopItem("starter_belt_pack");
+            Assert.Equal((ShopKind.Item, "Starter Belt Pack", 250, 1, false, false, false, true),
+                (pack.Kind, pack.Name, pack.Price, pack.FromShift, pack.Rotating, pack.KitOnly, pack.OncePerRun, pack.Special));
+            Assert.Contains("material", pack.Tags);
+            Assert.Contains("special", pack.Tags);
+            Assert.Null(pack.Item);
+            Assert.Equal(0, pack.Count);
+            Assert.Equal(new[] { ("plank", 8), ("iron_ingot", 8) }, pack.Items.Select(g => (g.Item.Id, g.Count)));
+            Assert.Contains("8 Planks", pack.Description);
+            Assert.Contains("8 Iron Ingots", pack.Description);
+            Assert.Contains("8 Conveyor Belts", pack.Description);
+
+            // Bundle prices are unchanged, and the 250c pack beats both the 336c unit-equivalent rate and the 490c two-bundle outlay.
+            var plankBundle = Db.ShopItem("plank_x20");
+            var ingotBundle = Db.ShopItem("iron_ingot_x10");
+            Assert.Equal((140, 20), (plankBundle.Price, plankBundle.Count));
+            Assert.Equal((350, 10), (ingotBundle.Price, ingotBundle.Count));
+            int unitEquiv = (plankBundle.Price * 8) / plankBundle.Count + (ingotBundle.Price * 8) / ingotBundle.Count;
+            Assert.Equal(336, unitEquiv);
+            Assert.Equal(490, plankBundle.Price + ingotBundle.Price);
+            Assert.True(pack.Price < unitEquiv);
+
+            // Buy in Prep 1 (regular price 250c): deducts 250c and grants 8 planks + 8 iron ingots.
+            var (world, host) = AtTheCounter(SeedWhere("starter_belt_pack", special: false), wallet: 500);
+            Assert.Equal(250, world.ShopPrice(pack));
+            Assert.Equal(OpResult.Ok, Buy(world, host, "starter_belt_pack"));
+            Assert.Equal(250, world.Economy.Wallet);
+            Assert.Equal((8, 8), (Count(host.Inventory, "plank"), Count(host.Inventory, "iron_ingot")));
+            Assert.Equal((0, 0), (Count(host.Hotbar, "plank"), Count(host.Hotbar, "iron_ingot")));
+            var bought = world.Events.OfType<ShopBoughtEvent>().Single();
+            Assert.Equal((host.Id, pack.Index, (ushort)250), (bought.Player, bought.Item, bought.Price));
+
+            // Those 8+8 materials build exactly 8 belt_mk1 tiles and leave 0 behind.
+            var belt = Db.Building("belt_mk1");
+            int placed = 0;
+            for (int tx = 2; tx < world.Map.Cols - 2 && placed < 9; tx++)
+            {
+                int tz = 12;
+                if (BuildRules.CheckPlacement(world.Map, world.Constructs, belt, tx, tz, 0) != OpResult.Ok) continue;
+                SimDriver.Teleport(host, BuildRules.TileCentre(tx), BuildRules.TileCentre(tz));
+                SimDriver.StepTicks(world, 2);
+                var result = Request(world, host, SimRequest.PlaceConstruct(0, belt.Index, tx, tz, 0));
+                if (placed < 8) Assert.Equal(OpResult.Ok, result);
+                else Assert.Equal(OpResult.MissingMaterials, result);
+                placed++;
+            }
+            Assert.Equal(9, placed);
+            Assert.Equal(8, world.Constructs.All.Count(c => c.Def == belt));
+            Assert.Equal((0, 0), (Count(host.Inventory, "plank"), Count(host.Inventory, "iron_ingot")));
+
+            // Repeat purchase at Payday (not oncePerRun): deducts 250c and grants another 8+8.
+            IntoPayday(world, host);
+            int beforePaydayBuy = world.Economy.Wallet;
+            Assert.Equal(OpResult.Ok, Buy(world, host, "starter_belt_pack"));
+            Assert.Equal(beforePaydayBuy - 250, world.Economy.Wallet);
+            Assert.Equal((8, 8), (Count(host.Inventory, "plank"), Count(host.Inventory, "iron_ingot")));
+
+            // When rolled as a shift special, 20% off makes it 200c (still well above its 96c sell-back value).
+            var (saleWorld, saleHost) = AtTheCounter(SeedWhere("starter_belt_pack", special: true), wallet: 300);
+            Assert.Equal(200, saleWorld.ShopPrice(pack));
+            Assert.Equal(96, ShopRules.SaleValue(pack.Items));
+            Assert.Equal(OpResult.Ok, Buy(saleWorld, saleHost, "starter_belt_pack"));
+            Assert.Equal(100, saleWorld.Economy.Wallet);
+            Assert.Equal((8, 8), (Count(saleHost.Inventory, "plank"), Count(saleHost.Inventory, "iron_ingot")));
+        }
+
+        [Fact]
+        public void MultiStackPack_IsAllOrNothingWhenPocketsCannotHoldBothStacks_AndOverflowsToHotbarAndBackpack()
+        {
+            var (world, host) = AtTheCounter(SeedWhere("starter_belt_pack", special: false), wallet: 1000);
+            var glass = Db.Item("glass");
+            while (world.Give(host.Inventory, ItemStack.OfItem(glass, glass.MaxStack))) { }
+            while (world.Give(host.Hotbar, ItemStack.OfItem(glass, glass.MaxStack))) { }
+
+            // Only 1 free 1x1 cell across all pockets: 8 planks alone would fit, but both stacks together do not.
+            host.Inventory.Remove(host.Inventory.Entries.First().EntryId);
+            world.Events.Clear();
+            Assert.Equal(OpResult.DoesNotFit, Buy(world, host, "starter_belt_pack"));
+            Assert.Equal(1000, world.Economy.Wallet);
+            Assert.Equal(0, Count(host.Inventory, "plank") + Count(host.Hotbar, "plank"));
+            Assert.Equal(0, Count(host.Inventory, "iron_ingot") + Count(host.Hotbar, "iron_ingot"));
+            Assert.Empty(world.Events.OfType<ShopBoughtEvent>());
+
+            // Free 1 cell in Hotbar too: plank goes into Inventory, iron_ingot overflows into Hotbar.
+            host.Hotbar.Remove(host.Hotbar.Entries.First().EntryId);
+            Assert.Equal(OpResult.Ok, Buy(world, host, "starter_belt_pack"));
+            Assert.Equal(750, world.Economy.Wallet);
+            Assert.Equal((8, 0), (Count(host.Inventory, "plank"), Count(host.Inventory, "iron_ingot")));
+            Assert.Equal((0, 8), (Count(host.Hotbar, "plank"), Count(host.Hotbar, "iron_ingot")));
+
+            // Equipped Backpack: Inventory has 1 free cell, Hotbar is completely full (20 ingots), Backpack has 1 free cell -> second stack overflows to Backpack.
+            host.Inventory.Remove(host.Inventory.Entries.Single(e => e.Stack.DefIndex == Db.Item("plank").Index).EntryId);
+            host.Hotbar.Entries.Single(e => e.Stack.DefIndex == Db.Item("iron_ingot").Index).Stack.ItemCount = 20;
+            Assert.True(world.EquipBackpack(host));
+            while (world.Give(host.Backpack, ItemStack.OfItem(glass, glass.MaxStack))) { }
+            host.Backpack.Remove(host.Backpack.Entries.First().EntryId);
+            Assert.Equal(OpResult.Ok, Buy(world, host, "starter_belt_pack"));
+            Assert.Equal(500, world.Economy.Wallet);
+            Assert.Equal(8, Count(host.Inventory, "plank"));
+            Assert.Equal(8, Count(host.Backpack, "iron_ingot"));
+
+            // Zero free cells anywhere, but partial stacks of 12 planks (Inventory) and 12 iron ingots (Backpack): both merge cleanly to 20.
+            host.Inventory.Entries.Single(e => e.Stack.DefIndex == Db.Item("plank").Index).Stack.ItemCount = 12;
+            host.Backpack.Entries.Single(e => e.Stack.DefIndex == Db.Item("iron_ingot").Index).Stack.ItemCount = 12;
+            Assert.Equal(OpResult.Ok, Buy(world, host, "starter_belt_pack"));
+            Assert.Equal(250, world.Economy.Wallet);
+            Assert.Equal(20, Count(host.Inventory, "plank"));
+            Assert.Equal(20, Count(host.Backpack, "iron_ingot"));
+        }
+
+        [Fact]
+        public void TheValidatorRejectsBadMultiStackPacks_AndAcceptsValidOnes()
+        {
+            string bad = Shop(
+                "{ \"id\": \"unknown_in_pack\", \"name\": \"Bad\", \"kind\": \"item\", \"price\": 250, \"grants\": { \"items\": [ { \"item\": \"plank\", \"count\": 8 }, { \"item\": \"bogus_gear\", \"count\": 8 } ] } }",
+                "{ \"id\": \"empty_pack\", \"name\": \"Empty\", \"kind\": \"item\", \"price\": 250, \"grants\": { \"items\": [] } }",
+                "{ \"id\": \"both_forms\", \"name\": \"Both\", \"kind\": \"item\", \"price\": 250, \"grants\": { \"item\": \"plank\", \"count\": 8, \"items\": [ { \"item\": \"iron_ingot\", \"count\": 8 } ] } }",
+                "{ \"id\": \"huge_pack\", \"name\": \"Huge\", \"kind\": \"item\", \"price\": 250, \"grants\": { \"items\": [ { \"item\": \"plank\", \"count\": 21 }, { \"item\": \"iron_ingot\", \"count\": 8 } ] } }",
+                "{ \"id\": \"cheap_pack\", \"name\": \"Cheap\", \"kind\": \"item\", \"price\": 90, \"grants\": { \"items\": [ { \"item\": \"plank\", \"count\": 8 }, { \"item\": \"iron_ingot\", \"count\": 8 } ] } }",
+                "{ \"id\": \"special_cheap_pack\", \"name\": \"SCheap\", \"kind\": \"item\", \"price\": 110, \"grants\": { \"items\": [ { \"item\": \"plank\", \"count\": 8 }, { \"item\": \"iron_ingot\", \"count\": 8 } ] }, \"tags\": [\"special\"] }",
+                Blueprint);
+
+            ContentDb.TryLoad(Source(bad), out var errors);
+            string all = string.Join("\n", errors);
+            Assert.Contains("'unknown_in_pack': grants unknown item 'bogus_gear'", all);
+            Assert.Contains("'empty_pack': 'grants.items' must not be empty", all);
+            Assert.Contains("'both_forms': grants cannot specify both 'item' and 'items'", all);
+            Assert.Contains("'huge_pack': count must be in 1..20 (one stack of 'plank')", all);
+            Assert.Contains("'cheap_pack': costs less than the shop pays for its items (96 gold)", all);
+            Assert.Contains("'special_cheap_pack': costs less than the shop pays for its items (96 gold)", all);
+
+            string ok = Shop(
+                "{ \"id\": \"good_pack\", \"name\": \"Good Pack\", \"kind\": \"item\", \"price\": 250, \"grants\": { \"items\": [ { \"item\": \"plank\", \"count\": 8 }, { \"item\": \"iron_ingot\", \"count\": 8 } ] }, \"tags\": [\"material\", \"special\"] }",
+                Blueprint);
+            var loaded = ContentDb.Load(Source(ok));
+            Assert.Equal(new[] { ("plank", 8), ("iron_ingot", 8) }, loaded.ShopItem("good_pack").Items.Select(g => (g.Item.Id, g.Count)));
         }
     }
 }
