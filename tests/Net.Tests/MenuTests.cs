@@ -232,7 +232,7 @@ namespace PerformativeMail.Net.Tests
 
             public LoopSession(uint seed = 7)
             {
-                Server = new ServerRuntime(Content, new SimSettings { Seed = seed, Raids = false, Draft = false }, Hub);
+                Server = new ServerRuntime(Content, new SimSettings { Seed = seed, Raids = false }, Hub);
             }
 
             public ClientRuntime Join(string name, ulong account = 0)

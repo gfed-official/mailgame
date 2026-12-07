@@ -21,7 +21,7 @@ namespace PerformativeMail.Sim.Tests
 
         private uint _nextRequest = 1;
 
-        private static SimWorld NewWorld(bool raids = true) => new SimWorld(TestContent.Db, new SimSettings { Seed = 7, Draft = false, Raids = raids });
+        private static SimWorld NewWorld(bool raids = true) => new SimWorld(TestContent.Db, new SimSettings { Seed = 7, Raids = raids });
 
         private OpResult Request(SimWorld world, Player p, SimRequest request)
         {
@@ -333,7 +333,7 @@ namespace PerformativeMail.Sim.Tests
         public void AtMailbox_ARiderIsParkedInTheSaddle_TheBikeComesAlong()
         {
             // Playtest c59d497: the park at the shift's start took the rider off the bike and left it at the Post Office.
-            var world = new SimWorld(TestContent.Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
+            var world = new SimWorld(TestContent.Db, new SimSettings { Seed = 7, Raids = false });
             var host = world.AddPlayer("host")!;
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
             world.Economy.AddLoot(1000);
@@ -573,7 +573,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void NoQuota_AMetQuotaStillCounts_AndTheLastOneIsAVictory()
         {
-            var world = new SimWorld(TestContent.Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
+            var world = new SimWorld(TestContent.Db, new SimSettings { Seed = 7, Raids = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.NoQuota, world.ShiftCount);
             StartDelivery(world, host);
@@ -696,7 +696,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void RaidNow_WithRaidsSwitchedOff_NothingComes()
         {
-            var world = new SimWorld(TestContent.Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
+            var world = new SimWorld(TestContent.Db, new SimSettings { Seed = 7, Raids = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.RaidNow);
             StartDelivery(world, host);

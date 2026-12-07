@@ -43,7 +43,7 @@ namespace PerformativeMail.Sim.Tests
         /// <summary>A run in the Prep of a shift, money in the wallet, Stone and Iron Ingots in the host's pockets.</summary>
         private (SimWorld World, Player Host) InPrep(int shift)
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.None, shift);
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));

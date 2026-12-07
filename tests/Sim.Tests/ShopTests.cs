@@ -47,7 +47,7 @@ namespace PerformativeMail.Sim.Tests
         private static ContentDb Db => TestContent.Db;
 
         private static SimWorld NewWorld(uint seed = 7, ContentDb? content = null) =>
-            new SimWorld(content ?? Db, new SimSettings { Seed = seed, Raids = false, Draft = false });
+            new SimWorld(content ?? Db, new SimSettings { Seed = seed, Raids = false });
 
         private OpResult Request(SimWorld world, Player p, SimRequest request)
         {

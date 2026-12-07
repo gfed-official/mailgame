@@ -38,7 +38,7 @@ namespace PerformativeMail.Sim.Tests
         [InlineData(1, true, OpResult.Ok)]
         public void TheLargeIsland_IsTheHostsFromPostalRankThree(int rank, bool unlocks, OpResult want)
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 3, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 3, Raids = false });
             var ada = world.AddPlayer("Ada")!;
             ada.Rank = rank;
             if (unlocks) ada.Playtest |= PlaytestFlags.AllUnlocks;
@@ -57,7 +57,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void TheHostPicksTheIslandAndItsSeed_AndTheCarriersStandOnItsPad()
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 3, Raids = false, Draft = false, StartingKits = true });
+            var world = new SimWorld(Db, new SimSettings { Seed = 3, Raids = false, StartingKits = true });
             var ada = world.AddPlayer("Ada")!;
             var bo = world.AddPlayer("Bo")!;
             uint oldIntake = world.Intake.Id;
@@ -107,7 +107,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void ANewSeedForAMapFromAFile_KeepsTheMap_AndBackAgain()
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 3, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 3, Raids = false });
             var ada = world.AddPlayer("Ada")!;
             var street = world.Map;
             Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.SetWorld(0, 0, 77)));

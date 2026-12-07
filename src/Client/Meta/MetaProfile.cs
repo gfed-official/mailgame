@@ -90,7 +90,7 @@ namespace PerformativeMail.Client.Meta
                     w.WriteEndArray();
                 }
                 w.WriteNumber("stampTiers", Unlocks.StampTiers);
-                w.WriteNumber("rerolls", Unlocks.Rerolls);
+                w.WriteNumber("perkDropBonus", Unlocks.PerkDropBonus);
                 w.WriteEndObject();
                 w.WriteStartObject("cosmetics");
                 w.WriteString("uniform", Uniform);
@@ -153,7 +153,11 @@ namespace PerformativeMail.Client.Meta
                     Strs(unlocks, "perkPools", profile.Unlocks.PerkPools);
                     Strs(unlocks, "cosmetics", profile.Unlocks.Cosmetics);
                     profile.Unlocks.StampTiers = Int(unlocks, "stampTiers");
-                    profile.Unlocks.Rerolls = Int(unlocks, "rerolls");
+                    // Migrate legacy saves written before the Draft removal (rerolls >= 2 -> Rank 4 Lucky Drops +25%).
+                    if (unlocks.TryGetProperty("perkDropBonus", out _))
+                        profile.Unlocks.PerkDropBonus = Int(unlocks, "perkDropBonus");
+                    else
+                        profile.Unlocks.PerkDropBonus = Int(unlocks, "rerolls") >= 2 ? 25 : 0;
                 }
                 if (root.TryGetProperty("stats", out var stats) && stats.ValueKind == JsonValueKind.Object)
                 {

@@ -122,7 +122,7 @@ namespace PerformativeMail.Sim.Tests
         public void TheSimReadsItsBalanceAgain_AndAppliesThePerksTakenAgain()
         {
             var db = Load();
-            var world = new SimWorld(db, new SimSettings { Seed = 3, Draft = false, Raids = false });
+            var world = new SimWorld(db, new SimSettings { Seed = 3, Raids = false });
             var host = world.AddPlayer("host")!;
             Assert.Equal(OpResult.Ok, world.GrantPerk(host, db.Perk("long_legs")));
             float before = Walk(world, host);

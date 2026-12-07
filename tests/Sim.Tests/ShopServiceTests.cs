@@ -33,7 +33,7 @@ namespace PerformativeMail.Sim.Tests
 
         private (SimWorld World, Player Host) InPrep(int shift, uint seed = 7, string map = "test_street")
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = seed, MapId = map, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = seed, MapId = map, Raids = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.NoQuota, shift);
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));

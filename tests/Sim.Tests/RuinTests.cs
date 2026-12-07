@@ -40,7 +40,7 @@ namespace PerformativeMail.Sim.Tests
         /// <summary>A Stone Wall built in Prep of shift 2, its builder beside it with the stone for another.</summary>
         private (SimWorld World, Player Host, Construct Wall) WallInPrep()
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.None, 2);
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
@@ -268,7 +268,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void SharedBuild_TakesWhatThePocketsLackFromThePostOfficesDepot_AnywhereOnTheMap()
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.None, 2);
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));

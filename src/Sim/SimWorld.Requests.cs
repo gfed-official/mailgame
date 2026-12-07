@@ -60,8 +60,6 @@ namespace PerformativeMail.Sim
                 case RequestKind.SetReady: return SetReadyOp(player, r);
                 case RequestKind.ContinueRun: return ContinueRunOp(player);
                 case RequestKind.SetPaused: return SetPausedOp(player, r);
-                case RequestKind.PickPerk: return PickPerkOp(player, r);
-                case RequestKind.Reroll: return RerollOp(player);
                 case RequestKind.Buy: return BuyOp(player, r);
                 case RequestKind.Sell: return SellOp(player, r);
                 case RequestKind.Use: return UseOp(player, r);

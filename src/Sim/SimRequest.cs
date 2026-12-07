@@ -19,8 +19,6 @@ namespace PerformativeMail.Sim
         ContinueRun = 8,
         /// <summary>Host, alone on the server: freeze or resume the tick (<see cref="SimRequest.Count"/> 1 or 0).</summary>
         SetPaused = 9,
-        /// <summary>Draft: take the card of the offer at index <see cref="SimRequest.Count"/>.</summary>
-        PickPerk = 10,
         /// <summary>At the shop counter, Prep or Payday: buy the entry of ContentDb.ShopItems at index <see cref="SimRequest.Count"/>.</summary>
         Buy = 11,
         /// <summary>At the shop counter: sell <see cref="SimRequest.Count"/> units (0 = the whole stack) of an entry of the player's own containers.</summary>
@@ -48,8 +46,6 @@ namespace PerformativeMail.Sim
         /// <see cref="SimRequest.EntryId"/> (doc 01 §5.3, doc 06 §5 step 1).
         /// </summary>
         SetWorld = 19,
-        /// <summary>The Draft, before choosing: three new cards of the player's own (doc 01 §2.5 "one free reroll per player per run").</summary>
-        Reroll = 20,
         /// <summary>
         /// Prep or Delivery: a line of ContentDb.Buildings[<see cref="SimRequest.DestId"/>] (doc 04
         /// §1.1 drag placement) from (<see cref="SimRequest.X"/>, <see cref="SimRequest.Y"/>) to the
@@ -170,9 +166,6 @@ namespace PerformativeMail.Sim
         public static SimRequest SetPaused(uint reqId, bool paused) =>
             new SimRequest { RequestId = reqId, Kind = RequestKind.SetPaused, Count = (ushort)(paused ? 1 : 0) };
 
-        public static SimRequest PickPerk(uint reqId, int card) =>
-            new SimRequest { RequestId = reqId, Kind = RequestKind.PickPerk, Count = (ushort)card };
-
         public static SimRequest Buy(uint reqId, int shopItem) =>
             new SimRequest { RequestId = reqId, Kind = RequestKind.Buy, Count = (ushort)shopItem };
 
@@ -196,8 +189,6 @@ namespace PerformativeMail.Sim
 
         public static SimRequest Refuel(uint reqId, uint vehicle) =>
             new SimRequest { RequestId = reqId, Kind = RequestKind.Refuel, EntryId = vehicle };
-
-        public static SimRequest Reroll(uint reqId) => new SimRequest { RequestId = reqId, Kind = RequestKind.Reroll };
 
         /// <summary>
         /// Host, Lobby: a world of SimWorld.WorldChoices from a seed. A practice run or the Daily Seed (<paramref name="mode"/>)

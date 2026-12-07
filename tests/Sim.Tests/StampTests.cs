@@ -38,7 +38,7 @@ namespace PerformativeMail.Sim.Tests
         /// <summary>A world with these stamps on, into the Delivery of shift 1 (or just its Prep).</summary>
         private (SimWorld World, Player Host) Run(bool raids, bool delivery, params string[] stamps)
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = raids, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = raids });
             var host = world.AddPlayer("host")!;
             host.MaxHp = host.Hp = 100000f;
             world.SetPlaytest(host, PlaytestFlags.NoQuota, 1);
@@ -63,7 +63,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void ATierTheHostsRankHasNotOpened_IsRefused_UnlessThePlaytestOpensThemAll()
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var host = world.AddPlayer("host")!;
             Assert.Equal(1, world.StampTierOpen(host));
             Assert.Equal(OpResult.ShopLocked, Request(world, host, SimRequest.SetStamps(0, Mask("double_raids"))));
@@ -172,7 +172,7 @@ namespace PerformativeMail.Sim.Tests
             {
                 Watch(30);
                 Assert.All(states, s => Assert.Equal(RaidState.None, s.Item1));
-                world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = true, Draft = false });
+                world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = true });
                 var host = world.AddPlayer("host")!;
                 host.MaxHp = host.Hp = 100000f;
                 world.SetPlaytest(host, PlaytestFlags.NoQuota, 2);

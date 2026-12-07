@@ -502,6 +502,37 @@ namespace PerformativeMail.Sim.Content
                 db.Balance = new Balance(values);
                 foreach (string key in RequiredBalanceKeys)
                     if (!values.ContainsKey(key)) ctx.Error($"missing required key '{key}'");
+                if (db.Balance.Has("perkDropDespawnSeconds") && db.Balance.GetDouble("perkDropDespawnSeconds") <= 0)
+                    ctx.Error("'perkDropDespawnSeconds' must be > 0");
+                if (db.Balance.Has("perkRareWeightPerShift") && db.Balance.GetDouble("perkRareWeightPerShift") < 0)
+                    ctx.Error("'perkRareWeightPerShift' must be >= 0");
+                if (db.Balance.Has("megaPerkChanceBonus"))
+                {
+                    double bonus = db.Balance.GetDouble("megaPerkChanceBonus");
+                    if (bonus < 0 || bonus > 1) ctx.Error("'megaPerkChanceBonus' must be in 0..1");
+                }
+                if (db.Balance.Has("megaPerkRarityBonus"))
+                {
+                    double[] arr = db.Balance.GetArray("megaPerkRarityBonus");
+                    if (arr.Length != 3 || arr[0] < 0 || arr[1] < 0 || arr[2] < 0)
+                        ctx.Error("'megaPerkRarityBonus' must be 3 non-negative numbers [common, uncommon, rare]");
+                }
+                if (db.Balance.Has("perkPityStartKills") && db.Balance.GetInt("perkPityStartKills") < 1)
+                    ctx.Error("'perkPityStartKills' must be >= 1");
+                if (db.Balance.Has("perkPityStepChance"))
+                {
+                    double step = db.Balance.GetDouble("perkPityStepChance");
+                    if (step < 0 || step > 1) ctx.Error("'perkPityStepChance' must be in 0..1");
+                }
+                if (db.Balance.Has("perkFirstRaidWaveGuaranteed"))
+                {
+                    int g = db.Balance.GetInt("perkFirstRaidWaveGuaranteed");
+                    if (g != 0 && g != 1) ctx.Error("'perkFirstRaidWaveGuaranteed' must be 0 or 1");
+                }
+                if (db.Balance.Has("perkLuckRank") && db.Balance.GetInt("perkLuckRank") < 1)
+                    ctx.Error("'perkLuckRank' must be >= 1");
+                if (db.Balance.Has("perkLuckBonus") && db.Balance.GetDouble("perkLuckBonus") < 0)
+                    ctx.Error("'perkLuckBonus' must be >= 0");
             }
 
             // --- enemies and waves ---------------------------------------------------------------
@@ -525,6 +556,25 @@ namespace PerformativeMail.Sim.Content
                             drops.Add(new EnemyDrop(itemDef, (int)Math.Round(chance * 1000), count));
                         }
                     }
+                    int perkDropPermille = 0;
+                    int[] perkRarityWeights = { 60, 30, 10 };
+                    if (e.TryGetProperty("perkDrop", out var perkDropEl))
+                    {
+                        if (perkDropEl.ValueKind != JsonValueKind.Object) ctx.Error($"'{id}': 'perkDrop' must be an object");
+                        else
+                        {
+                            double pChance = J.Num(ctx, perkDropEl, "chance");
+                            if (pChance < 0 || pChance > 1) ctx.Error($"'{id}': perkDrop.chance must be in 0..1");
+                            perkDropPermille = (int)Math.Round(Math.Clamp(pChance, 0, 1) * 1000);
+                            int[] rw = J.IntArray(ctx, perkDropEl, "rarityWeights", 3);
+                            if (rw[0] < 0 || rw[1] < 0 || rw[2] < 0)
+                                ctx.Error($"'{id}': perkDrop.rarityWeights must be non-negative integers");
+                            else if (perkDropPermille > 0 && rw[0] + rw[1] + rw[2] <= 0)
+                                ctx.Error($"'{id}': perkDrop.rarityWeights must sum to > 0 when chance > 0");
+                            perkRarityWeights = rw;
+                        }
+                    }
+                    else ctx.Error($"'{id}': missing 'perkDrop' object");
                     var traits = EnemyTraits.None;
                     foreach (string t in J.StrArray(ctx, e, "traits", optional: true))
                     {
@@ -587,6 +637,8 @@ namespace PerformativeMail.Sim.Content
                         CoinsMin = coins[0],
                         CoinsMax = coins[1],
                         Drops = drops,
+                        PerkDropChancePermille = perkDropPermille,
+                        PerkRarityWeights = perkRarityWeights,
                     };
                     if (def.Hp <= 0) ctx.Error($"'{def.Id}': hp must be > 0");
                     if (def.Damage < 0) ctx.Error($"'{def.Id}': damage must be >= 0");
@@ -1605,7 +1657,7 @@ namespace PerformativeMail.Sim.Content
             "enemyWindupSeconds", "enemyFleeSeconds", "enemyFleeSpeedMult", "lootDespawnSeconds", "lootPickupRange",
             "deathBagDespawnSeconds", "respawnProtectionSeconds", "respawnYardMetres", "raidStandoffMetres", "enemyLeashMult", "enemyProvokedSeconds",
             "maxAttackersPerCarrier", "attackerWaitMetres", "disconnectGraceSeconds",
-            "generatingSeconds", "draftSeconds", "draftCards", "draftRarityWeights", "draftRareWeightPerShift", "rerollsPerRun", "rerollSecondRank", "personalPerkCap", "priorityMailChance", "priorityValueMult", "priorityMailSeconds", "doubleRaidSeconds", "doubleRaidWarnSeconds", "stampTierRanks", "practiceSeed", "practiceShifts", "largeIslandRank",
+            "generatingSeconds", "perkDropDespawnSeconds", "perkRareWeightPerShift", "megaPerkChanceBonus", "megaPerkRarityBonus", "perkPityStartKills", "perkPityStepChance", "perkFirstRaidWaveGuaranteed", "perkLuckRank", "perkLuckBonus", "personalPerkCap", "priorityMailChance", "priorityValueMult", "priorityMailSeconds", "doubleRaidSeconds", "doubleRaidWarnSeconds", "stampTierRanks", "practiceSeed", "practiceShifts", "largeIslandRank",
             "shopSpecialSlots", "shopSpecialDiscount", "shopRange", "serverShopRange", "harvestSwingSeconds",
             "buildRange", "serverBuildRange", "deconstructHoldSeconds", "deconstructRefundPrep", "deconstructRefundDelivery",
             "beltPushMultiplier", "beltPushSeconds", "pipeSpeed", "pipeSpacing", "pipeOutletRate", "pipeOutletCapacity",

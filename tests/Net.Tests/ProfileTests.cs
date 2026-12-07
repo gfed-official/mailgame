@@ -361,22 +361,22 @@ namespace PerformativeMail.Net.Tests
             var c = Shared.Content;
             var one = RankUnlocks.For(c, 1);
             static string Of(ProfileUnlocks u) =>
-                $"{string.Join(",", u.Kits)} / {string.Join(",", u.Archetypes)} / {u.StampTiers} / {string.Join(",", u.PerkPools)} / {u.Rerolls}";
-            Assert.Equal("land / small_island / 1 / carrier,postal / 1", Of(one));
+                $"{string.Join(",", u.Kits)} / {string.Join(",", u.Archetypes)} / {u.StampTiers} / {string.Join(",", u.PerkPools)} / {u.PerkDropBonus}";
+            Assert.Equal("land / small_island / 1 / carrier,postal / 0", Of(one));
             var eight = RankUnlocks.For(c, 8);
-            Assert.Equal("land,sea / small_island,large_island / 2 / carrier,postal,facility,defense / 2", Of(eight));
-            Assert.Equal("land,sea / small_island / 1 / carrier,postal / 1", Of(RankUnlocks.For(c, 2)));
-            Assert.Equal("land,sea / small_island,large_island / 1 / carrier,postal / 1", Of(RankUnlocks.For(c, 3)));
+            Assert.Equal("land,sea / small_island,large_island / 2 / carrier,postal,facility,defense / 25", Of(eight));
+            Assert.Equal("land,sea / small_island / 1 / carrier,postal / 0", Of(RankUnlocks.For(c, 2)));
+            Assert.Equal("land,sea / small_island,large_island / 1 / carrier,postal / 0", Of(RankUnlocks.For(c, 3)));
             Assert.Equal(new[] { "land", "sea", "pipes" }, RankUnlocks.For(c, 12).Kits);
             Assert.Equal(3, RankUnlocks.For(c, 12).StampTiers);
 
             Assert.Equal(new[] { "the Sea kit" }, RankUnlocks.Revealed(c, 1, 2));
             Assert.Equal(new[] { "the Large Island" }, RankUnlocks.Revealed(c, 2, 3));
-            Assert.Equal(new[] { "a second Draft reroll" }, RankUnlocks.Revealed(c, 3, 4));
-            Assert.Equal(new[] { "facility perks in the Draft" }, RankUnlocks.Revealed(c, 4, 5));
+            Assert.Equal(new[] { "Lucky Drops (+25% perk drop chance)" }, RankUnlocks.Revealed(c, 3, 4));
+            Assert.Equal(new[] { "facility perks in enemy drops" }, RankUnlocks.Revealed(c, 4, 5));
             Assert.Equal(new[] { "Postage Stamps tier 2" }, RankUnlocks.Revealed(c, 5, 6));
-            Assert.Equal(new[] { "defense perks in the Draft" }, RankUnlocks.Revealed(c, 7, 8));
-            Assert.Equal(new[] { "the Sea kit", "the Pipes kit", "the Large Island", "Postage Stamps tier 2", "Postage Stamps tier 3", "facility perks in the Draft", "defense perks in the Draft", "a second Draft reroll" },
+            Assert.Equal(new[] { "defense perks in enemy drops" }, RankUnlocks.Revealed(c, 7, 8));
+            Assert.Equal(new[] { "the Sea kit", "the Pipes kit", "the Large Island", "Postage Stamps tier 2", "Postage Stamps tier 3", "facility perks in enemy drops", "defense perks in enemy drops", "Lucky Drops (+25% perk drop chance)" },
                 RankUnlocks.Revealed(c, 1, 12));
 
             // Written to the file and read back.

@@ -34,7 +34,7 @@ namespace PerformativeMail.Sim.Tests
 
         private (SimWorld World, Player Host) InDelivery(uint seed = 7)
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = seed, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = seed, Raids = false });
             var host = world.AddPlayer("host")!;
             host.MaxHp = host.Hp = 100000f;
             world.SetPlaytest(host, PlaytestFlags.None, 1);
@@ -137,7 +137,7 @@ namespace PerformativeMail.Sim.Tests
         public void ARaidsMega_IsAnnouncedWithItsWayIn()
         {
             // Doc 05 §3.2: the last pulse of the last shift always brings a Mega.
-            var world = new SimWorld(Db, new SimSettings { Seed = 3, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 3 });
             var host = world.AddPlayer("host")!;
             host.MaxHp = host.Hp = 100000f;
             world.SetPlaytest(host, PlaytestFlags.NoTimer | PlaytestFlags.NoQuota | PlaytestFlags.RaidNow, world.ShiftCount);

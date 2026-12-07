@@ -179,7 +179,6 @@ namespace PerformativeMail.Net.Tests
             "ContainerStateEvent=53:400f0199",
             "CursedRaidEvent=10:faf6bbd7",
             "DeliveredEvent=16:60c7616c",
-            "DraftOfferEvent=6:1bc96527",
             "DriverEvent=25:14546f6f",
             "EnemyDiedEvent=19:946b8465",
             "EnemyShotEvent=19:9f60d3eb",
@@ -198,7 +197,10 @@ namespace PerformativeMail.Net.Tests
             "NodeHarvestedEvent=11:0188ebbe",
             "NodesRegrownEvent=2:02d013c7",
             "PausedChangedEvent=6:f587195d",
-            "PerkPickedEvent=8:6f30b431",
+            "PerkDropGoneEvent=5:33182ada",
+            "PerkDroppedEvent=20:4acfde25",
+            "PerkPickedEvent=10:04cc61e0",
+            "PerkPickupRefusedEvent=7:d20a6395",
             "PhaseChangedEvent=16:7f86ee95",
             "PingEvent=18:e767021c",
             "PipeCapsuleEvent=25:7a474e8a",
@@ -237,7 +239,7 @@ namespace PerformativeMail.Net.Tests
             "Inputs=30:57c86d0a",
             "Reject=2:d3e50810",
             "Request=28:95a5f099",
-            "Welcome=489:64f34f53",
+            "Welcome=512:8f313aa1",
         };
 
         [Fact]

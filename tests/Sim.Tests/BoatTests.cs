@@ -38,7 +38,7 @@ namespace PerformativeMail.Sim.Tests
 
         private (SimWorld World, Player Host) InPrep(int shift = 1, string kit = "land")
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false, StartingKits = kit != "land" });
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, StartingKits = kit != "land" });
             var host = world.AddPlayer("host")!;
             world.SetRank(host, 10);
             if (kit != "land") Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetKit(0, Db.Kit(kit).Index)));

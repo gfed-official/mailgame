@@ -72,6 +72,7 @@ namespace PerformativeMail.Sim
         public void SetPlaytest(Player player, PlaytestFlags flags, int startShift = 0, int startWallet = 0)
         {
             player.Playtest = flags & PlaytestMask.All;
+            if (Run.Phase == RunPhase.Lobby) SetPerkPoolRank();
             player.PlaytestShift = (byte)Math.Clamp(startShift, 0, ShiftCount);
             player.PlaytestWallet = Math.Clamp(startWallet, 0, PlaytestMask.MaxWallet);
             // Asked for in a run under way, the money is there at once.

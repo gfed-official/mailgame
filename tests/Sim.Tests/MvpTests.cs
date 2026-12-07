@@ -29,7 +29,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void Payday_NamesWhoDealtTheMostDamage_AndWhoBuiltTheMost_AndCountsTheConstructsLost_ResultsAddThemUp()
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var ada = world.AddPlayer("ada")!;
             var bo = world.AddPlayer("bo")!;
             ada.MaxHp = ada.Hp = bo.MaxHp = bo.Hp = 100000f;
@@ -72,7 +72,7 @@ namespace PerformativeMail.Sim.Tests
         public void Payday_NamesTheMailboxesWrongMailWentInto_MostFirst()
         {
             // Doc 09 §2.9 "misdeliveries with the offending addresses".
-            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var ada = world.AddPlayer("ada")!;
             world.SetPlaytest(ada, PlaytestFlags.NoQuota, 1);
             Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.StartRun(0)));
@@ -106,7 +106,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void Results_CarryEachCarriersFelledDamageAndBuilt_AndTheConstructsLost()
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var ada = world.AddPlayer("ada")!;
             ada.MaxHp = ada.Hp = 100000f;
             world.SetPlaytest(ada, PlaytestFlags.Materials, 5);

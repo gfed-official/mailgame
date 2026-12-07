@@ -54,7 +54,7 @@ namespace PerformativeMail.Sim.Tests
         /// <summary>A turret built on open ground, its builder standing 2 m east of it.</summary>
         private (SimWorld World, Player Host, Construct Turret) Built()
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.None, 3);
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));

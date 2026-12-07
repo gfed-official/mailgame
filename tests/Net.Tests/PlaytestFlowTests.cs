@@ -28,7 +28,7 @@ namespace PerformativeMail.Net.Tests
 
             public Session(bool quickStart = false, bool raids = true)
             {
-                Server = new ServerRuntime(Shared.Content, new SimSettings { Seed = 3, QuickStart = quickStart, Draft = false, Raids = raids }, Hub);
+                Server = new ServerRuntime(Shared.Content, new SimSettings { Seed = 3, QuickStart = quickStart, Raids = raids }, Hub);
                 Server.Log = Log.Add;
             }
 
@@ -306,7 +306,7 @@ namespace PerformativeMail.Net.Tests
             Assert.StartsWith("Shift 3 / 5   PREP", HudText.ShiftAndPhase(world));
             for (int guard = 0; server.Run.Phase != RunPhase.Results && guard < 200; guard++)
             {
-                if (server.Run.Phase is RunPhase.Prep or RunPhase.Draft) host.PressGo();
+                if (server.Run.Phase == RunPhase.Prep) host.PressGo();
                 s.Step(30 * 10);
             }
             s.Step(10);

@@ -16,7 +16,7 @@ namespace PerformativeMail.Net.Tests
         private static (ClientRuntime Client, System.Action<int> Run) Start(string mapId, uint seed, int shift)
         {
             var hub = new LoopbackHub();
-            var server = new ServerRuntime(Shared.Content, new SimSettings { Seed = seed, MapId = mapId, Raids = false, Draft = false }, hub);
+            var server = new ServerRuntime(Shared.Content, new SimSettings { Seed = seed, MapId = mapId, Raids = false }, hub);
             var ada = new ClientRuntime(Shared.Content, hub.CreateClient(), "Ada", PlaytestFlags.NoQuota | PlaytestFlags.NoTimer, shift);
             void Run(int ticks)
             {
@@ -84,7 +84,7 @@ namespace PerformativeMail.Net.Tests
         public void InPrep_TheMapsLineIsTheShiftsMailForecast_UntilMailIsInHand()
         {
             var hub = new LoopbackHub();
-            var server = new ServerRuntime(Shared.Content, new SimSettings { Seed = 5, MapId = WorldGenerator.SmallIsland, Raids = false, Draft = false }, hub);
+            var server = new ServerRuntime(Shared.Content, new SimSettings { Seed = 5, MapId = WorldGenerator.SmallIsland, Raids = false }, hub);
             var ada = new ClientRuntime(Shared.Content, hub.CreateClient(), "Ada", PlaytestFlags.NoQuota | PlaytestFlags.NoTimer, 3);
             void Run(int ticks)
             {

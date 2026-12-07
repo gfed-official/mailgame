@@ -15,8 +15,12 @@ namespace PerformativeMail.Sim
     /// </summary>
     public sealed partial class SimWorld
     {
-        /// <summary>The Postal Rank a player's Hello carries: it opens the kits up to it.</summary>
-        public void SetRank(Player p, int rank) => p.Rank = Math.Max(1, rank);
+        /// <summary>The Postal Rank a player's Hello carries: it opens the kits up to it (and host rank opens perk pools / Lucky Drops).</summary>
+        public void SetRank(Player p, int rank)
+        {
+            p.Rank = Math.Max(1, rank);
+            if (Run.Phase == RunPhase.Lobby) SetPerkPoolRank();
+        }
 
         private OpResult SetKitOp(Player p, in SimRequest r)
         {

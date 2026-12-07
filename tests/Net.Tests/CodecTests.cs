@@ -269,8 +269,10 @@ namespace PerformativeMail.Net.Tests
                 new BagGoneEvent { ContainerId = 77, Returned = true, Mail = 12 },
                 new PlayerAwayEvent { Player = player, UntilTick = 9000 },
                 new PlayerBackEvent { Player = player },
-                new DraftOfferEvent { Perks = { 4, 0, 9 }, Reroll = true, RerollsLeft = 1 },
-                new PerkPickedEvent { Player = player, Perk = 9, Card = 2, Auto = true },
+                new PerkDroppedEvent { DropId = 9100, Perk = 4, X = 32.5f, Z = 18.25f, EnemyKind = 2, Mega = true, DespawnTick = 14400 },
+                new PerkDropGoneEvent { DropId = 9101 },
+                new PerkPickupRefusedEvent { DropId = 9100, Perk = 4, Reason = OpResult.PerkCapped },
+                new PerkPickedEvent { Player = player, Perk = 9, DropId = 9100 },
                 new ShopOfferEvent { Shift = 3, Specials = { 1, 6 } },
                 new ShopBoughtEvent { Player = player, Item = 6, Price = 105 },
                 new ShopSoldEvent { Player = player, Item = 7, Count = 12, Paid = 48 },
@@ -452,24 +454,27 @@ namespace PerformativeMail.Net.Tests
             var away = (PlayerAwayEvent)back[25];
             Assert.Equal((player, 9000u), (away.Player, away.UntilTick));
             Assert.Equal(player, ((PlayerBackEvent)back[26]).Player);
-            Assert.Equal(new byte[] { 4, 0, 9 }, ((DraftOfferEvent)back[27]).Perks);
-            Assert.Equal((true, (byte)1), (((DraftOfferEvent)back[27]).Reroll, ((DraftOfferEvent)back[27]).RerollsLeft));
-            var picked = (PerkPickedEvent)back[28];
-            Assert.Equal((player, (byte)9, (byte)2, true), (picked.Player, picked.Perk, picked.Card, picked.Auto));
-            var offer = (ShopOfferEvent)back[29];
+            var perkDrop = back.OfType<PerkDroppedEvent>().Single();
+            Assert.Equal((9100u, (byte)4, 32.5f, 18.25f, (byte)2, true, 14400u), (perkDrop.DropId, perkDrop.Perk, perkDrop.X, perkDrop.Z, perkDrop.EnemyKind, perkDrop.Mega, perkDrop.DespawnTick));
+            Assert.Equal(9101u, back.OfType<PerkDropGoneEvent>().Single().DropId);
+            var refused = back.OfType<PerkPickupRefusedEvent>().Single();
+            Assert.Equal((9100u, (byte)4, OpResult.PerkCapped), (refused.DropId, refused.Perk, refused.Reason));
+            var picked = back.OfType<PerkPickedEvent>().Single();
+            Assert.Equal((player, (byte)9, 9100u), (picked.Player, picked.Perk, picked.DropId));
+            var offer = back.OfType<ShopOfferEvent>().Single();
             Assert.Equal((byte)3, offer.Shift);
             Assert.Equal(new byte[] { 1, 6 }, offer.Specials);
-            var bought = (ShopBoughtEvent)back[30];
+            var bought = back.OfType<ShopBoughtEvent>().Single();
             Assert.Equal((player, (byte)6, (ushort)105), (bought.Player, bought.Item, bought.Price));
-            var sold = (ShopSoldEvent)back[31];
+            var sold = back.OfType<ShopSoldEvent>().Single();
             Assert.Equal((player, (ushort)7, (ushort)12, 48), (sold.Player, sold.Item, sold.Count, sold.Paid));
-            var harvested = (NodeHarvestedEvent)back[32];
+            var harvested = back.OfType<NodeHarvestedEvent>().Single();
             Assert.Equal((player, (ushort)317, (byte)4, (ushort)1, (byte)3), (harvested.Player, harvested.Node, harvested.HitsLeft, harvested.Item, harvested.Count));
-            Assert.True(((NodesRegrownEvent)back[33]).All);
-            var placed = (ConstructPlacedEvent)back[34];
+            Assert.True(back.OfType<NodesRegrownEvent>().Single().All);
+            var placed = back.OfType<ConstructPlacedEvent>().Single();
             Assert.Equal((player, (byte)1, (byte)14, (byte)9, (byte)3, (ushort)200, 4021u),
                 (placed.Player, placed.Building, placed.X, placed.Y, placed.Rotation, placed.Hp, placed.ContainerId));
-            var removed = (ConstructRemovedEvent)back[35];
+            var removed = back.OfType<ConstructRemovedEvent>().Single();
             Assert.Equal(((byte)14, (byte)9, player, true), (removed.X, removed.Y, removed.Player, removed.Destroyed));
             var bike = new EntityId(EntityClass.Vehicle, 3);
             var added = back.OfType<VehicleAddedEvent>().Single();
@@ -478,7 +483,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal((bike, player), (mounted.Vehicle, mounted.Player));
             var parked = back.OfType<VehicleParkedEvent>().Single();
             Assert.Equal((bike, 60.75f, 28f, -2.5f, player), (parked.Vehicle, parked.X, parked.Z, parked.Heading, parked.Player));
-            var damaged = (ConstructDamagedEvent)back[36];
+            var damaged = back.OfType<ConstructDamagedEvent>().Single();
             Assert.Equal(((byte)15, (byte)9, (ushort)40000), (damaged.X, damaged.Y, damaged.Hp));
         }
 
@@ -541,9 +546,7 @@ namespace PerformativeMail.Net.Tests
             m.Players.Add(new PlayerInfo { Id = owner, Name = "Cass", Slot = 1 });
             m.Perks.Add(new PerkInfo { Perk = 6 });
             m.Perks.Add(new PerkInfo { Holder = owner, Perk = 1 });
-            m.DraftOffer.AddRange(new byte[] { 3, 1, 8 });
-            m.DraftPicks.Add(new DraftPickInfo { Player = owner, Card = 1, Perk = 7 });
-            m.RerollsLeft = 2;
+            m.PerkDrops.Add(new PerkDroppedEvent { DropId = 777, Perk = 3, X = 18.5f, Z = 22.25f, EnemyKind = 1, Mega = true, DespawnTick = 9900 });
             m.ShopSpecials.AddRange(new byte[] { 0, 6 });
             m.ShopOwned.Add(4);
             m.Nodes.Add(new NodeInfo { Node = 12, HitsLeft = 0 });
@@ -577,11 +580,10 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(new byte[] { 0, 6 }, back.ShopSpecials);
             Assert.Equal(new byte[] { 4 }, back.ShopOwned);
 
-            // The perks of the run and the Draft under way, for somebody who comes back into it.
+            // The perks of the run and any perk pickups currently on the ground.
             Assert.Equal(new[] { (EntityId.None, (byte)6), (owner, (byte)1) }, back.Perks.Select(p => (p.Holder, p.Perk)));
-            Assert.Equal(new byte[] { 3, 1, 8 }, back.DraftOffer);
-            Assert.Equal((owner, (byte)1, (byte)7), (Assert.Single(back.DraftPicks).Player, back.DraftPicks[0].Card, back.DraftPicks[0].Perk));
-            Assert.Equal((byte)2, back.RerollsLeft);
+            var pd = Assert.Single(back.PerkDrops);
+            Assert.Equal((777u, (byte)3, 18.5f, 22.25f, (byte)1, true, 9900u), (pd.DropId, pd.Perk, pd.X, pd.Z, pd.EnemyKind, pd.Mega, pd.DespawnTick));
 
             Assert.Equal((m.PlayerId, 900u, 7u, "test_street", m.MapHash, 1u), (back.PlayerId, back.Tick, back.Seed, back.MapId, back.MapHash, back.IntakeContainerId));
             Assert.Equal(new[] { 2u }, back.ChestContainerIds);

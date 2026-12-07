@@ -58,10 +58,6 @@ namespace PerformativeMail.Client
         public uint RespawnTick { get; internal set; }
         /// <summary>Their personal perks of the run, one entry per stack, in the order they were taken.</summary>
         public List<PerkDef> Perks { get; } = new List<PerkDef>();
-        /// <summary>The card of the Draft under way they have taken; -1: none yet.</summary>
-        public int DraftPick { get; internal set; } = -1;
-        /// <summary>The perk of that card: after a reroll the cards are not the same for everybody.</summary>
-        public PerkDef? DraftPerk { get; internal set; }
         /// <summary>On foot 0; in a saddle the vehicle's index + 1, as of the newest snapshot.</summary>
         public byte Ride { get; private set; }
         /// <summary>The way the vehicle they ride points, a yaw, as of the newest snapshot.</summary>
@@ -205,6 +201,19 @@ namespace PerformativeMail.Client
         public double DroppedTick;
     }
 
+    /// <summary>A glowing perk pickup on the ground, from the drop event until picked up or gone.</summary>
+    public sealed class ClientPerkDrop
+    {
+        public uint Id;
+        public PerkDef Perk = null!;
+        public float X, Z;
+        public byte EnemyKind;
+        public bool Mega;
+        public uint DespawnTick;
+        /// <summary>Server tick (the client's estimate) at which it dropped.</summary>
+        public double DroppedTick;
+    }
+
     /// <summary>A death bag lying in the world (doc 01 §2.2): a container anyone in reach can open.</summary>
     public sealed class ClientBag
     {
@@ -310,6 +319,8 @@ namespace PerformativeMail.Client
         public uint EnemiesTick { get; internal set; }
         /// <summary>Loot bundles on the ground.</summary>
         public Dictionary<uint, ClientLoot> Loot { get; } = new Dictionary<uint, ClientLoot>();
+        /// <summary>Glowing perk pickups on the ground.</summary>
+        public Dictionary<uint, ClientPerkDrop> PerkDrops { get; } = new Dictionary<uint, ClientPerkDrop>();
         /// <summary>Death bags lying about, by container id.</summary>
         public Dictionary<uint, ClientBag> Bags { get; } = new Dictionary<uint, ClientBag>();
         /// <summary>The vehicles of the run, by id.</summary>
@@ -406,6 +417,7 @@ namespace PerformativeMail.Client
             Vehicles.Clear();
             Bags.Clear();
             Loot.Clear();
+            PerkDrops.Clear();
             Enemies.Clear();
         }
 
@@ -445,12 +457,10 @@ namespace PerformativeMail.Client
         /// <summary>The run's results while in Results; null otherwise.</summary>
         public RunResults? Results { get; internal set; }
 
-        // --- perks (doc 01 §2.5) ----------------------------------------------------------------
+        // --- perks (doc 01 §2.5, §4) ------------------------------------------------------------
 
         /// <summary>The team perks of the run, in the order they were taken.</summary>
         public List<PerkDef> TeamPerks { get; } = new List<PerkDef>();
-        /// <summary>The cards of the Draft under way, the same for everybody; empty outside it.</summary>
-        public List<PerkDef> DraftOffer { get; } = new List<PerkDef>();
 
         private static readonly List<PerkDef> NoPerks = new List<PerkDef>();
         private readonly StatSheet _teamStats = new StatSheet();
@@ -458,8 +468,6 @@ namespace PerformativeMail.Client
 
         /// <summary>The local player's personal perks.</summary>
         public IReadOnlyList<PerkDef> LocalPerks => Players.TryGetValue(LocalId, out var me) ? me.Perks : NoPerks;
-        /// <summary>The card the local player has taken in the Draft under way; -1: none yet.</summary>
-        public int LocalDraftPick => Players.TryGetValue(LocalId, out var me) ? me.DraftPick : -1;
 
         /// <summary>A stat as the local player has it: the team's perks and their own over the base, as the server reckons it.</summary>
         public float LocalStat(Stat stat, float baseValue) => _teamStats.Resolve(stat, baseValue, _localStats);
@@ -541,45 +549,13 @@ namespace PerformativeMail.Client
             {
                 if (perk.StacksIn(player.Perks) >= perk.MaxStacks) return OpResult.PerkMaxed;
                 if (perk.ConflictsWithAny(player.Perks)) return OpResult.PerkExcluded;
-                if (AtPersonalCap(player) && TeamCardOpen(player)) return OpResult.PerkCapped;
+                if (AtPersonalCap(player)) return OpResult.PerkCapped;
             }
             return perk.ConflictsWithAny(TeamPerks) ? OpResult.PerkExcluded : OpResult.Ok;
         }
 
         /// <summary>Doc 01 §4.2: the player holds as many personal perks as the cap allows.</summary>
         public bool AtPersonalCap(ClientPlayer player) => player.Perks.Count >= Content.Balance.GetInt("personalPerkCap");
-
-        /// <summary>
-        /// A team card on the table is open to the player. The server deals a capped player team cards of their own
-        /// while a team perk is left (SimWorld.DealIfCapped), so a team card before them is what closes the personal ones.
-        /// </summary>
-        private bool TeamCardOpen(ClientPlayer player)
-        {
-            foreach (var card in DraftOffer)
-                if (card.Team && CanTake(player, card) == OpResult.Ok) return true;
-            return false;
-        }
-
-        /// <summary>What stands between the local player and a card of the Draft; Ok: it is theirs to take.</summary>
-        public OpResult CardState(int card)
-        {
-            if (card < 0 || card >= DraftOffer.Count || !Players.TryGetValue(LocalId, out var me)) return OpResult.BadRequest;
-            return me.DraftPick >= 0 ? OpResult.AlreadyPicked : CanTake(me, DraftOffer[card]);
-        }
-
-        /// <summary>The first card the local player could still take; -1 if there is none, or they have chosen.</summary>
-        public int FirstOpenCard
-        {
-            get
-            {
-                for (int i = 0; i < DraftOffer.Count; i++)
-                    if (CardState(i) == OpResult.Ok) return i;
-                return -1;
-            }
-        }
-
-        /// <summary>The Draft's cards lie before the local player and one of them is still theirs to take: a click or a key takes it.</summary>
-        public bool ChoosingCard => Global.Phase == RunPhase.Draft && FirstOpenCard >= 0;
 
         /// <summary>After a hot reload: the most health from the balance again, the perks' sheets from their new values.</summary>
         internal void ContentReloaded()
@@ -605,23 +581,6 @@ namespace PerformativeMail.Client
             if (holder == LocalId) _localStats.Apply(perk);
         }
 
-        /// <summary>The Draft is over, or another begins: no cards, nobody has chosen.</summary>
-        internal void ClearDraft()
-        {
-            DraftOffer.Clear();
-            foreach (var p in Players.Values)
-            {
-                p.DraftPick = -1;
-                p.DraftPerk = null;
-            }
-        }
-
-        /// <summary>The Draft's rerolls the local player has left in the run, as the server last said (doc 01 §2.5).</summary>
-        public int RerollsLeft { get; internal set; }
-
-        /// <summary>The local player may ask for new cards: a Draft is on, they have not chosen, and a reroll is left.</summary>
-        public bool CanReroll => Global.Phase == RunPhase.Draft && DraftOffer.Count > 0 && LocalDraftPick < 0 && RerollsLeft > 0;
-
         /// <summary>A run ends without perks.</summary>
         internal void ClearPerks()
         {
@@ -629,7 +588,7 @@ namespace PerformativeMail.Client
             RebuildTeamSheet();
             _localStats.Clear();
             foreach (var p in Players.Values) p.Perks.Clear();
-            ClearDraft();
+            PerkDrops.Clear();
         }
 
         // --- the shop (doc 03 §4.4, doc 09 §2.8) --------------------------------------------------
