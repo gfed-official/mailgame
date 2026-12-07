@@ -25,26 +25,16 @@ namespace PerformativeMail.Sim.Tests
         /// <summary>The verge north of Larch Lane, west of the mailbox of number 1 (tile 12, 12).</summary>
         private const int Row = 12, MailboxTx = 12;
 
-        private uint _nextRequest = 1;
         private uint _nextMail = 970000;
 
         private static ContentDb Db => TestContent.Db;
         private static BuildingDef Belt => Db.Building("belt_mk1");
 
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
-
         private (SimWorld World, Player Host) InPrep(int planks = 20, int ingots = 20)
         {
             var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
             var host = world.AddPlayer("host")!;
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             Assert.Equal(RunPhase.Prep, world.Run.Phase);
             SimDriver.Teleport(host, TileCentre(9), TileCentre(Row) + 1f);
             if (planks > 0) Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("plank"), planks)));
@@ -53,7 +43,7 @@ namespace PerformativeMail.Sim.Tests
         }
 
         private OpResult Line(SimWorld world, Player p, int x0, int z0, int x1, int z1, int rotation) =>
-            Request(world, p, SimRequest.PlaceLine(0, Belt.Index, x0, z0, x1, z1, rotation));
+            SimDriver.Request(world, p, SimRequest.PlaceLine(0, Belt.Index, x0, z0, x1, z1, rotation));
 
         private static int Count(GridContainer c, string item)
         {
@@ -152,7 +142,7 @@ namespace PerformativeMail.Sim.Tests
             // In Prep the mailboxes are shut: it waits at the end.
             Assert.Equal(8f, s.Items.Single().Pos, 3);
 
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
             int wallet = world.Economy.Wallet;
             world.Events.Clear();
@@ -234,7 +224,7 @@ namespace PerformativeMail.Sim.Tests
             int inIntake = world.Intake.Entries.Sum(e => e.Stack.Kind == StackKind.Mail ? e.Stack.Mail.Count : 0);
 
             // The first belt goes, with the letter on it; the one 4 m on keeps going on what is left.
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.RemoveConstruct(0, 6, Row)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.RemoveConstruct(0, 6, Row)));
             Assert.Contains(world.Events.OfType<BeltItemRemovedEvent>(), e => e.MailId == near.Mail.Id);
             Assert.Equal(inIntake + 1, world.Intake.Entries.Sum(e => e.Stack.Kind == StackKind.Mail ? e.Stack.Mail.Count : 0));
             var rest = world.Belts.Segments.Single();
@@ -386,11 +376,11 @@ namespace PerformativeMail.Sim.Tests
             SimDriver.StepTicks(world, 30);
             Assert.Null(world.Belts.Outfeed);
             Assert.Equal(0, world.Belts.ItemCount);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.RemoveConstruct(0, 6, 8)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.RemoveConstruct(0, 6, 8)));
 
             // North, then east along the row: the Intake's mail comes out oldest first.
             Assert.Equal(OpResult.Ok, Line(world, host, 6, 7, 10, 7, 0));
-            world.Submit(host.Id, SimRequest.PlaceLine(_nextRequest++, Belt.Index, 6, 8, 6, 8, BeltNetwork.OutfeedRotation));
+            world.Submit(host.Id, SimRequest.PlaceLine(0, Belt.Index, 6, 8, 6, 8, BeltNetwork.OutfeedRotation));
             var order = new System.Collections.Generic.List<uint>();
             for (int i = 0; i < 3 * Tps; i++)
             {
@@ -423,7 +413,7 @@ namespace PerformativeMail.Sim.Tests
         }
     
         private OpResult Put(SimWorld world, Player p, string building, int tx, int tz, int rotation) =>
-            Request(world, p, SimRequest.PlaceConstruct(0, Db.Building(building).Index, tx, tz, rotation));
+            SimDriver.Request(world, p, SimRequest.PlaceConstruct(0, Db.Building(building).Index, tx, tz, rotation));
 
         [Fact]
         public void ASplitter_HandsMailFrontLeftRight_InTurn_SkippingAWayThatIsFull()
@@ -554,7 +544,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(world.Give(world.Intake, ItemStack.OfMail(TestContent.Mail("letter", larch, 903))));
             Assert.True(world.Give(world.Intake, ItemStack.OfMail(TestContent.Mail("letter", elsewhere, 904))));
             Assert.Equal(OpResult.Ok, Line(world, host, 6, 7, 10, 7, 0));
-            world.Submit(host.Id, SimRequest.PlaceLine(_nextRequest++, Belt.Index, 6, 8, 6, 8, BeltNetwork.OutfeedRotation));
+            world.Submit(host.Id, SimRequest.PlaceLine(0, Belt.Index, 6, 8, 6, 8, BeltNetwork.OutfeedRotation));
             var order = new System.Collections.Generic.List<uint>();
             for (int i = 0; i < 4 * Tps; i++)
             {
@@ -569,7 +559,7 @@ namespace PerformativeMail.Sim.Tests
         public void PlacingABelt_OnAnExistingBelt_ReorientsFree_KeepsHpAndMail_AndKeepsRealBlockersBlocked()
         {
             var (world, host) = InPrep(planks: 1, ingots: 1);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 7, Row, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 7, Row, 0)));
             world.Step();
             var built = world.Constructs.At(7, Row)!;
             world.DamageConstruct(built, 30f);
@@ -580,13 +570,13 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal((0, 0), (Count(host.Inventory, "plank"), Count(host.Inventory, "iron_ingot")));
 
             // Empty pockets: re-orienting the existing belt in place is free, keeps its HP and its mail.
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 7, Row, 3)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 7, Row, 3)));
             var turned = world.Constructs.At(7, Row)!;
             Assert.Equal((Belt, (byte)3, 50), (turned.Def, turned.Rotation, turned.Hp));
             Assert.Equal(letter.Mail.Id, world.Belts.SegmentAt(7, Row)!.Items.Single().Mail.Id);
 
             // Exact same belt and rotation: idempotent no-op, no extra ConstructPlacedEvent.
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 7, Row, 3)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 7, Row, 3)));
             Assert.Empty(world.Events.OfType<ConstructPlacedEvent>());
             Assert.Equal(50, world.Constructs.At(7, Row)!.Hp);
 
@@ -594,15 +584,15 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("log"), 3)));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("plank"), 10)));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("iron_ingot"), 10)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Db.Building("wall_wood").Index, 8, Row, 0)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Db.Building("splitter").Index, 9, Row, 0)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Db.Building("belt_mk1_elevated").Index, 10, Row, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Db.Building("wall_wood").Index, 8, Row, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Db.Building("splitter").Index, 9, Row, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Db.Building("belt_mk1_elevated").Index, 10, Row, 0)));
 
-            Assert.Equal(OpResult.Blocked, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 8, Row, 1)));
-            Assert.Equal(OpResult.Blocked, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, Row, 1)));
-            Assert.Equal(OpResult.Blocked, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 10, Row, 1)));
-            Assert.Equal(OpResult.OnStreet, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 7, Row + 1, 0)));
-            Assert.Equal(OpResult.Blocked, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, MailboxTx, Row, 0)));
+            Assert.Equal(OpResult.Blocked, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 8, Row, 1)));
+            Assert.Equal(OpResult.Blocked, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, Row, 1)));
+            Assert.Equal(OpResult.Blocked, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 10, Row, 1)));
+            Assert.Equal(OpResult.OnStreet, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 7, Row + 1, 0)));
+            Assert.Equal(OpResult.Blocked, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, MailboxTx, Row, 0)));
         }
 
         [Fact]
@@ -639,12 +629,12 @@ namespace PerformativeMail.Sim.Tests
             var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.None, startShift: 3);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             world.Economy.AddLoot(1000);
             var po = world.Map.PostOffice;
             SimDriver.Teleport(host, po.ShopX + 1.0f, po.ShopZ);
             SimDriver.StepTicks(world, 2);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Buy(0, Db.ShopItem("bp_fast_belts").Index)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Buy(0, Db.ShopItem("bp_fast_belts").Index)));
             SimDriver.Teleport(host, TileCentre(9), TileCentre(Row) + 1f);
             SimDriver.StepTicks(world, 15);
 
@@ -656,7 +646,7 @@ namespace PerformativeMail.Sim.Tests
 
             // Drag Fast Belt over both in Prep: net cost is 1 ingot per tile (0 planks needed!).
             var fast = Db.Building("belt_mk2");
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceLine(0, fast.Index, 7, Row, 8, Row, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceLine(0, fast.Index, 7, Row, 8, Row, 0)));
             Assert.Equal((0, 0), (Count(host.Inventory, "plank"), Count(host.Inventory, "iron_ingot")));
             Assert.Equal(fast, world.Constructs.At(7, Row)!.Def);
             Assert.Equal(fast, world.Constructs.At(8, Row)!.Def);
@@ -669,9 +659,9 @@ namespace PerformativeMail.Sim.Tests
             SimDriver.Teleport(host, TileCentre(9), TileCentre(5));
             SimDriver.StepTicks(world, 2);
             // Right-turn L-belt on open grass north of the PO: (8, 5) East -> (9, 5) South -> (9, 6) South.
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 8, 5, 0)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 5, 1)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 6, 1)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 8, 5, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 5, 1)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 6, 1)));
             world.Step();
             var seg = Assert.Single(world.Belts.Segments);
             Assert.Equal(3, seg.Tiles.Count);
@@ -726,11 +716,11 @@ namespace PerformativeMail.Sim.Tests
             SimDriver.StepTicks(world, 2);
 
             // 1. Left turn: (8, 6) East -> (9, 6) North -> (9, 5) North. Preview matches compiled InDirAt.
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 8, 6, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 8, 6, 0)));
             world.Step();
             Assert.Equal(0, world.Belts.PreviewInDir(9, 6, Belt, 3)); // Fed from East (0) into North (3) -> left turn!
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 6, 3)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 5, 3)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 6, 3)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 5, 3)));
             world.Step();
             Assert.Equal(0, world.Belts.InDirAt(9, 6));
             Assert.Equal(BeltNetwork.TurnLeft, world.Belts.TurnAt(9, 6));
@@ -739,7 +729,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(4f + BeltNetwork.CornerOuterLength, leftSeg.LaneLength(BeltNetwork.LaneRight), 3);
 
             // 2. Adding a back feeder at (9, 7) facing North turns (9, 6) back into a straight belt (T-junction).
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 7, 3)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 7, 3)));
             world.Step();
             Assert.Equal(3, world.Belts.InDirAt(9, 6));
             Assert.Equal(BeltNetwork.TurnNone, world.Belts.TurnAt(9, 6));
@@ -749,15 +739,15 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(BeltNetwork.LaneLeft, world.Belts.EntryLane(sideSeg, mainSeg, BeltNetwork.LaneRight));
 
             // 3. Remove back feeder and add a second opposite side feeder at (10, 6) facing West -> dual-side-fed stays straight!
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.RemoveConstruct(0, 9, 7)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 10, 6, 2)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.RemoveConstruct(0, 9, 7)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 10, 6, 2)));
             world.Step();
             Assert.Equal(BeltNetwork.TurnNone, world.Belts.TurnAt(9, 6));
 
             // 4. Remove west-facing side feeder, replace (8, 6) with West-facing (head-to-head with nothing): remove (8,6), put head-to-head at (9, 4) South vs (9, 5) North -> stays straight!
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.RemoveConstruct(0, 10, 6)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.RemoveConstruct(0, 8, 6)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 4, 1)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.RemoveConstruct(0, 10, 6)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.RemoveConstruct(0, 8, 6)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 4, 1)));
             world.Step();
             Assert.Equal(BeltNetwork.TurnNone, world.Belts.TurnAt(9, 5));
 
@@ -766,13 +756,13 @@ namespace PerformativeMail.Sim.Tests
             SimDriver.StepTicks(world, 2);
             var splitter = Db.Building("splitter");
             var merger = Db.Building("merger");
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, splitter.Index, 10, 5, 0)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 11, 5, 1))); // fed from West by splitter, faces South -> right turn!
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 10, 6, 3))); // feeds splitter from South (ignored)
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, splitter.Index, 10, 5, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 11, 5, 1))); // fed from West by splitter, faces South -> right turn!
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 10, 6, 3))); // feeds splitter from South (ignored)
             SimDriver.Teleport(host, TileCentre(12), TileCentre(5));
             SimDriver.StepTicks(world, 2);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, merger.Index, 12, 6, 1)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 13, 6, 2))); // feeds merger from East
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, merger.Index, 12, 6, 1)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 13, 6, 2))); // feeds merger from East
             world.Step();
             Assert.Equal(BeltNetwork.TurnNone, world.Belts.TurnAt(10, 5));
             Assert.Equal(BeltNetwork.TurnNone, world.Belts.TurnAt(12, 6));
@@ -787,8 +777,8 @@ namespace PerformativeMail.Sim.Tests
             var elevated = Db.Building("belt_mk1_elevated");
             SimDriver.Teleport(host, TileCentre(9), TileCentre(13) + 1.5f);
             SimDriver.StepTicks(world, 2);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, elevated.Index, 8, 13, 0)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, elevated.Index, 9, 13, 1)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, elevated.Index, 8, 13, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, elevated.Index, 9, 13, 1)));
             world.Step();
             Assert.Equal(BeltNetwork.TurnRight, world.Belts.TurnAt(9, 13));
 
@@ -807,15 +797,15 @@ namespace PerformativeMail.Sim.Tests
                 SimDriver.Teleport(host, TileCentre(10), TileCentre(5));
                 SimDriver.StepTicks(world, 2);
                 // S-curve: East -> South (right turn) -> East (left turn) -> East -> East (7 tiles).
-                Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 8, 5, 0)));
-                Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 5, 1)));
-                Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 6, 0)));
-                Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 10, 6, 0)));
-                Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 11, 6, 0)));
+                Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 8, 5, 0)));
+                Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 5, 1)));
+                Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 6, 0)));
+                Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 10, 6, 0)));
+                Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 11, 6, 0)));
                 SimDriver.Teleport(host, TileCentre(12), TileCentre(6));
                 SimDriver.StepTicks(world, 2);
-                Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 12, 6, 0)));
-                Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 13, 6, 0)));
+                Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 12, 6, 0)));
+                Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 13, 6, 0)));
                 world.Step();
                 var seg = Assert.Single(world.Belts.Segments);
                 Assert.Equal(BeltNetwork.TurnRight, world.Belts.TurnAt(9, 5));
@@ -874,10 +864,10 @@ namespace PerformativeMail.Sim.Tests
 
             // Both a straight dead-end belt and a curved dead-end belt.
             Assert.Equal(OpResult.Ok, Line(world, host, 8, 4, 11, 4, 0));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 8, 5, 0)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 5, 1)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 6, 1)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 7, 1)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 8, 5, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 5, 1)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 6, 1)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, 7, 1)));
             world.Step();
 
             var straight = world.Belts.SegmentAt(8, 4)!;

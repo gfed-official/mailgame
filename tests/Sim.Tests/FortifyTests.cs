@@ -24,21 +24,10 @@ namespace PerformativeMail.Sim.Tests
         /// <summary>Open ground south of the street, between the mailboxes of numbers 4 and 6.</summary>
         private const int Tx = 22, Tz = 15;
 
-        private uint _nextRequest = 1;
-
         private static ContentDb Db => TestContent.Db;
         private static BuildingDef StoneWall => Db.Building("wall_stone");
         private static BuildingDef Spikes => Db.Building("spike_strip");
         private static ShopItemDef Fortify => Db.ShopItem("bp_defense");
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
 
         /// <summary>A run in the Prep of a shift, money in the wallet, Stone and Iron Ingots in the host's pockets.</summary>
         private (SimWorld World, Player Host) InPrep(int shift)
@@ -46,7 +35,7 @@ namespace PerformativeMail.Sim.Tests
             var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.None, shift);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             Assert.Equal((RunPhase.Prep, shift), (world.Run.Phase, world.Run.Shift));
             world.Economy.AddLoot(1000);
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("stone"), 8)));
@@ -60,14 +49,14 @@ namespace PerformativeMail.Sim.Tests
             float x = p.Move.X, z = p.Move.Z;
             SimDriver.Teleport(p, po.ShopX + 1.0f, po.ShopZ);
             SimDriver.StepTicks(world, 2);
-            var result = Request(world, p, SimRequest.Buy(0, Fortify.Index));
+            var result = SimDriver.Request(world, p, SimRequest.Buy(0, Fortify.Index));
             SimDriver.Teleport(p, x, z);
             SimDriver.StepTicks(world, 15);
             return result;
         }
 
         private OpResult Place(SimWorld world, Player p, BuildingDef def, int tx, int tz, int rotation = 0) =>
-            Request(world, p, SimRequest.PlaceConstruct(0, def.Index, tx, tz, rotation));
+            SimDriver.Request(world, p, SimRequest.PlaceConstruct(0, def.Index, tx, tz, rotation));
 
         private static int Units(Player p, string item)
         {
@@ -157,7 +146,7 @@ namespace PerformativeMail.Sim.Tests
             // Taken down at 4/8 of its HP in Prep: half the Stone back.
             world.DamageConstruct(wall, wall.Hp - 400);
             Assert.Equal(400, wall.Hp);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.RemoveConstruct(0, Tx, Tz)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.RemoveConstruct(0, Tx, Tz)));
             Assert.Equal(4 + 2, Units(host, "stone"));
         }
 

@@ -30,17 +30,7 @@ namespace PerformativeMail.Sim.Tests
 
         private const int E = 0, S = 1, W = 2, N = 3;
 
-        private uint _nextRequest = 1;
         private uint _nextMail = 980000;
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
 
         /// <summary>Prep of shift 3 (bp_pipes is sold from it), the blueprint bought unless not asked for, the pockets full.</summary>
         private (SimWorld World, Player Host) InPrep(bool blueprint = true)
@@ -48,7 +38,7 @@ namespace PerformativeMail.Sim.Tests
             var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.None, 3);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             Assert.Equal((RunPhase.Prep, 3), (world.Run.Phase, world.Run.Shift));
             world.Economy.AddLoot(2000);
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("iron_ingot"), 20)));
@@ -61,7 +51,7 @@ namespace PerformativeMail.Sim.Tests
                 var po = world.Map.PostOffice;
                 SimDriver.Teleport(host, po.ShopX + 1.0f, po.ShopZ);
                 SimDriver.StepTicks(world, 2);
-                Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Buy(0, Db.ShopItem("bp_pipes").Index)));
+                Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Buy(0, Db.ShopItem("bp_pipes").Index)));
             }
             return (world, host);
         }
@@ -70,7 +60,7 @@ namespace PerformativeMail.Sim.Tests
         private OpResult Place(SimWorld world, Player p, BuildingDef def, int tx, int tz, int rotation)
         {
             Beside(world, p, tx, tz);
-            return Request(world, p, SimRequest.PlaceConstruct(0, def.Index, tx, tz, rotation));
+            return SimDriver.Request(world, p, SimRequest.PlaceConstruct(0, def.Index, tx, tz, rotation));
         }
 
         /// <summary>Stands the carrier on an open tile beside (tx, tz).</summary>
@@ -93,7 +83,7 @@ namespace PerformativeMail.Sim.Tests
         private OpResult At(SimWorld world, Player p, int tx, int tz, SimRequest request)
         {
             Beside(world, p, tx, tz);
-            return Request(world, p, request);
+            return SimDriver.Request(world, p, request);
         }
 
         private void Build(SimWorld world, Player p, BuildingDef def, int tx, int tz, int rotation) =>
@@ -312,7 +302,7 @@ namespace PerformativeMail.Sim.Tests
             var outlet = world.Pipes.OutletAt(Tile(world, 13, 15))!;
             Assert.Equal(3, outlet.Queue.Count);
             Assert.Equal(1, SimDriver.MailIn(chest));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
             int deliveries = 0;
             for (int t = 0; t < 3 * Tps; t++)

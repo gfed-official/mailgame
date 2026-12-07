@@ -23,16 +23,7 @@ namespace PerformativeMail.Sim.Tests
     {
         private const int Tps = SimConstants.TickRate;
         private static ContentDb Db => TestContent.Db;
-        private uint _nextRequest = 1;
         private uint _nextMail = 900000;
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
 
         /// <summary>A run from shift <paramref name="shift"/> with events on (and <paramref name="forced"/>, if any), in its Prep.</summary>
         private (SimWorld World, Player Host) Run(string? forced, int shift = 2, uint seed = 7, bool events = true, byte stamps = 0)
@@ -43,14 +34,14 @@ namespace PerformativeMail.Sim.Tests
             world.SetPlaytest(host, PlaytestFlags.NoQuota, shift);
             world.SetStamps(stamps);
             world.Events.Clear();
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0), keepEvents: true));
             Assert.Equal(RunPhase.Prep, world.Run.Phase);
             return (world, host);
         }
 
         private void ToDelivery(SimWorld world, Player host)
         {
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true), keepEvents: true));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
         }
 
@@ -150,7 +141,7 @@ namespace PerformativeMail.Sim.Tests
                 SimDriver.Teleport(host, dest.MailboxX + 0.8f, dest.MailboxZ + 0.8f);
                 SimDriver.StepTicks(world, Tps);
                 world.Events.Clear();
-                Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Deliver(0, host.Hotbar.Id, entry.EntryId, dest.Id)));
+                Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Deliver(0, host.Hotbar.Id, entry.EntryId, dest.Id), keepEvents: true));
                 int plain = DeliveryRules.Evaluate(item, Db.MailKind(kind), dest, world.Run.Shift, 0, Db, null).Amount;
                 int paid = world.Events.OfType<DeliveredEvent>().Single().Paid;
                 return paid - plain * (kind == "letter" ? 2 : 1);

@@ -22,22 +22,12 @@ namespace PerformativeMail.Sim.Tests
     /// </summary>
     public class FarTownRouteTests
     {
-        private uint _nextRequest = 1;
         private uint _nextMail = 880000;
         private const int Tps = SimConstants.TickRate;
         private const int South = 1, North = 3;
 
         private static ContentDb Db => TestContent.Db;
         private static BuildingDef Port => Db.Building("small_port");
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
 
         /// <summary>The Business Dock of the town past the inlet (its street's district 3 or later), and the Post Office town's.</summary>
         internal static DestinationDef FarDock(WorldMap map) => map.Destinations.Single(d => d.IsDock && d.Address.District >= 3);
@@ -66,7 +56,7 @@ namespace PerformativeMail.Sim.Tests
         {
             SimDriver.Teleport(host, standX, standZ);
             SimDriver.StepTicks(world, 2);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, def.Index, x, z, rotation)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, def.Index, x, z, rotation)));
             return world.Constructs.At(x, z)!;
         }
 
@@ -87,7 +77,7 @@ namespace PerformativeMail.Sim.Tests
             var world = new SimWorld(Db, new SimSettings { Seed = seed, MapId = LargeIslandGenerator.LargeIsland, Raids = false, Draft = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.NoQuota | PlaytestFlags.NoTimer, 4);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             world.Economy.AddLoot(5000);
             Assert.True(world.Grant(Db.ShopItem("bp_motorboat"), host.Id));
             foreach (var (item, n) in new[] { ("plank", 40), ("stone", 20), ("iron_ingot", 20), ("log", 20) })
@@ -110,7 +100,7 @@ namespace PerformativeMail.Sim.Tests
         }
 
         private OpResult SetStop(SimWorld world, Player p, Construct port, int stop, MailFilter filter) =>
-            Request(world, p, SimRequest.Configure(0, port.Tx, port.Tz, SimRequest.ConfigureSet, stop, 0, filter.Encode()));
+            SimDriver.Request(world, p, SimRequest.Configure(0, port.Tx, port.Tz, SimRequest.ConfigureSet, stop, 0, filter.Encode()));
 
         [Theory]
         [InlineData(1u)]
@@ -120,9 +110,9 @@ namespace PerformativeMail.Sim.Tests
             var (world, host, home, boat, _, _) = Setup(seed, farPort: false);
             var dock = FarDock(world.Map);
             Assert.Equal(OpResult.Ok, SetStop(world, host, home, 0, new MailFilter(FilterKind.Address, dock.Id)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Configure(0, home.Tx, home.Tz, SimRequest.ConfigureHire)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Configure(0, home.Tx, home.Tz, SimRequest.ConfigureHire)));
             Assert.True(world.Give(boat.Cargo, ItemStack.OfMail(TestContent.Mail("cargo", dock.Address, _nextMail++, 4))));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
             SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Delivery, 5);
             var d = world.DriverAt(home)!;
             bool onWater = true;
@@ -158,12 +148,12 @@ namespace PerformativeMail.Sim.Tests
             var near = world.Map.Houses.First(h => h.Address.District == 1);
             Assert.Equal(OpResult.Ok, SetStop(world, host, home, 0, new MailFilter(FilterKind.Address, dock.Id)));
             Assert.Equal(OpResult.Ok, SetStop(world, host, home, 1, new MailFilter(FilterKind.District, house.Address.District)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Configure(0, home.Tx, home.Tz, SimRequest.ConfigureHire)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Configure(0, home.Tx, home.Tz, SimRequest.ConfigureHire)));
             Assert.True(world.Give(boat.Cargo, ItemStack.OfMail(TestContent.Mail("cargo", dock.Address, _nextMail++, 4))));
             for (int i = 0; i < 3; i++) Assert.True(world.Give(boat.Cargo, ItemStack.OfMail(TestContent.Mail("letter", house.Address, _nextMail++, 4))));
             // A letter for the Post Office's town is not on the route: it stays aboard.
             Assert.True(world.Give(boat.Cargo, ItemStack.OfMail(TestContent.Mail("letter", near.Address, _nextMail++, 4))));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
             SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Delivery, 5);
             var d = world.DriverAt(home)!;
             var delivered = new List<DeliveredEvent>();
@@ -198,7 +188,7 @@ namespace PerformativeMail.Sim.Tests
             var (world, host, home, boat, far, chest) = Setup(1, farPort: true);
             var house = FarHouse(world, home);
             for (int i = 0; i < 2; i++) Assert.True(world.Give(boat.Cargo, ItemStack.OfMail(TestContent.Mail("letter", house.Address, _nextMail++, 4))));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
             SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Delivery, 5);
             // Nobody unloads it at home: no inserter behind the home port.
             SimDriver.StepTicks(world, 3 * Tps);
@@ -210,7 +200,7 @@ namespace PerformativeMail.Sim.Tests
             boat.Z = bz - 0.3f;
             Assert.Null(world.LyingAt(far!));
             SimDriver.Teleport(host, boat.X, boat.Z);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Mount(0, boat.Id.Value)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Mount(0, boat.Id.Value)));
             Assert.True(host.Move.Riding);
             for (int i = 0; i < 3 && host.Move.Riding; i++)
             {

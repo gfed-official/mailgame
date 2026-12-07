@@ -21,7 +21,6 @@ namespace PerformativeMail.Sim.Tests
         private const int Tps = 30;
         private const int Row = 12;
 
-        private uint _nextRequest = 1;
         private uint _nextMail = 980000;
 
         private static ContentDb Db => TestContent.Db;
@@ -29,21 +28,12 @@ namespace PerformativeMail.Sim.Tests
         private static BuildingDef Belt => Db.Building("belt_mk1");
         private static ShopItemDef Blueprint => Db.ShopItem("bp_fast_belts");
 
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
-
         private (SimWorld World, Player Host) InPrep(int shift)
         {
             var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.None, shift);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             Assert.Equal((RunPhase.Prep, shift), (world.Run.Phase, world.Run.Shift));
             world.Economy.AddLoot(1000);
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("plank"), 20)));
@@ -58,14 +48,14 @@ namespace PerformativeMail.Sim.Tests
             float x = p.Move.X, z = p.Move.Z;
             SimDriver.Teleport(p, po.ShopX + 1.0f, po.ShopZ);
             SimDriver.StepTicks(world, 2);
-            var result = Request(world, p, SimRequest.Buy(0, Blueprint.Index));
+            var result = SimDriver.Request(world, p, SimRequest.Buy(0, Blueprint.Index));
             SimDriver.Teleport(p, x, z);
             SimDriver.StepTicks(world, 15);
             return result;
         }
 
         private OpResult Line(SimWorld world, Player p, BuildingDef def, int x0, int x1) =>
-            Request(world, p, SimRequest.PlaceLine(0, def.Index, x0, Row, x1, Row, 0));
+            SimDriver.Request(world, p, SimRequest.PlaceLine(0, def.Index, x0, Row, x1, Row, 0));
 
         [Fact]
         public void TheFastBelt_IsContent_FourMetresASecond_BehindItsBlueprint_OnTheBeltsKey()

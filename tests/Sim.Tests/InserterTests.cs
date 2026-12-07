@@ -27,23 +27,13 @@ namespace PerformativeMail.Sim.Tests
         private static BuildingDef Chest => Db.Building("chest");
         private static BuildingDef Belt => Db.Building("belt_mk1");
 
-        private uint _nextRequest = 1;
         private uint _nextMail = 970000;
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
 
         private (SimWorld World, Player Host) InPrep(float x, float z)
         {
             var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
             var host = world.AddPlayer("host")!;
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("iron_ingot"), 20)));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("plank"), 20)));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("log"), 20)));
@@ -52,7 +42,7 @@ namespace PerformativeMail.Sim.Tests
         }
 
         private OpResult Place(SimWorld world, Player p, BuildingDef def, int tx, int tz, int rotation) =>
-            Request(world, p, SimRequest.PlaceConstruct(0, def.Index, tx, tz, rotation));
+            SimDriver.Request(world, p, SimRequest.PlaceConstruct(0, def.Index, tx, tz, rotation));
 
         private MailItem Letter(SimWorld world, AddressId address, string kind = "letter") =>
             TestContent.Mail(kind, address, _nextMail++, world.Run.Shift);
@@ -86,7 +76,7 @@ namespace PerformativeMail.Sim.Tests
             // Prep: the mailbox is shut, nothing moves.
             SimDriver.StepTicks(world, 3 * Tps);
             Assert.Equal(4, SimDriver.MailIn(chest));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
             world.Events.Clear();
             int wallet = world.Economy.Wallet;
@@ -139,7 +129,7 @@ namespace PerformativeMail.Sim.Tests
             var po = world.Map.PostOffice;
             SimDriver.Teleport(host, po.ShopX + 1.0f, po.ShopZ);
             SimDriver.StepTicks(world, 2);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Buy(0, Db.ShopItem("bp_sorting").Index)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Buy(0, Db.ShopItem("bp_sorting").Index)));
             SimDriver.Teleport(host, BuildRules.TileCentre(15), BuildRules.TileCentre(23));
             SimDriver.StepTicks(world, 15);
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("stone"), 6)));
@@ -147,9 +137,9 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.Ok, Place(world, host, Inserter, 15, 21, 0));
             Assert.Equal(OpResult.Ok, Place(world, host, Chest, 14, 21, 0));
             var letter = Db.MailKind("letter");
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Configure(0, 15, 21, SimRequest.ConfigureSet, 0, 0, new MailFilter(FilterKind.Kind, letter.Index).Encode())));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Configure(0, 15, 21, SimRequest.ConfigureSet, 0, 0, new MailFilter(FilterKind.Kind, letter.Index).Encode())));
             // Only a kind: never a street.
-            Assert.Equal(OpResult.BadRequest, Request(world, host, SimRequest.Configure(0, 15, 21, SimRequest.ConfigureSet, 0, 0, new MailFilter(FilterKind.Street, world.Map.Streets[0].Id).Encode())));
+            Assert.Equal(OpResult.BadRequest, SimDriver.Request(world, host, SimRequest.Configure(0, 15, 21, SimRequest.ConfigureSet, 0, 0, new MailFilter(FilterKind.Street, world.Map.Streets[0].Id).Encode())));
             var chest = world.GetContainer(world.Constructs.At(14, 21)!.ContainerId)!;
             var dest = world.Map.Destinations[0];
             Assert.True(world.Give(chest, ItemStack.OfMail(Letter(world, dest.Address, "postcard"))));
@@ -168,7 +158,7 @@ namespace PerformativeMail.Sim.Tests
             var po = world.Map.PostOffice;
             SimDriver.Teleport(host, po.ShopX + 1.0f, po.ShopZ);
             SimDriver.StepTicks(world, 2);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Buy(0, Db.ShopItem("bp_sorting").Index)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Buy(0, Db.ShopItem("bp_sorting").Index)));
             SimDriver.Teleport(host, x, z);
             SimDriver.StepTicks(world, 15);
         }
@@ -201,7 +191,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.Ok, Place(world, host, Belt, 9, 12, 3));
             var chest = world.GetContainer(world.Constructs.At(8, 12)!.ContainerId)!;
             for (int i = 0; i < 3; i++) Assert.True(world.Give(chest, ItemStack.OfMail(Letter(world, dest.Address))));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
             SimDriver.StepTicks(world, 4 * Tps);
             Assert.Equal(0, SimDriver.MailIn(chest));
@@ -257,7 +247,7 @@ namespace PerformativeMail.Sim.Tests
                 if (greased) Assert.Equal(OpResult.Ok, world.GrantPerk(host, Db.Perk("greased_inserters")));
                 var chest = world.GetContainer(world.Constructs.At(10, 12)!.ContainerId)!;
                 for (int i = 0; i < 12; i++) Assert.True(world.Give(chest, ItemStack.OfMail(Letter(world, dest.Address))));
-                Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+                Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
                 SimDriver.StepTicks(world, 4 * Tps);
                 return 12 - SimDriver.MailIn(chest);
             }

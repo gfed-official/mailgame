@@ -15,17 +15,7 @@ namespace PerformativeMail.Sim.Tests
     public class TakeAllDistrictTests
     {
         private static ContentDb Db => TestContent.Db;
-        private uint _nextRequest = 1;
         private uint _nextMailId = 930000;
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
 
         private static SimWorld SmallIslandWorld(uint seed = 7) =>
             new SimWorld(Db, new SimSettings { MapId = WorldGenerator.SmallIsland, Seed = seed, Raids = false, Draft = false, QuickStart = true, StartingKits = false });
@@ -77,10 +67,10 @@ namespace PerformativeMail.Sim.Tests
 
             SimDriver.Teleport(ada, world.Map.Chests[0].X, world.Map.Chests[0].Z);
             SimDriver.StepTicks(world, 2);
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.Open(0, chest.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.Open(0, chest.Id)));
 
             // Take all mail for District 2: only the two District 2 stacks move.
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.TakeAllDistrict(0, chest.Id, district: 2)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.TakeAllDistrict(0, chest.Id, district: 2)));
             Assert.Equal(2, CountMailIn(ada.Hotbar) + CountMailIn(ada.Inventory) + CountMailIn(ada.Backpack));
             Assert.All(ada.Hotbar.Entries.Concat(ada.Inventory.Entries).Concat(ada.Backpack.Entries),
                 e => Assert.Equal(2, e.Stack.Address.District));
@@ -105,7 +95,7 @@ namespace PerformativeMail.Sim.Tests
             var chest = world.MapChests[0];
             SimDriver.Teleport(ada, world.Map.Chests[0].X, world.Map.Chests[0].Z);
             SimDriver.StepTicks(world, 2);
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.Open(0, chest.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.Open(0, chest.Id)));
 
             // Fill Hotbar and Inventory completely, leaving only 2 cells free in Backpack (2x8 -> fill 14 cells).
             FillEveryCell(world, ada.Hotbar);
@@ -119,18 +109,18 @@ namespace PerformativeMail.Sim.Tests
                 Assert.True(world.Give(chest, ItemStack.OfMail(TestContent.Mail("small", d1.MailAddress, _nextMailId++, 1))));
 
             // Partial take moves what fits into Backpack and returns Ok (ADR-0009).
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.TakeAllDistrict(0, chest.Id, district: 1)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.TakeAllDistrict(0, chest.Id, district: 1)));
             Assert.Equal(1, CountMailIn(ada.Backpack));
             Assert.Equal(3, CountMailIn(chest));
 
             // With pockets now completely full, another TakeAll returns DoesNotFit and mutates nothing.
             uint chestHashBefore = chest.ComputeHash();
-            Assert.Equal(OpResult.DoesNotFit, Request(world, ada, SimRequest.TakeAllDistrict(0, chest.Id, district: 1)));
+            Assert.Equal(OpResult.DoesNotFit, SimDriver.Request(world, ada, SimRequest.TakeAllDistrict(0, chest.Id, district: 1)));
             Assert.Equal(chestHashBefore, chest.ComputeHash());
 
             // Partial merge: put 15 letters in Backpack (after freeing 1 package), fill every cell, and put 10 letters in chest -> 5 merge, 5 remain, Ok.
             var pkg = ada.Backpack.Entries.Single(e => e.Stack.Kind == StackKind.Mail);
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.Move(0, ada.Backpack.Id, pkg.EntryId, chest.Id, 6, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.Move(0, ada.Backpack.Id, pkg.EntryId, chest.Id, 6, 0)));
             for (int i = 0; i < 15; i++)
                 Assert.True(world.Give(ada.Backpack, ItemStack.OfMail(TestContent.Mail("letter", d1.MailAddress, _nextMailId++, 1))));
             Assert.True(world.Give(ada.Backpack, ItemStack.OfItem(glass, glass.MaxStack)));
@@ -139,7 +129,7 @@ namespace PerformativeMail.Sim.Tests
             // Add 10 matching letters to chest (merges up to maxStack 20 -> 5 moved, 5 left).
             for (int i = 0; i < 10; i++)
                 Assert.True(world.Give(chest, ItemStack.OfMail(TestContent.Mail("letter", d1.MailAddress, _nextMailId++, 1))));
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.TakeAllDistrict(0, chest.Id, district: 1)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.TakeAllDistrict(0, chest.Id, district: 1)));
             Assert.Equal(20, CountMailIn(ada.Backpack));
             Assert.Equal(5, chest.Entries.Where(e => e.Stack.Kind == StackKind.Mail && Db.MailKinds[e.Stack.DefIndex].Id == "letter").Sum(e => e.Stack.Count));
         }
@@ -161,23 +151,23 @@ namespace PerformativeMail.Sim.Tests
             world.Intake.Commit();
 
             Assert.True(world.Give(world.Intake, ItemStack.OfMail(TestContent.Mail("cargo", dock.MailAddress, _nextMailId++, 1))));
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.Open(0, world.Intake.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.Open(0, world.Intake.Id)));
 
             // Only Cargo matches -> NotAllowed, Cargo stays in Intake.
-            Assert.Equal(OpResult.NotAllowed, Request(world, ada, SimRequest.TakeAllDistrict(0, world.Intake.Id, district: dock.Address.District)));
+            Assert.Equal(OpResult.NotAllowed, SimDriver.Request(world, ada, SimRequest.TakeAllDistrict(0, world.Intake.Id, district: dock.Address.District)));
             Assert.Equal(1, CountMailIn(world.Intake));
 
             // Add a carryable letter for the same district, fill pockets -> returns DoesNotFit (not NotAllowed).
             Assert.True(world.Give(world.Intake, ItemStack.OfMail(TestContent.Mail("letter", house.MailAddress, _nextMailId++, 1))));
             FillEveryCell(world, ada.Hotbar);
             FillEveryCell(world, ada.Inventory);
-            Assert.Equal(OpResult.DoesNotFit, Request(world, ada, SimRequest.TakeAllDistrict(0, world.Intake.Id, district: dock.Address.District)));
+            Assert.Equal(OpResult.DoesNotFit, SimDriver.Request(world, ada, SimRequest.TakeAllDistrict(0, world.Intake.Id, district: dock.Address.District)));
 
             // Free 1 cell -> letter is taken, Cargo is skipped and stays in Intake, returns Ok.
             var one = ada.Hotbar.Entries.First();
             ada.Hotbar.Remove(one.EntryId);
             ada.Hotbar.Commit();
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.TakeAllDistrict(0, world.Intake.Id, district: dock.Address.District)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.TakeAllDistrict(0, world.Intake.Id, district: dock.Address.District)));
             Assert.Equal(1, CountMailIn(ada.Hotbar));
             Assert.Equal(1, CountMailIn(world.Intake));
             Assert.Equal("cargo", Db.MailKinds[world.Intake.Entries.Single().Stack.DefIndex].Id);
@@ -194,28 +184,28 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(world.Give(chest, ItemStack.OfItem(Db.Item("fiber"), 4)));
 
             // Not open yet -> NotOpen.
-            Assert.Equal(OpResult.NotOpen, Request(world, ada, SimRequest.TakeAllDistrict(0, chest.Id, district: 1)));
+            Assert.Equal(OpResult.NotOpen, SimDriver.Request(world, ada, SimRequest.TakeAllDistrict(0, chest.Id, district: 1)));
 
             // Own container -> NotAllowed.
-            Assert.Equal(OpResult.NotAllowed, Request(world, ada, SimRequest.TakeAllDistrict(0, ada.Inventory.Id, district: 1)));
+            Assert.Equal(OpResult.NotAllowed, SimDriver.Request(world, ada, SimRequest.TakeAllDistrict(0, ada.Inventory.Id, district: 1)));
 
             // Unknown container -> UnknownContainer.
-            Assert.Equal(OpResult.UnknownContainer, Request(world, ada, SimRequest.TakeAllDistrict(0, 999999, district: 1)));
+            Assert.Equal(OpResult.UnknownContainer, SimDriver.Request(world, ada, SimRequest.TakeAllDistrict(0, 999999, district: 1)));
 
             SimDriver.Teleport(ada, world.Map.Chests[0].X, world.Map.Chests[0].Z);
             SimDriver.StepTicks(world, 2);
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.Open(0, chest.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.Open(0, chest.Id)));
 
             // Unknown district id -> BadRequest.
-            Assert.Equal(OpResult.BadRequest, Request(world, ada, SimRequest.TakeAllDistrict(0, chest.Id, district: 99)));
+            Assert.Equal(OpResult.BadRequest, SimDriver.Request(world, ada, SimRequest.TakeAllDistrict(0, chest.Id, district: 99)));
 
             // No mail for District 1 in chest -> NotMail.
-            Assert.Equal(OpResult.NotMail, Request(world, ada, SimRequest.TakeAllDistrict(0, chest.Id, district: 1)));
+            Assert.Equal(OpResult.NotMail, SimDriver.Request(world, ada, SimRequest.TakeAllDistrict(0, chest.Id, district: 1)));
 
             // Out of range after walking away -> OutOfRange (or NotOpen after step closes it).
             Assert.True(world.Give(chest, ItemStack.OfMail(TestContent.Mail("letter", d1.MailAddress, _nextMailId++, 1))));
             world.DamagePlayer(ada, 9999f, (byte)Db.Enemy("barbarian").Index);
-            Assert.Equal(OpResult.Dead, Request(world, ada, SimRequest.TakeAllDistrict(0, chest.Id, district: 1)));
+            Assert.Equal(OpResult.Dead, SimDriver.Request(world, ada, SimRequest.TakeAllDistrict(0, chest.Id, district: 1)));
         }
 
         [Fact]
@@ -248,8 +238,8 @@ namespace PerformativeMail.Sim.Tests
 
             SimDriver.Teleport(ada, world.Map.Chests[0].X, world.Map.Chests[0].Z);
             SimDriver.StepTicks(world, 2);
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.Open(0, chest.Id)));
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.TakeAllDistrict(0, chest.Id, district: 1)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.Open(0, chest.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.TakeAllDistrict(0, chest.Id, district: 1)));
 
             // Lowest EntryId (m1 = 800001) must be the one taken, never the slot-reusing m4.
             var taken = ada.Inventory.Entries.Single(e => e.Stack.Kind == StackKind.Mail);

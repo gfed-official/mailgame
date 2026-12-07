@@ -41,21 +41,12 @@ namespace PerformativeMail.Sim.Tests
             + "{ \"id\": \"bp_truck\", \"name\": \"Motor Pool\", \"description\": \"-\", \"kind\": \"blueprint\", \"price\": 500, "
             + "\"grants\": { \"blueprint\": \"bp_truck\" }, \"availability\": { \"fromShift\": 5, \"slot\": \"fixed\" }, \"tags\": [\"blueprint\"] }";
 
-        private uint _nextRequest = 1;
         private uint _nextMailId = 960000;
 
         private static ContentDb Db => TestContent.Db;
 
         private static SimWorld NewWorld(uint seed = 7, ContentDb? content = null) =>
             new SimWorld(content ?? Db, new SimSettings { Seed = seed, Raids = false, Draft = false });
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
 
         /// <summary>The real content with these files in place of its own.</summary>
         private static MemoryContentSource Source(string? shop = null, Func<string, string>? map = null)
@@ -90,7 +81,7 @@ namespace PerformativeMail.Sim.Tests
         {
             var world = NewWorld(seed, content);
             var host = world.AddPlayer("host")!;
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0), keepEvents: true));
             Assert.Equal(RunPhase.Prep, world.Run.Phase);
             world.Economy.AddLoot(wallet);
             ToTheCounter(world, host);
@@ -107,7 +98,7 @@ namespace PerformativeMail.Sim.Tests
         private void IntoPayday(SimWorld world, Player carrier)
         {
             if (world.Run.Phase == RunPhase.Prep)
-                foreach (var p in world.Players) Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.SetReady(0, true)));
+                foreach (var p in world.Players) Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.SetReady(0, true), keepEvents: true));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
             var home = world.Map.Destinations[0];
             var item = TestContent.Mail("letter", home.Address, _nextMailId++, world.Run.Shift);
@@ -116,12 +107,12 @@ namespace PerformativeMail.Sim.Tests
             SimDriver.Teleport(carrier, home.MailboxX, home.MailboxZ);
             SimDriver.StepTicks(world, 15);
             var entry = carrier.Hotbar.Entries.Single(e => e.Stack.Kind == StackKind.Mail);
-            Assert.Equal(OpResult.Ok, Request(world, carrier, SimRequest.Deliver(0, carrier.Hotbar.Id, entry.EntryId, home.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, carrier, SimRequest.Deliver(0, carrier.Hotbar.Id, entry.EntryId, home.Id), keepEvents: true));
             SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 310);
         }
 
         private OpResult Buy(SimWorld world, Player p, string id, ContentDb? content = null) =>
-            Request(world, p, SimRequest.Buy(0, (content ?? Db).ShopItem(id).Index));
+            SimDriver.Request(world, p, SimRequest.Buy(0, (content ?? Db).ShopItem(id).Index), keepEvents: true);
 
         private static int Count(GridContainer c, string item)
         {
@@ -314,11 +305,11 @@ namespace PerformativeMail.Sim.Tests
             ToTheCounter(world, host);
             Assert.Equal(OpResult.WrongPhase, Buy(world, host, "bandage_x3"));
 
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0), keepEvents: true));
             world.Economy.AddLoot(1000);
             ToTheCounter(world, host);
             Assert.Equal(OpResult.Ok, Buy(world, host, "bandage_x3"));
-            Assert.Equal(OpResult.BadRequest, Request(world, host, SimRequest.Buy(0, Db.ShopItems.Count)));
+            Assert.Equal(OpResult.BadRequest, SimDriver.Request(world, host, SimRequest.Buy(0, Db.ShopItems.Count), keepEvents: true));
 
             // The counter's reach is its own, wider than a mailbox's: every seat of the pad before it is served.
             var po = world.Map.PostOffice;
@@ -338,14 +329,14 @@ namespace PerformativeMail.Sim.Tests
             SimDriver.StepTicks(world, 30);
             Assert.Equal(OpResult.OutOfRange, Buy(world, host, "bandage_x3"));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("plank"), 2)));
-            Assert.Equal(OpResult.OutOfRange, Request(world, host, SimRequest.Sell(0, host.Inventory.Id, host.Inventory.Entries.First().EntryId)));
+            Assert.Equal(OpResult.OutOfRange, SimDriver.Request(world, host, SimRequest.Sell(0, host.Inventory.Id, host.Inventory.Entries.First().EntryId), keepEvents: true));
 
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true), keepEvents: true));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
             ToTheCounter(world, host);
             Assert.Equal(OpResult.WrongPhase, Buy(world, host, "bandage_x3"));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("plank"), 5)));
-            Assert.Equal(OpResult.WrongPhase, Request(world, host, SimRequest.Sell(0, host.Inventory.Id, host.Inventory.Entries.First().EntryId)));
+            Assert.Equal(OpResult.WrongPhase, SimDriver.Request(world, host, SimRequest.Sell(0, host.Inventory.Id, host.Inventory.Entries.First().EntryId), keepEvents: true));
 
             IntoPayday(world, host);
             ToTheCounter(world, host);
@@ -381,7 +372,7 @@ namespace PerformativeMail.Sim.Tests
             // And buys what they carry, where they carry it.
             before = world.Economy.Wallet;
             var planks = host.Inventory.Entries.First(e => e.Stack.Kind == StackKind.Item && e.Stack.DefIndex == Db.Item("plank").Index);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Sell(0, host.Inventory.Id, planks.EntryId)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Sell(0, host.Inventory.Id, planks.EntryId), keepEvents: true));
             Assert.Equal(before + Db.Item("plank").SellPrice * 5, world.Economy.Wallet);
 
             // The next Prep the counter is a counter again.
@@ -458,7 +449,7 @@ namespace PerformativeMail.Sim.Tests
                 var world = NewWorld(seed);
                 var host = world.AddPlayer("host")!;
                 Assert.Empty(world.ShopSpecials);
-                Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+                Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0), keepEvents: true));
                 var offer = world.Events.OfType<ShopOfferEvent>().Single();
                 Assert.Equal(1, offer.Shift);
                 Assert.Equal(world.ShopSpecials.Select(s => s.Index), offer.Specials);
@@ -527,7 +518,7 @@ namespace PerformativeMail.Sim.Tests
             var world = NewWorld(7, content);
             var host = world.AddPlayer("host")!;
             var guest = world.AddPlayer("guest")!;
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0), keepEvents: true));
             world.Economy.AddLoot(1000);
             ToTheCounter(world, host);
             ToTheCounter(world, guest);
@@ -546,18 +537,18 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(1000 - price, world.Economy.Wallet);
 
             // What the team owns is not put on special again.
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
-            Assert.Equal(OpResult.Ok, Request(world, guest, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true), keepEvents: true));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, guest, SimRequest.SetReady(0, true), keepEvents: true));
             // Nothing is delivered: the quota is missed and the run is over.
             SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Results, 310);
             Assert.True(world.OwnsBlueprint("bp_defense"));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.ContinueRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.ContinueRun(0), keepEvents: true));
             Assert.Equal(RunPhase.Lobby, world.Run.Phase);
             Assert.False(world.OwnsBlueprint("bp_defense"));
             Assert.Empty(world.ShopOwned);
             Assert.Empty(world.ShopSpecials);
 
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0), keepEvents: true));
             world.Economy.AddLoot(1000);
             ToTheCounter(world, host);
             Assert.Equal(OpResult.Ok, Buy(world, host, "bp_defense", content));
@@ -590,19 +581,19 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("iron_ore"), 12)));
             var ore = host.Inventory.Entries.Single();
 
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Sell(0, host.Inventory.Id, ore.EntryId, 5)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Sell(0, host.Inventory.Id, ore.EntryId, 5), keepEvents: true));
             Assert.Equal(5 * Db.Item("iron_ore").SellPrice, world.Economy.Wallet);
             Assert.Equal(7, Count(host.Inventory, "iron_ore"));
             var sold = world.Events.OfType<ShopSoldEvent>().Single();
             Assert.Equal((host.Id, Db.Item("iron_ore").Index, (ushort)5, 20), (sold.Player, sold.Item, sold.Count, sold.Paid));
 
-            Assert.Equal(OpResult.BadRequest, Request(world, host, SimRequest.Sell(0, host.Inventory.Id, ore.EntryId, 8)));
+            Assert.Equal(OpResult.BadRequest, SimDriver.Request(world, host, SimRequest.Sell(0, host.Inventory.Id, ore.EntryId, 8), keepEvents: true));
             // 0: the whole stack.
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Sell(0, host.Inventory.Id, ore.EntryId)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Sell(0, host.Inventory.Id, ore.EntryId), keepEvents: true));
             Assert.Empty(host.Inventory.Entries);
             Assert.Equal(12 * 4, world.Economy.Wallet);
             Assert.Equal(48, world.Economy.TotalSales);
-            Assert.Equal(OpResult.UnknownEntry, Request(world, host, SimRequest.Sell(0, host.Inventory.Id, ore.EntryId)));
+            Assert.Equal(OpResult.UnknownEntry, SimDriver.Request(world, host, SimRequest.Sell(0, host.Inventory.Id, ore.EntryId), keepEvents: true));
 
             // Sales are the team's money, but neither the shift's earnings nor loot: they pay no quota.
             Assert.Equal(0, world.Economy.ShiftEarnings);
@@ -619,10 +610,10 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(world.Give(host.Hotbar, ItemStack.OfMail(TestContent.Mail("letter", home.Address, _nextMailId++))));
             Assert.True(world.Give(guest.Inventory, ItemStack.OfItem(Db.Item("glass"), 4)));
 
-            Assert.Equal(OpResult.NotSellable, Request(world, host, SimRequest.Sell(0, host.Hotbar.Id, host.Hotbar.Entries.Single().EntryId)));
-            Assert.Equal(OpResult.NotAllowed, Request(world, host, SimRequest.Sell(0, guest.Inventory.Id, guest.Inventory.Entries.Single().EntryId)));
-            Assert.Equal(OpResult.NotAllowed, Request(world, host, SimRequest.Sell(0, world.Intake.Id, 1)));
-            Assert.Equal(OpResult.UnknownContainer, Request(world, host, SimRequest.Sell(0, 999999, 1)));
+            Assert.Equal(OpResult.NotSellable, SimDriver.Request(world, host, SimRequest.Sell(0, host.Hotbar.Id, host.Hotbar.Entries.Single().EntryId), keepEvents: true));
+            Assert.Equal(OpResult.NotAllowed, SimDriver.Request(world, host, SimRequest.Sell(0, guest.Inventory.Id, guest.Inventory.Entries.Single().EntryId), keepEvents: true));
+            Assert.Equal(OpResult.NotAllowed, SimDriver.Request(world, host, SimRequest.Sell(0, world.Intake.Id, 1), keepEvents: true));
+            Assert.Equal(OpResult.UnknownContainer, SimDriver.Request(world, host, SimRequest.Sell(0, 999999, 1), keepEvents: true));
             Assert.Equal(0, world.Economy.Wallet);
             Assert.Single(host.Hotbar.Entries);
             Assert.Equal(4, Count(guest.Inventory, "glass"));
@@ -642,24 +633,24 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(world.Give(host.Hotbar, ItemStack.OfItem(Db.Item("bandage"), 3)));
             var bandage = host.Hotbar.Entries.Single();
             // Anywhere, in any phase: it is theirs to use.
-            Assert.Equal(OpResult.FullHealth, Request(world, host, SimRequest.Use(0, host.Hotbar.Id, bandage.EntryId)));
+            Assert.Equal(OpResult.FullHealth, SimDriver.Request(world, host, SimRequest.Use(0, host.Hotbar.Id, bandage.EntryId), keepEvents: true));
             Assert.Equal(3, bandage.Stack.Count);
 
             host.Hp = 30f;
             host.LastDamageTick = world.Tick;
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Use(0, host.Hotbar.Id, bandage.EntryId)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Use(0, host.Hotbar.Id, bandage.EntryId), keepEvents: true));
             Assert.Equal(80f, host.Hp, 3);
             Assert.Equal(2, bandage.Stack.Count);
 
             // No more than they can hold.
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Use(0, host.Hotbar.Id, bandage.EntryId)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Use(0, host.Hotbar.Id, bandage.EntryId), keepEvents: true));
             Assert.Equal(host.MaxHp, host.Hp);
             host.Hp = 10f;
             host.LastDamageTick = world.Tick;
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Use(0, host.Hotbar.Id, bandage.EntryId)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Use(0, host.Hotbar.Id, bandage.EntryId), keepEvents: true));
             Assert.Equal(60f, host.Hp, 3);
             Assert.Empty(host.Hotbar.Entries);
-            Assert.Equal(OpResult.UnknownEntry, Request(world, host, SimRequest.Use(0, host.Hotbar.Id, bandage.EntryId)));
+            Assert.Equal(OpResult.UnknownEntry, SimDriver.Request(world, host, SimRequest.Use(0, host.Hotbar.Id, bandage.EntryId), keepEvents: true));
         }
 
         [Fact]
@@ -672,7 +663,7 @@ namespace PerformativeMail.Sim.Tests
             host.Hp = 20f;
             host.LastDamageTick = world.Tick;
 
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Use(0, host.Inventory.Id, berries.EntryId)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Use(0, host.Inventory.Id, berries.EntryId), keepEvents: true));
             Assert.Equal(3, berries.Stack.Count);
             Assert.True(host.Hp < 21f, $"{host.Hp} HP right after the first berry");
             SimDriver.StepTicks(world, 74);
@@ -686,8 +677,8 @@ namespace PerformativeMail.Sim.Tests
 
             // Two at once heal twice as much, not twice as fast.
             host.LastDamageTick = world.Tick;
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Use(0, host.Inventory.Id, berries.EntryId)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Use(0, host.Inventory.Id, berries.EntryId)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Use(0, host.Inventory.Id, berries.EntryId), keepEvents: true));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Use(0, host.Inventory.Id, berries.EntryId), keepEvents: true));
             SimDriver.StepTicks(world, 148);
             Assert.InRange(host.Hp, 64f, 66f);
             host.LastDamageTick = world.Tick;
@@ -708,20 +699,20 @@ namespace PerformativeMail.Sim.Tests
             host.Hp = 50f;
             host.LastDamageTick = world.Tick;
 
-            Assert.Equal(OpResult.NotUsable, Request(world, host, SimRequest.Use(0, host.Inventory.Id, host.Inventory.Entries.Single().EntryId)));
-            Assert.Equal(OpResult.NotAllowed, Request(world, host, SimRequest.Use(0, guest.Hotbar.Id, guest.Hotbar.Entries.Single().EntryId)));
-            Assert.Equal(OpResult.UnknownContainer, Request(world, host, SimRequest.Use(0, 999999, 1)));
+            Assert.Equal(OpResult.NotUsable, SimDriver.Request(world, host, SimRequest.Use(0, host.Inventory.Id, host.Inventory.Entries.Single().EntryId), keepEvents: true));
+            Assert.Equal(OpResult.NotAllowed, SimDriver.Request(world, host, SimRequest.Use(0, guest.Hotbar.Id, guest.Hotbar.Entries.Single().EntryId), keepEvents: true));
+            Assert.Equal(OpResult.UnknownContainer, SimDriver.Request(world, host, SimRequest.Use(0, 999999, 1), keepEvents: true));
             Assert.Equal(1, Count(guest.Hotbar, "bandage"));
 
             // Down with berries in the belly: what was left of them is gone with the fall.
             uint berries = host.Hotbar.Entries.Single().EntryId;
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Use(0, host.Hotbar.Id, berries)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Use(0, host.Hotbar.Id, berries), keepEvents: true));
             Assert.True(host.HealPool > 0f);
             world.DamagePlayer(host, 500f);
             Assert.True(host.Dead);
             Assert.Equal(0f, host.HealPool);
-            Assert.Equal(OpResult.Dead, Request(world, host, SimRequest.Use(0, host.Hotbar.Id, berries)));
-            Assert.Equal(OpResult.Dead, Request(world, host, SimRequest.Buy(0, 0)));
+            Assert.Equal(OpResult.Dead, SimDriver.Request(world, host, SimRequest.Use(0, host.Hotbar.Id, berries), keepEvents: true));
+            Assert.Equal(OpResult.Dead, SimDriver.Request(world, host, SimRequest.Buy(0, 0), keepEvents: true));
         }
     }
 }

@@ -13,14 +13,6 @@ namespace PerformativeMail.Sim.Tests
         private static SimWorld NewWorld(uint seed = 7) =>
             new SimWorld(TestContent.Db, new SimSettings { Seed = seed, QuickStart = true });
 
-        private static OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Single(e => e.RequestId == request.RequestId).Result;
-        }
-
         private static void WaitForMail(SimWorld world)
         {
             for (int i = 0; i < 30 * 30 && world.Intake.EntryCount == 0; i++) world.Step();
@@ -31,10 +23,10 @@ namespace PerformativeMail.Sim.Tests
         private static GridEntry PickUpLetters(SimWorld world, Player p)
         {
             Assert.True(SimDriver.WalkTo(world, p, world.Map.PostOffice.IntakeX + 1f, world.Map.PostOffice.IntakeZ, 0.5f));
-            Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.Open(1, world.Intake.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.Open(1, world.Intake.Id)));
             ushort letter = world.Content.MailKind("letter").Index;
             var entry = world.Intake.Entries.Where(e => e.Stack.DefIndex == letter).OrderBy(e => e.EntryId).First();
-            Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.QuickMove(2, world.Intake.Id, entry.EntryId)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.QuickMove(2, world.Intake.Id, entry.EntryId)));
             var carried = p.Hotbar.Entries.Single();
             Assert.Equal(entry.Stack.Address, carried.Stack.Address);
             return carried;
@@ -75,11 +67,11 @@ namespace PerformativeMail.Sim.Tests
             var dest = world.Map.FindDestination(carried.Stack.Address)!;
 
             // Too far from the mailbox: refused, nothing changes.
-            Assert.Equal(OpResult.OutOfRange, Request(world, p, SimRequest.Deliver(3, p.Hotbar.Id, carried.EntryId, dest.Id)));
+            Assert.Equal(OpResult.OutOfRange, SimDriver.Request(world, p, SimRequest.Deliver(3, p.Hotbar.Id, carried.EntryId, dest.Id)));
             Assert.Equal(0, world.Economy.Wallet);
 
             Assert.True(SimDriver.WalkTo(world, p, dest.MailboxX, dest.MailboxZ, 1.5f));
-            Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.Deliver(4, p.Hotbar.Id, carried.EntryId, dest.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.Deliver(4, p.Hotbar.Id, carried.EntryId, dest.Id)));
 
             Assert.Equal(value, world.Economy.Wallet);
             Assert.Equal(value, world.Economy.ShiftEarnings);
@@ -101,7 +93,7 @@ namespace PerformativeMail.Sim.Tests
             var wrong = world.Map.Destinations.First(d => d.Address != carried.Stack.Address);
 
             Assert.True(SimDriver.WalkTo(world, p, wrong.MailboxX, wrong.MailboxZ, 1.5f));
-            Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.Deliver(3, p.Hotbar.Id, carried.EntryId, wrong.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.Deliver(3, p.Hotbar.Id, carried.EntryId, wrong.Id)));
 
             Assert.Equal(-penalty, world.Economy.Wallet);
             Assert.Equal(count, world.Economy.ShiftMisdeliveries);

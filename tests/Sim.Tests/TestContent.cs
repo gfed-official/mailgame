@@ -110,10 +110,10 @@ namespace PerformativeMail.Sim.Tests
 
         private static uint _nextRequest;
 
-        /// <summary>Submits a request (clearing world.Events first) and steps once; returns the server's answer to it.</summary>
-        public static OpResult Request(SimWorld world, Player p, SimRequest request)
+        /// <summary>Submits a request and steps once; returns the server's answer to it. world.Events is cleared first unless <paramref name="keepEvents"/>.</summary>
+        public static OpResult Request(SimWorld world, Player p, SimRequest request, bool keepEvents = false)
         {
-            world.Events.Clear();
+            if (!keepEvents) world.Events.Clear();
             request.RequestId = Interlocked.Increment(ref _nextRequest);
             world.Submit(p.Id, request);
             world.Step();

@@ -134,15 +134,6 @@ namespace PerformativeMail.Sim.Tests
             uint seed = Enumerable.Range(1, 20).Select(s => (uint)s).First(s => LargeIslandGenerator.Generate(Db, s).FerryLanes.Count > 0);
             var world = new SimWorld(Db, new SimSettings { Seed = seed, MapId = LargeIslandGenerator.LargeIsland, Raids = false, Draft = false });
             var host = world.AddPlayer("host")!;
-            uint id = 1;
-            OpResult Request(SimRequest r)
-            {
-                world.Events.Clear();
-                r.RequestId = id++;
-                world.Submit(host.Id, r);
-                world.Step();
-                return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == r.RequestId).Result;
-            }
             void Move(float x, float z, bool jump = false)
             {
                 world.QueueInput(host.Id, new Players.PlayerInput
@@ -152,7 +143,7 @@ namespace PerformativeMail.Sim.Tests
                 });
                 world.Step();
             }
-            Assert.Equal(OpResult.Ok, Request(SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             var map = world.Map;
             var lane = map.FerryLanes[0];
             // Whatever the kit (the Land kit's here): the Rowboat moored a little out from the near end.
@@ -161,7 +152,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.InRange(MathF.Sqrt((boat.X - lane.AX) * (boat.X - lane.AX) + (boat.Z - lane.AZ) * (boat.Z - lane.AZ)), 2f, 4f);
 
             Assert.True(SimDriver.WalkTo(world, host, lane.AX, lane.AZ, stopDistance: 0.6f, maxTicks: 6000, sprint: true));
-            Assert.Equal(OpResult.Ok, Request(SimRequest.Mount(0, boat.Id.Value)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Mount(0, boat.Id.Value)));
             Assert.True(host.Move.Riding);
             float ux = (lane.BX - lane.AX) / lane.Length, uz = (lane.BZ - lane.AZ) / lane.Length;
             for (int i = 0; i < 30 * 30 && MathF.Abs(host.Move.X - lane.BX) + MathF.Abs(host.Move.Z - lane.BZ) > 2.2f; i++) Move(ux, uz);
@@ -219,16 +210,7 @@ namespace PerformativeMail.Sim.Tests
             uint seed = Enumerable.Range(1, 20).Select(s => (uint)s).First(s => LargeIslandGenerator.Generate(Db, s).Cols > 256);
             var world = new SimWorld(Db, new SimSettings { Seed = seed, MapId = LargeIslandGenerator.LargeIsland, Raids = false, Draft = false });
             var host = world.AddPlayer("host")!;
-            uint id = 1;
-            OpResult Request(SimRequest r)
-            {
-                world.Events.Clear();
-                r.RequestId = id++;
-                world.Submit(host.Id, r);
-                world.Step();
-                return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == r.RequestId).Result;
-            }
-            Assert.Equal(OpResult.Ok, Request(SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             var wall = Db.Building("wall_wood");
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("log"), 10)));
             var map = world.Map;
@@ -237,7 +219,7 @@ namespace PerformativeMail.Sim.Tests
             SimDriver.Teleport(host, BuildRules.TileCentre(tx - 2), BuildRules.TileCentre(tz));
             SimDriver.StepTicks(world, 12);
             world.Events.Clear();
-            world.Submit(host.Id, SimRequest.PlaceConstruct(id++, wall.Index, tx, tz, 0));
+            world.Submit(host.Id, SimRequest.PlaceConstruct(0, wall.Index, tx, tz, 0));
             world.Step();
             Assert.Equal(OpResult.Ok, world.Events.OfType<RequestResultEvent>().Last().Result);
             Assert.Equal(wall, world.Constructs.At(tx, tz)?.Def);
@@ -250,7 +232,7 @@ namespace PerformativeMail.Sim.Tests
                 .First(t => Open(t.x, t.z) && Open(t.x + 1, t.z));
             SimDriver.Teleport(host, BuildRules.TileCentre(lx - 2), BuildRules.TileCentre(lz));
             SimDriver.StepTicks(world, 12);
-            Assert.Equal(OpResult.Ok, Request(SimRequest.PlaceLine(0, wall.Index, lx, lz, lx + 1, lz, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceLine(0, wall.Index, lx, lz, lx + 1, lz, 0)));
             Assert.Equal(wall, world.Constructs.At(lx, lz)?.Def);
             Assert.Equal(wall, world.Constructs.At(lx + 1, lz)?.Def);
         }

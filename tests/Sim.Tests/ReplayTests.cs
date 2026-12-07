@@ -21,16 +21,6 @@ namespace PerformativeMail.Sim.Tests
         private static ContentDb Db => TestContent.Db;
         private static readonly DateTime Today = new DateTime(2026, 11, 27, 9, 30, 0, DateTimeKind.Utc);
         private const int Tps = 30;
-        private uint _nextRequest = 1;
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
-
         private static int Choice(string mapId) => SimWorld.WorldChoices.ToList().IndexOf(mapId);
 
         private static byte Mask(params string[] ids) => (byte)ids.Aggregate(0, (m, id) => m | 1 << Db.Stamp(id).Index);
@@ -63,10 +53,10 @@ namespace PerformativeMail.Sim.Tests
                 carriers.Add(p);
             }
             var host = carriers[0];
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetWorld(0, Choice(mapId), seed, mode)));
-            if (mode == RunMode.Normal) Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetStamps(0, stamps)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetWorld(0, Choice(mapId), seed, mode), keepEvents: true));
+            if (mode == RunMode.Normal) Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetStamps(0, stamps), keepEvents: true));
             var record = new Record { MapHash = world.Map.MapHash, Seed = world.Settings.Seed };
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0), keepEvents: true));
 
             var seen = new HashSet<uint>();
             int lastDraftShift = 0;
@@ -77,7 +67,7 @@ namespace PerformativeMail.Sim.Tests
                 if (run.Phase == RunPhase.Results || run.Shift > shifts) break;
                 if (run.Phase == RunPhase.Prep)
                     foreach (var p in carriers)
-                        if (!p.Ready) Request(world, p, SimRequest.SetReady(0, true));
+                        if (!p.Ready) SimDriver.Request(world, p, SimRequest.SetReady(0, true), keepEvents: true);
                 if (run.Phase == RunPhase.Draft && world.DraftOffer.Count > 0)
                 {
                     if (lastDraftShift != run.Shift)
@@ -89,7 +79,7 @@ namespace PerformativeMail.Sim.Tests
                     {
                         rerolled = true;
                         world.Events.Clear();
-                        Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Reroll(0)));
+                        Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Reroll(0), keepEvents: true));
                         var offer = world.Events.OfType<DraftOfferEvent>().Single(e => e.Reroll);
                         record.Offers.Add($"shift {run.Shift} reroll of p0: {string.Join(", ", offer.Perks.Select(i => Db.Perks[i].Id))}");
                     }
@@ -97,7 +87,7 @@ namespace PerformativeMail.Sim.Tests
                     {
                         if (p.DraftPick >= 0) continue;
                         for (int card = 0; card < 3; card++)
-                            if (Request(world, p, SimRequest.PickPerk(0, card)) == OpResult.Ok) break;
+                            if (SimDriver.Request(world, p, SimRequest.PickPerk(0, card), keepEvents: true) == OpResult.Ok) break;
                     }
                 }
                 world.Step();

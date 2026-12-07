@@ -22,17 +22,6 @@ namespace PerformativeMail.Sim.Tests
         private static ContentDb Db => TestContent.Db;
         private static ItemDef Sling => Db.Item("slingshot");
         private static ItemDef Stone => Db.Item("stone");
-        private uint _nextRequest = 1;
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
-
         /// <summary>In Delivery without raids, the host on the street at (30, 28) facing west (−X), the Slingshot held and <paramref name="stones"/> Stone in the inventory.</summary>
         private (SimWorld World, Player Host) Armed(int stones)
         {
@@ -40,8 +29,8 @@ namespace PerformativeMail.Sim.Tests
             var host = world.AddPlayer("host")!;
             host.MaxHp = host.Hp = 100000f;
             world.SetPlaytest(host, PlaytestFlags.None, 1);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
             Assert.True(world.Give(host.Hotbar, ItemStack.OfItem(Sling, 1)));
             host.HeldSlot = (byte)host.Hotbar.Entries.Single(x => x.Stack.Kind == StackKind.Item && x.Stack.DefIndex == Sling.Index).X;
             Assert.True(host.HeldSlot > 0);

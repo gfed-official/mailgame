@@ -21,7 +21,6 @@ namespace PerformativeMail.Sim.Tests
         /// <summary>More than a swing takes (balance harvestSwingSeconds, the tools' swingTime).</summary>
         private const int SwingTicks = 20;
 
-        private uint _nextRequest = 1;
         private uint _nextMailId = 970000;
 
         private static ContentDb Db => TestContent.Db;
@@ -29,20 +28,12 @@ namespace PerformativeMail.Sim.Tests
         private static SimWorld NewWorld(uint seed = 7) =>
             new SimWorld(Db, new SimSettings { Seed = seed, Raids = false, Draft = false });
 
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
-
         /// <summary>A run in its first Prep.</summary>
         private (SimWorld World, Player Host) InPrep(uint seed = 7)
         {
             var world = NewWorld(seed);
             var host = world.AddPlayer("host")!;
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0), keepEvents: true));
             Assert.Equal(RunPhase.Prep, world.Run.Phase);
             return (world, host);
         }
@@ -65,7 +56,7 @@ namespace PerformativeMail.Sim.Tests
         private OpResult Swing(SimWorld world, Player p, int node, int slot = 0)
         {
             SimDriver.StepTicks(world, SwingTicks);
-            return Request(world, p, SimRequest.Harvest(0, node, slot));
+            return SimDriver.Request(world, p, SimRequest.Harvest(0, node, slot), keepEvents: true);
         }
 
         /// <summary>Puts one of an item on the hotbar and says which slot it is in.</summary>
@@ -85,7 +76,7 @@ namespace PerformativeMail.Sim.Tests
         /// <summary>Plays the shift at hand on quota into its Payday.</summary>
         private void IntoPayday(SimWorld world, Player carrier)
         {
-            if (world.Run.Phase == RunPhase.Prep) Assert.Equal(OpResult.Ok, Request(world, carrier, SimRequest.SetReady(0, true)));
+            if (world.Run.Phase == RunPhase.Prep) Assert.Equal(OpResult.Ok, SimDriver.Request(world, carrier, SimRequest.SetReady(0, true), keepEvents: true));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
             var home = world.Map.Destinations[0];
             var item = TestContent.Mail("letter", home.Address, _nextMailId++, world.Run.Shift);
@@ -94,7 +85,7 @@ namespace PerformativeMail.Sim.Tests
             SimDriver.Teleport(carrier, home.MailboxX, home.MailboxZ);
             SimDriver.StepTicks(world, 15);
             var entry = carrier.Hotbar.Entries.Single(e => e.Stack.Kind == StackKind.Mail);
-            Assert.Equal(OpResult.Ok, Request(world, carrier, SimRequest.Deliver(0, carrier.Hotbar.Id, entry.EntryId, home.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, carrier, SimRequest.Deliver(0, carrier.Hotbar.Id, entry.EntryId, home.Id), keepEvents: true));
             SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 310);
         }
 
@@ -388,11 +379,11 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(RunPhase.Lobby, world.Run.Phase);
             Assert.Equal(OpResult.WrongPhase, Swing(world, host, bush));
 
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0), keepEvents: true));
             Beside(world, host, bush);
             Assert.Equal(OpResult.Ok, Swing(world, host, bush));
 
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true), keepEvents: true));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
             Assert.Equal(OpResult.Ok, Swing(world, host, bush));
 
@@ -424,7 +415,7 @@ namespace PerformativeMail.Sim.Tests
             world.DamagePlayer(host, 500f);
             Assert.True(host.Dead);
             SimDriver.StepTicks(world, SwingTicks);
-            Assert.Equal(OpResult.Dead, Request(world, host, SimRequest.Harvest(0, bush, 0)));
+            Assert.Equal(OpResult.Dead, SimDriver.Request(world, host, SimRequest.Harvest(0, bush, 0), keepEvents: true));
             Assert.Equal(2, world.Nodes.HitsLeft(bush));
         }
 
@@ -436,11 +427,11 @@ namespace PerformativeMail.Sim.Tests
             Beside(world, host, tree);
             Assert.Equal(OpResult.Ok, Swing(world, host, tree));
             // Half a second (the swing less the slack) is 15 ticks; the request itself takes one.
-            Assert.Equal(OpResult.TooFast, Request(world, host, SimRequest.Harvest(0, tree, 0)));
+            Assert.Equal(OpResult.TooFast, SimDriver.Request(world, host, SimRequest.Harvest(0, tree, 0), keepEvents: true));
             SimDriver.StepTicks(world, 10);
-            Assert.Equal(OpResult.TooFast, Request(world, host, SimRequest.Harvest(0, tree, 0)));
+            Assert.Equal(OpResult.TooFast, SimDriver.Request(world, host, SimRequest.Harvest(0, tree, 0), keepEvents: true));
             SimDriver.StepTicks(world, 3);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Harvest(0, tree, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Harvest(0, tree, 0), keepEvents: true));
             Assert.Equal(2, Count(host, "log"));
             Assert.Equal(Db.Nodes[0].Hits - 2, world.Nodes.HitsLeft(tree));
         }
@@ -508,17 +499,17 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.Depleted, Swing(world, host, tree));
 
             // The run ends on a missed quota; back in the Lobby the town is whole again.
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true), keepEvents: true));
             SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Results, 310);
             Assert.True(world.Nodes.Depleted(tree));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.ContinueRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.ContinueRun(0), keepEvents: true));
             Assert.Equal(RunPhase.Lobby, world.Run.Phase);
             for (int i = 0; i < world.Nodes.Count; i++) Assert.False(world.Nodes.Touched(i));
             Assert.True(world.Events.OfType<NodesRegrownEvent>().Last().All);
             Assert.Equal(2, world.Events.OfType<NodesRegrownEvent>().Count());
 
             // And the next run begins without another word about it.
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0), keepEvents: true));
             Assert.Equal(2, world.Events.OfType<NodesRegrownEvent>().Count());
             Beside(world, host, tree);
             Assert.Equal(OpResult.Ok, Swing(world, host, tree));

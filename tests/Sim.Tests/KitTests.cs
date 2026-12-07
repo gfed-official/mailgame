@@ -16,17 +16,6 @@ namespace PerformativeMail.Sim.Tests
     public class KitTests
     {
         private static ContentDb Db => TestContent.Db;
-        private uint _nextRequest = 1;
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
-
         private static int Count(GridContainer c, string item) =>
             c.Entries.Where(e => e.Stack.Kind == StackKind.Item && Db.Items[e.Stack.DefIndex].Id == item).Sum(e => e.Stack.Count);
 
@@ -59,8 +48,8 @@ namespace PerformativeMail.Sim.Tests
             var shift1 = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false, StartingKits = true });
             var host1 = shift1.AddPlayer("Ada")!;
             shift1.SetRank(host1, pipes.Rank);
-            Assert.Equal(OpResult.Ok, Request(shift1, host1, SimRequest.SetKit(0, pipes.Index)));
-            Assert.Equal(OpResult.Ok, Request(shift1, host1, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(shift1, host1, SimRequest.SetKit(0, pipes.Index)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(shift1, host1, SimRequest.StartRun(0)));
             Assert.True(shift1.OwnsBlueprint("bp_pipes"));
             Assert.True(shift1.OwnsBlueprint("bp_oil"));
             Assert.Contains(bpPipes, shift1.ShopOwned);
@@ -69,8 +58,8 @@ namespace PerformativeMail.Sim.Tests
             shift1.Economy.AddLoot(2000);
             SimDriver.Teleport(host1, shift1.Map.PostOffice.ShopX + 1f, shift1.Map.PostOffice.ShopZ);
             SimDriver.StepTicks(shift1, 12);
-            Assert.Equal(OpResult.AlreadyOwned, Request(shift1, host1, SimRequest.Buy(0, bpPipes.Index)));
-            Assert.Equal(OpResult.AlreadyOwned, Request(shift1, host1, SimRequest.Buy(0, bpOil.Index)));
+            Assert.Equal(OpResult.AlreadyOwned, SimDriver.Request(shift1, host1, SimRequest.Buy(0, bpPipes.Index)));
+            Assert.Equal(OpResult.AlreadyOwned, SimDriver.Request(shift1, host1, SimRequest.Buy(0, bpOil.Index)));
             Assert.Equal(2000, shift1.Economy.Wallet);
 
             // Can place both a pneumatic pipe and an oil pump on a seep in shift 1 without buying anything.
@@ -79,37 +68,37 @@ namespace PerformativeMail.Sim.Tests
             var (sx, sz) = shift1.Map.OilSeeps[0];
             SimDriver.Teleport(host1, BuildRules.TileCentre(sx - 1), BuildRules.TileCentre(sz));
             SimDriver.StepTicks(shift1, 12);
-            Assert.Equal(OpResult.Ok, Request(shift1, host1, SimRequest.PlaceConstruct(0, Db.Building("oil_pump").Index, sx, sz, 0)));
-            Assert.Equal(OpResult.Ok, Request(shift1, host1, SimRequest.PlaceConstruct(0, Db.Building("pipe").Index, sx, sz + 1, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(shift1, host1, SimRequest.PlaceConstruct(0, Db.Building("oil_pump").Index, sx, sz, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(shift1, host1, SimRequest.PlaceConstruct(0, Db.Building("pipe").Index, sx, sz + 1, 0)));
 
             // Shift 3 (when bp_pipes and bp_oil unlock on the counter): still owned, shop charges 0 gold.
             var shift3 = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false, StartingKits = true });
             var host3 = shift3.AddPlayer("Ada")!;
             shift3.SetRank(host3, pipes.Rank);
             shift3.SetPlaytest(host3, PlaytestFlags.None, 3);
-            Assert.Equal(OpResult.Ok, Request(shift3, host3, SimRequest.SetKit(0, pipes.Index)));
-            Assert.Equal(OpResult.Ok, Request(shift3, host3, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(shift3, host3, SimRequest.SetKit(0, pipes.Index)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(shift3, host3, SimRequest.StartRun(0)));
             Assert.Equal((RunPhase.Prep, 3), (shift3.Run.Phase, shift3.Run.Shift));
             shift3.Economy.AddLoot(2000);
             SimDriver.Teleport(host3, shift3.Map.PostOffice.ShopX + 1f, shift3.Map.PostOffice.ShopZ);
             SimDriver.StepTicks(shift3, 12);
-            Assert.Equal(OpResult.AlreadyOwned, Request(shift3, host3, SimRequest.Buy(0, bpPipes.Index)));
-            Assert.Equal(OpResult.AlreadyOwned, Request(shift3, host3, SimRequest.Buy(0, bpOil.Index)));
+            Assert.Equal(OpResult.AlreadyOwned, SimDriver.Request(shift3, host3, SimRequest.Buy(0, bpPipes.Index)));
+            Assert.Equal(OpResult.AlreadyOwned, SimDriver.Request(shift3, host3, SimRequest.Buy(0, bpOil.Index)));
             Assert.Equal(2000, shift3.Economy.Wallet);
 
             // Control: without the Pipes kit in shift 3, the team does not own them and the shop charges normally.
             var land = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false, StartingKits = true });
             var hostLand = land.AddPlayer("Bo")!;
             land.SetPlaytest(hostLand, PlaytestFlags.None, 3);
-            Assert.Equal(OpResult.Ok, Request(land, hostLand, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(land, hostLand, SimRequest.StartRun(0)));
             Assert.False(land.OwnsBlueprint("bp_pipes"));
             Assert.False(land.OwnsBlueprint("bp_oil"));
             land.Economy.AddLoot(2000);
             SimDriver.Teleport(hostLand, land.Map.PostOffice.ShopX + 1f, land.Map.PostOffice.ShopZ);
             SimDriver.StepTicks(land, 12);
-            Assert.Equal(OpResult.Ok, Request(land, hostLand, SimRequest.Buy(0, bpPipes.Index)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(land, hostLand, SimRequest.Buy(0, bpPipes.Index)));
             Assert.Equal(2000 - bpPipes.Price, land.Economy.Wallet);
-            Assert.Equal(OpResult.Ok, Request(land, hostLand, SimRequest.Buy(0, bpOil.Index)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(land, hostLand, SimRequest.Buy(0, bpOil.Index)));
             Assert.Equal(2000 - bpPipes.Price - bpOil.Price, land.Economy.Wallet);
         }
 
@@ -119,16 +108,16 @@ namespace PerformativeMail.Sim.Tests
             var world = new SimWorld(Db, new SimSettings { Seed = 3, Raids = false, Draft = false, StartingKits = true });
             var ada = world.AddPlayer("Ada")!;
             Assert.Same(Db.DefaultKit, ada.Kit);
-            Assert.Equal(OpResult.RankTooLow, Request(world, ada, SimRequest.SetKit(0, Db.Kit("sea").Index)));
+            Assert.Equal(OpResult.RankTooLow, SimDriver.Request(world, ada, SimRequest.SetKit(0, Db.Kit("sea").Index)));
             world.SetRank(ada, 2);
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.SetKit(0, Db.Kit("sea").Index)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.SetKit(0, Db.Kit("sea").Index)));
             Assert.Same(Db.Kit("sea"), ada.Kit);
-            Assert.Equal(OpResult.RankTooLow, Request(world, ada, SimRequest.SetKit(0, Db.Kit("pipes").Index)));
-            Assert.Equal(OpResult.BadRequest, Request(world, ada, SimRequest.SetKit(0, Db.Kits.Count)));
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.RankTooLow, SimDriver.Request(world, ada, SimRequest.SetKit(0, Db.Kit("pipes").Index)));
+            Assert.Equal(OpResult.BadRequest, SimDriver.Request(world, ada, SimRequest.SetKit(0, Db.Kits.Count)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.StartRun(0)));
             Assert.Equal(RunPhase.Prep, world.Run.Phase);
             // Once the run has started the kit stays as it was.
-            Assert.Equal(OpResult.WrongPhase, Request(world, ada, SimRequest.SetKit(0, Db.DefaultKit.Index)));
+            Assert.Equal(OpResult.WrongPhase, SimDriver.Request(world, ada, SimRequest.SetKit(0, Db.DefaultKit.Index)));
             Assert.Same(Db.Kit("sea"), ada.Kit);
         }
 
@@ -139,9 +128,9 @@ namespace PerformativeMail.Sim.Tests
             var ada = world.AddPlayer("Ada")!;
             var bo = world.AddPlayer("Bo")!;
             world.SetRank(bo, 2);
-            Assert.Equal(OpResult.Ok, Request(world, bo, SimRequest.SetKit(0, Db.Kit("sea").Index)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, bo, SimRequest.SetKit(0, Db.Kit("sea").Index)));
             Assert.Empty(ada.Inventory.Entries);
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.StartRun(0)));
 
             Assert.Equal((1, 4), (Count(ada.Inventory, "axe"), Count(ada.Inventory, "fiber")));
             Assert.Equal((1, 2, 0), (Count(bo.Inventory, "axe"), Count(bo.Inventory, "rope"), Count(bo.Inventory, "fiber")));
@@ -183,7 +172,7 @@ namespace PerformativeMail.Sim.Tests
 
             var plain = new SimWorld(Db, new SimSettings { Seed = 3, Raids = false, Draft = false });
             var bo = plain.AddPlayer("Bo")!;
-            Assert.Equal(OpResult.Ok, Request(plain, bo, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(plain, bo, SimRequest.StartRun(0)));
             Assert.Empty(bo.Inventory.Entries);
             Assert.Empty(plain.Vehicles);
             Assert.Empty(plain.MapChests[0].Entries);

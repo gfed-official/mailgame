@@ -24,7 +24,6 @@ namespace PerformativeMail.Sim.Tests
         /// <summary>Open ground south of the street, between the mailboxes of numbers 4 and 6 (tile 22, 15 and around).</summary>
         private const int Tx = 22, Tz = 15;
 
-        private uint _nextRequest = 1;
         private uint _nextMailId = 980000;
 
         private static ContentDb Db => TestContent.Db;
@@ -35,21 +34,12 @@ namespace PerformativeMail.Sim.Tests
             new SimWorld(Db, new SimSettings { Seed = seed, Raids = false, Draft = false });
 
         /// <summary>One request and the tick that answers it; <see cref="SimWorld.Events"/> holds that tick's events after it.</summary>
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
-
         /// <summary>A run in its first Prep, the host one tile west of (22, 15) with Logs in the inventory.</summary>
         private (SimWorld World, Player Host) InPrep(int logs = 0, uint seed = 7)
         {
             var world = NewWorld(seed);
             var host = world.AddPlayer("host")!;
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             Assert.Equal(RunPhase.Prep, world.Run.Phase);
             SimDriver.Teleport(host, TileCentre(Tx - 1), TileCentre(Tz));
             GiveLogs(world, host, logs);
@@ -72,14 +62,14 @@ namespace PerformativeMail.Sim.Tests
         private static int Logs(Player p) => Count(p.Hotbar, "log") + Count(p.Inventory, "log");
 
         private OpResult Place(SimWorld world, Player p, BuildingDef def, int tx, int tz, int rotation = 0) =>
-            Request(world, p, SimRequest.PlaceConstruct(0, def.Index, tx, tz, rotation));
+            SimDriver.Request(world, p, SimRequest.PlaceConstruct(0, def.Index, tx, tz, rotation));
 
         private OpResult Remove(SimWorld world, Player p, int tx, int tz) =>
-            Request(world, p, SimRequest.RemoveConstruct(0, tx, tz));
+            SimDriver.Request(world, p, SimRequest.RemoveConstruct(0, tx, tz));
 
         private void IntoDelivery(SimWorld world, Player host)
         {
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
         }
 
@@ -95,7 +85,7 @@ namespace PerformativeMail.Sim.Tests
             SimDriver.Teleport(carrier, home.MailboxX, home.MailboxZ);
             SimDriver.StepTicks(world, 15);
             var entry = carrier.Hotbar.Entries.Single(e => e.Stack.Kind == StackKind.Mail);
-            Assert.Equal(OpResult.Ok, Request(world, carrier, SimRequest.Deliver(0, carrier.Hotbar.Id, entry.EntryId, home.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, carrier, SimRequest.Deliver(0, carrier.Hotbar.Id, entry.EntryId, home.Id)));
             SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 310);
             SimDriver.Teleport(carrier, x, z);
             SimDriver.StepTicks(world, 15);
@@ -235,10 +225,10 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal("chest", box.Def.Id);
             SimDriver.Teleport(host, TileCentre(Tx - 1), TileCentre(Tz + 1));
             SimDriver.StepTicks(world, 15);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Open(0, box.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Open(0, box.Id)));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("stone"), 5)));
             var stone = host.Inventory.Entries.Single();
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.QuickMove(0, host.Inventory.Id, stone.EntryId)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.QuickMove(0, host.Inventory.Id, stone.EntryId)));
             Assert.Equal(5, Count(box, "stone"));
         }
 
@@ -266,7 +256,7 @@ namespace PerformativeMail.Sim.Tests
             GiveLogs(world, host, 20);
             Assert.Equal(OpResult.WrongPhase, Place(world, host, Wall, Tx, Tz));
 
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             SimDriver.Teleport(host, TileCentre(Tx - 1), TileCentre(Tz));
             SimDriver.StepTicks(world, 15);
             Assert.Equal(OpResult.Ok, Place(world, host, Wall, Tx, Tz));
@@ -296,7 +286,7 @@ namespace PerformativeMail.Sim.Tests
 
             // A request that names nothing.
             Assert.Equal(OpResult.BadRequest, Place(world, host, Wall, 200, Tz));
-            Assert.Equal(OpResult.BadRequest, Request(world, host, SimRequest.PlaceConstruct(0, Db.Buildings.Count, Tx, Tz, 0)));
+            Assert.Equal(OpResult.BadRequest, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Db.Buildings.Count, Tx, Tz, 0)));
             Assert.Equal(OpResult.BadRequest, Place(world, host, Wall, Tx, Tz, rotation: 2));
             Assert.Equal(OpResult.Ok, Place(world, host, Chest, Tx, Tz, rotation: 2));
 
@@ -422,8 +412,8 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.NotEmpty, Remove(world, host, Tx, Tz));
             Assert.NotNull(world.Constructs.At(Tx, Tz));
 
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Open(0, box.Id)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.QuickMove(0, box.Id, box.Entries.Single().EntryId)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Open(0, box.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.QuickMove(0, box.Id, box.Entries.Single().EntryId)));
             Assert.Equal(OpResult.Ok, Remove(world, host, Tx, Tz));
             // Whoever had it open has it open no longer.
             Assert.Contains(world.Events.OfType<ContainerClosedEvent>(), e => e.ContainerId == box.Id);
@@ -679,7 +669,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(world.Give(box, ItemStack.OfItem(Db.Item("stone"), 5)));
             var home = world.Map.Destinations[0];
             Assert.True(world.Give(box, ItemStack.OfMail(TestContent.Mail("letter", home.Address, _nextMailId++))));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Open(0, box.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Open(0, box.Id)));
             Assert.Equal(box.Id, host.OpenContainer);
 
             world.DamageConstruct(chest, 199f);
@@ -718,7 +708,7 @@ namespace PerformativeMail.Sim.Tests
             // Nothing delivered: the quota is missed and the run is over.
             SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Results, 400);
             Assert.Equal(2, world.Constructs.All.Count);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.ContinueRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.ContinueRun(0)));
             Assert.Equal(RunPhase.Lobby, world.Run.Phase);
             Assert.Empty(world.Constructs.All);
             Assert.Null(world.Constructs.At(Tx, Tz));
@@ -726,7 +716,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Single(world.Events.OfType<ConstructsClearedEvent>());
 
             // And a run that had nothing built says nothing of it.
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             Assert.Empty(world.Events.OfType<ConstructsClearedEvent>());
         }
     }

@@ -23,24 +23,13 @@ namespace PerformativeMail.Sim.Tests
         private const float West = MathF.PI / 2f;
         private static ContentDb Db => TestContent.Db;
         private static EnemyDef Tank => Db.Enemy("tank");
-        private uint _nextRequest = 1;
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
-
         /// <summary>A run in Prep, the carrier with building materials, and a strip of open ground two rows deep and ten tiles long.</summary>
         private (SimWorld World, Player Carrier, int Tx, int Tz) OnOpenGround()
         {
             var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
             var p = world.AddPlayer("carrier")!;
             p.MaxHp = p.Hp = 10000f;
-            Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.StartRun(0)));
             Assert.True(world.Give(p.Inventory, ItemStack.OfItem(Db.Item("iron_ingot"), 20)));
             Assert.True(world.Give(p.Inventory, ItemStack.OfItem(Db.Item("log"), 20)));
             Assert.True(world.Give(p.Inventory, ItemStack.OfItem(Db.Item("plank"), 20)));
@@ -146,8 +135,8 @@ namespace PerformativeMail.Sim.Tests
             var belt = Db.Building("belt_mk1");
             SimDriver.Teleport(p, BuildRules.TileCentre(tx + 5), BuildRules.TileCentre(tz) - 3f);
             SimDriver.StepTicks(world, Player.HistoryLength);
-            Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.PlaceConstruct(0, belt.Index, tx + 5, tz, 0)));
-            Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.PlaceConstruct(0, belt.Index, tx + 5, tz + 1, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.PlaceConstruct(0, belt.Index, tx + 5, tz, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.PlaceConstruct(0, belt.Index, tx + 5, tz + 1, 0)));
             SimDriver.Teleport(p, BuildRules.TileCentre(tx + 2), BuildRules.TileCentre(tz) - 3f);
             var depot = Put(world, "depot", tx, tz);
             var e = TankAtEastEnd(world, tx, tz);
@@ -205,8 +194,8 @@ namespace PerformativeMail.Sim.Tests
                     var world = new SimWorld(Db, new SimSettings { Seed = seed, Draft = false });
                     var team = Enumerable.Range(0, 8).Select(i => world.AddPlayer("c" + i)!).ToList();
                     foreach (var c in team) world.SetPlaytest(c, PlaytestFlags.NoTimer | PlaytestFlags.NoQuota | PlaytestFlags.RaidNow, shift);
-                    Assert.Equal(OpResult.Ok, Request(world, team[0], SimRequest.StartRun(0)));
-                    foreach (var c in team) Request(world, c, SimRequest.SetReady(0, true));
+                    Assert.Equal(OpResult.Ok, SimDriver.Request(world, team[0], SimRequest.StartRun(0)));
+                    foreach (var c in team) SimDriver.Request(world, c, SimRequest.SetReady(0, true));
                     var tanks = new HashSet<EntityId>();
                     for (int t = 0; t < 120 * Tps && world.RaidPulsesSpawned < Db.Waves.Pulses && world.Run.Phase == RunPhase.Delivery; t++)
                     {
@@ -236,8 +225,8 @@ namespace PerformativeMail.Sim.Tests
                 c.MaxHp = c.Hp = 100000f;
                 world.SetPlaytest(c, PlaytestFlags.NoTimer | PlaytestFlags.NoQuota | PlaytestFlags.RaidNow, shift);
             }
-            Assert.Equal(OpResult.Ok, Request(world, team[0], SimRequest.StartRun(0)));
-            foreach (var c in team) Request(world, c, SimRequest.SetReady(0, true));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, team[0], SimRequest.StartRun(0)));
+            foreach (var c in team) SimDriver.Request(world, c, SimRequest.SetReady(0, true));
             bool byTank = false;
             for (int t = 0; t < 300 * Tps && !byTank; t++)
             {

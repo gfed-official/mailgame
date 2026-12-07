@@ -23,19 +23,8 @@ namespace PerformativeMail.Sim.Tests
         private const int Tx = 22, Tz = 15;
         private const float East = -MathF.PI / 2f, North = 0f;
 
-        private uint _nextRequest = 1;
-
         private static ContentDb Db => TestContent.Db;
         private static BuildingDef Turret => Db.Building("turret");
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
 
         /// <summary>One tick of input: <paramref name="buttons"/> held, facing <paramref name="yaw"/>; the shots it fired.</summary>
         private static int Hold(SimWorld world, Player p, InputButtons buttons, float yaw, int ticks = 1)
@@ -57,13 +46,13 @@ namespace PerformativeMail.Sim.Tests
             var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.None, 3);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             Assert.True(world.Grant(Db.ShopItem("bp_turret"), host.Id));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("iron_ingot"), 6)));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("stone"), 2)));
             SimDriver.Teleport(host, TileCentre(Tx), TileCentre(Tz) + 2.6f);
             SimDriver.StepTicks(world, 12);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Turret.Index, Tx, Tz, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Turret.Index, Tx, Tz, 0)));
             var built = world.Constructs.At(Tx, Tz)!;
             SimDriver.Teleport(host, built.CentreX + 2f, built.CentreZ);
             SimDriver.StepTicks(world, Player.HistoryLength);
@@ -82,7 +71,7 @@ namespace PerformativeMail.Sim.Tests
         {
             var (world, host, turret) = Built();
             var raider = Db.Enemy("barbarian");
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.OperateTurret(0, Tx, Tz, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.OperateTurret(0, Tx, Tz, true)));
             var taken = world.Events.OfType<TurretOperatedEvent>().Single();
             Assert.Equal(((byte)Tx, (byte)Tz, host.Id), (taken.X, taken.Y, taken.Player));
             Assert.Same(turret, host.Turret);
@@ -112,7 +101,7 @@ namespace PerformativeMail.Sim.Tests
         public void HeldForTwoSeconds_ItFiresEightShots_TheAutomaticFour()
         {
             var (world, host, turret) = Built();
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.OperateTurret(0, Tx, Tz, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.OperateTurret(0, Tx, Tz, true)));
             // Facing north at nothing: every shot misses, and is drawn to where the line of sight from
             // the gunner's seat (over the gun, a little behind its bearing) leaves its reach.
             int shots = Hold(world, host, InputButtons.Attack, North, 1);
@@ -128,7 +117,7 @@ namespace PerformativeMail.Sim.Tests
         {
             var (world, host, turret) = Built();
             var raider = world.SpawnEnemy(Db.Enemy("barbarian"), turret.CentreX + 12f, turret.CentreZ)!;
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.OperateTurret(0, Tx, Tz, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.OperateTurret(0, Tx, Tz, true)));
             Assert.True(Hold(world, host, InputButtons.Attack, North, Tps) >= 4);
             Assert.Equal(Db.Enemy("barbarian").Hp, raider.Hp, 3);
         }
@@ -146,7 +135,7 @@ namespace PerformativeMail.Sim.Tests
             var close = world.SpawnEnemy(Db.Enemy("barbarian"), turret.CentreX + 0.45f, turret.CentreZ - 1.4f)!;
             // Where the carrier stands (2 m east) the line ahead of them is no longer the crosshair's.
             var aside = world.SpawnEnemy(Db.Enemy("barbarian"), host.Move.X, host.Move.Z - 3f)!;
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.OperateTurret(0, Tx, Tz, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.OperateTurret(0, Tx, Tz, true)));
             Hold(world, host, InputButtons.Attack, North, 1);
             var shot = world.Events.OfType<TurretFiredEvent>().Single();
             Assert.InRange(MathF.Abs(shot.TargetX - close.X) + MathF.Abs(shot.TargetZ - close.Z), 0f, 0.5f);
@@ -163,18 +152,18 @@ namespace PerformativeMail.Sim.Tests
         public void LetGo_WalkedOff_OrDown_TheTurretFiresByItselfAgain()
         {
             var (world, host, turret) = Built();
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.OperateTurret(0, Tx, Tz, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.OperateTurret(0, Tx, Tz, true)));
             var raider = world.SpawnEnemy(Db.Enemy("barbarian"), turret.CentreX - 12f, turret.CentreZ)!;
             Assert.Equal(0, Hold(world, host, InputButtons.None, East, Tps));
 
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.OperateTurret(0, Tx, Tz, false)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.OperateTurret(0, Tx, Tz, false)));
             Assert.Equal(EntityId.None, world.Events.OfType<TurretOperatedEvent>().Single().Player);
             Assert.Null(host.Turret);
             Assert.True(Hold(world, host, InputButtons.None, East, Tps) >= 1);
             Assert.True(raider.Hp < Db.Enemy("barbarian").Hp);
 
             // Walked off: the controls go back of themselves.
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.OperateTurret(0, Tx, Tz, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.OperateTurret(0, Tx, Tz, true)));
             SimDriver.Teleport(host, turret.CentreX + 6f, turret.CentreZ);
             world.Events.Clear();
             world.Step();
@@ -190,18 +179,18 @@ namespace PerformativeMail.Sim.Tests
             var other = world.AddPlayer("other")!;
             SimDriver.Teleport(other, turret.CentreX - 2f, turret.CentreZ);
             SimDriver.StepTicks(world, Player.HistoryLength);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.OperateTurret(0, Tx, Tz, true)));
-            Assert.Equal(OpResult.Manned, Request(world, other, SimRequest.OperateTurret(0, Tx, Tz, true)));
-            Assert.Equal(OpResult.BadRequest, Request(world, other, SimRequest.OperateTurret(0, Tx, Tz, false)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.OperateTurret(0, Tx, Tz, true)));
+            Assert.Equal(OpResult.Manned, SimDriver.Request(world, other, SimRequest.OperateTurret(0, Tx, Tz, true)));
+            Assert.Equal(OpResult.BadRequest, SimDriver.Request(world, other, SimRequest.OperateTurret(0, Tx, Tz, false)));
 
             SimDriver.Teleport(other, turret.CentreX - 12f, turret.CentreZ);
             SimDriver.StepTicks(world, Player.HistoryLength);
-            Assert.Equal(OpResult.OutOfRange, Request(world, other, SimRequest.OperateTurret(0, Tx, Tz, true)));
-            Assert.Equal(OpResult.BadRequest, Request(world, other, SimRequest.OperateTurret(0, Tx + 3, Tz, true)));
+            Assert.Equal(OpResult.OutOfRange, SimDriver.Request(world, other, SimRequest.OperateTurret(0, Tx, Tz, true)));
+            Assert.Equal(OpResult.BadRequest, SimDriver.Request(world, other, SimRequest.OperateTurret(0, Tx + 3, Tz, true)));
             Assert.Same(host, world.TurretOperator(turret));
 
             // Taken down, the turret's controls are nobody's.
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.RemoveConstruct(0, Tx, Tz)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.RemoveConstruct(0, Tx, Tz)));
             world.Step();
             Assert.Null(host.Turret);
         }

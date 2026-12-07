@@ -13,14 +13,6 @@ namespace PerformativeMail.Sim.Tests
     {
         private static WorldMap Map => TestContent.Db.Map("test_street");
 
-        private static OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Single(e => e.RequestId == request.RequestId).Result;
-        }
-
         [Fact]
         public void TheTestStreetHasAChestInThePostOfficeYard()
         {
@@ -56,13 +48,13 @@ namespace PerformativeMail.Sim.Tests
             var p = world.AddPlayer("a")!;
             var chest = Map.Chests[0];
             // From the pad it is out of reach; beside it, it opens.
-            Assert.NotEqual(OpResult.Ok, Request(world, p, SimRequest.Open(1, container.Id)));
+            Assert.NotEqual(OpResult.Ok, SimDriver.Request(world, p, SimRequest.Open(1, container.Id)));
             Assert.True(SimDriver.WalkTo(world, p, chest.X + 1.2f, chest.Z, 0.4f));
-            Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.Open(2, container.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.Open(2, container.Id)));
 
             Assert.True(world.Give(p.Inventory, ItemStack.OfItem(world.Content.Item("stone"), 3)));
             uint stone = p.Inventory.Entries.Single().EntryId;
-            Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.Move(3, p.Inventory.Id, stone, container.Id, 0, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.Move(3, p.Inventory.Id, stone, container.Id, 0, 0)));
             Assert.Equal(1, container.EntryCount);
             Assert.Equal(0, p.Inventory.EntryCount);
         }

@@ -24,26 +24,15 @@ namespace PerformativeMail.Sim.Tests
         /// <summary>Open ground south of the street, between the mailboxes of numbers 4 and 6.</summary>
         private const int Tx = 22, Tz = 15;
 
-        private uint _nextRequest = 1;
-
         private static ContentDb Db => TestContent.Db;
         private static BuildingDef Turret => Db.Building("turret");
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
 
         private (SimWorld World, Player Host) InPrep(bool blueprint = true)
         {
             var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.None, 3);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             if (blueprint) Assert.True(world.Grant(Db.ShopItem("bp_turret"), host.Id));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("iron_ingot"), 12)));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("stone"), 4)));
@@ -55,7 +44,7 @@ namespace PerformativeMail.Sim.Tests
         private (SimWorld World, Player Host, Construct Turret) Built()
         {
             var (world, host) = InPrep();
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Turret.Index, Tx, Tz, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Turret.Index, Tx, Tz, 0)));
             var built = world.Constructs.At(Tx, Tz)!;
             Assert.Same(Turret, built.Def);
             return (world, host, built);
@@ -78,7 +67,7 @@ namespace PerformativeMail.Sim.Tests
         public void WithoutTheBlueprint_NoTurretIsBuilt()
         {
             var (world, host) = InPrep(blueprint: false);
-            Assert.Equal(OpResult.NeedsBlueprint, Request(world, host, SimRequest.PlaceConstruct(0, Turret.Index, Tx, Tz, 0)));
+            Assert.Equal(OpResult.NeedsBlueprint, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Turret.Index, Tx, Tz, 0)));
             Assert.Null(world.Constructs.At(Tx, Tz));
         }
 

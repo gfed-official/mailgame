@@ -20,28 +20,18 @@ namespace PerformativeMail.Sim.Tests
     /// </summary>
     public class PumpTests
     {
-        private uint _nextRequest = 1;
         private const int Tps = SimConstants.TickRate;
 
         private static ContentDb Db => TestContent.Db;
         private static BuildingDef Pump => Db.Building("oil_pump");
         private static ItemDef Can => Db.Item("oil_can");
 
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
-
         private (SimWorld World, Player Host) InPrep(bool blueprint = true)
         {
             var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.None, 3);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             world.Economy.AddLoot(2000);
             if (blueprint) Assert.True(world.Grant(Db.ShopItem("bp_oil"), host.Id));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("iron_ingot"), 12)));
@@ -85,11 +75,11 @@ namespace PerformativeMail.Sim.Tests
         {
             var (bare, nobody) = InPrep(blueprint: false);
             var (sx, sz) = bare.Map.OilSeeps[0];
-            Assert.Equal(OpResult.NeedsBlueprint, Request(bare, nobody, SimRequest.PlaceConstruct(0, Pump.Index, sx, sz, 0)));
+            Assert.Equal(OpResult.NeedsBlueprint, SimDriver.Request(bare, nobody, SimRequest.PlaceConstruct(0, Pump.Index, sx, sz, 0)));
 
             var (world, host) = InPrep();
-            Assert.Equal(OpResult.NotOnSeep, Request(world, host, SimRequest.PlaceConstruct(0, Pump.Index, sx, sz + 1, 0)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Pump.Index, sx, sz, 0)));
+            Assert.Equal(OpResult.NotOnSeep, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Pump.Index, sx, sz + 1, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Pump.Index, sx, sz, 0)));
             var pump = world.Constructs.At(sx, sz)!;
             Assert.True(pump.Def.IsPump && pump.ContainerId != 0);
         }
@@ -99,7 +89,7 @@ namespace PerformativeMail.Sim.Tests
         {
             var (world, host) = InPrep();
             var (sx, sz) = world.Map.OilSeeps[0];
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Pump.Index, sx, sz, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Pump.Index, sx, sz, 0)));
             var pump = world.Constructs.At(sx, sz)!;
             var tank = world.GetContainer(pump.ContainerId)!;
             Assert.Equal(RunPhase.Prep, world.Run.Phase);
@@ -117,9 +107,9 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(0u, world.PumpWork(pump));
 
             // Opened from beside it, a stack of five cans comes out into the pockets.
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Open(0, tank.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Open(0, tank.Id)));
             var entry = tank.Entries.First();
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.QuickMove(0, tank.Id, entry.EntryId)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.QuickMove(0, tank.Id, entry.EntryId)));
             Assert.Equal(5, Cans(tank));
             Assert.Equal(5, Cans(host.Hotbar) + Cans(host.Inventory));
         }
@@ -129,12 +119,12 @@ namespace PerformativeMail.Sim.Tests
         {
             var (world, host) = InPrep();
             var (sx, sz) = world.Map.OilSeeps[0];
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Pump.Index, sx, sz, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Pump.Index, sx, sz, 0)));
             var pump = world.Constructs.At(sx, sz)!;
             SimDriver.StepTicks(world, 10 * Tps);
             uint work = world.PumpWork(pump);
             Assert.True(work > 0);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
             for (int i = 0; i < 5 * Tps && world.Run.Phase != RunPhase.Delivery; i++) world.Step();
             world.Run.PhaseEndTick = world.Tick + 1;
             for (int i = 0; i < 3 * Tps && world.Run.Phase != RunPhase.Payday; i++) world.Step();
@@ -149,7 +139,7 @@ namespace PerformativeMail.Sim.Tests
         {
             var (world, host) = InPrep();
             var (sx, sz) = world.Map.OilSeeps[0];
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Pump.Index, sx, sz, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Pump.Index, sx, sz, 0)));
             var pump = world.Constructs.At(sx, sz)!;
             var tank = world.GetContainer(pump.ContainerId)!;
             Assert.True(world.Give(tank, ItemStack.OfItem(Can, 2)));

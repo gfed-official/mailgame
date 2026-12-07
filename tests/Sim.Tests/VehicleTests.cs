@@ -22,27 +22,16 @@ namespace PerformativeMail.Sim.Tests
         /// <summary>The middle of Larch Lane, east of the Post Office.</summary>
         private const float StreetZ = 28f;
 
-        private uint _nextRequest = 1;
-
         private static ContentDb Db => TestContent.Db;
         private static VehicleDef Bike => Db.Vehicle("bike");
         private static ShopItemDef BikeCard => Db.ShopItem("bike");
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
 
         private (SimWorld World, Player Host) InPrep(int players = 1)
         {
             var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
             var host = world.AddPlayer("host")!;
             for (int i = 1; i < players; i++) world.AddPlayer($"p{i}");
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             Assert.Equal(RunPhase.Prep, world.Run.Phase);
             world.Economy.AddLoot(1000);
             return (world, host);
@@ -62,11 +51,11 @@ namespace PerformativeMail.Sim.Tests
 
         private Vehicle BuyAndMount(SimWorld world, Player p)
         {
-            Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.Buy(0, BikeCard.Index)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.Buy(0, BikeCard.Index)));
             var bike = world.Vehicles.Last();
             SimDriver.Teleport(p, bike.X + 1f, bike.Z);
             SimDriver.StepTicks(world, 12);
-            Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.Mount(0, bike.Id.Value)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.Mount(0, bike.Id.Value)));
             return bike;
         }
 
@@ -88,7 +77,7 @@ namespace PerformativeMail.Sim.Tests
             SimDriver.StepTicks(world, 12);
             int wallet = world.Economy.Wallet;
 
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Buy(0, BikeCard.Index)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Buy(0, BikeCard.Index)));
             var added = world.Events.OfType<VehicleAddedEvent>().Single();
             var bike = world.Vehicles.Single();
             Assert.Equal((bike.Id, Bike.Index, host.Id), (added.Vehicle, added.Def, added.Buyer));
@@ -101,12 +90,12 @@ namespace PerformativeMail.Sim.Tests
             int tx = (int)MathF.Floor(bike.X / SimConstants.TileSize), tz = (int)MathF.Floor(bike.Z / SimConstants.TileSize);
             Assert.False(world.Map.IsNavBlocked(tx, tz));
 
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Buy(0, BikeCard.Index)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Buy(0, BikeCard.Index)));
             Assert.Equal(2, world.Vehicles.Count);
             Assert.NotEqual((world.Vehicles[0].X, world.Vehicles[0].Z), (world.Vehicles[1].X, world.Vehicles[1].Z));
             // Two carriers, two bikes: the third is not sold, and costs nothing.
             wallet = world.Economy.Wallet;
-            Assert.Equal(OpResult.OnePerCarrier, Request(world, host, SimRequest.Buy(0, BikeCard.Index)));
+            Assert.Equal(OpResult.OnePerCarrier, SimDriver.Request(world, host, SimRequest.Buy(0, BikeCard.Index)));
             Assert.Equal(wallet, world.Economy.Wallet);
             Assert.Equal(OpResult.OnePerCarrier, ShopRules.VehicleCheck(BikeCard, 2, 2));
             Assert.Equal(OpResult.Ok, ShopRules.VehicleCheck(Db.ShopItem("axe"), 9, 1));
@@ -119,17 +108,17 @@ namespace PerformativeMail.Sim.Tests
             var other = world.Players[1];
             SimDriver.Teleport(host, world.Map.PostOffice.ShopX + 1f, world.Map.PostOffice.ShopZ);
             SimDriver.StepTicks(world, 12);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Buy(0, BikeCard.Index)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Buy(0, BikeCard.Index)));
             var bike = world.Vehicles.Single();
 
             SimDriver.Teleport(host, bike.X + 6f, bike.Z);
             SimDriver.StepTicks(world, 12);
-            Assert.Equal(OpResult.OutOfRange, Request(world, host, SimRequest.Mount(0, bike.Id.Value)));
-            Assert.Equal(OpResult.BadRequest, Request(world, host, SimRequest.Mount(0, 12345)));
+            Assert.Equal(OpResult.OutOfRange, SimDriver.Request(world, host, SimRequest.Mount(0, bike.Id.Value)));
+            Assert.Equal(OpResult.BadRequest, SimDriver.Request(world, host, SimRequest.Mount(0, 12345)));
 
             SimDriver.Teleport(host, bike.X + 1.5f, bike.Z);
             SimDriver.StepTicks(world, 12);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Mount(0, bike.Id.Value)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Mount(0, bike.Id.Value)));
             Assert.Equal(host.Id, world.Events.OfType<VehicleMountedEvent>().Single().Player);
             // In the saddle, where the bike stood.
             Assert.Equal((bike.X, bike.Z), (host.Move.X, host.Move.Z));
@@ -138,8 +127,8 @@ namespace PerformativeMail.Sim.Tests
 
             SimDriver.Teleport(other, bike.X - 1f, bike.Z);
             SimDriver.StepTicks(world, 12);
-            Assert.Equal(OpResult.Ridden, Request(world, other, SimRequest.Mount(0, bike.Id.Value)));
-            Assert.Equal(OpResult.AlreadyRiding, Request(world, host, SimRequest.Mount(0, bike.Id.Value)));
+            Assert.Equal(OpResult.Ridden, SimDriver.Request(world, other, SimRequest.Mount(0, bike.Id.Value)));
+            Assert.Equal(OpResult.AlreadyRiding, SimDriver.Request(world, host, SimRequest.Mount(0, bike.Id.Value)));
         }
 
         [Fact]
@@ -232,7 +221,7 @@ namespace PerformativeMail.Sim.Tests
 
             SimDriver.Teleport(other, bike.X, bike.Z + 1f);
             SimDriver.StepTicks(world, 12);
-            Assert.Equal(OpResult.Ok, Request(world, other, SimRequest.Mount(0, bike.Id.Value)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, other, SimRequest.Mount(0, bike.Id.Value)));
         }
 
         [Fact]
@@ -243,12 +232,12 @@ namespace PerformativeMail.Sim.Tests
             var bike = BuyAndMount(world, host);
             SimDriver.Teleport(other, bike.X + 1f, bike.Z);
             SimDriver.StepTicks(world, 12);
-            Assert.Equal(OpResult.OutOfRange, Request(world, other, SimRequest.Open(0, bike.Cargo.Id)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Open(0, bike.Cargo.Id)));
+            Assert.Equal(OpResult.OutOfRange, SimDriver.Request(world, other, SimRequest.Open(0, bike.Cargo.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Open(0, bike.Cargo.Id)));
 
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("log"), 6)));
             var logs = host.Inventory.Entries.Single();
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.QuickMove(0, host.Inventory.Id, logs.EntryId)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.QuickMove(0, host.Inventory.Id, logs.EntryId)));
             Assert.Single(bike.Cargo.Entries);
             Assert.Empty(host.Inventory.Entries);
 
@@ -264,7 +253,7 @@ namespace PerformativeMail.Sim.Tests
             Ride(world, host, 0f, 0f, 1, InputButtons.Jump);
             Ride(world, host, 0f, 0f, 1);
             Assert.Equal(0u, host.OpenContainer);
-            Assert.Equal(OpResult.OutOfRange, Request(world, host, SimRequest.Open(0, bike.Cargo.Id)));
+            Assert.Equal(OpResult.OutOfRange, SimDriver.Request(world, host, SimRequest.Open(0, bike.Cargo.Id)));
             Assert.Single(bike.Cargo.Entries);
         }
 
@@ -284,7 +273,7 @@ namespace PerformativeMail.Sim.Tests
 
             SimDriver.Teleport(other, bike.X + 1f, bike.Z);
             SimDriver.StepTicks(world, 12);
-            Assert.Equal(OpResult.Ok, Request(world, other, SimRequest.Mount(0, bike.Id.Value)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, other, SimRequest.Mount(0, bike.Id.Value)));
             Assert.True(world.Disconnect(other.Id));
             world.Step();
             Assert.False(other.Move.Riding);
@@ -297,11 +286,11 @@ namespace PerformativeMail.Sim.Tests
             var (world, host) = InPrep();
             var bike = BuyAndMount(world, host);
             Assert.True(host.Move.Riding);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
             for (int i = 0; i < 2000 * Tps && world.Run.Phase != RunPhase.Results; i++) world.Step();
             Assert.Equal(RunPhase.Results, world.Run.Phase);
             Assert.Single(world.Vehicles);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.ContinueRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.ContinueRun(0)));
             Assert.Equal(RunPhase.Lobby, world.Run.Phase);
             Assert.Empty(world.Vehicles);
             Assert.False(host.Move.Riding);
@@ -336,7 +325,7 @@ namespace PerformativeMail.Sim.Tests
             // The bike and the counter were made on the test street; the seed's town has its own Post Office.
             var world = new SimWorld(Db, new SimSettings { Seed = seed, MapId = WorldGenerator.SmallIsland, Raids = false, Draft = false });
             var host = world.AddPlayer("host")!;
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             world.Economy.AddLoot(1000);
             var po = world.Map.PostOffice;
             SimDriver.Teleport(host, po.ShopX + 1f, po.ShopZ);

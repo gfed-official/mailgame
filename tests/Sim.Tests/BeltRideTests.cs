@@ -21,19 +21,9 @@ namespace PerformativeMail.Sim.Tests
         private const int Tps = 30;
         private const int Row = 12;
 
-        private uint _nextRequest = 1;
         private uint _nextMail = 990000;
 
         private static ContentDb Db => TestContent.Db;
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
 
         /// <summary>Ticks of a carrier standing still: the server moves a player by their inputs, one a tick.</summary>
         private static void Stand(SimWorld world, Player p, int ticks)
@@ -49,11 +39,11 @@ namespace PerformativeMail.Sim.Tests
         {
             var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
             var host = world.AddPlayer("host")!;
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("plank"), 20)));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("iron_ingot"), 20)));
             SimDriver.Teleport(host, TileCentre(8), TileCentre(Row) + 1.2f);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceLine(0, Db.Building("belt_mk1").Index, x0, Row, x1, Row, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceLine(0, Db.Building("belt_mk1").Index, x0, Row, x1, Row, 0)));
             world.Step();
             return (world, host);
         }
@@ -106,7 +96,7 @@ namespace PerformativeMail.Sim.Tests
             var dest = world.Map.Destinations.Single(d => d.Address.Number == 1);
             Assert.True(world.Belts.TryInsert(seg, TestContent.Mail("letter", dest.Address, _nextMail++, world.Run.Shift), out _));
             float before = seg.Items[0].Pos;
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PushBelt(0, 7, Row)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PushBelt(0, 7, Row)));
             var pushed = Assert.Single(world.Events.OfType<BeltPushedEvent>());
             Assert.Equal((5, Row, host.Id), (pushed.X, pushed.Y, pushed.Player));
             Assert.Equal(world.Belts.PushTickCount, pushed.Ticks);
@@ -124,10 +114,10 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(start > before);
 
             // Out of reach, or no belt: nothing.
-            Assert.Equal(OpResult.BadRequest, Request(world, host, SimRequest.PushBelt(0, 7, Row + 1)));
+            Assert.Equal(OpResult.BadRequest, SimDriver.Request(world, host, SimRequest.PushBelt(0, 7, Row + 1)));
             SimDriver.Teleport(host, TileCentre(20), TileCentre(Row) + 1.2f);
             SimDriver.StepTicks(world, 15);
-            Assert.Equal(OpResult.OutOfRange, Request(world, host, SimRequest.PushBelt(0, 7, Row)));
+            Assert.Equal(OpResult.OutOfRange, SimDriver.Request(world, host, SimRequest.PushBelt(0, 7, Row)));
             Assert.Equal(0, seg.PushTicks);
         }
     }
