@@ -386,6 +386,37 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(Of(eight), Of(back.Unlocks));
         }
 
+        [Fact]
+        public void LegacyRerollsUnlocks_LoadCleanlyAndMigrateToPerkDropBonus()
+        {
+            // Legacy save from before the Draft removal (2026-12-06) with "rerolls": 2 (Rank 4+ unlock).
+            string legacyRank4 = "{"
+                + "\"profileId\": \"local:legacy4\","
+                + "\"displayName\": \"Dana\","
+                + "\"rankXp\": 1600,"
+                + "\"runs\": 5,"
+                + "\"unlocks\": { \"kits\": [\"land\", \"sea\"], \"archetypes\": [\"small_island\", \"large_island\"], \"stampTiers\": 1, \"perkPools\": [\"carrier\", \"postal\"], \"rerolls\": 2 }"
+                + "}";
+            var migrated4 = MetaProfile.FromJson(legacyRank4);
+            Assert.Equal("Dana", migrated4.DisplayName);
+            Assert.Equal(1600, migrated4.RankXp);
+            Assert.Equal(25, migrated4.Unlocks.PerkDropBonus);
+            string reserialized = migrated4.ToJson();
+            Assert.Contains("\"perkDropBonus\": 25", reserialized);
+            Assert.DoesNotContain("\"rerolls\"", reserialized);
+            Assert.Equal(25, MetaProfile.FromJson(reserialized).Unlocks.PerkDropBonus);
+
+            // Legacy save below Rank 4 with "rerolls": 1 migrates cleanly to PerkDropBonus = 0.
+            string legacyRank1 = "{"
+                + "\"profileId\": \"local:legacy1\","
+                + "\"displayName\": \"Ed\","
+                + "\"rankXp\": 200,"
+                + "\"unlocks\": { \"kits\": [\"land\"], \"archetypes\": [\"small_island\"], \"stampTiers\": 1, \"perkPools\": [\"carrier\", \"postal\"], \"rerolls\": 1 }"
+                + "}";
+            var migrated1 = MetaProfile.FromJson(legacyRank1);
+            Assert.Equal(0, migrated1.Unlocks.PerkDropBonus);
+        }
+
         private sealed class FailingStore : IProfileStore
         {
             public bool Fail = true;
