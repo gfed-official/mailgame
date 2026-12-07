@@ -29,7 +29,7 @@ namespace PerformativeMail.App
     /// </summary>
     public partial class SmokeDriver : Node
     {
-        private enum Stage { Lobby, Prep, Pause, Deliver, RealTime, RunOut, BackToLobby, World, Inventory, Combat, Bag, Remote, Playtest, Done }
+        private enum Stage { Lobby, Prep, Pause, Deliver, RealTime, RunOut, BackToLobby, World, Inventory, Combat, Bag, PerkDrop, Remote, Playtest, Done }
 
         private const int TicksPerFrame = 3;
         /// <summary>Once the close-up checks are done the remaining shifts run at one second per frame.</summary>
@@ -456,6 +456,10 @@ namespace PerformativeMail.App
 
                 case Stage.Bag:
                     StepBag(delta);
+                    break;
+
+                case Stage.PerkDrop:
+                    StepPerkDrop();
                     break;
 
                 case Stage.Remote:
@@ -916,14 +920,9 @@ namespace PerformativeMail.App
             switch (world.Global.Phase)
             {
                 case RunPhase.Prep:
-                    CheckDraftPick();
                     // Once in the run the host works the land and goes shopping before readying up.
                     if (StepHarvest() || StepBuild() || StepShop() || StepHeal() || StepFortify() || StepDefences() || StepBelts() || StepBike() || StepBoat()) break;
                     if (!world.LocalReady) Go();
-                    break;
-
-                case RunPhase.Draft:
-                    StepDraft();
                     break;
 
                 case RunPhase.Payday:
@@ -986,7 +985,7 @@ namespace PerformativeMail.App
                         CheckProfile(world, results);
                         Check(hud.PhaseText.StartsWith("RESULTS", StringComparison.Ordinal), $"at Results the HUD phase line is \"{hud.PhaseText}\"");
                         // Doc 09 §2.11: "Play again (same seed)", "New seed", "Back to lobby" on the host's keys.
-                        Check(hud.HintText == $"{HudText.RerollKey} play again (same seed)   ·   {HudText.SeedKey} new seed   ·   {HudText.GoKey} back to the lobby",
+                        Check(hud.HintText == $"{HudText.PlayAgainKey} play again (same seed)   ·   {HudText.SeedKey} new seed   ·   {HudText.GoKey} back to the lobby",
                             $"at Results the HUD hint is \"{hud.HintText}\"");
                         Shot("results");
                         // A slower clock again, so the picture is taken before the host leaves the screen.
@@ -1085,15 +1084,6 @@ namespace PerformativeMail.App
         /// <summary>PROGRESS §5h: the Payday / Results card is dodged from its first frame on.</summary>
         private void CheckCardDodge()
         {
-            // The e5be644 playtest's N6: the Intake's prompt behind the Draft's "[R] New cards"; N3: the ring on the cards' words.
-            if (_screen.Hud.DraftDodgeBox is { } draft)
-            {
-                Check(!_screen.Hud.CrosshairShown, "the crosshair is drawn over the Draft's cards");
-                var promptAt = _screen.Hud.PromptTextRect;
-                if (_screen.Hud.PromptText.Length > 0 && _screen.Hud.PromptShown)
-                    Check(!draft.Overlaps(new ScreenBox(promptAt.Position.X, promptAt.Position.Y, promptAt.End.X, promptAt.End.Y)),
-                        $"the prompt \"{_screen.Hud.PromptText}\" at {promptAt} is on the Draft ({draft.X0:0},{draft.Y0:0})-({draft.X1:0},{draft.Y1:0})");
-            }
             if (_screen.Hud.OverlayDodgeBox is { } card)
             {
                 Check(!_screen.Hud.CrosshairShown, "the crosshair is drawn over the Payday / Results card");
@@ -1139,7 +1129,8 @@ namespace PerformativeMail.App
                 var wantOutcome = met == HudText.ShiftCount(world) ? RunOutcome.Victory : RunOutcome.QuotaMissed;
                 Check(_results.Outcome == wantOutcome, $"the run ended as {_results.Outcome} after {met} of {_summaries.Count} quotas");
             }
-            VerifyDrafts();
+            Check(world.TeamPerks.Count == 0 && world.LocalPerks.Count == 0 && world.PerkDrops.Count == 0 && _screen.Hud.PerksText.Length == 0 && _screen.Hud.PerkToastText.Length == 0,
+                "perks or perk drops of the finished run are still held in the Lobby");
             VerifyShop();
             VerifyHarvest();
             VerifyBuild();

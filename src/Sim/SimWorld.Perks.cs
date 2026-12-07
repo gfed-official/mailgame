@@ -373,6 +373,7 @@ namespace PerformativeMail.Sim
         private void TryDropPerk(Enemy e)
         {
             if (Content.Perks.Count == 0) return;
+            if (Run.Phase == RunPhase.Lobby && !e.GuaranteedPerkDrop) return;
             var rng = _perkRng ??= new RngStream(Settings.Seed, "perks");
             bool drop;
             if (e.GuaranteedPerkDrop)

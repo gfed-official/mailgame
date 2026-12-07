@@ -65,11 +65,9 @@ grep -q "^\[smoke\] shop: the Extended Forecast bought by its card" "$work/log" 
 grep -q "^\[smoke\] payday: the card's mail forecast \"Mail next shift: ~" "$work/log" || { echo "smoke: no Payday card had the next shift's mail forecast" >&2; exit 1; }
 # The Repair Hammer (doc 05 §4): the rebuilt wall hurt and mended through the HUD, for a Log.
 grep -q "^\[smoke\] repair: the Wooden Wall mended" "$work/log-playtest" || { echo "smoke: no wall was mended with the Repair Hammer" >&2; exit 1; }
-# Between them the two runs take a card of the Draft both ways: by its key, and with a click on it.
-grep -q "^\[smoke\] draft: .* a card taken by its key" "$work/log" || { echo "smoke: no card of the Draft was taken by its key" >&2; exit 1; }
-grep -q "^\[smoke\] playtest: .* a card of the Draft taken with a click" "$work/log-playtest" || { echo "smoke: no card of the Draft was taken with a click" >&2; exit 1; }
-# The Draft's reroll (doc 01 §2.5): new cards of one's own with the button.
-grep -q "^\[smoke\] draft: rerolled with the button" "$work/log" || { echo "smoke: the Draft's cards were not rerolled" >&2; exit 1; }
+# Enemy perk drops (Evan 2026-12-06, doc 01 §4): glowing pickup drawn, walked over with HUD toast, both standalone and from Shift 2's guaranteed first raid wave.
+grep -q "^\[smoke\] perk drop: .* glowing pickup drawn, picked up on foot, toast " "$work/log" || { echo "smoke: no enemy perk drop was drawn and picked up" >&2; exit 1; }
+grep -q "^\[smoke\] playtest: .* raid dropped [1-9].* picked up on foot" "$work/log-playtest" || { echo "smoke: shift 2 raid dropped no perk pickup" >&2; exit 1; }
 # Build mode (doc 09 §2.7): the full run builds by hand with what the land gave.
 grep -q "^\[smoke\] build: a Wooden Wall and a Chest built" "$work/log" || { echo "smoke: nothing was built in Build mode" >&2; exit 1; }
 grep -q "^\[smoke\] belts: a line of 5 Conveyor Belts dragged" "$work/log" || { echo "smoke: no belt was dragged out" >&2; exit 1; }

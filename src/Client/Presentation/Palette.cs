@@ -39,10 +39,13 @@ namespace PerformativeMail.Client.Presentation
         public static readonly Color Cursed = new Color("b65cff");
         /// <summary>Doc 05 §2.1: a Lost Parcel's tag, a Mega's prize.</summary>
         public static readonly Color Lost = new Color("e8a33a");
+        /// <summary>Doc 09 §2.10: perk pickup and HUD toast rarity colours (Common, Uncommon, Rare).</summary>
+        private static readonly Color[] PerkRarities = { new Color("b8c4d0"), new Color("5bc0eb"), new Color("f6c453") };
 
         public static Color HouseColour(int variant) => House[Mod(variant, House.Length)];
         public static Color PlayerColour(int slot) => Player[Mod(slot, Player.Length)];
         public static Color MailColour(int kindIndex) => Mail[Mod(kindIndex, Mail.Length)];
+        public static Color PerkRarity(Sim.Perks.PerkRarity rarity) => PerkRarities[Mathf.Clamp((int)rarity, 0, PerkRarities.Length - 1)];
 
         public static Color Tile(TileType type) => type switch
         {

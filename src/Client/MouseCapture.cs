@@ -10,7 +10,7 @@ namespace PerformativeMail.Client
     {
         /// <summary>Let go with Esc while nothing was open; a solo host's run is paused for as long.</summary>
         public bool Released { get; private set; }
-        /// <summary>A panel with something to click is open: the inventory, a chest, the shop's cards, the Draft's.</summary>
+        /// <summary>A panel with something to click is open: the inventory, a chest, the shop's cards, or the pause menu.</summary>
         public bool PanelOpen { get; private set; }
         /// <summary>The mouse turns the view.</summary>
         public bool Wanted => !Released && !PanelOpen;

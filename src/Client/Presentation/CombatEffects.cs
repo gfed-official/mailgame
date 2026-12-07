@@ -50,6 +50,16 @@ namespace PerformativeMail.Client.Presentation
             public float Age;
         }
 
+        private sealed class PerkDropView
+        {
+            public Node3D Root = null!;
+            public Node3D Crystal = null!;
+            public Node3D Halo = null!;
+            public OmniLight3D? Light;
+            public Color Colour;
+            public float Age;
+        }
+
         private sealed class FlyingCoin
         {
             public Node3D Node = null!;
@@ -63,6 +73,10 @@ namespace PerformativeMail.Client.Presentation
         /// <summary>Those of them that hurt at least one raider.</summary>
         public int BlastsThatHit { get; private set; }
         public int LootViewCount => _loot.Count;
+        /// <summary>Glowing perk pickups drawn in the world right now.</summary>
+        public int PerkDropViewCount => _perkDrops.Count;
+        /// <summary>Sparkle bursts played when a perk pickup was collected.</summary>
+        public int PerkPickupsBurst { get; private set; }
         /// <summary>Raiders' arrows drawn so far (doc 05 §2 Archer).</summary>
         public int ArrowsDrawn { get; private set; }
         /// <summary>Stones loosed from a Slingshot drawn so far, and those that struck a raider (doc 05 §1.2).</summary>
@@ -112,6 +126,7 @@ namespace PerformativeMail.Client.Presentation
         private readonly List<Flash> _flashes = new List<Flash>();
         private readonly List<FlyingCoin> _flying = new List<FlyingCoin>();
         private readonly Dictionary<uint, LootView> _loot = new Dictionary<uint, LootView>();
+        private readonly Dictionary<uint, PerkDropView> _perkDrops = new Dictionary<uint, PerkDropView>();
         private readonly Dictionary<uint, Node3D> _bags = new Dictionary<uint, Node3D>();
         private readonly List<uint> _gone = new List<uint>();
         private readonly Random _random = new Random(7);
@@ -191,6 +206,13 @@ namespace PerformativeMail.Client.Presentation
                 case LootTakenEvent e:
                     if (e.Coins > 0 && _loot.TryGetValue(e.LootId, out var loot)) FlyCoins(loot.Root.Position, e.Player, e.Coins);
                     break;
+                case PerkPickedEvent e when e.DropId != 0:
+                    if (_perkDrops.TryGetValue(e.DropId, out var picked))
+                    {
+                        PerkBurst(picked.Root.Position + Vector3.Up * 1.05f, picked.Colour);
+                        PerkPickupsBurst++;
+                    }
+                    break;
             }
         }
 
@@ -200,6 +222,7 @@ namespace PerformativeMail.Client.Presentation
             if (world == null) return;
             float dt = (float)delta;
             SyncLoot(world, dt);
+            SyncPerkDrops(world, dt);
             SyncBags(world);
             StepShots(dt);
             StepArrows(dt);
@@ -504,6 +527,121 @@ namespace PerformativeMail.Client.Presentation
             parcel.Position = new Vector3(0f, 0.13f * size, 0f);
             parcel.Rotation = new Vector3(0f, loot.Id * 1.3f, 0f);
             view.Root.AddChild(parcel);
+        }
+
+        // --- perk pickups (doc 09 §2.10) --------------------------------------------------------
+
+        private void SyncPerkDrops(ClientWorld world, float dt)
+        {
+            foreach (var drop in world.PerkDrops.Values)
+            {
+                if (!_perkDrops.TryGetValue(drop.Id, out var view))
+                {
+                    view = BuildPerkDrop(world, drop);
+                    AddChild(view.Root);
+                    _perkDrops[drop.Id] = view;
+                }
+                view.Age += dt;
+                float pop = Mathf.Clamp(view.Age / 0.35f, 0f, 1f);
+                view.Root.Scale = Vector3.One * Mathf.Max(0.001f, Mathf.Ease(pop, 0.4f));
+                float y = 1.05f + Mathf.Sin(pop * Mathf.Pi) * 0.45f + Mathf.Sin(view.Age * 2.8f) * 0.12f;
+                view.Crystal.Position = new Vector3(0f, y, 0f);
+                view.Crystal.Rotation = new Vector3(0f, view.Age * 1.9f, 0f);
+                view.Halo.Position = new Vector3(0f, y, 0f);
+                view.Halo.Rotation = new Vector3(Mathf.DegToRad(28f), -view.Age * 1.4f, 0f);
+                if (view.Light != null) view.Light.LightEnergy = 2.4f + 0.4f * Mathf.Sin(view.Age * 4.5f);
+            }
+            if (_perkDrops.Count == world.PerkDrops.Count) return;
+            _gone.Clear();
+            foreach (uint id in _perkDrops.Keys)
+                if (!world.PerkDrops.ContainsKey(id)) _gone.Add(id);
+            foreach (uint id in _gone)
+            {
+                _perkDrops[id].Root.QueueFree();
+                _perkDrops.Remove(id);
+            }
+        }
+
+        private static PerkDropView BuildPerkDrop(ClientWorld world, ClientPerkDrop drop)
+        {
+            var colour = Palette.PerkRarity(drop.Perk.Rarity);
+            var root = new Node3D
+            {
+                Name = $"PerkDrop{drop.Id}",
+                Position = new Vector3(drop.X, world.Map.HeightAt(drop.X, drop.Z), drop.Z),
+            };
+
+            // Glowing double-pyramid crystal core tinted by rarity (Common / Uncommon / Rare).
+            var crystal = new Node3D { Name = "Crystal", Position = new Vector3(0f, 1.05f, 0f) };
+            var coreMat = MeshKit.Glow(colour, 2.8f);
+            var top = MeshKit.Instance(MeshKit.Cone(0.24f, 0.34f, 6), coreMat, new Vector3(0f, 0.17f, 0f));
+            top.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            var bottom = MeshKit.Instance(MeshKit.Cone(0.24f, 0.34f, 6), coreMat, new Vector3(0f, -0.17f, 0f), new Vector3(180f, 0f, 0f));
+            bottom.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            crystal.AddChild(top);
+            crystal.AddChild(bottom);
+            root.AddChild(crystal);
+
+            // Orbiting rarity halo ring around the crystal.
+            var halo = new Node3D { Name = "Halo", Position = new Vector3(0f, 1.05f, 0f) };
+            var ring = MeshKit.Instance(MeshKit.Torus(0.36f, 0.42f), MeshKit.Glow(colour, 2.0f), Vector3.Zero);
+            ring.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            halo.AddChild(ring);
+            root.AddChild(halo);
+
+            // Ground ring and soft vertical beacon column so the drop reads clearly across the street.
+            var groundMat = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
+                AlbedoColor = new Color(colour, 0.65f),
+            };
+            var groundRing = MeshKit.Instance(MeshKit.Torus(0.45f, 0.56f), groundMat, new Vector3(0f, 0.05f, 0f));
+            groundRing.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            root.AddChild(groundRing);
+
+            var beamMat = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
+                AlbedoColor = new Color(colour, 0.22f),
+            };
+            var beam = MeshKit.Instance(MeshKit.Cylinder(0.22f, 0.08f, 2.8f, 12), beamMat, new Vector3(0f, 1.4f, 0f));
+            beam.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            root.AddChild(beam);
+
+            OmniLight3D? light = null;
+            if (!WorldView.Cheap)
+            {
+                light = new OmniLight3D { LightColor = colour, LightEnergy = 2.6f, OmniRange = 5.5f, Position = new Vector3(0f, 1.15f, 0f) };
+                root.AddChild(light);
+            }
+
+            root.AddChild(new SizedLabel3D
+            {
+                Name = "PerkLabel",
+                Text = HudText.PerkDropLabel(drop.Perk),
+                Position = new Vector3(0f, 2.15f, 0f),
+                FontSize = 36,
+                PixelSize = 0.01f,
+                OutlineSize = 8,
+                Modulate = colour,
+                Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+                FadeStart = 18f,
+                FadeEnd = 28f,
+            });
+
+            return new PerkDropView { Root = root, Crystal = crystal, Halo = halo, Light = light, Colour = colour };
+        }
+
+        private void PerkBurst(Vector3 at, Color colour)
+        {
+            var glow = MeshKit.Glow(colour, 3.2f);
+            int count = WorldView.Cheap ? 6 : 12;
+            for (int i = 0; i < count; i++)
+                Emit(MeshKit.Sphere(0.06f, 8), glow, at, Ring(Range(1.4f, 3.8f)) + Vector3.Up * Range(1.8f, 4.5f), Range(0.45f, 0.8f), 1.1f, 0.2f, 7f, 0.8f);
         }
 
         // --- death bags -------------------------------------------------------------------------

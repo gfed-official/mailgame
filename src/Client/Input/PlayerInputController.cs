@@ -133,13 +133,10 @@ namespace PerformativeMail.Client.InputHandling
                     // 1–9, 0 for the tenth, and the minus and equals keys beside it for the eleventh and twelfth (cards of the shop).
                     int digit = key.PhysicalKeycode == Key.Key0 ? 9 : key.PhysicalKeycode == Key.Minus ? 10 : key.PhysicalKeycode == Key.Equal ? 11
                         : key.PhysicalKeycode >= Key.Key1 && key.PhysicalKeycode <= Key.Key9 ? (int)key.PhysicalKeycode - (int)Key.Key1 : -1;
-                    // At the shop's counter the numbers are its cards: first, so a key meant for them
-                    // in the frame Payday turns into the Draft is no pick (playtest df77576).
+                    // At the shop's counter the numbers are its cards.
                     if (_client.PressShopKey(digit)) return;
                     // With the filters of a sorter up, a key steps its output's filter on.
                     if (_client.PressFilterKey(digit)) return;
-                    // In the Draft 1–3 are the cards, until one is taken.
-                    if (_client.PressCardKey(digit)) return;
                     // In Build mode they are the recipes.
                     if (!UiOpen && _build != null && _build.PressKey(digit)) return;
                     if (digit >= 0 && digit < HotbarSlots)
@@ -177,8 +174,6 @@ namespace PerformativeMail.Client.InputHandling
             else if (ev.IsActionPressed(InputActions.Go) && !Paused) _client.PressGo();
             else if (ev.IsActionPressed(InputActions.Build) && !UiOpen && !Paused && _build != null) _build.Toggle();
             else if (ev.IsActionPressed(InputActions.Rotate) && Building) _build!.Rotate();
-            // In the Draft, before the card is chosen, R draws new cards (doc 01 §2.5).
-            else if (ev.IsActionPressed(InputActions.Rotate) && _client.World?.CanReroll == true) _client.Reroll();
             // At Results the host's R plays the run again on the same seed, N on a new one (doc 09 §2.11).
             else if (ev.IsActionPressed(InputActions.Rotate) && _client.World?.Global.Phase == PerformativeMail.Sim.Run.RunPhase.Results) _client.PlayAgain(false);
             else if (ev.IsActionPressed(InputActions.Seed) && _client.World?.Global.Phase == PerformativeMail.Sim.Run.RunPhase.Results) _client.PlayAgain(true);

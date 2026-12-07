@@ -61,7 +61,7 @@ namespace PerformativeMail.App
         private uint _seed = 1;
         private string? _shots, _join, _lookDev, _lookDevViews, _perfCapture, _forcedEvent;
         private string[]? _forcedPerks;
-        private bool _smoke, _quick, _debugWorld, _solo, _bot, _low, _forceTips, _boatRoute, _menuShots, _beltShots;
+        private bool _smoke, _quick, _debugWorld, _solo, _bot, _low, _forceTips, _boatRoute, _menuShots, _beltShots, _perkDropShot;
         private int? _port;
         private int _waitPlayers = 1, _startShift, _startWallet, _raidersAlive;
         private double _quitAfter, _netLatency, _netJitter, _netLoss, _perfSeconds = 60;
@@ -119,6 +119,7 @@ namespace PerformativeMail.App
                 // Design choice 119: the showcase map, everything built and running, the debug toggles on.
                 else if (arg == "--debug-world") { _debugWorld = true; _mapId = "debug_world"; }
                 else if (arg == "--belt-shots") _beltShots = true;
+                else if (arg == "--perk-drop-shot") _perkDropShot = true;
                 // Doc 02: the seed's own Small Island town instead of the test street.
                 else if (arg == "--world=island") _mapId = WorldGenerator.SmallIsland;
                 else if (arg == "--world=large") _mapId = LargeIslandGenerator.LargeIsland;
@@ -168,9 +169,9 @@ namespace PerformativeMail.App
 
             GD.Print($"[boot] content {_content.ContentHash:x8}, seed {_seed}, {(showMenu ? "menu" : _smoke ? "smoke" : _join != null ? $"join {_join}" : "host")}");
 
-            // The smoke, bots, and menu-shot runs never touch the player's own profile: they keep one in memory unless told a file.
+            // The smoke, bots, and shot runs never touch the player's own profile: they keep one in memory unless told a file.
             _profileStore = profilePath != null ? new FileProfileStore(profilePath)
-                : _smoke || _bot || _menuShots ? new MemoryProfileStore()
+                : _smoke || _bot || _menuShots || _perkDropShot ? new MemoryProfileStore()
                 : new FileProfileStore(ProjectSettings.GlobalizePath("user://profile.json"));
             _profile = ProfileTracker.LoadOrCreate(_profileStore, DefaultName, out string? problem);
             if (problem != null) GD.PrintErr($"[profile] could not read the profile ({problem}); it was set aside and a new one started");
@@ -181,16 +182,16 @@ namespace PerformativeMail.App
 
             // Client settings (user://settings.json); automated runs keep settings in memory.
             ISettingsStore settingsStore = settingsPath != null ? new FileSettingsStore(settingsPath)
-                : _smoke || _bot || isHeadless || _menuShots ? new MemorySettingsStore()
+                : _smoke || _bot || isHeadless || _menuShots || _perkDropShot ? new MemorySettingsStore()
                 : new FileSettingsStore(ProjectSettings.GlobalizePath("user://settings.json"));
             var loadedSettings = SettingsTracker.LoadOrDefault(settingsStore, out string? settingsProblem);
             if (settingsProblem != null) GD.PrintErr($"[settings] could not read settings ({settingsProblem}); using defaults");
             _settings = new SettingsTracker(loadedSettings, settingsStore);
-            SettingsPanel.ApplyRuntime(_settings.Settings, allowWindowMode: !_smoke && !_bot && !_menuShots && !isHeadless);
+            SettingsPanel.ApplyRuntime(_settings.Settings, allowWindowMode: !_smoke && !_bot && !_menuShots && !_perkDropShot && !isHeadless);
 
             // A software renderer (the smoke under xvfb) draws the full look at about a frame a second.
             string adapter = RenderingServer.GetVideoAdapterName() ?? "";
-            WorldView.Cheap = _low || ((_smoke || _menuShots) && adapter.Contains("llvmpipe", StringComparison.OrdinalIgnoreCase));
+            WorldView.Cheap = _low || ((_smoke || _menuShots || _perkDropShot) && adapter.Contains("llvmpipe", StringComparison.OrdinalIgnoreCase));
 
             InputActions.Register();
 
@@ -269,7 +270,7 @@ namespace PerformativeMail.App
             }
 
             // The smoke takes any free port, so two of them can run side by side.
-            int listen = _solo ? -1 : _port ?? (_smoke ? 0 : GameSession.DefaultPort);
+            int listen = _solo || _perkDropShot ? -1 : _port ?? (_smoke ? 0 : GameSession.DefaultPort);
             if (_forcedEvent != null && !_content.TryRunEvent(_forcedEvent, out _))
             {
                 GD.PrintErr($"[boot] --event={_forcedEvent}: no such run event (content/events)");
@@ -277,6 +278,7 @@ namespace PerformativeMail.App
                 return;
             }
             if (_forcedEvent != null) GD.Print($"[boot] playtest: the run event {_forcedEvent} in every shift it may come");
+            if (_perkDropShot && _forcedPerks == null) _forcedPerks = new[] { "postal_sprint" };
             if (_forcedPerks != null)
             {
                 foreach (string id in _forcedPerks)
@@ -286,11 +288,11 @@ namespace PerformativeMail.App
                         GetTree().Quit(2);
                         return;
                     }
-                GD.Print($"[boot] playtest: the perks {string.Join(", ", _forcedPerks)} first in every Draft");
+                GD.Print($"[boot] playtest: enemy perk drops yield {string.Join(", ", _forcedPerks)} first");
             }
             if (_factory != null) GD.Print($"[boot] playtest: a factory of {_factory}");
             if (_raidersAlive > 0) GD.Print($"[boot] playtest: {_raidersAlive} raiders kept up through every Delivery");
-            StartHostedSession(listen, quickStart: (_quick && !_smoke) || _debugWorld, fromMenu: false);
+            StartHostedSession(listen, quickStart: (_quick && !_smoke) || _debugWorld || _perkDropShot, fromMenu: false);
         }
 
         private void StartHostedSession(int listenPort, bool quickStart, bool fromMenu)
@@ -363,7 +365,7 @@ namespace PerformativeMail.App
                 GD.Print($"[boot] joined as {session.Client.World!.LocalId} on {session.Client.World.Map.Name}");
                 if (fromMenu) HideMainMenu();
                 var screen = new GameScreen { Name = "Screen" };
-                screen.Setup(session, humanInput: !_smoke && !_bot && !_beltShots && _lookDev == null && !_menuShots);
+                screen.Setup(session, humanInput: !_smoke && !_bot && !_beltShots && _lookDev == null && !_menuShots && !_perkDropShot);
                 screen.LeaveRequested += OnSessionLeaveRequested;
                 _screen = screen;
                 AddChild(screen);
@@ -394,6 +396,13 @@ namespace PerformativeMail.App
                     var tourer = new DebugWorldDriver { Name = "DebugWorldDriver", ShotDir = _shots, Smoke = _smoke, BeltShots = _beltShots };
                     tourer.Setup(session, screen);
                     AddChild(tourer);
+                    return;
+                }
+                if (_perkDropShot)
+                {
+                    var shot = new PerkDropShotDriver { Name = "PerkDropShot", ShotDir = _shots };
+                    shot.Setup(session, screen);
+                    AddChild(shot);
                     return;
                 }
                 if (!_smoke) return;
