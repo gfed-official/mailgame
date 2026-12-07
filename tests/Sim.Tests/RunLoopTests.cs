@@ -281,9 +281,9 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal((RunPhase.Prep, 6), (world.Run.Phase, world.Run.Shift));
             StartDelivery(world, p);
             Assert.Equal(QuotaFormula.Quota(world.Content.Balance, 6, 1), world.Run.Quota);
-            RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 301);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 301);
             Assert.False(world.Run.LastSummary!.QuotaMet);
-            RunUntil(world, () => world.Run.Phase == RunPhase.Results, 21);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Results, 21);
 
             var r = world.Run.Results!;
             Assert.Equal(RunOutcome.QuotaMissed, r.Outcome);
