@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using PerformativeMail.Sim.Content;
 using PerformativeMail.Sim.Core;
 using PerformativeMail.Sim.Inventory;
@@ -41,6 +42,7 @@ namespace PerformativeMail.Sim.Tests
         {
             [nameof(RunUntil)] = "SimDriver.RunUntil",
             [nameof(MailIn)] = "SimDriver.MailIn",
+            [nameof(Request)] = "SimDriver.Request",
             ["Centre"] = "BuildRules.TileCentre",
         };
 
@@ -104,6 +106,18 @@ namespace PerformativeMail.Sim.Tests
                 each?.Invoke();
             }
             Assert.True(done(), $"still in {world.Run.Phase} of shift {world.Run.Shift} after {maxSeconds} s");
+        }
+
+        private static uint _nextRequest;
+
+        /// <summary>Submits a request (clearing world.Events first) and steps once; returns the server's answer to it.</summary>
+        public static OpResult Request(SimWorld world, Player p, SimRequest request)
+        {
+            world.Events.Clear();
+            request.RequestId = Interlocked.Increment(ref _nextRequest);
+            world.Submit(p.Id, request);
+            world.Step();
+            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
         }
 
         public static int MailIn(GridContainer c) => c.Entries.Where(e => e.Stack.Kind == StackKind.Mail).Sum(e => e.Stack.Mail.Count);

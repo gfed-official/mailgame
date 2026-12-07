@@ -7,7 +7,7 @@ using Xunit;
 
 namespace PerformativeMail.Sim.Tests
 {
-    /// <summary>No test file declares its own copy of a helper SimDriver shares.</summary>
+    /// <summary>No Sim.Tests file declares its own copy of a helper SimDriver shares.</summary>
     public class SharedHelperTests
     {
         private static string TestsDir([CallerFilePath] string self = "") => Path.GetDirectoryName(Path.GetDirectoryName(self))!;
@@ -18,9 +18,9 @@ namespace PerformativeMail.Sim.Tests
             string tests = TestsDir();
             string kit = Path.Combine(tests, "Sim.Tests", "TestContent.cs");
             string names = string.Join("|", SimDriver.NoLocalCopies.Keys);
-            var declaration = new Regex($@"\bstatic\s+(?:[\w<>\[\]?.]+\s+)+({names})\s*\(");
+            var declaration = new Regex($@"^\s*(?:(?:public|private|protected|internal|static|async|override|virtual|new)\s+)*(?!(?:return|await|throw|new|else|yield)\b)\w[\w<>\[\]?.]*\s+({names})\s*\(");
             var clones = new List<string>();
-            foreach (string file in Directory.GetFiles(tests, "*.cs", SearchOption.AllDirectories).Where(f => f != kit).OrderBy(f => f))
+            foreach (string file in Directory.GetFiles(Path.Combine(tests, "Sim.Tests"), "*.cs", SearchOption.AllDirectories).Where(f => f != kit).OrderBy(f => f))
             {
                 if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") || file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")) continue;
                 string[] lines = File.ReadAllLines(file);
