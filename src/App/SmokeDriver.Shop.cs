@@ -124,9 +124,6 @@ namespace PerformativeMail.App
                     Check(cards == truth && panel.SpecialCount == world.ShopSpecials.Count, $"the client's specials are {cards} ({panel.SpecialCount} cards framed), the server's {truth}");
                     int greyed = shelf.Count(d => world.ShopState(d) != OpResult.Ok);
                     Check(panel.CardCount == shelf.Count && panel.GreyedCount == greyed, $"{panel.CardCount} cards for {shelf.Count} entries, {panel.GreyedCount} greyed where {greyed} cannot be bought");
-                    var view = GetViewport().GetVisibleRect();
-                    for (int i = 0; i < panel.CardCount; i++)
-                        Check(view.Encloses(panel.CardAt(i).GetGlobalRect()), $"shop card {i + 1} at {panel.CardAt(i).GetGlobalRect()} is not inside the view");
                     Check(!hud.Overlay.Visible, "a summary panel is shown under the shop's cards");
                     // The e5be644 playtest's N11: the hint through the shop's head, the prompt's noun on its foot.
                     var shopRect = _screen.Inventory.GetGlobalRect();

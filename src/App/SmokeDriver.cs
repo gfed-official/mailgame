@@ -65,6 +65,7 @@ namespace PerformativeMail.App
         public string? ShotDir;
 
         private readonly List<string> _failures = new List<string>();
+        private readonly HudBounds _hudBounds = new HudBounds();
         private readonly HashSet<string> _shots = new HashSet<string>();
         private int _startWallet, _paid, _penalties, _deliveredEvents, _misdeliveredEvents, _mailArrived;
         private int _framesSinceInventoryShown;
@@ -268,6 +269,14 @@ namespace PerformativeMail.App
             Harness.SaveFrame(this, $"{ShotDir}/{name}.png");
         }
 
+        public override void _Ready() => GetTree().ProcessFrame += CheckHudBounds;
+
+        /// <summary>At the frame's start, when the last frame's layout is settled as it was drawn.</summary>
+        private void CheckHudBounds()
+        {
+            if (_stage != Stage.Done) _hudBounds.Check(_screen.Hud.GetParent(), _failures);
+        }
+
         public override void _Process(double delta)
         {
             _beat++;
@@ -298,7 +307,6 @@ namespace PerformativeMail.App
                         if (hud.HintTextBox is { } hintAt) Check(!box.Overlaps(hintAt), $"the How to play card {card} is on the hint \"{hud.HintText}\"");
                         foreach (var row in hud.TrackerRects)
                             Check(!box.Overlaps(new ScreenBox(row.Position.X, row.Position.Y, row.End.X, row.End.Y)), $"the How to play card {card} is on a Lobby plate at {row}");
-                        Check(GetViewport().GetVisibleRect().Encloses(card), $"the How to play card {card} runs off the screen");
                         Shot("how-to-play");
                     }
                     if (_frames == BootFrames + 5) _screen.Help(client);

@@ -1136,8 +1136,6 @@ namespace PerformativeMail.App
                     var grid = world.OpenContainer;
                     Check(grid != null && grid.Def.Id == "depot" && _screen.Inventory.ExternalTitle == "Depot" && _screen.Inventory.ExternalGrid.IsVisibleInTree(),
                         $"E at the Depot opened {grid?.Def.Id}, titled \"{_screen.Inventory.ExternalTitle}\"");
-                    var seen = GetViewport().GetVisibleRect();
-                    Check(seen.Encloses(_screen.Inventory.ExternalGrid.GetGlobalRect()), $"the Depot's grid at {_screen.Inventory.ExternalGrid.GetGlobalRect()} leaves the view");
                     Shot("depot-open");
                     client.CloseContainer();
                     _beltStep = 30;
@@ -1275,9 +1273,6 @@ namespace PerformativeMail.App
                     Check(panel.Text == HudText.FilterText(world) && panel.Text.Contains($"[1]  Stop 1   ·   {first.Label}\n2 for it in the truck", StringComparison.Ordinal)
                         && panel.Text.Contains("1 house   ·   ", StringComparison.Ordinal),
                         $"the console after key 1 reads \"{panel.Text}\"");
-                    var seen = GetViewport().GetVisibleRect();
-                    for (int c = 0; c < panel.CardCount; c++)
-                        Check(seen.Encloses(panel.CardAt(c).GetGlobalRect()), $"the console's card {c + 1} at {panel.CardAt(c).GetGlobalRect()} leaves the view");
                     Shot("vehicle-depot-console");
                     GD.Print($"[smoke] vehicle depot: built at ({_splitX}, {_splitZ}) on nine tiles by the wheel on the chest's key, a truck in its bay, the route console up by E, stop 1 set to {first.Label} by key 1 with the truck's 2 letters for it");
                     // Its driver (doc 04 §3.2), for hire from shift 2 solo: this is shift 2's Prep, key 7 hires one.

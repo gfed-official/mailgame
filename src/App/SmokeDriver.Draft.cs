@@ -60,9 +60,9 @@ namespace PerformativeMail.App
             // The cards wait for a click: the mouse is the pointer's (issue (c) of the 25fbca5 playtest).
             Check(world.ChoosingCard && !_screen.Mouse.Wanted && _screen.Mouse.PanelOpen, $"with the Draft's cards open to the host the mouse is {(_screen.Mouse.Wanted ? "the view's" : "free")}");
 
-            // The cards stand in the view, clear of the lines at the top.
+            // The cards stand clear of the lines at the top.
             var box = panel.GetGlobalRect();
-            Check(GetViewport().GetVisibleRect().Encloses(box) && box.Position.Y >= hud.HintBottom, $"the Draft panel stands at {box}");
+            Check(box.Position.Y >= hud.HintBottom, $"the Draft panel stands at {box}");
             for (int i = 0; i < panel.CardCount; i++)
                 Check(box.Encloses(panel.CardAt(i).GetGlobalRect()), $"card {i + 1} at {panel.CardAt(i).GetGlobalRect()} is not inside the panel at {box}");
             Check(panel.ClockShown > 0f && panel.ClockShown < 1f, $"the bar of the Draft's seconds stands at {panel.ClockShown:0.00}");
