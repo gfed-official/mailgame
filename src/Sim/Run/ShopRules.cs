@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using PerformativeMail.Sim.Content;
 using PerformativeMail.Sim.Inventory;
 
@@ -101,7 +102,55 @@ namespace PerformativeMail.Sim.Run
             return room >= count;
         }
 
+        /// <summary>
+        /// True if every stack of a shop purchase fits into the buyer's pockets (each stack tries
+        /// hotbar or inventory first by <see cref="HotbarFirst"/>, then the other, then backpack).
+        /// Multi-stack packs simulate on clones so two stacks cannot claim the same single free cell.
+        /// </summary>
+        public static bool Fits(ContentDb content, GridContainer hotbar, GridContainer inventory, IReadOnlyList<ShopGrant> grants, GridContainer? backpack = null)
+        {
+            if (grants.Count == 0) return false;
+            if (grants.Count == 1)
+            {
+                var g = grants[0];
+                bool hotbarFirst = HotbarFirst(g.Item);
+                return Fits(content, hotbarFirst ? hotbar : inventory, hotbarFirst ? inventory : hotbar, g.Item, g.Count, backpack);
+            }
+            return PlaceAll(content, hotbar.Clone(), inventory.Clone(), grants, new EntryIdAllocator(uint.MaxValue / 2), backpack?.Clone());
+        }
+
+        /// <summary>
+        /// Places every stack of a shop purchase into the buyer's pockets using normal overflow rules.
+        /// Returns false if any stack did not fit; call <see cref="Fits(ContentDb, GridContainer, GridContainer, IReadOnlyList{ShopGrant}, GridContainer?)"/>
+        /// first so failed purchases leave pockets untouched.
+        /// </summary>
+        public static bool PlaceAll(ContentDb content, GridContainer hotbar, GridContainer inventory, IReadOnlyList<ShopGrant> grants, EntryIdAllocator ids, GridContainer? backpack = null)
+        {
+            if (grants.Count == 0) return false;
+            for (int i = 0; i < grants.Count; i++)
+            {
+                var g = grants[i];
+                bool hotbarFirst = HotbarFirst(g.Item);
+                var first = hotbarFirst ? hotbar : inventory;
+                var second = hotbarFirst ? inventory : hotbar;
+                var stack = ItemStack.OfItem(g.Item, g.Count);
+                if (!InventoryOps.AutoPlace(content, first, stack, ids)
+                    && !InventoryOps.AutoPlace(content, second, stack, ids)
+                    && (backpack == null || !InventoryOps.AutoPlace(content, backpack, stack, ids)))
+                    return false;
+            }
+            return true;
+        }
+
         /// <summary>What the shop pays for <paramref name="count"/> units of an item; 0: it does not buy it.</summary>
         public static int SaleValue(ItemDef item, int count) => item.SellPrice <= 0 || count <= 0 ? 0 : item.SellPrice * count;
+
+        /// <summary>What the shop pays for all stacks granted by a shop entry.</summary>
+        public static int SaleValue(IReadOnlyList<ShopGrant> grants)
+        {
+            int total = 0;
+            for (int i = 0; i < grants.Count; i++) total += SaleValue(grants[i].Item, grants[i].Count);
+            return total;
+        }
     }
 }

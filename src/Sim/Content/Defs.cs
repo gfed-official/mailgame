@@ -419,9 +419,17 @@ namespace PerformativeMail.Sim.Content
         public List<ShopItemDef> TeamBlueprints { get; } = new List<ShopItemDef>();
     }
 
+    /// <summary>One stack a <see cref="ShopKind.Item"/> entry puts into the buyer's pockets.</summary>
+    public readonly struct ShopGrant
+    {
+        public readonly ItemDef Item;
+        public readonly int Count;
+        public ShopGrant(ItemDef item, int count) { Item = item; Count = count; }
+    }
+
     /// <summary>
     /// Something the Post Office shop sells (doc 08 §2.8, doc 10 §3): a blueprint the team owns
-    /// from then on, or a stack of an item into the buyer's pockets.
+    /// from then on, or one or more stacks of items into the buyer's pockets.
     /// </summary>
     public sealed class ShopItemDef
     {
@@ -431,8 +439,10 @@ namespace PerformativeMail.Sim.Content
         public string Description { get; init; } = "";
         public ShopKind Kind { get; init; }
         public int Price { get; init; }
-        /// <summary>What an <see cref="ShopKind.Item"/> entry puts into the pockets, as one stack.</summary>
+        /// <summary>What a single-stack <see cref="ShopKind.Item"/> entry puts into the pockets; null for multi-stack packs or other kinds.</summary>
         public ItemDef? Item { get; init; }
+        /// <summary>Every stack a <see cref="ShopKind.Item"/> entry puts into the pockets (one for single-item entries, two or more for a pack).</summary>
+        public IReadOnlyList<ShopGrant> Items { get; init; } = Array.Empty<ShopGrant>();
         /// <summary>What a <see cref="ShopKind.Vehicle"/> entry parks by the counter.</summary>
         public VehicleDef? Vehicle { get; init; }
         /// <summary>What a <see cref="ShopKind.Service"/> entry does; <see cref="Count"/> is its amount (the PO repair's HP).</summary>

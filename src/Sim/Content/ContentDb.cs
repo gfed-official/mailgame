@@ -1100,6 +1100,7 @@ namespace PerformativeMail.Sim.Content
                         string kindName = J.Str(ctx, e, "kind");
                         var kind = ShopKind.Item;
                         ItemDef? item = null;
+                        var grantItems = new List<ShopGrant>();
                         VehicleDef? vehicle = null;
                         var service = ShopService.None;
                         int count = 0;
@@ -1114,11 +1115,40 @@ namespace PerformativeMail.Sim.Content
                                 break;
                             case "item":
                                 if (!hasGrants) break;
-                                string itemId = J.Str(ctx, grants, "item");
-                                count = J.Int(ctx, grants, "count", 1);
-                                if (!db._itemsById.TryGetValue(itemId, out item)) ctx.Error($"'{id}': grants unknown item '{itemId}'");
-                                // One purchase is one stack: it fits a free cell or it does not.
-                                else if (count < 1 || count > item.MaxStack) ctx.Error($"'{id}': count must be in 1..{item.MaxStack} (one stack of '{itemId}')");
+                                if (grants.TryGetProperty("items", out var itemsEl))
+                                {
+                                    if (grants.TryGetProperty("item", out _)) ctx.Error($"'{id}': grants cannot specify both 'item' and 'items'");
+                                    if (itemsEl.ValueKind != JsonValueKind.Array) ctx.Error($"'{id}': 'grants.items' must be an array");
+                                    else
+                                    {
+                                        int entries = 0;
+                                        foreach (var entry in itemsEl.EnumerateArray())
+                                        {
+                                            entries++;
+                                            if (entry.ValueKind != JsonValueKind.Object) { ctx.Error($"'{id}': grants.items entries must be objects"); continue; }
+                                            string packItemId = J.Str(ctx, entry, "item");
+                                            int packCount = J.Int(ctx, entry, "count", 1);
+                                            if (!db._itemsById.TryGetValue(packItemId, out var packItem)) ctx.Error($"'{id}': grants unknown item '{packItemId}'");
+                                            else if (packCount < 1 || packCount > packItem.MaxStack) ctx.Error($"'{id}': count must be in 1..{packItem.MaxStack} (one stack of '{packItemId}')");
+                                            else grantItems.Add(new ShopGrant(packItem, packCount));
+                                        }
+                                        if (entries == 0) ctx.Error($"'{id}': 'grants.items' must not be empty");
+                                        else if (entries == 1 && grantItems.Count == 1)
+                                        {
+                                            item = grantItems[0].Item;
+                                            count = grantItems[0].Count;
+                                        }
+                                    }
+                                }
+                                else
+                                {
+                                    string itemId = J.Str(ctx, grants, "item");
+                                    count = J.Int(ctx, grants, "count", 1);
+                                    if (!db._itemsById.TryGetValue(itemId, out item)) ctx.Error($"'{id}': grants unknown item '{itemId}'");
+                                    // One purchase is one stack: it fits a free cell or it does not.
+                                    else if (count < 1 || count > item.MaxStack) ctx.Error($"'{id}': count must be in 1..{item.MaxStack} (one stack of '{itemId}')");
+                                    else grantItems.Add(new ShopGrant(item, count));
+                                }
                                 break;
                             case "vehicle":
                                 kind = ShopKind.Vehicle;
@@ -1175,6 +1205,7 @@ namespace PerformativeMail.Sim.Content
                             Kind = kind,
                             Price = J.Int(ctx, e, "price"),
                             Item = item,
+                            Items = grantItems.Count > 0 ? grantItems : Array.Empty<ShopGrant>(),
                             Vehicle = vehicle,
                             Service = service,
                             OncePerShift = J.Bool(ctx, e, "oncePerShift", false),
@@ -1194,9 +1225,17 @@ namespace PerformativeMail.Sim.Content
                         if (def.KitOnly && kind != ShopKind.Blueprint) ctx.Error($"'{id}': only a blueprint is given by a kit alone (availability.slot 'kit')");
                         if (def.Rotating && !def.Special) ctx.Error($"'{id}': a rotating entry must be tagged 'special', or it is never on the counter");
                         // Bought and sold straight back must never pay: not at the list price, not as a special.
-                        if (item != null && count >= 1 && item.SellPrice > 0 && db.Balance.Has("shopSpecialDiscount")
-                            && Run.ShopRules.Price(def, def.Special, Run.ShopRules.DiscountPermille(db.Balance)) < item.SellPrice * count)
-                            ctx.Error($"'{id}': costs less than the shop pays for {count} '{item.Id}' ({item.SellPrice * count} gold)");
+                        if (grantItems.Count > 0 && db.Balance.Has("shopSpecialDiscount"))
+                        {
+                            int sellBack = Run.ShopRules.SaleValue(grantItems);
+                            if (sellBack > 0 && Run.ShopRules.Price(def, def.Special, Run.ShopRules.DiscountPermille(db.Balance)) < sellBack)
+                            {
+                                if (grantItems.Count == 1)
+                                    ctx.Error($"'{id}': costs less than the shop pays for {grantItems[0].Count} '{grantItems[0].Item.Id}' ({sellBack} gold)");
+                                else
+                                    ctx.Error($"'{id}': costs less than the shop pays for its items ({sellBack} gold)");
+                            }
+                        }
                         // The wire names a shop entry in one byte.
                         if (list.Count >= byte.MaxValue) { ctx.Error($"'{id}': more than {byte.MaxValue} shop entries"); continue; }
                         if (!AddUnique(ctx, db._shopById, def.Id, def)) continue;
