@@ -88,9 +88,11 @@ Grid of cards: name, icon, price, description, "once per run" or "hire" tag, unl
 
 Full-screen but non-blocking overlay for 20 s: quota bar filling with a count-up; breakdown by mail kind; misdeliveries with the offending addresses; constructs lost; MVP callouts; upcoming district preview and mail forecast for the next shift.
 
-### 2.10 Perk draft
+### 2.10 Perk pickups and HUD toast
 
-Three cards centred; each shows name, category badge, rarity frame, description, scope (Team / Personal), and any prerequisite or exclusion note. Team perks show teammate avatars who already picked it and grey out. Reroll button with remaining count. Timer bar (30 s). Picks are visible to teammates live.
+- **World pickup**: each dropped perk renders as a glowing 3D crystal/medallion with a vertical beacon and aura coloured by rarity (Common `#b8c4d0`, Uncommon `#5bc0eb`, Rare `#f6c453`), plus a floating label naming its rarity/scope and perk name (e.g. `RARE · Postal Sprint` or `TEAM · Express Lane`).
+- **Pickup toast**: when any player collects a perk, a rarity-bordered HUD toast banner appears for everyone (4.5 s) naming who took it, its rarity, perk name, and short effect description — e.g. `Dana picked up Rare: Postal Sprint` for a personal perk, or `Team perk: Express Lane (Dana)` for a team perk — alongside an event feed entry.
+- **Ineligible pickup notice**: when a player at the 5-personal-perk cap (or already maxed/excluded on that perk) walks over a personal perk drop, it remains on the ground for teammates and a short refusal toast explains why (e.g. `Personal perk cap (5/5) — Postal Sprint left for teammates`).
 
 ### 2.11 Results
 

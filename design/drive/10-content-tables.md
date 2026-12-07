@@ -210,6 +210,23 @@ Power-related perks (Copper Wire, Overclock, Pneumatic Post, Conveyor Grease) ar
 | union_muscle | Union Muscle | U | Player melee damage +50%, Mail Bat knockback ×2 |  |  
 | insured | Insured | R | Destroyed constructs rebuild free at next Prep |  |
 
+### 4.5 Perk drop table (content/enemies/enemies.json & content/balance.json)
+
+Perks drop from defeated enemies as glowing world pickups (replacing the end-of-round Draft; Evan 2026-12-06). Rolled deterministically on the `perks` RNG stream at drop time.
+
+| Enemy | Base chance | Rarity weights (C / U / R) | Notes |  
+| :-: | :-: | :-: | :-: |  
+| swarmling | 2% | 80 / 18 / 2 |  |  
+| wall_breaker | 3% | 75 / 22 / 3 | Killed only (0% on self-destruct) |  
+| barbarian | 5% | 70 / 25 / 5 |  |  
+| archer | 6% | 65 / 28 / 7 |  |  
+| hog_rider | 10% | 55 / 35 / 10 |  |  
+| balloon | 12% | 50 / 38 / 12 |  |  
+| giant | 25% | 35 / 45 / 20 |  |  
+| tank | 50% | 20 / 45 / 35 |  |
+
+Modifiers (`balance.json`): Mega enemies +35% additive chance (capped at 100%) and [+0, +15, +25] rarity weights; Rare weight +5 per shift beyond shift 1; Postal Rank 4 Lucky Drops ×1.25 base chance; first raid wave (pulse 1) highest-cost enemy guaranteed to drop; pity +10% per dry kill after 6 dry kills (100% by dry kill 15); 300 s despawn (persists through Payday, cleared at next Prep).
+
 ## 5. Enemies
 
 Summary from chapter 05 (full stats there).

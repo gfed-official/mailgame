@@ -11,15 +11,14 @@ Prep -> Delivery (timer ends or all players Ready)
 Delivery -> Raid (raid window opens, shift >= 2)  
 Delivery -> Payday (shift clock ends, shift 1)  
 Raid -> Payday (shift clock ends)  
-Payday -> Draft (quota met)  
+Payday -> Prep (quota met, shift < 5)  
+Payday -> Victory (quota met, shift == 5)  
 Payday -> RunOver (quota missed)  
 Delivery/Raid -> RunOver (Post Office destroyed)  
-Draft -> Prep (shift \< 5)  
-Draft -> Victory (shift == 5)  
 RunOver / Victory -> Results -> Lobby  
 ```
 
-The state machine is server-only. Clients receive the current phase, the phase deadline (server tick), and phase payload (shop offers, draft cards, results) via replicated RunState (see chapter 08).
+The state machine is server-only. Clients receive the current phase, the phase deadline (server tick), and phase payload (shop offers, results) via replicated RunState (see chapter 08).
 
 ### Phase table
 
@@ -30,16 +29,15 @@ The state machine is server-only. Clients receive the current phase, the phase d
 | Prep | 60 s (shift 1), 90 s (shifts 2–5) | New district unlocks. Shop open at PO. Build, rearrange belts, harvest. No mail spawns. Join-in-progress allowed. | Move, build, harvest, shop, sort existing mail |  
 | Delivery | 240 s (shift 1), 270 s (shifts 2–4), 300 s (shift 5) | Mail spawns at PO on a schedule. Deliveries earn money. Clock visible to all. | Everything |  
 | Raid | last 90 s of Delivery, shifts 2–5 | Enemy wave spawns at map edge and advances on constructs. Overlaps Delivery; mail continues to spawn at reduced rate. | Everything |  
-| Payday | 20 s | Quota evaluated. Summary shown. Shop opens for a fixed window. | Shop, move |  
-| Draft | until all pick or 30 s | Perk draft. | Pick a card |  
+| Payday | 20 s | Quota evaluated. Summary shown. Shop opens for a fixed window. Uncollected perk drops remain on the ground until next Prep. | Shop, move, collect perk drops |  
 | Results | until host continues | Score, Postal Rank XP, unlocks. | View, return to lobby |
 
-Total nominal run: Prep 60+90×4 = 420 s, Delivery 240+270×3+300 = 1350 s, Payday 5×20 = 100 s, Draft ≤ 150 s. Approximately 30–34 minutes worst case; typical runs finish faster because Prep and Draft end early when everyone readies.
+Total nominal run: Prep 60+90×4 = 420 s, Delivery 240+270×3+300 = 1350 s, Payday 5×20 = 100 s. Approximately 29–31 minutes worst case; typical runs finish faster because Prep ends early when everyone readies.
 
 ### Shift clock
 
 - The shift clock is a server tick countdown replicated once per second plus on phase change; clients interpolate locally.  
-- Prep ends early when all connected players press Ready. Draft ends early when all players have picked.  
+- Prep ends early when all connected players press Ready.  
 - Nothing pauses the clock in multiplayer. In a solo run the host may pause (server tick freezes; a paused flag is replicated for UI).
 
 ## 2. Shift loop in detail
@@ -72,12 +70,13 @@ Total nominal run: Prep 60+90×4 = 420 s, Delivery 240+270×3+300 = 1350 s, Payd
 - On failure the run ends. The Results screen still awards Postal Rank XP for the shifts completed.  
 - Payday summary shows: earned vs quota, deliveries by size class, misdeliveries, late deliveries, constructs lost, MVP callouts (most deliveries, most damage, most built).
 
-### 2.5 Draft
+### 2.5 Perk drops (replacing the end-of-round Draft, Evan 2026-12-06)
 
-- The server rolls a shared offer of 3 perk cards per draft using the perks RNG stream. Rarity weights: Common 60 / Uncommon 30 / Rare 10 (tunable; Rare weight +5 per shift).  
-- Each player picks one card. Multiple players may pick the same personal perk. A team perk, once picked by anyone, is applied once and greys out for the others (they still pick from the remaining two).  
-- Cards are filtered by prerequisites (e.g. belt perks require a belt to have been built) and by exclusion tags (no two conflicting perks in the same run).  
-- One free reroll per player per run is granted; Postal Rank can unlock a second.
+- There is no end-of-round Draft phase; `Payday` transitions straight to the next `Prep` (or `Victory` after shift 5).
+- Defeated enemies roll for a glowing **perk pickup** world item using the deterministic `perks` RNG stream (integer permille arithmetic). Drop chance and rarity weights depend on enemy type (tougher enemies and Mega variants drop perks more often and at higher rarity; see chapter 05 §2.2 and chapter 10 §4.5). Rare rarity weight increases by +5 per shift beyond shift 1.
+- The specific perk is rolled at drop time so all players see the same perk and rarity on the ground. Rolls filter by prerequisites, host rank pool, exclusions, and eligibility (eligible for at least one living, present player; falling back to any present player if all are down; uncollected team perk drops on the ground are not duplicated).
+- **Bad-luck protection**: (a) each shift's first raid wave (pulse 1) marks its highest-cost enemy as a guaranteed perk drop when killed, and (b) a run-scoped dry-kill pity counter adds +10% drop chance per non-dropping kill starting after 6 dry kills (100% guaranteed by the 15th dry kill), resetting to 0 whenever a perk drops.
+- Walking within pickup range (2.5 m, after a 0.5 s settle) collects the perk. Uncollected perk pickups remain for 300 s (5 min) and survive through Payday until the next shift's Prep clears combat state.
 
 ## 3. Quota and spawn budget
 
@@ -122,10 +121,10 @@ Perks are run-scoped modifiers applied to data-driven stat blocks. They never re
 
 ### 4.2 Rules
 
-- Personal perks stack per player (a player may hold up to 5 personal perks; the 6th pick must be a team perk if any is available).  
-- Team perks are unique per run.  
+- Personal perks go to whoever picks up the drop and stack per player up to `maxStacks`, with a strict cap of 5 personal perks per player. A capped player (5/5 personal perks) or a player ineligible for that personal perk (already maxed or excluded) cannot pick it up — the drop stays on the ground for eligible teammates and the HUD explains why.  
+- Team perks are unique per run; anyone (including a player at the 5-personal-perk cap) can pick up a team perk drop and it applies once for the whole team.  
 - Rare perks may be "build-around" perks that change a rule (e.g. "Insured: destroyed constructs rebuild free at next Prep").  
-- Perk effects apply immediately at Draft and persist until Results.  
+- Perk effects apply immediately on pickup and persist until Results.  
 - Full initial pool (\~28 perks; no power-related perks) is in chapter 10.
 
 ## 5. Meta-progression
@@ -142,7 +141,7 @@ Perks are run-scoped modifiers applied to data-driven stat blocks. They never re
 | 1 | Default: Land starter kit, Small Island archetype, base perk pool, Postage Stamps tier 1 |  
 | 2 | Sea starter kit (rowboat blueprint pre-unlocked, +1 rope) |  
 | 3 | Large Island archetype |  
-| 4 | Second perk reroll |  
+| 4 | Lucky Drops (+25% relative perk drop chance for the host's run; replaces the former second Draft reroll) |  
 | 5 | Facility perk pool expansion (sorter perks) |  
 | 6 | Postage Stamps tier 2 |  
 | 8 | Defense perk pool expansion |  
@@ -155,7 +154,7 @@ Unlocks are stored in the local MetaProfile (chapter 08). In a multiplayer lobby
 ### 5.3 Seeds
 
 - A seed is a 32-bit integer plus the ordered list of active Postage Stamps and the archetype. Encoded as a shareable string, e.g. PM1-SMALL-7F3A9C21-CM.DR.  
-- Same seed + same stamps + same player count reproduces map, mail schedule, and perk offers. Player actions diverge outcomes.  
+- Same seed + same stamps + same player count reproduces map, mail schedule, and perk drop rolls (from the deterministic `perks` RNG stream). Player actions diverge outcomes.  
 - A "Daily Seed" (UTC date hashed) is offered in the lobby with a fixed stamp set for leaderboards (deferred: leaderboard backend).
 
 ## 6. Postage Stamps (difficulty modifiers)
@@ -179,7 +178,7 @@ Multipliers are multiplicative. Score is totalEarned × product(stampMultipliers
 
 | Condition | Result |  
 | :-: | :-: |  
-| Quota met on shift 5 and Draft completed | Victory |  
+| Quota met on shift 5 | Victory |  
 | Quota missed at any Payday | Run Over |  
 | Post Office HP reaches 0 | Run Over (immediate) |  
 | All players disconnect | Run ends without Results; server shuts down after 60 s grace |  
@@ -195,4 +194,4 @@ Individual player death never ends the run. If every player is dead simultaneous
 
 ## 9. Free Play differences (for reference)
 
-Free Play uses the same state machine with: no Payday fail, no Draft (perks replaced by the tech tree), Delivery of unbounded length with a day/night cycle, raids on a night schedule, persistent saves, and the full map archetypes including Land. Everything else in this spec applies.  
+Free Play uses the same state machine with: no Payday fail, no perk drops (replaced by the tech tree), Delivery of unbounded length with a day/night cycle, raids on a night schedule, persistent saves, and the full map archetypes including Land. Everything else in this spec applies.  

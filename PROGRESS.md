@@ -6173,6 +6173,70 @@ See "Commands" at the bottom (filled in as the tooling lands).
     publishes them plus `SHA256SUMS.txt` to a GitHub Release (`--prerelease` on hyphenated tags); `workflow_dispatch`
     uploads artifacts only.
 
+212. **Perks drop from enemies; end-of-round Draft removed (Evan, 2026-12-06 11:03 PM PT).** Evan asked: *"Is it
+    possible for us to change the perk drops from something you get at end of round to a chance of dropping from
+    enemies. Like risk of rain"* and explicitly picked: *"Drops only, remove the end-of-round draft."*
+    `RunPhase.Draft`, `DraftOfferEvent`, `RequestKind.PickPerk`, `RequestKind.Reroll`, `DraftPanel.cs`, and
+    `SmokeDriver.Draft.cs` are removed completely. `Payday` transitions directly to `Prep` (`shift < 5`, quota met or
+    waived) or `Results` (`Victory` on shift 5 quota met; `QuotaMissed` otherwise).
+    - *Superseded choices*: **66** (Draft dealing/when/ending/card keys/panel; stat sheet, rounding, Grace Period,
+      Union Rep, and exclusion logic still hold), **75** (Draft clickable panel; general `MouseCapture` rules for
+      Shop/Inventory/Esc still hold), **91** (personal rerolls — fully superseded), **101** (Shop keys → Draft grace —
+      fully superseded), **155** (capped carrier fallback deal in Draft — superseded by choice 215), **164** (Draft
+      wording only; host Postal Rank locked at run start still gates perk pools and Rank 4 Lucky Drops), **165**
+      (Draft between Practice shifts — superseded; Practice still runs 2 shifts with no raid and no XP).
+
+213. **Per-enemy perk drop table and deterministic drop-time rolling.** Each `EnemyDef` in `content/enemies/enemies.json`
+    declares `"perkDrop": { "chance": <0..1>, "rarityWeights": [C, U, R] }`, validated by `ContentValidator`:
+    Swarmling 2% (80/18/2), Wall Breaker 3% if killed (75/22/3; 0% on self-destruct), Raider 5% (70/25/5), Archer 6%
+    (65/28/7), Hog Rider 10% (55/35/10), Balloon 12% (50/38/12), Giant 25% (35/45/20), Tank 50% (20/45/35). Mega
+    enemies add `megaPerkChanceBonus` (+35%, capped at 100%) and `megaPerkRarityBonus` (+0/+15/+25); Rare weight also
+    gains `+perkRareWeightPerShift` (+5) per shift beyond shift 1. All chance and rarity math uses integer permille
+    arithmetic on the existing deterministic `"perks"` `RngStream` (no float drift). The perk itself is rolled at drop
+    time so every player sees the same perk and rarity on the ground, filtered by prerequisites (`shiftMin`, `rankMin`
+    against host `PerkPoolRank`, `builtAny`, `blueprintAny`, `vehicleAny`), exclusions, non-duplication of uncollected
+    team perks already on the ground, and eligibility for at least one living, present player (falling back to any
+    present player if all are down when a turret/spike gets a kill).
+
+214. **Bad-luck protection and perk pickup despawn.** Two complementary rules in `content/balance.json` keep expected
+    yield near the old Draft pace (~1.5 perks on shift 2, ~1.8–2.2 on shift 3, ~2.5–4 on shifts 4–5):
+    (a) **First-raid-wave guarantee** (`perkFirstRaidWaveGuaranteed: 1`): when pulse 1 of a shift's raid finishes
+    spawning, its highest-cost enemy (first spawned on a tie) is marked `GuaranteedPerkDrop = true` and always drops a
+    perk if killed (fleeing unkilled grants nothing); (b) **Per-kill pity** (`perkPityStartKills: 6`,
+    `perkPityStepChance: 0.10`): a run-scoped dry-kill counter increments on every non-dropping enemy kill and resets to
+    0 whenever any perk drops; from the 6th dry kill onward, each dry kill adds +10% (100 permille) to the next drop
+    roll, reaching 100% by the 15th dry kill. Perk pickups last `perkDropDespawnSeconds: 300` (5 min, vs 120 s for
+    normal loot) and remain on the ground through Payday so late-raid drops can be grabbed before the next Prep's
+    `ClearCombat()` sweeps them.
+
+215. **Walk-over pickup, strict 5-personal-perk cap, and team perks.** Perk drops use the existing walk-over model
+    (`lootPickupRange` 2.5 m after `LootSettleTicks` 15 ticks / 0.5 s), scanning living present players in range
+    nearest-first (tie-break by `EntityId`). A personal perk goes to the first eligible player; the 5-personal-perk cap
+    (`personalPerkCap`) is strict (superseding choice 155) — a capped, maxed, or excluded player cannot pick up the
+    personal drop, which stays on the ground for eligible teammates while a player-targeted `PerkPickupRefusedEvent`
+    (rate-limited to 3 s per drop/player) shows a clear HUD reason. A team perk applies once to the whole team and can
+    be picked up by anyone, including a player at the 5-personal-perk cap.
+
+216. **Rank 4 reroll unlock replaced by Lucky Drops (+25% perk drop chance) + save migration.** Replaces Rank 4's
+    former `"Second perk reroll"` (`rerollsPerRun`, `rerollSecondRank`) with `perkLuckRank: 4` and
+    `perkLuckBonus: 0.25`: when the host is Postal Rank 4+ (or `--playtest-stamps` / `AllUnlocks` is active, locked at
+    `SetUpRun()` alongside `PerkPoolRank`), enemy base perk drop chances are multiplied by ×1.25 (integer permille).
+    (Trade-off vs doc 01 §5.1 *"Ranks unlock content, never stats"*: per Evan's direction to repurpose the reroll stamp
+    sensibly, this raises perk drop frequency modestly without adding raw player stats.) In `MetaProfile`,
+    `unlocks.rerolls` is replaced by `unlocks.perkDropBonus` (`0` or `25`); `MetaProfile.FromJson` migrates legacy
+    `"rerolls"` cleanly (`>= 2 -> 25`, else `0`) so old save files load without error.
+
+217. **Perk pickup visuals, HUD toast, wire bump (`m5.6`), and `--perk-drop-shot`.** `CombatEffects` renders each
+    `PerkDrop` as a distinct glowing rarity-coloured 3D crystal/medallion with equatorial halo, vertical light beacon,
+    `OmniLight3D` (off in `--low`), and floating `SizedLabel3D` (`RARE · Postal Sprint` / `TEAM · Express Lane`), plus
+    a pickup burst. On pickup, all clients show a rarity-bordered HUD toast (`PerkToast`, 4.5 s: `"Dana picked up Rare:
+    Postal Sprint"` or `"Team perk: Express Lane (Dana)"` plus description) and an event feed line. `Protocol.Schema`
+    bumps from `m5.5` to `m5.6` (removing `DraftOfferEvent`, `PickPerk`, `Reroll`, `WelcomeMsg` draft fields; adding
+    `PerkDroppedEvent`, `PerkDropGoneEvent`, `PerkPickupRefusedEvent`, `WelcomeMsg.PerkDrops`, and `DropId` on
+    `PerkPickedEvent`). `--perk-drop-shot --shots=DIR` (optional `--playtest-perks=ID`) spawns and kills an enemy with
+    a guaranteed perk drop next to the player, captures `perk-drop.png`, walks over it to pick it up, captures
+    `perk-toast.png`, checks assertions and glyphs, and exits with `PERK DROP SHOT OK` / `SHOTS OK`.
+
 ## Commands
 
 All from the repo root. `-nodeReuse:false` avoids hangs on stale MSBuild nodes on this machine.

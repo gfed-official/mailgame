@@ -9,9 +9,8 @@ Every number here is a starting point for tuning, stored in content/balance.json
 | prepSeconds | [60, 90, 90, 90, 90] | Shift 1 is short: nothing to build yet |  
 | deliverySeconds | [240, 270, 270, 270, 300] | Shift 5 is longer to make the finale feel bigger |  
 | raidWindowSeconds | 90 | Overlaps the end of Delivery |  
-| paydaySeconds | 20 | Long enough to read the summary and buy |  
-| draftSeconds | 30 | Ends early when everyone has picked |  
-| Nominal run | 26–31 min | Within the doc's 20–30 min target when Prep and Draft end early |
+| paydaySeconds | 20 | Long enough to read the summary, buy, and grab late-raid perk drops |  
+| Nominal run | 25–29 min | Within the doc's 20–30 min target when Prep ends early (Draft removed) |
 
 ## 2. Player-count scaling
 
@@ -182,7 +181,11 @@ Constructs always run at full rated speed. There are no wattage, brownout, or ge
 | Pulses / interval / finale mult | 6 / 15 s / 1.5 |  
 | megaChanceBase / per shift | 0.05 / +0.02 |  
 | Mega HP / dmg / scale / speed | ×2.5 / ×1.5 / ×1.4 / ×0.9 |  
-| Warning | 15 s (+20 s with Early Warning, +15 s per Alarm Post in range, max 45 s) |
+| Warning | 15 s (+20 s with Early Warning, +15 s per Alarm Post in range, max 45 s) |  
+| Perk drop despawn | 300 s (persists through Payday, cleared at next Prep) |  
+| Perk pity / wave guarantee | Pulse 1 highest-cost enemy guaranteed; +10%/kill after 6 dry kills (100% at 15) |  
+| Mega perk drop bonus | +35% chance, [+0, +15, +25] rarity weights; Rare +5/shift beyond shift 1 |  
+| Expected perks per shift (team) | Shift 1: 0 (no raid); Shift 2: ~1.5; Shift 3: ~1.8–2.2; Shifts 4–5: ~2.5–4 |
 
 ### 10.1 Sanity checks
 
@@ -199,8 +202,8 @@ Construct HP (chapter 05 §5) is set so that a Giant (20 DPS) destroys a belt ti
 | XP per shift completed / victory / delivery | 100 / 50 / 5 (team deliveries ÷ players, min 1 per player) |  
 | Stamp XP bonus | +10% per active stamp |  
 | rankXpPerRank | 500 |  
-| Rerolls per run | 1 (2 at Rank 4) |  
-| Personal perk cap | 5 |
+| Rank 4 Lucky Drops | ×1.25 base enemy perk drop chance (replaces former second Draft reroll) |  
+| Personal perk cap | 5 (strict; capped player leaves personal drops for teammates) |
 
 A 5-shift solo Victory with \~400 deliveries yields \~2550 XP ≈ 5 ranks, so the Sea kit (Rank 2) and Large Island (Rank 3) unlock after the first successful run or two or three failed ones.
 
