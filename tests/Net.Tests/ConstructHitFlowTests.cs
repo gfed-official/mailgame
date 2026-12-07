@@ -210,6 +210,9 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(400f, EdgeMarker.GroupClear(640f, 400f, group, keep, 720f), 1);
             float tip = EdgeMarker.GroupClear(640f, 120f, group, keep, 720f);
             Assert.Equal(139f + 4f - group.Y0, tip, 1);
+            // Near an edge they slide along to stay on the screen.
+            Assert.Equal(8f - 60f, EdgeMarker.WordsAbout(60f, MathF.PI / 2f, true, 200f, 24f, 1280f).X0, 1);
+            Assert.Equal(1280f - 8f - 1250f, EdgeMarker.WordsAbout(1250f, MathF.PI / 2f, true, 200f, 24f, 1280f).X1, 1);
         }
     }
 }
