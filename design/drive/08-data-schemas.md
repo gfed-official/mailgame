@@ -177,14 +177,16 @@ ContentValidator rejects any RecipeDef whose `produces` is an item, or whose `cr
 {  
   "id": "bp_sorting",  
   "name": "Blueprint: Sorting",  
-  "kind": "blueprint",             // blueprint | item | vehicle | hire | service  
+  "kind": "blueprint",             // blueprint | item | vehicle | hire | service | backpack  
   "price": 400,  
-  "grants": { "blueprint": "bp_sorting" },   // or { "item": "bandage", "count": 2 } | { "vehicle": "mail_truck" }  
-  "availability": { "fromShift": 2, "slot": "fixed" },   // fixed | rotating  
+  "grants": { "blueprint": "bp_sorting" },   // or { "item": "bandage", "count": 3 } | { "items": [ { "item": "plank", "count": 8 }, { "item": "iron_ingot", "count": 8 } ] } | { "vehicle": "mail_truck" }  
+  "availability": { "fromShift": 2, "slot": "fixed" },   // fixed | rotating | kit  
   "oncePerRun": true,  
   "tags": ["automation"]  
 }  
 ```
+
+For `kind: "item"`, `grants` accepts either the single-stack form `{ "item", "count" }` or the multi-stack pack form `{ "items": [ { "item", "count" }, ... ] }` (non-empty; cannot mix `item` and `items`). Purchases are all-or-nothing (`DoesNotFit` if the buyer's pockets cannot hold every stack in the pack), and ContentValidator rejects any unknown item, out-of-range count, or pack priced below the combined sell-back value of its stacks (including after the 20% special discount if tagged `"special"`).
 
 ### 2.9 PerkDef (content/perks/*.json)
 

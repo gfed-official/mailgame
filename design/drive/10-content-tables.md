@@ -11,11 +11,11 @@ Initial content for Arcade v1. All numbers are baselines (chapter 11 for the bal
 | log | Log | 1x2 | 10 | Trees (axe) | 12 / 3 |  
 | fiber | Fiber | 1x1 | 20 | Bushes (hand) | 4 / 1 |  
 | rope | Rope | 1x1 | 10 | Shop | 15 / 3 |  
-| plank | Plank | 1x1 | 20 | Shop | 8 / 2 |  
+| plank | Plank | 1x1 | 20 | Shop (also Land kit, Starter Belt Pack) | 8 / 2 |  
 | stone | Stone | 1x1 | 20 | Boulders (pickaxe) | 8 / 2 |  
 | sand | Sand | 1x1 | 20 | Beach piles (shovel) | 6 / 1 |  
 | iron_ore | Iron Ore | 1x1 | 20 | Ore veins (pickaxe) | — / 4 |  
-| iron_ingot | Iron Ingot | 1x1 | 20 | Shop (also mega/tank drops) | 40 / 10 |  
+| iron_ingot | Iron Ingot | 1x1 | 20 | Shop (also Land kit, Starter Belt Pack, mega/tank drops) | 40 / 10 |  
 | glass | Glass | 1x1 | 20 | Shop | 30 / 7 |  
 | oil_can | Oil Can | 1x2 | 5 | Pump output or shop | 60 / 15 |  
 | berries | Berries | 1x1 | 10 | Bushes | — / 1 |
@@ -145,6 +145,7 @@ There is no Forge.
 | bandage_x3 | Bandages ×3 | item | 80 | 1 | no |  |  
 | oil_can_x3 | Oil Cans ×3 | item | 160 | 2 | no |  |  
 | iron_ingot_x10 | Iron Ingots ×10 | item | 350 | 1 | no | For teams that skip mining |  
+| starter_belt_pack | Starter Belt Pack | item | 250 | 1 | no | 8 Planks + 8 Iron Ingots (builds 8 Conveyor Belts); fixed shift-1 material special |  
 | plank_x20 | Planks ×20 | item | 140 | 1 | no | Refined materials |  
 | rope_x10 | Rope ×10 | item | 120 | 1 | no | Refined materials |  
 | glass_x10 | Glass ×10 | item | 250 | 1 | no | Refined materials |  
@@ -153,7 +154,15 @@ There is no Forge.
 | po_repair | Emergency PO Repair | service | 200 | 2 | no | +1000 PO HP |  
 | forecast | Extended Forecast | service | 100 | 1 | per shift | Shows next shift's mail by street |
 
-Rotating specials: 2 slots per shift rolled from shop RNG among items tagged special (each item above at 20% off, or bundles such as "Belt Starter: 20 belt tiles").
+Rotating specials: 2 slots per shift rolled from shop RNG among items tagged `special` (fixed entries like `starter_belt_pack`, `plank_x20`, `iron_ingot_x10`, `bandage_x3` at 20% off — e.g. 200 ¢ for `starter_belt_pack` — or rotating offers such as `first_aid_kit`).
+
+### 3.1 Starting kits
+
+| id | Name | Rank | Personal | Team (once per run, host's kit) |  
+| :-: | :-: | :-: | :-: | :-: |  
+| land | Land (default) | 1 | Backpack, Axe, Fiber ×4 | Bike, Log ×10, Plank ×8, Iron Ingot ×8 |  
+| sea | Sea | 2 | Backpack, Axe, Rope ×2 | Rowboat blueprint (`bp_rowboat`), Log ×10 |  
+| pipes | Pipes | 10 | Backpack, Pickaxe | Pneumatics + Oil blueprints (`bp_pipes`, `bp_oil`), Iron Ingot ×10 |
 
 ## 4. Perks (initial pool of \~28)
 

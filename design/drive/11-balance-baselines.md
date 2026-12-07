@@ -6,7 +6,7 @@ Every number here is a starting point for tuning, stored in content/balance.json
 
 | Key | Value | Rationale |  
 | :-: | :-: | :-: |  
-| prepSeconds | [60, 90, 90, 90, 90] (shift N > 5 uses last entry: 90 s) | Shift 1 is short: nothing to build yet; 90 s from shift 2 onward |  
+| prepSeconds | [60, 90, 90, 90, 90] (shift N > 5 uses last entry: 90 s) | Shift 1 is short: Land kit starts with 8 Planks + 8 Iron Ingots for a quick starter belt line; 90 s from shift 2 onward |  
 | deliverySeconds | [240, 270, 270, 270, 300] (shift N > 5 caps at 300 s) | Shift 5+ reaches full 5-minute shifts so late factories run at steady cadence |  
 | raidWindowSeconds | 90 | Overlaps the end of Delivery (shifts 2+) |  
 | paydaySeconds | 20 | Long enough to read the summary and buy |  
@@ -101,7 +101,7 @@ BalanceSim simulates a shift with abstract "delivery agents" against the spawn s
 | Case | Expected result |  
 | :-: | :-: |  
 | Solo, hand only, shift 1 | 220 × 4 min ≈ 880 ≥ 600 → pass with margin |  
-| Solo, hand only, shift 2 | 180 × 4.5 ≈ 810 \< 1100 → fail; bike (120 ¢) alone gives 200 × 4.5 = 900, still short; hand + bike + one belt from Intake to the nearest 2 houses ≈ 1150 → marginal pass. This is the intended "you must start building" moment |  
+| Solo, hand only, shift 2 | 180 × 4.5 ≈ 810 \< 1100 → fail; bike (Land kit or 120 ¢) alone gives 200 × 4.5 = 900, still short; hand + bike + one belt from Intake to the nearest 2 houses (8 tiles funded free by the Land kit, with a second 8-tile line available via the 250 ¢ `starter_belt_pack`) ≈ 1150 → marginal pass. This is the intended "you must start building" moment |  
 | Solo, shift 3 | Requires sorter or truck; truck alone ≈ 520 × 4.5 = 2340 ≥ 1800 → pass |  
 | Solo, shift 5 (checkpoint) | 4000 over 5 min = 800/min: truck + belt line + NPC driver ≈ 1600/min capacity → pass if the factory survives raids (mid-run checkpoint; run continues into shift 6+) |  
 | 4 players, hand only, shift 1 | 4 × 220 × 4 = 3520 ≥ 1477 → easy (by design; groups should be able to skip early automation and invest in it during shift 1–2) |  
@@ -184,14 +184,20 @@ Blueprint prices (300–700 ¢) are sized so that a solo player can afford bp_so
 
 Constructs always run at full rated speed. There are no wattage, brownout, or generator fuel numbers.
 
-### 9.1 Reference factory (shift 3 target)
+### 9.1 First automation line & reference factory (shift 1–3 targets)
 
-After the ~33% build cost reduction (Evan 2026-12-05, respecting the 1-per-listed-resource floor on `belt_mk1` = 1 Plank, 1 Iron Ingot):
+**First belt line & starting resources (Evan 2026-12-06, design choice 214):**
+With wallet 0 and `belt_mk1` remaining at the min-1 floor (`1 Plank + 1 Iron Ingot` per tile — the 3-tiles-per-recipe idea was not adopted), previously the first belt tiles required buying `plank_x20` (140 ¢) + `iron_ingot_x10` (350 ¢) = **490 ¢** (82% of the 600 ¢ solo shift-1 quota; 336 ¢ unit-equivalent for 8 Planks + 8 Iron Ingots). Two targeted additions fix that early-game wall without changing `belt_mk1`/`belt_mk2`/pipe recipes or individual bundle prices:
+
+- **Land kit team stash:** starts with **8 Planks + 8 Iron Ingots** alongside the existing 10 Logs (in the PO chest, once per run), letting a brand-new solo run place an 8-tile `belt_mk1` line in Prep 1 with wallet 0 and no shop visit.
+- **Starter Belt Pack (`starter_belt_pack`):** shift-1 fixed material special in the shop at **250 ¢** (200 ¢ when rolled on 20% special; repeatable, not `oncePerRun`), granting **8 Planks + 8 Iron Ingots** (enough for 8 `belt_mk1` tiles — 26% cheaper than the 336 ¢ bundle unit rate and 49% cheaper than the 490 ¢ two-bundle outlay).
+
+**Reference factory (shift 3 target)** after the ~33% build cost reduction (Evan 2026-12-05, respecting the 1-per-listed-resource floor on `belt_mk1` = 1 Plank, 1 Iron Ingot):
 
 - **40 belt tiles, 1 Address Sorter, 4 Inserters:** exact recipe total is **44 Plank, 4 Stone, 47 Iron Ingot** (down from 44 Plank, 6 Stone, 52 Iron Ingot; the original doc estimate of "~20 Plank, 12 Stone, 40 Iron" predated the final `belt_mk1` recipe). Because 1-tile belts are already at the 1-unit floor per resource, savings concentrate on machines and infrastructure.
 - **Starter automation cluster (16 belt tiles, 2 Belt Ramps, 2 Splitters, 1 Address Sorter, 4 Inserters, 1 Depot, 1 Vehicle Depot):** **36 Plank, 14 Stone, 33 Iron Ingot** (down from 40 Plank, 22 Stone, 44 Iron Ingot — 24% fewer materials, ~33% cheaper across every multi-unit construct: Sorter 3I/4S, Depot 5S/3I, Vehicle Depot 8P/5S/3I, Turret 4I/1S, Walls 2L or 3S).
 
-Resource placement guarantees enough raw harvestables on a Small Island (resourceMultiplier 3.0) to fund this via shop conversion; the shop's 10-ingot bundle (350 ¢) and 20-plank bundle (140 ¢) remain the money-for-time alternatives. No generators, poles, or power math.
+Resource placement guarantees enough raw harvestables on a Small Island (resourceMultiplier 3.0) to fund this via shop conversion; `starter_belt_pack` (250 ¢ for 8+8), `iron_ingot_x10` (350 ¢), and `plank_x20` (140 ¢) provide the money-for-time shop paths. No generators, poles, or power math.
 
 ## 10. Combat
 

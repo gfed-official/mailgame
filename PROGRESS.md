@@ -4243,6 +4243,14 @@ Total across all 27 recipes: **172 → 120 units (−30.2%)**, **3540¢ → 2451
 - **Saves:** Backward-compatible (`stats.bestShift` added and auto-migrated from `recentRuns` on older saves; `stats.wins` & `recentRuns[].victory` preserved).
 - **Skipped on this host (for GPU machine):** Godot smokes, screenshots, and loadtest were not run on this CPU-paused host; see planner verification commands.
 
+#### Follow-up: Starter Belt Pack & Land kit belt materials (Evan 2026-12-06, design choice 214)
+
+Owner follow-up (Evan, 2026-12-06, *"do it"*): to eliminate the 490 ¢ early-belt barrier (`plank_x20` 140 ¢ + `iron_ingot_x10` 350 ¢ = 82% of solo shift-1 quota) without lowering `belt_mk1`/`belt_mk2`/pipe recipe costs or altering individual bundle prices, added two approved items:
+- **Shop pack (`starter_belt_pack`):** shift-1 `fixed` material special ("Starter Belt Pack", `tags: ["material", "special"]`, `oncePerRun: false`) priced at **250 ¢** (200 ¢ on 20% special; cheaper than the 336 ¢ unit-equivalent rate and 490 ¢ two-bundle buy), granting **8 Plank + 8 Iron Ingot** (builds 8 `belt_mk1` tiles) via backward-compatible `grants.items` support on `ShopKind.Item` (`ShopGrant`, `ShopItemDef.Items`, atomic all-or-nothing `ShopRules.Fits`/`PlaceAll` across Inventory → Hotbar → Backpack, combined sell-back validation in `ContentDb`). `ShopPanel` adjusted to 10-tile rows (`Width = 78`, `TileGap = 4`, `h_separation = 12`) so 9–10 Supplies tiles stay on one row and Tools + Vehicles share one row at 720p.
+- **Land starter kit (`content/kits/kits.json`):** added **8 Plank + 8 Iron Ingot** to Land's `team` stash alongside the existing 10 Logs (with Backpack, Axe, 4 Fiber personal and Bike team unchanged) so a fresh solo run can place an 8-tile belt line in Prep 1 with wallet 0 and no shop visit. Updated Land kit description and `SmokeDriver.Kit.cs` assertions.
+- **Explicitly not done:** the unapproved "one recipe places 3 belt tiles" idea was not implemented; `belt_mk1`, `belt_mk2`, pipe recipes, `plank_x20` (140 ¢), and `iron_ingot_x10` (350 ¢) are unchanged.
+- **Commits & tests:** `6e4f938` (`RunLoopTests` merge fixup), `735ec8e` (`Sim/Client: multi-stack shop grants for item packs`), `fc04183` (`EndlessRunTests` merge fixup), `c966be2` (`Content/Tests: Starter Belt Pack (250c) and Land kit 8+8 belt materials`), plus docs commit. Added Godot-free tests in `KitTests`, `ShopTests`, and `ShopFlowTests` covering Land kit Prep-1 8-belt placement with wallet 0, 250 ¢ vs 336 ¢/490 ¢ pricing, repeat Payday purchase, special discount, atomic `DoesNotFit`/overflow to Hotbar & Backpack, and validator rejection of unknown items / sell-back loops inside `grants.items`. `Sim.Tests` **836 / 836**, `Net.Tests` **400 / 400**, `ContentValidator` **OK** (`35ce8a74`, 29 shop entries), `PerformativeMail.csproj` builds with **0 warnings, 0 errors**, zero wire/protocol changes (`WireGoldenTests` untouched).
+
 ## How to build and check
 
 See "Commands" at the bottom (filled in as the tooling lands).
@@ -6266,6 +6274,34 @@ See "Commands" at the bottom (filled in as the tooling lands).
       - Profile: `MetaProfile` gains `stats.bestShift` (migrated on load from `max(recentRuns[].shiftsCompleted)` if
         absent); `stats.wins` and `recentRuns[].victory` (`false` in Arcade) stay for backward save compatibility.
       - Wire: unchanged (`Protocol.Schema` & `WireGoldenTests` untouched; `RunOutcome.Victory` reserved for Practice).
+
+214. **Owner decision (Evan, 2026-12-06): Starter Belt Pack (250 ¢) and Land kit 8+8 belt materials.** Because `belt_mk1`
+    stays at its min-1 floor (`1 Plank + 1 Iron Ingot`), starting with wallet 0 and no planks/ingots previously forced a
+    490 ¢ outlay (`plank_x20` 140 ¢ + `iron_ingot_x10` 350 ¢ = 82% of solo shift-1 quota) before laying the first belt.
+    Evan approved two targeted additions (and explicitly not "one recipe places 3 belt tiles", leaving all belt/pipe
+    recipes and `plank_x20`/`iron_ingot_x10` prices untouched):
+    - **Multi-stack shop schema (`grants.items`):** `ShopKind.Item` now accepts either `{ "item", "count" }` (every
+      existing entry loads identically, `Item` + `Count` + single-element `Items`) or `{ "items": [ { "item", "count" }, ... ] }`
+      (`ShopGrant`, `ShopItemDef.Items`; `Item = null`, `Count = 0` when >1 stack so single-item count badges and smoke
+      heal/payday single-item pickers stay clean). `ContentDb` validates every entry in `grants.items` (non-empty, cannot
+      combine `item` and `items`, known item, `1..MaxStack`) and rejects any pack priced below the combined sell-back
+      value of all its stacks after the 20% special discount (`96 ¢` for 8 Plank + 8 Iron Ingot vs 200 ¢ special price).
+      Zero wire/protocol changes: shop catalog is content-only (`ShopBoughtEvent` / `ShopOfferEvent` carry `def.Index`).
+    - **`starter_belt_pack` (`content/shop/shop.json`):** fixed shift-1 material special (`fromShift: 1`, `slot: "fixed"`,
+      `tags: ["material", "special"]`), priced at **250 ¢** (200 ¢ on 20% special, beating both the 336 ¢ bundle
+      unit-equivalent rate and 490 ¢ two-bundle outlay), granting **8 Plank + 8 Iron Ingot** (8 `belt_mk1` tiles).
+      **`oncePerRun: false`** (repeatable): matches all other material bundles and lets a team buy a second starter belt
+      line or rebuild after a raid without breaking late-game pricing. **Atomic `DoesNotFit` policy:** matches existing
+      all-or-nothing shop rules — `ShopRules.Fits` simulates multi-stack placement on cloned containers (`Inventory →
+      Hotbar → Backpack` for materials via `HotbarFirst`, same overflow rules as single-item buys) so a buyer with only
+      one free cell gets `OpResult.DoesNotFit` with 0 gold spent and 0 items granted. `ShopPanel` widens its row cap from
+      9 to 10 (`ShopTile.Width = 78`, `TileGap = 4`, `h_separation = 12`) so Supplies fits on 1 row even with `first_aid_kit`
+      on special and Tools + Vehicles share a row within 1280×720.
+    - **Land kit team stash (`content/kits/kits.json`):** added `plank ×8` and `iron_ingot ×8` to Land's **`team`** stash
+      alongside `log ×10` (placed once per run in the PO chest, matching `log ×10` in Land/Sea and `iron_ingot ×10` in
+      Pipes, avoiding 8× material duplication in 8-player co-op while letting a solo player pull them out and lay 8
+      conveyor belts in Prep 1 with wallet 0 and no shop visit). Personal items (Backpack, Axe, Fiber ×4) and Bike are
+      unchanged.
 
 ## Commands
 
