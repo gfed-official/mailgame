@@ -47,8 +47,6 @@ namespace PerformativeMail.Sim.Tests
             return (world, host, world.Map.Destinations.Single(d => d.IsDock));
         }
 
-        private static int MailIn(GridContainer c) => c.Entries.Where(e => e.Stack.Kind == StackKind.Mail).Sum(e => e.Stack.Mail.Count);
-
         [Fact]
         public void CargoIsAddressedToTheDock_FromTheShiftItOpens()
         {
@@ -88,22 +86,22 @@ namespace PerformativeMail.Sim.Tests
             int delivered = world.Economy.ShiftDeliveries;
 
             SimDriver.StepTicks(world, 1);
-            Assert.Equal(1, MailIn(truck.Cargo));
+            Assert.Equal(1, SimDriver.MailIn(truck.Cargo));
             Assert.Equal(delivered + 1, world.Economy.ShiftDeliveries);
             Assert.True(world.Economy.Wallet > wallet);
             Assert.Contains(world.Events, e => e is DeliveredEvent d && d.Machine == DeliveryMachine.Dock && d.DestId == dock.Id);
             SimDriver.StepTicks(world, 2 * Tps);
-            Assert.Equal(1, MailIn(truck.Cargo));
+            Assert.Equal(1, SimDriver.MailIn(truck.Cargo));
 
             // Two more, one after the other: half a second apart, the dock's insert rate.
             Assert.True(world.Give(truck.Cargo, ItemStack.OfMail(TestContent.Mail("cargo", dock.Address, _nextMail++, 3))));
             SimDriver.StepTicks(world, 1);
-            Assert.Equal(1, MailIn(truck.Cargo));
+            Assert.Equal(1, SimDriver.MailIn(truck.Cargo));
             Assert.True(world.Give(truck.Cargo, ItemStack.OfMail(TestContent.Mail("cargo", dock.Address, _nextMail++, 3))));
             SimDriver.StepTicks(world, 2);
-            Assert.Equal(2, MailIn(truck.Cargo));
+            Assert.Equal(2, SimDriver.MailIn(truck.Cargo));
             SimDriver.StepTicks(world, Tps / 2);
-            Assert.Equal(1, MailIn(truck.Cargo));
+            Assert.Equal(1, SimDriver.MailIn(truck.Cargo));
         }
 
         [Fact]
@@ -114,7 +112,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.False(world.InDockZone(dock, truck));
             Assert.True(world.Give(truck.Cargo, ItemStack.OfMail(TestContent.Mail("cargo", dock.Address, _nextMail++, 3))));
             SimDriver.StepTicks(world, 2 * Tps);
-            Assert.Equal(1, MailIn(truck.Cargo));
+            Assert.Equal(1, SimDriver.MailIn(truck.Cargo));
 
             // At the wheel and rolling through the zone: not yet.
             SimDriver.Teleport(host, truck.X, truck.Z);
@@ -125,7 +123,7 @@ namespace PerformativeMail.Sim.Tests
                 world.Step();
                 if (world.InDockZone(dock, truck)) Assert.True(host.Move.RideSpeed > 0.5f);
             }
-            Assert.Equal(1, MailIn(truck.Cargo));
+            Assert.Equal(1, SimDriver.MailIn(truck.Cargo));
         }
 
         [Fact]
@@ -137,7 +135,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(world.InDockZone(dock, boat));
             Assert.True(world.Give(boat.Cargo, ItemStack.OfMail(TestContent.Mail("cargo", dock.Address, _nextMail++, 3))));
             SimDriver.StepTicks(world, Tps);
-            Assert.Equal(0, MailIn(boat.Cargo));
+            Assert.Equal(0, SimDriver.MailIn(boat.Cargo));
         }
 
         [Fact]

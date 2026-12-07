@@ -7,6 +7,7 @@ using PerformativeMail.Sim.Players;
 using PerformativeMail.Sim.Run;
 using PerformativeMail.Sim.World;
 using Xunit;
+using static PerformativeMail.Sim.Run.BuildRules;
 
 namespace PerformativeMail.Sim.Tests
 {
@@ -37,8 +38,6 @@ namespace PerformativeMail.Sim.Tests
             return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
         }
 
-        private static float Centre(int t) => BuildRules.TileCentre(t);
-
         private (SimWorld World, Player Host) InPrep(int shift)
         {
             var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
@@ -49,7 +48,7 @@ namespace PerformativeMail.Sim.Tests
             world.Economy.AddLoot(1000);
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("plank"), 20)));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("iron_ingot"), 20)));
-            SimDriver.Teleport(host, Centre(9), Centre(Row) + 1f);
+            SimDriver.Teleport(host, TileCentre(9), TileCentre(Row) + 1f);
             return (world, host);
         }
 

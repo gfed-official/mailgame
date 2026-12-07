@@ -886,7 +886,7 @@ namespace PerformativeMail.Sim.Tests
             while (world.Protected(host)) world.Step();
             world.DamagePlayer(host, 9999f, barbarian);
             Assert.True(host.Dead);
-            Assert.Equal(1, world.Bags.Count);
+            Assert.Single(world.Bags);
             Assert.Equal((0, 0), Materials(world, host));
             while (host.Dead) world.Step();
             Assert.Equal((20, 40), Materials(world, host));

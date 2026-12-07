@@ -68,8 +68,6 @@ namespace PerformativeMail.Sim.Tests
             throw new InvalidOperationException("no room for a port on the quay");
         }
 
-        private static int MailIn(GridContainer c) => c.Entries.Where(e => e.Stack.Kind == StackKind.Mail).Sum(e => e.Stack.Mail.Count);
-
         [Fact]
         public void TheContentHasTheMotorBoatAndTheSmallPortOfTheDocs()
         {
@@ -173,7 +171,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.Ok, Place(world, host, Db.Building("belt_mk1"), lx, lz - 1, South));
             Assert.True(world.PutOnBelt(world.Belts.SegmentAt(lx, lz - 1)!, TestContent.Mail("letter", world.Map.Destinations[0].Address, _nextMail++, 1)));
             SimDriver.StepTicks(world, 60);
-            Assert.Equal(1, MailIn(boat.Cargo));
+            Assert.Equal(1, SimDriver.MailIn(boat.Cargo));
 
             // Ridden, it is not loaded; the face beside the loading face is none.
             Assert.Null(world.LoadingFaceOn(lx + 1, lz));

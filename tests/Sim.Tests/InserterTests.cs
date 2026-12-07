@@ -57,8 +57,6 @@ namespace PerformativeMail.Sim.Tests
         private MailItem Letter(SimWorld world, AddressId address, string kind = "letter") =>
             TestContent.Mail(kind, address, _nextMail++, world.Run.Shift);
 
-        private static int MailIn(GridContainer c) => c.Entries.Where(e => e.Stack.Kind == StackKind.Mail).Sum(e => e.Stack.Mail.Count);
-
         [Fact]
         public void TheInserter_IsContent_OnTheSortersKey_NoBlueprint()
         {
@@ -83,20 +81,20 @@ namespace PerformativeMail.Sim.Tests
             for (int i = 0; i < 3; i++) Assert.True(world.Give(chest, ItemStack.OfMail(Letter(world, dest.Address))));
             var other = world.Map.Destinations[1].Address;
             Assert.True(world.Give(chest, ItemStack.OfMail(Letter(world, other))));
-            Assert.Equal(4, MailIn(chest));
+            Assert.Equal(4, SimDriver.MailIn(chest));
 
             // Prep: the mailbox is shut, nothing moves.
             SimDriver.StepTicks(world, 3 * Tps);
-            Assert.Equal(4, MailIn(chest));
+            Assert.Equal(4, SimDriver.MailIn(chest));
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
             world.Events.Clear();
             int wallet = world.Economy.Wallet;
             // At 1.25 a second: two moves in the first second at most.
             for (int t = 0; t < Tps; t++) world.Step();
-            Assert.InRange(3 - (MailIn(chest) - 1), 1, 2);
+            Assert.InRange(3 - (SimDriver.MailIn(chest) - 1), 1, 2);
             SimDriver.StepTicks(world, 3 * Tps);
-            Assert.Equal(1, MailIn(chest));
+            Assert.Equal(1, SimDriver.MailIn(chest));
             Assert.Equal(other, chest.Entries.Single(e => e.Stack.Kind == StackKind.Mail).Stack.Mail[0].Address);
             Assert.True(world.Economy.Wallet > wallet);
             Assert.Equal(3, world.Economy.ShiftDeliveriesByKind.Sum());
@@ -119,7 +117,7 @@ namespace PerformativeMail.Sim.Tests
             var chest = world.GetContainer(world.Constructs.At(ox, oz - 3)!.ContainerId)!;
             var dest = world.Map.Destinations[0];
             for (int i = 0; i < 4; i++) world.Spawner.ReturnToIntake(Letter(world, dest.Address));
-            int intake = MailIn(world.Intake);
+            int intake = SimDriver.MailIn(world.Intake);
             uint oldest = world.Intake.Entries.Where(e => e.Stack.Kind == StackKind.Mail).SelectMany(e => e.Stack.Mail).Min(m => m.Id);
             world.Events.Clear();
             world.Step();
@@ -128,8 +126,8 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(oldest, first.Item.MailId);
             Assert.Contains(world.Events, e => e is InserterSwungEvent s && s.X == ox && s.Y == oz);
             SimDriver.StepTicks(world, 4 * Tps);
-            Assert.True(MailIn(chest) >= 3, $"{MailIn(chest)} in the chest");
-            Assert.Equal(intake, MailIn(world.Intake) + MailIn(chest) + world.Belts.ItemCount);
+            Assert.True(SimDriver.MailIn(chest) >= 3, $"{SimDriver.MailIn(chest)} in the chest");
+            Assert.Equal(intake, SimDriver.MailIn(world.Intake) + SimDriver.MailIn(chest) + world.Belts.ItemCount);
         }
 
         [Fact]
@@ -162,7 +160,7 @@ namespace PerformativeMail.Sim.Tests
             // The sorter has no belt out: the letters wait in its buffer, the postcard in the chest.
             Assert.Equal(2, node.Buffer.Count);
             Assert.All(node.Buffer, m => Assert.Equal(letter.Index, m.Kind));
-            Assert.Equal(1, MailIn(chest));
+            Assert.Equal(1, SimDriver.MailIn(chest));
         }
         private void BuySorting(SimWorld world, Player host, float x, float z)
         {
@@ -206,7 +204,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
             SimDriver.StepTicks(world, 4 * Tps);
-            Assert.Equal(0, MailIn(chest));
+            Assert.Equal(0, SimDriver.MailIn(chest));
             Assert.Equal(3, world.Economy.ShiftDeliveriesByKind.Sum());
             Assert.Equal(0, world.Belts.ItemCount);
         }
@@ -232,7 +230,7 @@ namespace PerformativeMail.Sim.Tests
             var chest = world.GetContainer(world.Constructs.At(ox + 4, oz - 3)!.ContainerId)!;
             var dest = world.Map.Destinations[0];
             for (int i = 0; i < 4; i++) world.Spawner.ReturnToIntake(Letter(world, dest.Address));
-            int intake = MailIn(world.Intake);
+            int intake = SimDriver.MailIn(world.Intake);
             uint oldest = world.Intake.Entries.Where(e => e.Stack.Kind == StackKind.Mail).SelectMany(e => e.Stack.Mail).Min(m => m.Id);
             world.Events.Clear();
             world.Step();
@@ -241,8 +239,8 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(oldest, first.Item.MailId);
             Assert.Equal(oz - 3, world.Belts.Segments.Single(s => s.Items.Any(it => it.Mail.Id == oldest)).Head / world.Map.Cols);
             SimDriver.StepTicks(world, 5 * Tps);
-            Assert.True(MailIn(chest) >= 3, $"{MailIn(chest)} in the chest");
-            Assert.Equal(intake, MailIn(world.Intake) + MailIn(chest) + world.Belts.ItemCount);
+            Assert.True(SimDriver.MailIn(chest) >= 3, $"{SimDriver.MailIn(chest)} in the chest");
+            Assert.Equal(intake, SimDriver.MailIn(world.Intake) + SimDriver.MailIn(chest) + world.Belts.ItemCount);
             // Nothing ever rode the belt on the outfeed's tile.
             Assert.DoesNotContain(world.Belts.Segments, s => s.Head == oz * world.Map.Cols + ox && s.Items.Count > 0);
         }
@@ -261,7 +259,7 @@ namespace PerformativeMail.Sim.Tests
                 for (int i = 0; i < 12; i++) Assert.True(world.Give(chest, ItemStack.OfMail(Letter(world, dest.Address))));
                 Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
                 SimDriver.StepTicks(world, 4 * Tps);
-                return 12 - MailIn(chest);
+                return 12 - SimDriver.MailIn(chest);
             }
             // 1.25 a second for four seconds, then 2.5.
             Assert.InRange(Moved(false), 4, 6);

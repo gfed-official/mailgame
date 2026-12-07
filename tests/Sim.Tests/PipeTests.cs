@@ -102,8 +102,6 @@ namespace PerformativeMail.Sim.Tests
         private MailItem Mail(SimWorld world, AddressId address, string kind = "letter") =>
             TestContent.Mail(kind, address, _nextMail++, world.Run.Shift);
 
-        private static int MailIn(GridContainer c) => c.Entries.Where(e => e.Stack.Kind == StackKind.Mail).Sum(e => e.Stack.Mail.Count);
-
         /// <summary>
         /// The Intake's inlet on the outfeed (6, 8) facing north; pipes up the yard to a junction at
         /// (6, 4) on the open row north of the Post Office: west an outlet at (4, 4) into a chest at
@@ -197,7 +195,7 @@ namespace PerformativeMail.Sim.Tests
             var address = world.Map.Destinations[1].Address;
             for (int i = 0; i < 3; i++) world.Spawner.ReturnToIntake(Mail(world, address));
             for (int i = 0; i < 2; i++) world.Spawner.ReturnToIntake(Mail(world, address, "small"));
-            Assert.Equal(5, MailIn(world.Intake));
+            Assert.Equal(5, SimDriver.MailIn(world.Intake));
             world.Events.Clear();
             world.Step();
             var sent = world.Events.OfType<PipeCapsuleEvent>().Single();
@@ -210,9 +208,9 @@ namespace PerformativeMail.Sim.Tests
 
             // The last leaves 0.8 s in, 18 m from the far outlet: 3.6 s.
             SimDriver.StepTicks(world, 6 * Tps);
-            Assert.True(0 == MailIn(world.Intake) + pipes.ItemCount, $"intake {MailIn(world.Intake)} [{string.Join(",", world.Intake.Entries.SelectMany(e => e.Stack.Mail).Select(m => m.Id + "/" + m.Kind))}], pipes {pipes.ItemCount}, west {MailIn(west)}, east {MailIn(east)}");
-            Assert.Equal(3, MailIn(west));
-            Assert.Equal(2, MailIn(east));
+            Assert.True(0 == SimDriver.MailIn(world.Intake) + pipes.ItemCount, $"intake {SimDriver.MailIn(world.Intake)} [{string.Join(",", world.Intake.Entries.SelectMany(e => e.Stack.Mail).Select(m => m.Id + "/" + m.Kind))}], pipes {pipes.ItemCount}, west {SimDriver.MailIn(west)}, east {SimDriver.MailIn(east)}");
+            Assert.Equal(3, SimDriver.MailIn(west));
+            Assert.Equal(2, SimDriver.MailIn(east));
             Assert.All(east.Entries.SelectMany(e => e.Stack.Mail), m => Assert.Equal(small.Index, m.Kind));
         }
 
@@ -250,20 +248,20 @@ namespace PerformativeMail.Sim.Tests
             SimDriver.StepTicks(world, 5 * Tps);
             var outlet = pipes.OutletAt(Tile(world, 4, 4))!;
             Assert.Equal(pipes.Capacity, outlet.Queue.Count);
-            Assert.Equal(12 - pipes.Capacity, MailIn(world.Intake));
-            Assert.Equal(0, MailIn(east));
+            Assert.Equal(12 - pipes.Capacity, SimDriver.MailIn(world.Intake));
+            Assert.Equal(0, SimDriver.MailIn(east));
 
             // The outlet taken down puts its queue back into the Intake.
             Assert.Equal(OpResult.Ok, At(world, host, 4, 4, SimRequest.RemoveConstruct(0, 4, 4)));
             SimDriver.StepTicks(world, 2);
-            Assert.Equal(12, MailIn(world.Intake));
+            Assert.Equal(12, SimDriver.MailIn(world.Intake));
             // Built again: capsules go; a pipe of the yard taken down under them sends them back.
             Build(world, host, Outlet, 4, 4, W);
             SimDriver.StepTicks(world, 14);
             Assert.True(pipes.Capsules.Count >= 2, $"{pipes.Capsules.Count} capsules under way");
             Assert.Equal(OpResult.Ok, At(world, host, 6, 6, SimRequest.RemoveConstruct(0, 6, 6)));
             SimDriver.StepTicks(world, 2);
-            Assert.Equal(12, MailIn(world.Intake) + pipes.ItemCount);
+            Assert.Equal(12, SimDriver.MailIn(world.Intake) + pipes.ItemCount);
             Assert.All(pipes.Capsules, c => Assert.DoesNotContain(Tile(world, 6, 7), c.Path));
             Assert.Equal(-1, pipes.Distance(Tile(world, 4, 4), Tile(world, 6, 8)));
         }
@@ -291,7 +289,7 @@ namespace PerformativeMail.Sim.Tests
             var address = world.Map.Destinations[1].Address;
             for (int i = 0; i < 4; i++) Assert.True(world.Give(from, ItemStack.OfMail(Mail(world, address))));
             SimDriver.StepTicks(world, 10 * Tps);
-            Assert.Equal((0, 4), (MailIn(from), MailIn(to)));
+            Assert.Equal((0, 4), (SimDriver.MailIn(from), SimDriver.MailIn(to)));
             Assert.Equal(0, world.Pipes.ItemCount + world.Belts.ItemCount);
         }
 
@@ -313,7 +311,7 @@ namespace PerformativeMail.Sim.Tests
             SimDriver.StepTicks(world, 3 * Tps);
             var outlet = world.Pipes.OutletAt(Tile(world, 13, 15))!;
             Assert.Equal(3, outlet.Queue.Count);
-            Assert.Equal(1, MailIn(chest));
+            Assert.Equal(1, SimDriver.MailIn(chest));
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
             int deliveries = 0;
@@ -325,7 +323,7 @@ namespace PerformativeMail.Sim.Tests
             }
             Assert.Equal(3, deliveries);
             Assert.Equal(0, world.Pipes.ItemCount);
-            Assert.Equal(1, MailIn(chest));
+            Assert.Equal(1, SimDriver.MailIn(chest));
         }
     }
 }

@@ -8,6 +8,7 @@ using PerformativeMail.Sim.Players;
 using PerformativeMail.Sim.Run;
 using PerformativeMail.Sim.World;
 using Xunit;
+using static PerformativeMail.Sim.Run.BuildRules;
 
 namespace PerformativeMail.Sim.Tests
 {
@@ -38,8 +39,6 @@ namespace PerformativeMail.Sim.Tests
             world.Step();
             return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
         }
-
-        private static float Centre(int t) => BuildRules.TileCentre(t);
 
         /// <summary>A run in the Prep of a shift, money in the wallet, Stone and Iron Ingots in the host's pockets.</summary>
         private (SimWorld World, Player Host) InPrep(int shift)
@@ -101,7 +100,7 @@ namespace PerformativeMail.Sim.Tests
         public void WithoutTheBlueprintNothingOfItIsBuilt_AndItIsNotSoldBeforeShift2()
         {
             var (world, host) = InPrep(1);
-            SimDriver.Teleport(host, Centre(Tx - 1), Centre(Tz));
+            SimDriver.Teleport(host, TileCentre(Tx - 1), TileCentre(Tz));
             SimDriver.StepTicks(world, 15);
             Assert.Equal(OpResult.NeedsBlueprint, Place(world, host, StoneWall, Tx, Tz));
             Assert.Equal(OpResult.NeedsBlueprint, Place(world, host, Spikes, Tx, Tz));
@@ -127,7 +126,7 @@ namespace PerformativeMail.Sim.Tests
 
             // Whoever has the Stone builds the wall, whoever bought it.
             Assert.True(world.Give(bo.Inventory, ItemStack.OfItem(Db.Item("stone"), 3)));
-            SimDriver.Teleport(bo, Centre(Tx - 1), Centre(Tz));
+            SimDriver.Teleport(bo, TileCentre(Tx - 1), TileCentre(Tz));
             SimDriver.StepTicks(world, 15);
             Assert.Equal(OpResult.Ok, Place(world, bo, StoneWall, Tx, Tz, 1));
             var wall = world.Constructs.At(Tx, Tz)!;
@@ -145,7 +144,7 @@ namespace PerformativeMail.Sim.Tests
         {
             var (world, host) = InPrep(2);
             Assert.Equal(OpResult.Ok, Buy(world, host));
-            SimDriver.Teleport(host, Centre(Tx - 1), Centre(Tz));
+            SimDriver.Teleport(host, TileCentre(Tx - 1), TileCentre(Tz));
             SimDriver.StepTicks(world, 15);
             Assert.Equal(OpResult.Ok, Place(world, host, StoneWall, Tx, Tz));
             var wall = world.Constructs.At(Tx, Tz)!;
@@ -167,7 +166,7 @@ namespace PerformativeMail.Sim.Tests
         {
             var (world, host) = InPrep(2);
             Assert.Equal(OpResult.Ok, Buy(world, host));
-            SimDriver.Teleport(host, Centre(Tx - 1), Centre(Tz));
+            SimDriver.Teleport(host, TileCentre(Tx - 1), TileCentre(Tz));
             SimDriver.StepTicks(world, 15);
             Assert.Equal(OpResult.Ok, Place(world, host, Spikes, Tx, Tz));
             Assert.Equal(3, Units(host, "iron_ingot"));
@@ -176,17 +175,17 @@ namespace PerformativeMail.Sim.Tests
             // In nobody's way: not in a tile path's, not in the carrier's, and nothing else goes on the tile.
             Assert.False(world.Constructs.Blocks(Tx, Tz));
             Assert.Equal(OpResult.Blocked, BuildRules.CheckTile(world.Map, world.Constructs, Tx, Tz));
-            Assert.True(SimDriver.WalkTo(world, host, Centre(Tx + 1), Centre(Tz), maxTicks: 300));
+            Assert.True(SimDriver.WalkTo(world, host, TileCentre(Tx + 1), TileCentre(Tz), maxTicks: 300));
             Assert.Equal(host.MaxHp, host.Hp);
-            float x = Centre(Tx), z = Centre(Tz);
+            float x = TileCentre(Tx), z = TileCentre(Tz);
             float px = x, pz = z;
             PlayerMovement.ResolveCollisions(ref px, ref pz, 0f, world.Map, 0.4f, world.Constructs);
             Assert.Equal((x, z), (px, pz));
 
             // A raider standing on it loses fifteen HP a second; one beside it nothing.
-            SimDriver.Teleport(host, Centre(Tx - 4), Centre(Tz));
+            SimDriver.Teleport(host, TileCentre(Tx - 4), TileCentre(Tz));
             var on = world.SpawnEnemy(Db.Enemy("barbarian"), x, z)!;
-            var beside = world.SpawnEnemy(Db.Enemy("barbarian"), Centre(Tx), Centre(Tz + 2))!;
+            var beside = world.SpawnEnemy(Db.Enemy("barbarian"), TileCentre(Tx), TileCentre(Tz + 2))!;
             on.Speed = on.BaseSpeed = 0f;
             beside.Speed = beside.BaseSpeed = 0f;
             float hpOn = on.Hp, hpBeside = beside.Hp;

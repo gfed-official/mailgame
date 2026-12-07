@@ -4183,7 +4183,7 @@ determinism (`ReplayTests` and 32 golden map hashes), and existing CLI smoke/sho
 - **Skipped on this host**: Godot runtime (`tools/smoke.sh`, `--debug-world --shots`, `--belt-shots`) not executed here
   per host constraints; left for the planner on the GPU machine (`omarchy`).
 
-### 17. Endless runs and cheaper builds (Gemini 4 Neon, branch `gemini-neon/endless` from `24679e2`, 2026-12-05)
+### 18. Endless runs and cheaper builds (Gemini 4 Neon, branch `gemini-neon/endless` from `24679e2`, 2026-12-05)
 
 Owner decision (Evan, 2026-12-05 10:38 PM PT): *"we need to rethink some balancing, it is a little hard to get to the point of automation in a 5 run game. Maybe the game should not have a run limit, and make it cheaper to build things."* Implemented as (1) endless Arcade runs (ending only on missed quota, Post Office HP 0, all players disconnecting, or host quitting; Practice keeps its fixed 2-shift tutorial run ending in `PRACTICE DONE`), and (2) ~33% cheaper build recipe costs across `content/recipes/recipes.json` (× ~0.67, min 1 per listed resource, preserving tier order; shop consumables/tools/vehicles/blueprints/services and `postOfficeRepairLogs` unchanged). See design choice **213** (superseding choices **25, 33, 36, 53, 59, 66, 133, 148, 174, 176, 177**).
 
@@ -6219,6 +6219,20 @@ See "Commands" at the bottom (filled in as the tooling lands).
     dead end or full downstream segment therefore stay strictly stationary between ticks instead of extrapolating forward
     into the item ahead and snapping back at 30 Hz.
 
+211. **Client release pipeline (`RELEASING.md`, `.github/workflows/release.yml`, `tools/export-release.sh`, `tools/release/`).**
+    Added `Linux x86_64` and `Windows x86_64` client presets to `export_presets.cfg` alongside the unchanged
+    dedicated-server preset (`dedicated_server=false`, `embed_pck=false`, `dotnet/include_debug_symbols=false`,
+    `include_filter` adding `content/fonts/*` per choice 149, whose `.ttf.import` files are committed with `importer="keep"` so the raw fonts ship in the pck (as imported FontFiles they were left out and an export drew no text); Windows sets `application/modify_resources=false` for
+    Linux cross-export and `debug/export_console_wrapper=0`), and set `config/icon="res://icon.png"` in `project.godot`.
+    `tools/export-release.sh <linux|windows|appimage|windows-installer|all> [version]` builds portable zips (preserving
+    Unix execute bits), a Linux AppImage (`tools/release/appimage.sh`, pinned `appimagetool` 1.9.1 with
+    `--appimage-extract-and-run --no-appstream`), and a per-user Windows NSIS installer (`tools/release/installer.nsi`,
+    MUI2, HKCU uninstall, Start Menu + optional Desktop shortcuts using `tools/release/icon.ico`, leaving save data under
+    `%APPDATA%\Godot\app_userdata\Performative Mail\` intact) into `release-build/` (git-ignored) with `SHA256SUMS.txt`.
+    Pushing a `v*` tag validates content (`tools/ci.sh content`), builds all four artifacts on `ubuntu-latest`, and
+    publishes them plus `SHA256SUMS.txt` to a GitHub Release (`--prerelease` on hyphenated tags); `workflow_dispatch`
+    uploads artifacts only.
+
 213. **Owner decision (Evan, 2026-12-05): endless Arcade runs and ~33% cheaper build costs.** Evan's words: *"we need
     to rethink some balancing, it is a little hard to get to the point of automation in a 5 run game. Maybe the game
     should not have a run limit, and make it cheaper to build things."* He explicitly chose (1) endless Arcade runs
@@ -6335,6 +6349,7 @@ tools/ci.sh [content] [test] [smoke] [export] [loadtest]   # what CI runs (.gith
 ~/.local/bin/godot --path . -- --join=SERVER_IP[:PORT]            # play on it (the first to join is the Lobby's host)
 tools/dedicated-smoke.sh [seed] [--server-binary=PATH]           # its smoke alone (also part of tools/smoke.sh); "DEDICATED OK"
 tools/export-server.sh                                           # export build-server/PerformativeMailServer.x86_64 (exit 3: no export templates)
+tools/export-release.sh <linux|windows|appimage|windows-installer|all> [version]  # export client zips, AppImage, and Windows installer (see RELEASING.md)
 build-server/PerformativeMailServer.x86_64 --headless -- --server --port=24565   # the exported server, same flags
 tools/loadtest.sh --short                          # a dedicated server and 8 bot processes, 120 s, Large Island shift 5, the factory, 40 raiders; "LOADTEST OK"
 tools/loadtest.sh --long                           # the same for 900 s at 100 ms / 2 % loss (doc 12 M5)

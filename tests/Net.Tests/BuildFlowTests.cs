@@ -12,6 +12,7 @@ using PerformativeMail.Sim.Players;
 using PerformativeMail.Sim.Run;
 using PerformativeMail.Sim.World;
 using Xunit;
+using static PerformativeMail.Sim.Run.BuildRules;
 
 namespace PerformativeMail.Net.Tests
 {
@@ -83,11 +84,9 @@ namespace PerformativeMail.Net.Tests
             }
         }
 
-        private static float Centre(int t) => BuildRules.TileCentre(t);
-
         /// <summary>Turns the view onto the middle of a tile on the ground.</summary>
         private static void LookAt(ClientRuntime client, int tx, int tz) =>
-            ViewRay.Aim(client.World!.Local, Centre(tx), 0f, Centre(tz), out client.Input.YawRadians, out client.Input.PitchRadians);
+            ViewRay.Aim(client.World!.Local, TileCentre(tx), 0f, TileCentre(tz), out client.Input.YawRadians, out client.Input.PitchRadians);
 
         /// <summary>Turns the view onto the middle of what is built on a tile.</summary>
         private static void LookAt(ClientRuntime client, Construct built)
@@ -128,7 +127,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(HudText.BuildClosed, HudText.PlaceReason(a, s.Content.Recipes[0], OpResult.WrongPhase));
 
             s.ToPrep();
-            s.Put(ada, Centre(Tx - 2), Centre(Tz));
+            s.Put(ada, TileCentre(Tx - 2), TileCentre(Tz));
             Assert.True(build.Toggle());
             Assert.True(build.Active);
             Assert.Equal("wall_wood", build.Recipe!.Building.Id);
@@ -205,12 +204,12 @@ namespace PerformativeMail.Net.Tests
             var build = new BuildController(ada);
             s.ToPrep();
             s.GiveLogs(ada, 10);
-            s.Put(ada, Centre(Tx - 2), Centre(Tz));
+            s.Put(ada, TileCentre(Tx - 2), TileCentre(Tz));
             Assert.True(build.Toggle());
 
             // The street.
             var (sx, sz) = StreetTileNear(a.Map, Tx, Tz);
-            s.Put(ada, Centre(sx), Centre(sz) + (sz < Tz ? 3.5f : -3.5f));
+            s.Put(ada, TileCentre(sx), TileCentre(sz) + (sz < Tz ? 3.5f : -3.5f));
             LookAt(ada, sx, sz);
             build.Update(Dt, false, false);
             Assert.Equal((sx, sz), (build.Ghost.Tx, build.Ghost.Tz));
@@ -218,7 +217,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal("Wooden Wall   ·   On the street: it stays open for the mail", HudText.BuildPrompt(a, build.Ghost, out _));
 
             // Too far: the ghost goes along the ground further than the hands reach.
-            s.Put(ada, Centre(Tx - 5), Centre(Tz));
+            s.Put(ada, TileCentre(Tx - 5), TileCentre(Tz));
             LookAt(ada, Tx, Tz);
             build.Update(Dt, false, false);
             Assert.Equal((Tx, Tz), (build.Ghost.Tx, build.Ghost.Tz));
@@ -226,8 +225,8 @@ namespace PerformativeMail.Net.Tests
             Assert.EndsWith("Too far away", HudText.BuildPrompt(a, build.Ghost, out _));
 
             // Somebody stands there.
-            s.Put(ada, Centre(Tx - 2), Centre(Tz));
-            s.Put(bo, Centre(Tx), Centre(Tz));
+            s.Put(ada, TileCentre(Tx - 2), TileCentre(Tz));
+            s.Put(bo, TileCentre(Tx), TileCentre(Tz));
             s.Run(10);
             LookAt(ada, Tx, Tz);
             build.Update(Dt, false, false);
@@ -255,12 +254,12 @@ namespace PerformativeMail.Net.Tests
             var build = new BuildController(ada);
             s.ToPrep();
             s.GiveLogs(ada, 10);
-            s.Put(ada, Centre(Tx + 2), Centre(Tz));
+            s.Put(ada, TileCentre(Tx + 2), TileCentre(Tz));
             // A Mega's body is wider than its kind's (to the props' limit): 0.45 m off the tile's
             // west edge, it reaches onto the tile where a plain one would not.
             var def = s.Content.Enemy("barbarian");
             float edge = Tx * SimConstants.TileSize;
-            var mega = s.Sim.SpawnEnemy(def, edge - 0.45f, Centre(Tz), mega: true)!;
+            var mega = s.Sim.SpawnEnemy(def, edge - 0.45f, TileCentre(Tz), mega: true)!;
             Assert.True(mega.Radius > 0.45f && def.Radius < 0.45f);
             // It stands still for the test.
             mega.Speed = mega.BaseSpeed = 0f;
@@ -287,7 +286,7 @@ namespace PerformativeMail.Net.Tests
             ada.RequestCompleted += (request, result) => { if (request.Kind == RequestKind.RemoveConstruct) refused.Add(result); };
             s.ToPrep();
             s.GiveLogs(ada, 10);
-            s.Put(ada, Centre(Tx - 1) - 0.2f, Centre(Tz));
+            s.Put(ada, TileCentre(Tx - 1) - 0.2f, TileCentre(Tz));
             Assert.True(build.Toggle());
             Assert.True(build.PressKey(1));
             LookAt(ada, Tx, Tz);
@@ -331,7 +330,7 @@ namespace PerformativeMail.Net.Tests
             ada.EventReceived += e => feed.OnEvent(a, e);
             s.ToPrep();
             s.GiveLogs(ada, 10);
-            s.Put(ada, Centre(Tx - 1) - 0.2f, Centre(Tz));
+            s.Put(ada, TileCentre(Tx - 1) - 0.2f, TileCentre(Tz));
             Assert.True(build.Toggle());
 
             // Key 2 is the Chest.
@@ -399,7 +398,7 @@ namespace PerformativeMail.Net.Tests
             var build = new BuildController(ada);
             s.ToPrep();
             s.GiveLogs(ada, 10);
-            s.Put(ada, Centre(Tx - 2), Centre(Tz));
+            s.Put(ada, TileCentre(Tx - 2), TileCentre(Tz));
             Assert.True(build.Toggle());
             Assert.True(build.Rotate());
             LookAt(ada, Tx, Tz);
@@ -431,7 +430,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal("Take down Wooden Wall   ·   Log x1 back   ·   180/300 HP   [hold RMB]", HudText.BuildPrompt(a, build.Ghost, out _));
 
             // Walking into it: the client's own prediction stops where the server does (the put there was the server's).
-            s.Put(cy, Centre(Tx) - 1.5f, Centre(Tz));
+            s.Put(cy, TileCentre(Tx) - 1.5f, TileCentre(Tz));
             for (int i = 0; i < 45; i++)
             {
                 cy.Input.MoveX = 1f;
@@ -440,7 +439,7 @@ namespace PerformativeMail.Net.Tests
             }
             cy.Input.MoveX = 0f;
             s.Run(10);
-            Assert.True(c.Local.X < Centre(Tx) - 0.2f, $"walked through the wall to {c.Local.X}");
+            Assert.True(c.Local.X < TileCentre(Tx) - 0.2f, $"walked through the wall to {c.Local.X}");
             Assert.True(MathF.Abs(c.Local.X - s.Truth(cy).Move.X) < 0.05f);
 
             // Broken by the raiders, it is gone from every screen.
@@ -463,7 +462,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(2, s.Sim.Run.Shift);
             s.Sim.Economy.AddLoot(1000);
             Assert.True(s.Sim.Give(s.Truth(bo).Inventory, ItemStack.OfItem(s.Content.Item("iron_ingot"), 4)));
-            s.Put(bo, Centre(Tx - 2), Centre(Tz));
+            s.Put(bo, TileCentre(Tx - 2), TileCentre(Tz));
 
             // The bar has the Fortify recipes, red, and the ghost of one says what it takes.
             Assert.True(build.Toggle());
@@ -502,7 +501,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(3, BuildRules.Have(b.Hotbar, b.Inventory, s.Content.Item("iron_ingot")));
 
             // Walked over by its builder, on both ends alike.
-            s.Put(bo, Centre(Tx) - 1.5f, Centre(Tz));
+            s.Put(bo, TileCentre(Tx) - 1.5f, TileCentre(Tz));
             for (int i = 0; i < 30; i++)
             {
                 bo.Input.MoveX = 1f;
@@ -510,7 +509,7 @@ namespace PerformativeMail.Net.Tests
             }
             bo.Input.MoveX = 0f;
             s.Run(10);
-            Assert.True(b.Local.X > Centre(Tx) + 0.5f, $"stopped at {b.Local.X} by the spikes");
+            Assert.True(b.Local.X > TileCentre(Tx) + 0.5f, $"stopped at {b.Local.X} by the spikes");
             Assert.True(MathF.Abs(b.Local.X - s.Truth(bo).Move.X) < 0.05f);
         }
     
@@ -525,7 +524,7 @@ namespace PerformativeMail.Net.Tests
             s.GiveLogs(ada, 12);
             Assert.True(s.Sim.Give(s.Truth(ada).Inventory, ItemStack.OfItem(s.Content.Item("iron_ingot"), 2)));
             s.Run(5);
-            s.Put(ada, Centre(Tx - 2), Centre(Tz));
+            s.Put(ada, TileCentre(Tx - 2), TileCentre(Tz));
             Assert.True(build.Toggle());
 
             // Key 5 is the Gate, turned to run along Z; built across the way east.
@@ -550,13 +549,13 @@ namespace PerformativeMail.Net.Tests
             }
             ada.Input.MoveX = 0f;
             s.Run(10);
-            Assert.True(a.Local.X > Centre(Tx) + 0.5f, $"stopped at {a.Local.X} by the gate");
+            Assert.True(a.Local.X > TileCentre(Tx) + 0.5f, $"stopped at {a.Local.X} by the gate");
             Assert.True(MathF.Abs(a.Local.X - s.Truth(ada).Move.X) < 0.05f);
 
             // Key 6 is the Alarm Post. Here, over 50 m from where the raiders come in, it only marks them.
             Assert.True(build.PressKey(5));
             Assert.Equal("alarm_post", build.Recipe!.Building.Id);
-            s.Put(ada, Centre(Tx - 2), Centre(Tz));
+            s.Put(ada, TileCentre(Tx - 2), TileCentre(Tz));
             int px = -1, pz = -1;
             for (int d = -4; d > -8 && px < 0; d--)
                 foreach (int tz in new[] { Tz, Tz + 1, Tz + 2 })
@@ -577,8 +576,8 @@ namespace PerformativeMail.Net.Tests
 
             // A raider within 40 m of it is marked, one further off is not.
             Assert.Equal(0, a.MarkedEnemies);
-            var near = s.Sim.SpawnEnemy(s.Content.Enemy("barbarian"), post.X + 30f, Centre(Tz - 2))!;
-            var far = s.Sim.SpawnEnemy(s.Content.Enemy("barbarian"), post.X + 42f, Centre(Tz - 1))!;
+            var near = s.Sim.SpawnEnemy(s.Content.Enemy("barbarian"), post.X + 30f, TileCentre(Tz - 2))!;
+            var far = s.Sim.SpawnEnemy(s.Content.Enemy("barbarian"), post.X + 42f, TileCentre(Tz - 1))!;
             near.Speed = near.BaseSpeed = far.Speed = far.BaseSpeed = 0f;
             s.Run(6);
             Assert.Equal(2, a.Enemies.Count);

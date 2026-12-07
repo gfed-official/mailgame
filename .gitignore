@@ -15,5 +15,8 @@ TestResults/
 /logs/
 *.log
 /build-server/
+/release-build/
 /loadtest-results/
 /bench-results/
+*.cs.uid
+/icon.png.import

@@ -8,6 +8,7 @@ using PerformativeMail.Sim.Players;
 using PerformativeMail.Sim.Run;
 using PerformativeMail.Sim.World;
 using Xunit;
+using static PerformativeMail.Sim.Run.BuildRules;
 
 namespace PerformativeMail.Sim.Tests
 {
@@ -37,8 +38,6 @@ namespace PerformativeMail.Sim.Tests
             return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
         }
 
-        private static float Centre(int t) => BuildRules.TileCentre(t);
-
         private (SimWorld World, Player Host) InPrep(bool blueprint = true)
         {
             var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
@@ -48,7 +47,7 @@ namespace PerformativeMail.Sim.Tests
             if (blueprint) Assert.True(world.Grant(Db.ShopItem("bp_turret"), host.Id));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("iron_ingot"), 12)));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("stone"), 4)));
-            SimDriver.Teleport(host, Centre(Tx), Centre(Tz) + 2.6f);
+            SimDriver.Teleport(host, TileCentre(Tx), TileCentre(Tz) + 2.6f);
             SimDriver.StepTicks(world, 12);
             return (world, host);
         }
@@ -87,7 +86,7 @@ namespace PerformativeMail.Sim.Tests
         public void ItShootsTheNearestRaiderInRange_TwiceASecond_UntilItFalls()
         {
             var (world, host, turret) = Built();
-            SimDriver.Teleport(host, Centre(Tx) + 40f, Centre(Tz) + 20f);
+            SimDriver.Teleport(host, TileCentre(Tx) + 40f, TileCentre(Tz) + 20f);
             var raider = Db.Enemy("barbarian");
             var near = world.SpawnEnemy(raider, turret.CentreX + 10f, turret.CentreZ)!;
             var further = world.SpawnEnemy(raider, turret.CentreX - 14f, turret.CentreZ)!;
@@ -144,7 +143,7 @@ namespace PerformativeMail.Sim.Tests
             var (world, host, turret) = Built();
             Assert.True(world.PrerequisitesMet(perk));
             Assert.Equal(OpResult.Ok, world.GrantPerk(host, perk));
-            SimDriver.Teleport(host, Centre(Tx) + 40f, Centre(Tz) + 20f);
+            SimDriver.Teleport(host, TileCentre(Tx) + 40f, TileCentre(Tz) + 20f);
             var raider = Db.Enemy("barbarian");
             var near = world.SpawnEnemy(raider, turret.CentreX + 10f, turret.CentreZ)!;
             world.Events.Clear();

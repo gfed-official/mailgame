@@ -12,6 +12,7 @@ using PerformativeMail.Sim.Players;
 using PerformativeMail.Sim.Run;
 using PerformativeMail.Sim.World;
 using Xunit;
+using static PerformativeMail.Sim.Run.BuildRules;
 
 namespace PerformativeMail.Net.Tests
 {
@@ -60,8 +61,6 @@ namespace PerformativeMail.Net.Tests
             public Player Truth(ClientRuntime client) => Sim.GetPlayer(client.World!.LocalId)!;
         }
 
-        private static float Centre(int t) => BuildRules.TileCentre(t);
-
         /// <summary>Which mail is on which segment, lane by lane in order: what the checksum covers.</summary>
         private static string Layout(BeltNetwork belts) =>
             string.Join(" | ", belts.Segments.OrderBy(s => s.Head).Select(s =>
@@ -75,8 +74,8 @@ namespace PerformativeMail.Net.Tests
             session.Run(10 + delay * 2);
             Assert.Equal(RunPhase.Prep, session.Sim.Run.Phase);
             var truth = session.Truth(host);
-            truth.Move.X = Centre(9);
-            truth.Move.Z = Centre(Row) + 1f;
+            truth.Move.X = TileCentre(9);
+            truth.Move.Z = TileCentre(Row) + 1f;
             Assert.True(session.Sim.Give(truth.Inventory, ItemStack.OfItem(session.Content.Item("plank"), 20)));
             Assert.True(session.Sim.Give(truth.Inventory, ItemStack.OfItem(session.Content.Item("iron_ingot"), 20)));
             session.Run(10 + delay * 2);
@@ -146,8 +145,8 @@ namespace PerformativeMail.Net.Tests
             var truth = session.Truth(host);
             var interaction = new InteractionController(host);
             // Beside the west line, looking at its middle tile.
-            truth.Move.X = Centre(6);
-            truth.Move.Z = Centre(Row) + 1.4f;
+            truth.Move.X = TileCentre(6);
+            truth.Move.Z = TileCentre(Row) + 1.4f;
             session.Run(10);
             var target = world.Constructs.At(6, Row)!;
             var box = AimBox.Built(world.Map, target);
@@ -174,7 +173,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal((0, 0), (server.PushTicks, mirror.PushTicks));
 
             // Stepping onto the belt: carried east on both ends alike, nothing to correct.
-            truth.Move.Z = Centre(Row);
+            truth.Move.Z = TileCentre(Row);
             session.Run(10);
             float x0 = world.Local.X;
             session.Run(30);
@@ -209,8 +208,8 @@ namespace PerformativeMail.Net.Tests
             // South over Larch Lane (rows 13, 14): a belt, a ramp up, two elevated belts, a ramp down, a belt.
             foreach (var (id, z, rot) in new[] { ("belt_mk1", 10, 1), ("belt_mk1_ramp", 11, 1), ("belt_mk1_elevated", 13, 1), ("belt_mk1_elevated", 14, 1), ("belt_mk1_ramp", 15, 5), ("belt_mk1", 17, 1) })
             {
-                truth.Move.X = Centre(x) + 1.6f;
-                truth.Move.Z = Centre(z);
+                truth.Move.X = TileCentre(x) + 1.6f;
+                truth.Move.Z = TileCentre(z);
                 session.Run(10);
                 Assert.Equal(OpResult.Ok, world.PlaceState(R(id), x, z, rot));
                 Assert.NotEqual(0u, host.PlaceConstruct(R(id), x, z, rot));
@@ -256,8 +255,8 @@ namespace PerformativeMail.Net.Tests
             Assert.NotEqual(0u, host.PressGo());
             session.Run(10);
             var truth = session.Truth(host);
-            truth.Move.X = Centre(9);
-            truth.Move.Z = Centre(Row) + 1f;
+            truth.Move.X = TileCentre(9);
+            truth.Move.Z = TileCentre(Row) + 1f;
             Assert.True(session.Sim.Give(truth.Inventory, ItemStack.OfItem(session.Content.Item("plank"), 3)));
             Assert.True(session.Sim.Give(truth.Inventory, ItemStack.OfItem(session.Content.Item("iron_ingot"), 9)));
             session.Run(10);
@@ -347,7 +346,7 @@ namespace PerformativeMail.Net.Tests
         private const int BeltChecksum = SimWorld.BeltChecksumTicks;
 
         private static void LookAt(ClientRuntime client, int tx, int tz) =>
-            ViewRay.Aim(client.World!.Local, Centre(tx), 0f, Centre(tz), out client.Input.YawRadians, out client.Input.PitchRadians);
+            ViewRay.Aim(client.World!.Local, TileCentre(tx), 0f, TileCentre(tz), out client.Input.YawRadians, out client.Input.PitchRadians);
 
         [Fact]
         public void BuildMode_PressHoldAndLetGo_LaysALine_ABeltTheWayItWasDrawn_AWallAlongIt()
@@ -357,8 +356,8 @@ namespace PerformativeMail.Net.Tests
             Assert.NotEqual(0u, host.PressGo());
             session.Run(10);
             var truth = session.Truth(host);
-            truth.Move.X = Centre(8);
-            truth.Move.Z = Centre(Row) + 1f;
+            truth.Move.X = TileCentre(8);
+            truth.Move.Z = TileCentre(Row) + 1f;
             Assert.True(session.Sim.Give(truth.Inventory, ItemStack.OfItem(session.Content.Item("plank"), 10)));
             Assert.True(session.Sim.Give(truth.Inventory, ItemStack.OfItem(session.Content.Item("iron_ingot"), 10)));
             Assert.True(session.Sim.Give(truth.Inventory, ItemStack.OfItem(session.Content.Item("log"), 9)));
@@ -371,7 +370,7 @@ namespace PerformativeMail.Net.Tests
             // Drawn from east to west: the belts run west.
             LookAt(host, 9, Row);
             build.Update(Dt, true, false, placeHeld: true);
-            Assert.Equal(1, build.Ghost.Line!.Count);
+            Assert.Single(build.Ghost.Line!);
             LookAt(host, 5, Row);
             build.Update(Dt, false, false, placeHeld: true);
             Assert.Equal(5, build.Ghost.Line!.Count);
@@ -392,8 +391,8 @@ namespace PerformativeMail.Net.Tests
 
             // A wall drawn down a column stands along it; three Logs a wall, three walls.
             Assert.True(build.PressKey(recipes.FindIndex(r => r.Building.Id == "wall_wood")));
-            truth.Move.X = Centre(9);
-            truth.Move.Z = Centre(Row - 2) + 1f;
+            truth.Move.X = TileCentre(9);
+            truth.Move.Z = TileCentre(Row - 2) + 1f;
             session.Run(10);
             LookAt(host, 8, Row - 2);
             build.Update(Dt, true, false, placeHeld: true);
@@ -424,8 +423,8 @@ namespace PerformativeMail.Net.Tests
             session.Run(15);
             var sim = session.Sim;
             var truth = session.Truth(host);
-            truth.Move.X = Centre(10);
-            truth.Move.Z = Centre(5);
+            truth.Move.X = TileCentre(10);
+            truth.Move.Z = TileCentre(5);
             Assert.True(sim.Give(truth.Inventory, ItemStack.OfItem(session.Content.Item("plank"), 20)));
             Assert.True(sim.Give(truth.Inventory, ItemStack.OfItem(session.Content.Item("iron_ingot"), 20)));
             session.Run(15);
@@ -480,8 +479,8 @@ namespace PerformativeMail.Net.Tests
             Assert.NotEqual(0u, host.PressGo());
             session.Run(10);
             var truth = session.Truth(host);
-            truth.Move.X = Centre(8);
-            truth.Move.Z = Centre(Row) + 2f;
+            truth.Move.X = TileCentre(8);
+            truth.Move.Z = TileCentre(Row) + 2f;
             Assert.True(session.Sim.Give(truth.Inventory, ItemStack.OfItem(session.Content.Item("plank"), 4)));
             Assert.True(session.Sim.Give(truth.Inventory, ItemStack.OfItem(session.Content.Item("iron_ingot"), 4)));
             Assert.True(session.Sim.Give(truth.Inventory, ItemStack.OfItem(session.Content.Item("log"), 3)));
@@ -508,7 +507,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Same(world.Constructs.At(8, Row), build.Ghost.Target);
 
             // Aiming at the outer ground edge of the same belt tile also shows valid placement (never "Something stands there").
-            ViewRay.Aim(world.Local, Centre(8), 0f, Centre(Row) + 0.85f, out host.Input.YawRadians, out host.Input.PitchRadians);
+            ViewRay.Aim(world.Local, TileCentre(8), 0f, TileCentre(Row) + 0.85f, out host.Input.YawRadians, out host.Input.PitchRadians);
             build.Update(Dt, false, false);
             Assert.Equal((BuildAim.Place, 8, Row, OpResult.Ok), (build.Ghost.Aim, build.Ghost.Tx, build.Ghost.Tz, build.Ghost.State));
 
@@ -565,8 +564,8 @@ namespace PerformativeMail.Net.Tests
             sim.Give(hp.Inventory, ItemStack.OfItem(session.Content.Item("plank"), 20));
             sim.Give(hp.Inventory, ItemStack.OfItem(session.Content.Item("iron_ingot"), 20));
             var belt = session.Content.Recipes.Single(r => r.Building.Id == "belt_mk1");
-            hp.Move.X = Centre(10);
-            hp.Move.Z = Centre(5);
+            hp.Move.X = TileCentre(10);
+            hp.Move.Z = TileCentre(5);
             session.Run(6);
 
             // Build an S-curve with both right and left turns via normal client requests.
@@ -614,8 +613,8 @@ namespace PerformativeMail.Net.Tests
             sim.Give(hp.Inventory, ItemStack.OfItem(session.Content.Item("plank"), 30));
             sim.Give(hp.Inventory, ItemStack.OfItem(session.Content.Item("iron_ingot"), 30));
             var belt = session.Content.Recipes.Single(r => r.Building.Id == "belt_mk1");
-            hp.Move.X = Centre(10);
-            hp.Move.Z = Centre(5);
+            hp.Move.X = TileCentre(10);
+            hp.Move.Z = TileCentre(5);
             session.Run(6);
 
             // Build a dead-end belt with a corner: (8, 5) East -> (9, 5) South -> (9, 6) South -> (9, 7) South.

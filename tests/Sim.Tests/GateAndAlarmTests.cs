@@ -8,6 +8,7 @@ using PerformativeMail.Sim.Players;
 using PerformativeMail.Sim.Run;
 using PerformativeMail.Sim.World;
 using Xunit;
+using static PerformativeMail.Sim.Run.BuildRules;
 
 namespace PerformativeMail.Sim.Tests
 {
@@ -39,8 +40,6 @@ namespace PerformativeMail.Sim.Tests
             return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
         }
 
-        private static float Centre(int t) => BuildRules.TileCentre(t);
-
         /// <summary>A run of a shift in its Prep, Logs and Iron Ingots in the host's pockets.</summary>
         private (SimWorld World, Player Host) InPrep(int shift = 1, bool raids = false)
         {
@@ -59,9 +58,9 @@ namespace PerformativeMail.Sim.Tests
         {
             foreach (var (dx, dz) in new[] { (0f, 2.6f), (0f, -2.6f), (2.6f, 0f), (-2.6f, 0f) })
             {
-                int sx = (int)MathF.Floor((Centre(tx) + dx) / SimConstants.TileSize), sz = (int)MathF.Floor((Centre(tz) + dz) / SimConstants.TileSize);
+                int sx = (int)MathF.Floor((TileCentre(tx) + dx) / SimConstants.TileSize), sz = (int)MathF.Floor((TileCentre(tz) + dz) / SimConstants.TileSize);
                 if (world.Map.IsNavBlocked(sx, sz) || world.Constructs.At(sx, sz) != null) continue;
-                SimDriver.Teleport(p, Centre(tx) + dx, Centre(tz) + dz);
+                SimDriver.Teleport(p, TileCentre(tx) + dx, TileCentre(tz) + dz);
                 SimDriver.StepTicks(world, 15);
                 return def == null
                     ? Request(world, p, SimRequest.RemoveConstruct(0, tx, tz))
@@ -88,7 +87,7 @@ namespace PerformativeMail.Sim.Tests
                     if (BuildRules.CheckTile(map, world.Constructs, tx, tz) != OpResult.Ok) continue;
                     if (map.IsNavBlocked(tx, tz + 1) && map.IsNavBlocked(tx, tz - 1) && map.IsNavBlocked(tx + 1, tz) && map.IsNavBlocked(tx - 1, tz)) continue;
                     if (RaidRules.AlarmInRange(map, Alarm, tx, tz, 1) != inRange) continue;
-                    float dx = Centre(tx) - gx, dz = Centre(tz) - gz;
+                    float dx = TileCentre(tx) - gx, dz = TileCentre(tz) - gz;
                     tiles.Add((tx, tz, dx * dx + dz * dz));
                 }
             // Two apart, so one does not stand in the way of building the next.
@@ -156,27 +155,27 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(ConstructField.ArmEast | ConstructField.ArmWest, world.Constructs.Arms(gate));
 
             // A carrier walks straight through it, north to south.
-            SimDriver.Teleport(host, Centre(Tx), Centre(Tz) - 1.6f);
+            SimDriver.Teleport(host, TileCentre(Tx), TileCentre(Tz) - 1.6f);
             SimDriver.StepTicks(world, 2);
-            Assert.True(SimDriver.WalkTo(world, host, Centre(Tx), Centre(Tz) + 1.6f, maxTicks: 120));
-            float x = Centre(Tx), z = Centre(Tz) + 0.1f;
+            Assert.True(SimDriver.WalkTo(world, host, TileCentre(Tx), TileCentre(Tz) + 1.6f, maxTicks: 120));
+            float x = TileCentre(Tx), z = TileCentre(Tz) + 0.1f;
             PlayerMovement.ResolveCollisions(ref x, ref z, 0f, world.Map, 0.4f, world.Constructs, carrier: true);
-            Assert.Equal(Centre(Tz) + 0.1f, z);
+            Assert.Equal(TileCentre(Tz) + 0.1f, z);
 
             // A raider is pushed out of it, its tile paths keep off it, and up against it it strikes it.
-            x = Centre(Tx); z = Centre(Tz) + 0.1f;
+            x = TileCentre(Tx); z = TileCentre(Tz) + 0.1f;
             PlayerMovement.ResolveCollisions(ref x, ref z, 0f, world.Map, 0.4f, world.Constructs, carrier: false);
-            Assert.True(z > Centre(Tz) + 0.55f, $"a raider stands {z - Centre(Tz):0.00} m from the gate's line");
+            Assert.True(z > TileCentre(Tz) + 0.55f, $"a raider stands {z - TileCentre(Tz):0.00} m from the gate's line");
             Assert.True(world.Constructs.Blocks(Tx, Tz));
             Assert.False(world.Constructs.Blocks(Tx, Tz, carrier: true));
             // A carrier's tile path goes through it; a raider's goes round the line.
             var path = new System.Collections.Generic.List<(float X, float Z)>();
-            Assert.True(TilePathfinder.Find(world.Map, Centre(Tx), Centre(Tz) - 3f, Centre(Tx), Centre(Tz) + 3f, path, constructs: world.Constructs, carrier: true));
+            Assert.True(TilePathfinder.Find(world.Map, TileCentre(Tx), TileCentre(Tz) - 3f, TileCentre(Tx), TileCentre(Tz) + 3f, path, constructs: world.Constructs, carrier: true));
             Assert.Contains(path, w => (int)MathF.Floor(w.X / SimConstants.TileSize) == Tx && (int)MathF.Floor(w.Z / SimConstants.TileSize) == Tz);
-            Assert.True(TilePathfinder.Find(world.Map, Centre(Tx), Centre(Tz) - 3f, Centre(Tx), Centre(Tz) + 3f, path, constructs: world.Constructs));
+            Assert.True(TilePathfinder.Find(world.Map, TileCentre(Tx), TileCentre(Tz) - 3f, TileCentre(Tx), TileCentre(Tz) + 3f, path, constructs: world.Constructs));
             Assert.DoesNotContain(path, w => (int)MathF.Floor(w.Z / SimConstants.TileSize) == Tz && Math.Abs((int)MathF.Floor(w.X / SimConstants.TileSize) - Tx) <= 1);
-            Assert.Same(gate, world.Constructs.Ahead(Centre(Tx), Centre(Tz) + 0.45f, 0f, -1f, 0.3f));
-            Assert.Same(gate, world.Constructs.Between(Centre(Tx), Centre(Tz) - 1f, Centre(Tx), Centre(Tz) + 1f));
+            Assert.Same(gate, world.Constructs.Ahead(TileCentre(Tx), TileCentre(Tz) + 0.45f, 0f, -1f, 0.3f));
+            Assert.Same(gate, world.Constructs.Between(TileCentre(Tx), TileCentre(Tz) - 1f, TileCentre(Tx), TileCentre(Tz) + 1f));
             world.DamageConstruct(gate, 499);
             Assert.Equal(1, gate.Hp);
             world.DamageConstruct(gate, 10);

@@ -35,16 +35,6 @@ namespace PerformativeMail.Sim.Tests
 
         private static byte Mask(params string[] ids) => (byte)ids.Aggregate(0, (m, id) => m | 1 << Db.Stamp(id).Index);
 
-        private static void RunUntil(SimWorld world, Func<bool> done, int maxSeconds, Action? eachTick = null)
-        {
-            for (int i = 0; i < maxSeconds * Tps && !done(); i++)
-            {
-                world.Step();
-                eachTick?.Invoke();
-            }
-            Assert.True(done(), $"still in {world.Run.Phase} of shift {world.Run.Shift} after {maxSeconds} s");
-        }
-
         /// <summary>Plays the shift at hand to its quota and through its Payday.</summary>
         private void PlayShift(SimWorld world, Player carrier, Action eachTick)
         {
@@ -58,8 +48,8 @@ namespace PerformativeMail.Sim.Tests
             SimDriver.StepTicks(world, 15);
             var entry = carrier.Hotbar.Entries.Single(e => e.Stack.Kind == StackKind.Mail);
             Assert.Equal(OpResult.Ok, Request(world, carrier, SimRequest.Deliver(0, carrier.Hotbar.Id, entry.EntryId, home.Id)));
-            RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 400, eachTick);
-            RunUntil(world, () => world.Run.Phase != RunPhase.Payday, 30, eachTick);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 400, eachTick);
+            SimDriver.RunUntil(world, () => world.Run.Phase != RunPhase.Payday, 30, eachTick);
         }
 
         [Fact]

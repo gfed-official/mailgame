@@ -50,8 +50,6 @@ namespace PerformativeMail.Sim.Tests
         private OpResult Place(SimWorld world, Player p, BuildingDef def, int tx, int tz, int rotation) =>
             Request(world, p, SimRequest.PlaceConstruct(0, def.Index, tx, tz, rotation));
 
-        private static int MailIn(GridContainer c) => c.Entries.Where(e => e.Stack.Kind == StackKind.Mail).Sum(e => e.Stack.Mail.Count);
-
         [Fact]
         public void TheDepot_IsContent_FourTiles_OnTheChestsKey()
         {
@@ -86,7 +84,7 @@ namespace PerformativeMail.Sim.Tests
                 SimDriver.StepTicks(world, 10);
             }
             SimDriver.StepTicks(world, 5 * Tps);
-            Assert.Equal(6, MailIn(store));
+            Assert.Equal(6, SimDriver.MailIn(store));
             Assert.Equal(0, world.Belts.ItemCount);
 
             // Opened from beside it, its middle further than a chest's would be.
@@ -100,8 +98,8 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.Ok, Place(world, host, Db.Building("inserter"), 18, 21, 0));
             Assert.Equal(OpResult.Ok, Place(world, host, Belt, 19, 21, 0));
             SimDriver.StepTicks(world, 2 * Tps);
-            Assert.InRange(MailIn(store), 3, 4);
-            Assert.Equal(6, MailIn(store) + world.Belts.ItemCount);
+            Assert.InRange(SimDriver.MailIn(store), 3, 4);
+            Assert.Equal(6, SimDriver.MailIn(store) + world.Belts.ItemCount);
         }
 
         [Fact]
