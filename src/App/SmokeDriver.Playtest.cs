@@ -337,15 +337,16 @@ namespace PerformativeMail.App
 
                 case 6:
                     // What the raiders left is taken on foot: coins in the wallet line, cards over the hotbar, and any dropped perks.
-                    if (world.Loot.Count > 0) WalkToLoot(world);
-                    else if (world.PerkDrops.Count > 0)
-                    {
-                        foreach (var drop in world.PerkDrops.Values) { WalkHostTo(world, drop.X, drop.Z); break; }
-                    }
-                    if ((world.Loot.Count > 0 || world.PerkDrops.Count > 0) && _ptFrames <= LootFrames) break;
-                    if (world.Global.Wallet != server.Economy.Wallet && _ptFrames <= LootFrames + 30) break;
                     if (!_ptLootSeen)
                     {
+                        if (world.Loot.Count > 0) WalkToLoot(world);
+                        else if (world.PerkDrops.Count > 0)
+                        {
+                            foreach (var drop in world.PerkDrops.Values) { WalkHostTo(world, drop.X, drop.Z); break; }
+                        }
+                        else StopHost();
+                        if ((world.Loot.Count > 0 || world.PerkDrops.Count > 0) && _ptFrames <= LootFrames) break;
+                        if (world.Global.Wallet != server.Economy.Wallet && _ptFrames <= LootFrames + 30) break;
                         StopHost();
                         Check(server.Economy.Wallet > 0 && player.LootCoins == server.Economy.Wallet, $"the wallet holds {server.Economy.Wallet}, the host took {player.LootCoins} in loot");
                         Check(hud.WalletText == HudText.Wallet(world.Global), $"with the loot taken the HUD shows \"{hud.WalletText}\", expected \"{HudText.Wallet(world.Global)}\"");
