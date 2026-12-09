@@ -106,7 +106,7 @@ namespace PerformativeMail.Sim
         private int OutletTakes(OutletNode outlet, in MailItem mail)
         {
             var filter = outlet.Built.Filter(0, 0);
-            if (!filter.IsEmpty) return filter.Matches(mail) ? 1 : -1;
+            if (!filter.IsEmpty) return filter.Matches(Map, mail) ? 1 : -1;
             int front = FrontTile(outlet.Built);
             int dest = front >= 0 ? Belts.MailboxOn(front) : -1;
             if (dest >= 0) return Map.GetDestination(dest)?.Takes(mail.Address) == true ? 1 : -1;

@@ -37,6 +37,7 @@ namespace PerformativeMail.Sim.Net
         /// changes the protocol hash and makes old builds fail the connect check (doc 06 §2).
         /// </summary>
         private const string Schema =
+            "m5.8;Kinds:+pickBeltItem;" +
             "m5.7;Kinds:+restartRun;" +
             "m5.6;Draft removed,enemy perk drops;Phases:-draft;Kinds:-pick,-reroll;Ev:-draftOffer,+perkDropped,+perkDropGone,+perkPickupRefused;PerkDropped:u32 id,u8 perk,f32 x,f32 z,u8 kind,u8 mega,u32 despawn;PerkDropGone:u32 id;PerkPickupRefused:u32 id,u8 perk,u8 reason;PerkPicked:u32 player,u8 perk,u32 dropId;Welcome:-draftOffer,-rerolls,-draftPicks,+u16 perkDrops;" +
             "m5.5;PlaceLine:to is x1 | y1 << 16 (u16 each);m5.4;Kinds:+takeAllDistrict;m5.3;Welcome:+u8 hasBackpack,state backpack;BackpackChanged:u32 player,u8 equipped;m5.2;BeltMoved:none round a ring no other segment feeds (both ends wrap it);m5.1;Snapshot:player id a seat byte,enemy id a step byte;m4.10;MailForecast:u8 shift,u16 n,{u16 kind,u8 district,u16 count};m4.9;Driver:+u8 toPort,u16 portX,u16 portY;m4.8;tile x,y u16 in requests, events and the welcome's constructs (the Large Island is 260 wide);m4.7;Player:+u8 look with the kit;Summary:+u8 n,{u16 dest,u16 count};Global:+mode in the flags (practice 4, daily 8),u16 dailyDay,u16 events;" +
@@ -44,7 +45,7 @@ namespace PerformativeMail.Sim.Net
             "Inputs:u8 n,u16 ack,u16 enemyAck,u32 firstSeq,u16 view,{i8 mx,i8 mz,u16 yaw,u8 buttons,u8 held};" +
             "Buttons:sprint,jump,interact,attack,alt;" +
             "Request:u32 id,u8 kind,u32 container,u32 entry,u32 to,u16 x,u16 y,u8 rot,u16 count,u16 dest,u8 sort;" +
-            "Kinds:open,close,move,quick,sort,deliver,start,ready,continue,pause,pick,buy,sell,use,harvest,place,remove,mount,kit,world,reroll,placeLine,beltResync,pushBelt,configure,refuel,ping,operateTurret,rebuildRuin,setStamps,restartRun;" +
+            "Kinds:open,close,move,quick,sort,deliver,start,ready,continue,pause,pick,buy,sell,use,harvest,place,remove,mount,kit,world,reroll,placeLine,beltResync,pushBelt,configure,refuel,ping,operateTurret,rebuildRuin,setStamps,restartRun,pickBeltItem;" +
             "Welcome:u32 player,u32 tick,u32 seed,str map,u64 mapHash,u32 intake,u32 raidTick,u32 respawn,u32 protectedUntil,u8 chests,{u32 container},u8 bags,{u32 container,u32 owner,f32 x,f32 z,u32 despawn}," +
             "u16 loot,{u32 id,f32 x,f32 z,u8 kind,u8 mega,u16 coins,u8 n,{u16 item,u8 count}},global,u8 n,{u32 id,str name,u8 slot},state hotbar,state inventory," +
             "u16 perks,{u32 holder,u8 perk},u8 offer,{u8 perk},u8 rerolls,u8 picks,{u32 player,u8 card,u8 perk},u8 specials,{u8 shop},u8 owned,{u8 shop},u16 nodes,{u16 node,u8 hitsLeft}," +
@@ -79,7 +80,7 @@ namespace PerformativeMail.Sim.Net
             "Results:u8 outcome,u8 shifts,u8 firstShift,u8 lastShift,u8 quotaWaived,i32 earned,i32 score,i32 deliveries,i32 misdeliveries,i32 constructsLost,u8 n,{u32 id,u16 deliveries,u16 misdeliveries,i32 earned,i32 xp,u16 kills,u16 built,i32 damage};" +
             "Entry:u32 id,u8 x,u8 y,u8 w,u8 h,u8 rot,u8 kind,u16 def,(mail:u32 addr,u8 unit,u16 n,{u32 id,u16 value,u8 spawn,u8 deadline,u8 flags,[priority:u32 due]}|item:i32 count);ContainerState:u32 id,u16 def,u8 extraRows,u32 version,u32 hash,u16 n,{entry};Forecast:u8 shift,u16 n,{u16 street,u16 count};RunEvent:u8 event,u8 shift,u8 stage,u8 street,i32 amount;RunEventStages:fired,ended,paid,fizzled,coming";
 
-        /// <summary>The newest schema step ("m5.7"): the protocol version a person reads; the hash is what is checked.</summary>
+        /// <summary>The newest schema step ("m5.8"): the protocol version a person reads; the hash is what is checked.</summary>
         public static string Version => Schema.Substring(0, Schema.IndexOf(';'));
 
         /// <summary>32-bit hash of the message schema plus the content data hash.</summary>

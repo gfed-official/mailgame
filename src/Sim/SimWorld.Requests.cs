@@ -69,6 +69,7 @@ namespace PerformativeMail.Sim
                 case RequestKind.PlaceLine: return PlaceLineOp(player, r);
                 case RequestKind.BeltResync: return BeltResyncOp(player, r);
                 case RequestKind.PushBelt: return PushBeltOp(player, r);
+                case RequestKind.PickBeltItem: return PickBeltItemOp(player, r);
                 case RequestKind.ConfigureConstruct: return ConfigureOp(player, r);
                 case RequestKind.Mount: return MountOp(player, r);
                 case RequestKind.Refuel: return RefuelOp(player, r);

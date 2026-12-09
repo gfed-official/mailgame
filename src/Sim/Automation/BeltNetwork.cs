@@ -47,6 +47,7 @@ namespace PerformativeMail.Sim.Automation
         public const int Front = 0, Left = 1, Right = 2, Overflow = 3, Ports = 4;
 
         public Construct Built { get; }
+        private readonly WorldMap? _map;
         public readonly List<MailItem> Buffer = new List<MailItem>();
         /// <summary>The segment each port hands on to (front, left, right, overflow); null with no belt there.</summary>
         public readonly BeltSegment?[] Outs = new BeltSegment?[Ports];
@@ -55,7 +56,7 @@ namespace PerformativeMail.Sim.Automation
         /// <summary>This run: pieces it sent out by a filter, and to the overflow.</summary>
         public int Sorted, Overflowed;
 
-        public SorterNode(Construct built) { Built = built; }
+        public SorterNode(Construct built, WorldMap? map = null) { Built = built; _map = map; }
 
         /// <summary>
         /// The port a piece goes out by: the first filtered output with a belt whose filters catch
@@ -68,7 +69,10 @@ namespace PerformativeMail.Sim.Automation
             {
                 if (Outs[o] == null) continue;
                 for (int k = 0; k < def.FilterSlots; k++)
-                    if (Built.Filter(o, k).Matches(mail)) return o;
+                {
+                    var filter = Built.Filter(o, k);
+                    if (_map != null ? filter.Matches(_map, mail) : filter.Matches(mail)) return o;
+                }
             }
             return Outs[Overflow] != null ? Overflow : -1;
         }
@@ -708,7 +712,7 @@ namespace PerformativeMail.Sim.Automation
             foreach (var c in _field.All)
             {
                 if (c.Def.Behaviour != BuildingBehaviour.Sorter) continue;
-                var node = SorterOf(c) ?? new SorterNode(c);
+                var node = SorterOf(c) ?? new SorterNode(c, _map);
                 Array.Clear(node.Outs, 0, node.Outs.Length);
                 sorters.Add(node);
                 for (int port = 0; port < SorterNode.Ports; port++)
@@ -1211,6 +1215,71 @@ namespace PerformativeMail.Sim.Automation
         {
             s.Items.RemoveAt(0);
             ItemCount--;
+        }
+
+        /// <summary>Takes the item at <paramref name="index"/> off a segment (a carrier picking mail off a belt).</summary>
+        public void TakeAt(BeltSegment s, int index)
+        {
+            s.Items.RemoveAt(index);
+            ItemCount--;
+        }
+
+        /// <summary>
+        /// Finds the piece of mail to pick off belt tile <paramref name="tileIndex"/> of <paramref name="seg"/>:
+        /// prefers items whose visual centre lies on that tile, falling back to items whose body overlaps it;
+        /// picks the front-most piece (highest cross-section progress), breaking near-ties by world distance
+        /// to (<paramref name="nearX"/>, <paramref name="nearZ"/>) and then lowest mail id.
+        /// </summary>
+        public bool FindItemOnTile(BeltSegment seg, int tileIndex, float nearX, float nearZ, out int itemIndex)
+        {
+            itemIndex = -1;
+            if (tileIndex < 0 || tileIndex >= seg.Tiles.Count || seg.Items.Count == 0) return false;
+            if (FindOnTilePass(seg, tileIndex, nearX, nearZ, byCenter: true, out itemIndex)) return true;
+            return FindOnTilePass(seg, tileIndex, nearX, nearZ, byCenter: false, out itemIndex);
+        }
+
+        private bool FindOnTilePass(BeltSegment seg, int tileIndex, float nearX, float nearZ, bool byCenter, out int bestIndex)
+        {
+            bestIndex = -1;
+            float bestProg = float.MinValue;
+            float bestDistSq = float.MaxValue;
+            uint bestId = uint.MaxValue;
+            for (int i = 0; i < seg.Items.Count; i++)
+            {
+                var it = seg.Items[i];
+                float center = MathF.Max(0f, it.Pos - it.Length * 0.5f);
+                if (byCenter)
+                {
+                    seg.Locate(center, it.Lane, out int midTile, out _);
+                    if (midTile != tileIndex) continue;
+                }
+                else
+                {
+                    float start = seg.TileStart(it.Lane, tileIndex);
+                    float end = start + seg.TileLength(it.Lane, tileIndex);
+                    float rear = it.Pos - it.Length;
+                    if (it.Pos <= start + 1e-3f || rear >= end - 1e-3f) continue;
+                }
+                float prog = seg.TileProgress(it.Pos, it.Lane);
+                PointAt(seg, center, it.Lane, out float ix, out float iz, out _);
+                float dx = ix - nearX, dz = iz - nearZ;
+                float distSq = dx * dx + dz * dz;
+                bool better;
+                if (bestIndex < 0) better = true;
+                else if (prog > bestProg + 0.05f) better = true;
+                else if (bestProg > prog + 0.05f) better = false;
+                else if (distSq < bestDistSq - 1e-4f) better = true;
+                else if (bestDistSq < distSq - 1e-4f) better = false;
+                else better = it.Mail.Id < bestId;
+                if (better)
+                {
+                    bestIndex = i;
+                    bestProg = prog;
+                    bestDistSq = distSq;
+                    bestId = it.Mail.Id;
+                }
+            }
+            return bestIndex >= 0;
         }
 
         /// <summary>A splitter: whether one of its outputs with a belt has a filter that catches the piece.</summary>

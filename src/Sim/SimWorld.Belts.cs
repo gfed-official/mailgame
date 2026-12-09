@@ -127,6 +127,63 @@ namespace PerformativeMail.Sim
             return OpResult.Ok;
         }
 
+        /// <summary>
+        /// A carrier takes a piece of mail off a belt tile into their pockets (doc 04 §2.1): picks the
+        /// front-most piece on that tile (breaking ties by distance to the carrier), including a
+        /// wrong-address piece jammed at a mailbox, so the line behind it flows again.
+        /// </summary>
+        private OpResult PickBeltItemOp(Player player, in SimRequest r)
+        {
+            if (player.Dead) return OpResult.Dead;
+            if (player.Away) return OpResult.NotAllowed;
+            if (!BuildRules.IsOpen(Run.Phase)) return OpResult.WrongPhase;
+            if (!Map.InBounds(r.X, r.Y) || !BeltNetwork.IsBelt(Constructs.At(r.X, r.Y))) return OpResult.BadRequest;
+            if (!player.WasWithin(BuildRules.TileCentre(r.X), BuildRules.TileCentre(r.Y), _serverInteractRange, _rewindTicks)) return OpResult.OutOfRange;
+            CompileBelts();
+            var seg = Belts.SegmentAt(r.X, r.Y);
+            if (seg == null) return OpResult.BadRequest;
+            int tileIndex = Belts.IndexInSegment(r.X, r.Y);
+            if (tileIndex < 0 || !Belts.FindItemOnTile(seg, tileIndex, player.Move.X, player.Move.Z, out int itemIndex)) return OpResult.NotMail;
+
+            var mail = seg.Items[itemIndex].Mail;
+            var stack = ItemStack.OfMail(mail);
+            var shape = StackShape.Of(Content, stack);
+            if (!InventoryOps.Accepts(player.Hotbar, shape) && !InventoryOps.Accepts(player.Inventory, shape)
+                && !(player.HasBackpack && InventoryOps.Accepts(player.Backpack, shape)))
+                return OpResult.NotAllowed;
+
+            var target = PickPocketFor(player, stack, shape);
+            if (target == null) return OpResult.DoesNotFit;
+            InventoryOps.AutoPlace(Content, target, stack, _entryIds);
+            Belts.TakeAt(seg, itemIndex);
+            CommitContainer(target.Id);
+            Events.Add(new BeltItemRemovedEvent { MailId = mail.Id });
+            return OpResult.Ok;
+        }
+
+        private GridContainer? PickPocketFor(Player player, ItemStack stack, in StackShape shape)
+        {
+            if (shape.MaxStack > 1)
+            {
+                if (CanMergeInto(player.Hotbar, stack, shape)) return player.Hotbar;
+                if (CanMergeInto(player.Inventory, stack, shape)) return player.Inventory;
+                if (player.ActiveBackpack is { } bp && CanMergeInto(bp, stack, shape)) return bp;
+            }
+            if (InventoryOps.HasRoomFor(Content, player.Hotbar, stack)) return player.Hotbar;
+            if (InventoryOps.HasRoomFor(Content, player.Inventory, stack)) return player.Inventory;
+            if (player.ActiveBackpack is { } backpack && InventoryOps.HasRoomFor(Content, backpack, stack)) return backpack;
+            return null;
+        }
+
+        private static bool CanMergeInto(GridContainer c, ItemStack stack, in StackShape shape)
+        {
+            if (!InventoryOps.Accepts(c, shape)) return false;
+            int max = c.MaxStackOf(shape);
+            foreach (var e in c.Entries)
+                if (e.Stack.CanStackWith(stack) && e.Stack.Count < max) return true;
+            return false;
+        }
+
         /// <summary>Puts a piece of mail on a segment's head and tells the clients; false without room (the outfeed; tests).</summary>
         public bool PutOnBelt(BeltSegment s, in MailItem mail)
         {
