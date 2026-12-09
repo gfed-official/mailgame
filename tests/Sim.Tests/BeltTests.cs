@@ -580,7 +580,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Empty(world.Events.OfType<ConstructPlacedEvent>());
             Assert.Equal(50, world.Constructs.At(7, Row)!.Hp);
 
-            // Real blockers stay blocked: wall, splitter, elevated belt, street tile, mailbox tile.
+            // Real blockers stay blocked: wall, splitter, elevated belt, across-street tile, mailbox tile.
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("log"), 3)));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("plank"), 10)));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("iron_ingot"), 10)));
@@ -591,7 +591,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.Blocked, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 8, Row, 1)));
             Assert.Equal(OpResult.Blocked, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 9, Row, 1)));
             Assert.Equal(OpResult.Blocked, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 10, Row, 1)));
-            Assert.Equal(OpResult.OnStreet, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 7, Row + 1, 0)));
+            Assert.Equal(OpResult.AcrossStreet, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 7, Row + 1, 1)));
             Assert.Equal(OpResult.Blocked, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, MailboxTx, Row, 0)));
         }
 

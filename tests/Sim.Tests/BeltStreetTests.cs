@@ -1,0 +1,604 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using PerformativeMail.Sim.Automation;
+using PerformativeMail.Sim.Content;
+using PerformativeMail.Sim.Core;
+using PerformativeMail.Sim.Inventory;
+using PerformativeMail.Sim.Mail;
+using PerformativeMail.Sim.Players;
+using PerformativeMail.Sim.Run;
+using PerformativeMail.Sim.World;
+using Xunit;
+using static PerformativeMail.Sim.Run.BuildRules;
+
+namespace PerformativeMail.Sim.Tests
+{
+    /// <summary>
+    /// Ground conveyor belts along streets: axis classification across real and edge-case maps,
+    /// along-street placement (both axes, all ground belt tiers), across-street and junction/corner
+    /// refusal with <see cref="OpResult.AcrossStreet"/>, in-place re-orient/replace enforcement,
+    /// drag lines, preserved elevated/underground/non-belt behaviour, no walker carry on street belts,
+    /// and mail flow + mailbox delivery.
+    /// </summary>
+    public class BeltStreetTests
+    {
+        private const int Tps = 30;
+        private const int East = 0, South = 1, West = 2, North = 3;
+
+        private uint _nextMail = 998000;
+
+        private static ContentDb Db => TestContent.Db;
+        private static BuildingDef BeltMk1 => Db.Building("belt_mk1");
+        private static BuildingDef BeltMk2 => Db.Building("belt_mk2");
+        private static BuildingDef Elevated => Db.Building("belt_mk1_elevated");
+        private static BuildingDef Ramp => Db.Building("belt_mk1_ramp");
+        private static BuildingDef PipeUnder => Db.Building("pipe_underground");
+        private static BuildingDef Pipe => Db.Building("pipe");
+        private static BuildingDef Wall => Db.Building("wall_wood");
+        private static BuildingDef Splitter => Db.Building("splitter");
+        private static BuildingDef Merger => Db.Building("merger");
+        private static BuildingDef Sorter => Db.Building("address_sorter_mk1");
+        private static BuildingDef Inserter => Db.Building("inserter");
+
+        private static (SimWorld World, Player Host) InPrep(string mapId = "test_street", uint seed = 7, bool unlockAll = false)
+        {
+            var world = new SimWorld(Db, new SimSettings { MapId = mapId, Seed = seed, Raids = false });
+            var host = world.AddPlayer("host")!;
+            if (unlockAll && !world.Unlimited)
+            {
+                world.SetPlaytest(host, PlaytestFlags.AllUnlocks, startShift: 5, startWallet: 50000);
+            }
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(RunPhase.Prep, world.Run.Phase);
+            if (unlockAll && !world.Unlimited)
+            {
+                SimDriver.Teleport(host, world.Map.PostOffice.ShopX + 1.5f, world.Map.PostOffice.ShopZ);
+                SimDriver.StepTicks(world, 2);
+                foreach (var bp in new[] { "bp_fast_belts", "bp_pipes", "bp_sorting" })
+                {
+                    var item = Db.ShopItem(bp);
+                    if (world.Economy.Wallet < item.Price) world.Economy.AddLoot(item.Price);
+                    Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Buy(0, item.Index)));
+                }
+            }
+            Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("plank"), 60)));
+            Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("iron_ingot"), 60)));
+            Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("log"), 30)));
+            Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("stone"), 30)));
+            return (world, host);
+        }
+
+        private static OpResult Put(SimWorld world, Player host, BuildingDef def, int tx, int tz, int rotation)
+        {
+            SimDriver.Teleport(host, TileCentre(tx), TileCentre(tz));
+            SimDriver.StepTicks(world, 2);
+            return SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, def.Index, tx, tz, rotation));
+        }
+
+        private static OpResult PutBeside(SimWorld world, Player host, BuildingDef def, int tx, int tz, int rotation)
+        {
+            SimDriver.Teleport(host, TileCentre(tx) + 2.2f, TileCentre(tz) + 2.2f);
+            SimDriver.StepTicks(world, 2);
+            return SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, def.Index, tx, tz, rotation));
+        }
+
+        private static WorldMap SyntheticMap(int cols, int rows, TileType[] tiles, DestinationDef[]? destinations = null) =>
+            new WorldMap
+            {
+                Id = "synthetic",
+                Name = "Synthetic",
+                Cols = cols,
+                Rows = rows,
+                Tiles = tiles,
+                TileDistrict = new byte[cols * rows],
+                Destinations = destinations ?? Array.Empty<DestinationDef>(),
+            };
+
+        private static void FillRect(TileType[] tiles, int cols, int x0, int z0, int w, int h, TileType type)
+        {
+            for (int z = z0; z < z0 + h; z++)
+                for (int x = x0; x < x0 + w; x++)
+                    tiles[z * cols + x] = type;
+        }
+
+        private static void Stand(SimWorld world, Player p, int ticks)
+        {
+            for (int i = 0; i < ticks; i++)
+            {
+                world.QueueInput(p.Id, new PlayerInput { Seq = p.LastQueuedSeq + 1, Yaw = p.Move.Yaw });
+                world.Step();
+            }
+        }
+
+        // --- 1. Axis classification across real generated maps and edge cases --------------------
+
+        [Fact]
+        public void StreetAxis_ClassifiesEveryTile_OnTestStreet_DebugWorld_SmallIsland_LargeIsland_AndDailySeed()
+        {
+            var maps = new List<(string Label, WorldMap Map)>
+            {
+                ("test_street", Db.Map("test_street")),
+                ("debug_world", Db.Map("debug_world")),
+            };
+            foreach (uint seed in new uint[] { 1, 2, 7, 13, 42 })
+                maps.Add(($"small#{seed}", WorldGenerator.Generate(Db, seed)));
+            // Include multiple Large Island seeds spanning both through-inlets and road-round-inlet bends.
+            bool sawInletRoad = false, sawThroughInlet = false;
+            for (uint seed = 1; seed <= 12; seed++)
+            {
+                var large = LargeIslandGenerator.Generate(Db, seed);
+                maps.Add(($"large#{seed}", large));
+                if (large.FerryLanes.Count == 0) sawInletRoad = true;
+                else sawThroughInlet = true;
+            }
+            Assert.True(sawInletRoad, "expected at least one Large Island seed with a road around the inlet head");
+            Assert.True(sawThroughInlet, "expected at least one Large Island seed with a through-inlet");
+
+            // Daily Seed (UTC day hash on Small Island).
+            uint dailySeed = RunModes.DailySeed(RunModes.Day(new DateTime(2026, 12, 8, 0, 0, 0, DateTimeKind.Utc)));
+            maps.Add(($"daily#{dailySeed}", WorldGenerator.Generate(Db, dailySeed)));
+
+            foreach (var (label, map) in maps)
+            {
+                int ewCount = 0, nsCount = 0, juncCount = 0;
+                for (int z = 0; z < map.Rows; z++)
+                {
+                    for (int x = 0; x < map.Cols; x++)
+                    {
+                        var tile = map.GetTile(x, z);
+                        var axis = map.StreetAxis(x, z);
+                        if (tile != TileType.Street)
+                        {
+                            Assert.Equal(StreetAxisKind.None, axis);
+                            continue;
+                        }
+                        Assert.NotEqual(StreetAxisKind.None, axis);
+                        if (axis == StreetAxisKind.EastWest) ewCount++;
+                        else if (axis == StreetAxisKind.NorthSouth) nsCount++;
+                        else juncCount++;
+                    }
+                }
+                Assert.True(ewCount > 0, $"{label}: expected east-west street tiles");
+
+                // Out of bounds is always None.
+                Assert.Equal(StreetAxisKind.None, map.StreetAxis(-1, 0));
+                Assert.Equal(StreetAxisKind.None, map.StreetAxis(map.Cols, 0));
+                Assert.Equal(StreetAxisKind.None, map.StreetAxis(0, -1));
+                Assert.Equal(StreetAxisKind.None, map.StreetAxis(0, map.Rows));
+
+                // Every street rect's straight interior tiles must classify as that rect's axis,
+                // and every overlap of an EW street rect with an NS street rect (crossings and bends) must be Junction.
+                var ewRects = map.Streets.Where(s => s.Rect.W > WorldMap.StreetWidth && s.Rect.H <= WorldMap.StreetWidth).ToList();
+                var nsRects = map.Streets.Where(s => s.Rect.H > WorldMap.StreetWidth && s.Rect.W <= WorldMap.StreetWidth).ToList();
+
+                foreach (var ew in ewRects)
+                {
+                    foreach (var ns in nsRects)
+                    {
+                        // Overlap or abutment (e.g. debug_world's T-junctions/L-corners where an NS rect abuts an EW rect).
+                        int ox0 = Math.Max(ew.Rect.X, ns.Rect.X), ox1 = Math.Min(ew.Rect.X + ew.Rect.W, ns.Rect.X + ns.Rect.W);
+                        int oz0 = Math.Max(ew.Rect.Y, ns.Rect.Y), oz1 = Math.Min(ew.Rect.Y + ew.Rect.H, ns.Rect.Y + ns.Rect.H);
+                        bool touchesVertically = ox0 < ox1 && (ns.Rect.Y == ew.Rect.Y + ew.Rect.H || ns.Rect.Y + ns.Rect.H == ew.Rect.Y);
+                        if (ox0 < ox1 && oz0 < oz1)
+                        {
+                            for (int z = oz0; z < oz1; z++)
+                                for (int x = ox0; x < ox1; x++)
+                                    Assert.Equal(StreetAxisKind.Junction, map.StreetAxis(x, z));
+                        }
+                        else if (touchesVertically)
+                        {
+                            for (int z = ew.Rect.Y; z < ew.Rect.Y + ew.Rect.H; z++)
+                                for (int x = ox0; x < ox1; x++)
+                                    Assert.Equal(StreetAxisKind.Junction, map.StreetAxis(x, z));
+                        }
+                    }
+                }
+
+                // Check a known straight interior tile on every long EW and NS street (far from perpendicular streets).
+                foreach (var ew in ewRects)
+                {
+                    bool foundStraight = false;
+                    for (int x = ew.Rect.X; x < ew.Rect.X + ew.Rect.W; x++)
+                    {
+                        int z = ew.Rect.Y;
+                        if (map.GetTile(x, z - 1) != TileType.Street && map.GetTile(x, z + ew.Rect.H) != TileType.Street)
+                        {
+                            Assert.Equal(StreetAxisKind.EastWest, map.StreetAxis(x, z));
+                            Assert.Equal(StreetAxisKind.EastWest, map.StreetAxis(x, z + ew.Rect.H - 1));
+                            foundStraight = true;
+                        }
+                    }
+                    Assert.True(foundStraight, $"{label}: EW street '{ew.Name}' had no straight tile");
+                }
+                foreach (var ns in nsRects)
+                {
+                    bool foundStraight = false;
+                    for (int z = ns.Rect.Y; z < ns.Rect.Y + ns.Rect.H; z++)
+                    {
+                        int x = ns.Rect.X;
+                        if (map.GetTile(x - 1, z) != TileType.Street && map.GetTile(x + ns.Rect.W, z) != TileType.Street)
+                        {
+                            Assert.Equal(StreetAxisKind.NorthSouth, map.StreetAxis(x, z));
+                            Assert.Equal(StreetAxisKind.NorthSouth, map.StreetAxis(x + ns.Rect.W - 1, z));
+                            foundStraight = true;
+                        }
+                    }
+                    Assert.True(foundStraight, $"{label}: NS street '{ns.Name}' had no straight tile");
+                }
+
+                if (label != "test_street")
+                {
+                    Assert.True(nsCount > 0, $"{label}: expected north-south street tiles");
+                    Assert.True(juncCount > 0, $"{label}: expected junction/corner street tiles");
+                }
+                else
+                {
+                    // Test street has only Larch Lane (straight east-west from x=0 to x=45, touching both grid edges).
+                    Assert.Equal(0, nsCount);
+                    Assert.Equal(0, juncCount);
+                    Assert.Equal(StreetAxisKind.EastWest, map.StreetAxis(0, 13));
+                    Assert.Equal(StreetAxisKind.EastWest, map.StreetAxis(map.Cols - 1, 14));
+                }
+            }
+
+            // Explicitly verify debug_world's L-corners (Cobble Hill x Ropewalk/Fern Hollow) and T-junctions (Beacon x Anvil/Quayside).
+            var dbg = Db.Map("debug_world");
+            Assert.Equal(StreetAxisKind.Junction, dbg.StreetAxis(20, 4));
+            Assert.Equal(StreetAxisKind.Junction, dbg.StreetAxis(21, 5));
+            Assert.Equal(StreetAxisKind.Junction, dbg.StreetAxis(46, 4));
+            Assert.Equal(StreetAxisKind.Junction, dbg.StreetAxis(47, 5));
+            Assert.Equal(StreetAxisKind.Junction, dbg.StreetAxis(28, 18));
+            Assert.Equal(StreetAxisKind.Junction, dbg.StreetAxis(29, 19));
+            Assert.Equal(StreetAxisKind.EastWest, dbg.StreetAxis(27, 18));
+            Assert.Equal(StreetAxisKind.NorthSouth, dbg.StreetAxis(28, 20));
+            Assert.Equal(StreetAxisKind.EastWest, dbg.StreetAxis(22, 4));
+            Assert.Equal(StreetAxisKind.NorthSouth, dbg.StreetAxis(20, 6));
+        }
+
+        [Fact]
+        public void StreetAxis_HandlesGridEdges_DeadEnds_AndAmbiguousShapesSafely()
+        {
+            const int cols = 20, rows = 20;
+            var tiles = new TileType[cols * rows];
+            // 1. Straight EW road running right along the north grid edge (z = 0..1, x = 0..8) with dead-end at x = 8.
+            FillRect(tiles, cols, 0, 0, 9, 2, TileType.Street);
+            // 2. Straight NS road running right along the west grid edge (x = 0..1, z = 6..15), clipped to 1-wide at bottom? No, full 2-wide to edge.
+            FillRect(tiles, cols, 0, 6, 2, 10, TileType.Street);
+            // 3. L-corner right at the south-east grid edge: EW (12..19, 18..19) meeting NS (18..19, 12..19).
+            FillRect(tiles, cols, 12, 18, 8, 2, TileType.Street);
+            FillRect(tiles, cols, 18, 12, 2, 8, TileType.Street);
+            // 4. Isolated ambiguous 2x2 street square (10..11, 8..9) and 1x1 tile (15, 5): neither axis > 2 -> Junction (refused).
+            FillRect(tiles, cols, 10, 8, 2, 2, TileType.Street);
+            tiles[5 * cols + 15] = TileType.Street;
+            // 5. 1-tile-wide street along the north grid edge (x = 12..17, z = 0).
+            FillRect(tiles, cols, 12, 0, 6, 1, TileType.Street);
+
+            var map = SyntheticMap(cols, rows, tiles);
+            // Edge-hugging EW road including both grid-edge and dead-end tiles.
+            Assert.Equal(StreetAxisKind.EastWest, map.StreetAxis(0, 0));
+            Assert.Equal(StreetAxisKind.EastWest, map.StreetAxis(4, 1));
+            Assert.Equal(StreetAxisKind.EastWest, map.StreetAxis(8, 0));
+            // Edge-hugging NS road.
+            Assert.Equal(StreetAxisKind.NorthSouth, map.StreetAxis(0, 6));
+            Assert.Equal(StreetAxisKind.NorthSouth, map.StreetAxis(1, 15));
+            // Edge L-corner: 2x2 corner is Junction, legs are their straight axes.
+            Assert.Equal(StreetAxisKind.Junction, map.StreetAxis(18, 18));
+            Assert.Equal(StreetAxisKind.Junction, map.StreetAxis(19, 19));
+            Assert.Equal(StreetAxisKind.EastWest, map.StreetAxis(17, 19));
+            Assert.Equal(StreetAxisKind.NorthSouth, map.StreetAxis(19, 17));
+            // Ambiguous 2x2 and 1x1 shapes default safely to Junction.
+            Assert.Equal(StreetAxisKind.Junction, map.StreetAxis(10, 8));
+            Assert.Equal(StreetAxisKind.Junction, map.StreetAxis(11, 9));
+            Assert.Equal(StreetAxisKind.Junction, map.StreetAxis(15, 5));
+            // 1-wide edge road along z=0.
+            Assert.Equal(StreetAxisKind.EastWest, map.StreetAxis(12, 0));
+            Assert.Equal(StreetAxisKind.EastWest, map.StreetAxis(17, 0));
+        }
+
+        // --- 2. Placement, re-orient, replace, drag, and non-belt rules --------------------------
+
+        [Fact]
+        public void GroundBelts_PlaceAlongBothStreetAxes_AllTiers_RefuseAcrossAndJunctions()
+        {
+            // Content flag check: only 1x1 flat ground belts carry StreetAlong.
+            var streetAlongDefs = Db.Buildings.Where(b => b.StreetAlong).Select(b => b.Id).OrderBy(x => x).ToArray();
+            Assert.Equal(new[] { "belt_mk1", "belt_mk2" }, streetAlongDefs);
+
+            // Use debug_world (has straight EW Beacon Road, straight NS Anvil Close, T-junction (28,18), L-corner (20,4)).
+            var (world, host) = InPrep(mapId: "debug_world", unlockAll: true);
+            const int ewX = 10, ewZ = 18;   // straight East-West Beacon Road
+            const int nsX = 28, nsZ = 24;   // straight North-South Anvil Close
+            const int tJuncX = 28, tJuncZ = 18;
+            const int cornerX = 20, cornerZ = 4;
+
+            Assert.Equal(StreetAxisKind.EastWest, world.Map.StreetAxis(ewX, ewZ));
+            Assert.Equal(StreetAxisKind.NorthSouth, world.Map.StreetAxis(nsX, nsZ));
+            Assert.Equal(StreetAxisKind.Junction, world.Map.StreetAxis(tJuncX, tJuncZ));
+            Assert.Equal(StreetAxisKind.Junction, world.Map.StreetAxis(cornerX, cornerZ));
+
+            foreach (var def in new[] { BeltMk1, BeltMk2 })
+            {
+                // East-West street: East & West OK, North & South AcrossStreet.
+                Assert.Equal(OpResult.AcrossStreet, Put(world, host, def, ewX, ewZ, South));
+                Assert.Equal(OpResult.AcrossStreet, Put(world, host, def, ewX, ewZ, North));
+                Assert.Equal(OpResult.Ok, Put(world, host, def, ewX, ewZ, East));
+                Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.RemoveConstruct(0, ewX, ewZ)));
+                Assert.Equal(OpResult.Ok, Put(world, host, def, ewX, ewZ, West));
+                Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.RemoveConstruct(0, ewX, ewZ)));
+
+                // North-South street: South & North OK, East & West AcrossStreet.
+                Assert.Equal(OpResult.AcrossStreet, Put(world, host, def, nsX, nsZ, East));
+                Assert.Equal(OpResult.AcrossStreet, Put(world, host, def, nsX, nsZ, West));
+                Assert.Equal(OpResult.Ok, Put(world, host, def, nsX, nsZ, South));
+                Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.RemoveConstruct(0, nsX, nsZ)));
+                Assert.Equal(OpResult.Ok, Put(world, host, def, nsX, nsZ, North));
+                Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.RemoveConstruct(0, nsX, nsZ)));
+
+                // T-junction and L-corner: refused in every direction with AcrossStreet.
+                for (int rot = 0; rot < 4; rot++)
+                {
+                    Assert.Equal(OpResult.AcrossStreet, Put(world, host, def, tJuncX, tJuncZ, rot));
+                    Assert.Equal(OpResult.AcrossStreet, Put(world, host, def, cornerX, cornerZ, rot));
+                }
+            }
+        }
+
+        [Fact]
+        public void ReplacingOrReorienting_AStreetBelt_AllowsAlong_AndRefusesAcross()
+        {
+            var (world, host) = InPrep(mapId: "test_street", unlockAll: true);
+            const int tx = 14, tz = 13; // Larch Lane, East-West
+
+            Assert.Equal(OpResult.Ok, Put(world, host, BeltMk1, tx, tz, East));
+            world.DamageConstruct(world.Constructs.At(tx, tz)!, 30);
+            Assert.Equal(50, world.Constructs.At(tx, tz)!.Hp);
+
+            // Re-orienting across the street (South or North) is refused and leaves the belt untouched.
+            Assert.Equal(OpResult.AcrossStreet, Put(world, host, BeltMk1, tx, tz, South));
+            Assert.Equal(OpResult.AcrossStreet, Put(world, host, BeltMk1, tx, tz, North));
+            Assert.Equal(OpResult.AcrossStreet, Put(world, host, BeltMk2, tx, tz, South));
+            Assert.Equal((BeltMk1, (byte)East, 50), (world.Constructs.At(tx, tz)!.Def, world.Constructs.At(tx, tz)!.Rotation, world.Constructs.At(tx, tz)!.Hp));
+
+            // Re-orienting along the street (East -> West) succeeds free and keeps HP.
+            Assert.Equal(OpResult.Ok, Put(world, host, BeltMk1, tx, tz, West));
+            Assert.Equal((BeltMk1, (byte)West, 50), (world.Constructs.At(tx, tz)!.Def, world.Constructs.At(tx, tz)!.Rotation, world.Constructs.At(tx, tz)!.Hp));
+
+            // Upgrading to Fast Belt along the street succeeds.
+            Assert.Equal(OpResult.Ok, Put(world, host, BeltMk2, tx, tz, East));
+            Assert.Equal((BeltMk2, (byte)East), (world.Constructs.At(tx, tz)!.Def, world.Constructs.At(tx, tz)!.Rotation));
+        }
+
+        [Fact]
+        public void PlaceLine_AlongStreetSucceeds_AcrossFails_AndSkipsJunctions()
+        {
+            var (world, host) = InPrep(mapId: "debug_world", unlockAll: true);
+
+            // Drag along East-West Beacon Road (10..13, 18), rotation East: all 4 build.
+            SimDriver.Teleport(host, TileCentre(12), TileCentre(18));
+            SimDriver.StepTicks(world, 2);
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceLine(0, BeltMk1.Index, 10, 18, 13, 18, East)));
+            for (int x = 10; x <= 13; x++)
+                Assert.Equal((BeltMk1, (byte)East), (world.Constructs.At(x, 18)!.Def, world.Constructs.At(x, 18)!.Rotation));
+
+            // Drag across East-West Beacon Road (15, 18) -> (15, 19), rotation South: 0 build, returns AcrossStreet.
+            SimDriver.Teleport(host, TileCentre(15), TileCentre(18));
+            SimDriver.StepTicks(world, 2);
+            Assert.Equal(OpResult.AcrossStreet, SimDriver.Request(world, host, SimRequest.PlaceLine(0, BeltMk1.Index, 15, 18, 15, 19, South)));
+            Assert.Null(world.Constructs.At(15, 18));
+            Assert.Null(world.Constructs.At(15, 19));
+
+            // Drag east across the Anvil Close T-junction (27..30, 18): straight tiles 27 & 30 build, junction 28..29 stay empty.
+            SimDriver.Teleport(host, TileCentre(28), TileCentre(18));
+            SimDriver.StepTicks(world, 2);
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceLine(0, BeltMk1.Index, 27, 18, 30, 18, East)));
+            Assert.NotNull(world.Constructs.At(27, 18));
+            Assert.Null(world.Constructs.At(28, 18));
+            Assert.Null(world.Constructs.At(29, 18));
+            Assert.NotNull(world.Constructs.At(30, 18));
+        }
+
+        [Fact]
+        public void ElevatedBeltAndBuriedPipe_StillPlaceAnywhereOnStreet_AndNonBeltsKeepOnStreet()
+        {
+            var (world, host) = InPrep(mapId: "debug_world", unlockAll: true);
+            const int ewX = 12, ewZ = 18;
+            const int juncX = 28, juncZ = 18;
+
+            // Elevated belt and buried pipe place across straight streets and on junctions in any direction.
+            foreach (var def in new[] { Elevated, PipeUnder })
+            {
+                Assert.Equal(OpResult.Ok, Put(world, host, def, ewX, ewZ, South));
+                Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.RemoveConstruct(0, ewX, ewZ)));
+                Assert.Equal(OpResult.Ok, Put(world, host, def, juncX, juncZ, East));
+                Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.RemoveConstruct(0, juncX, juncZ)));
+            }
+
+            // Walls, splitters, mergers, sorters, inserters, ramps, regular pipes still get OpResult.OnStreet.
+            foreach (var def in new[] { Wall, Splitter, Merger, Inserter, Pipe })
+                Assert.Equal(OpResult.OnStreet, PutBeside(world, host, def, ewX, ewZ, East));
+            Assert.Equal(OpResult.OnStreet, PutBeside(world, host, Sorter, ewX, ewZ, East));
+            Assert.Equal(OpResult.OnStreet, PutBeside(world, host, Ramp, ewX, ewZ, East));
+            Assert.Equal(OpResult.OnStreet, PutBeside(world, host, Ramp, ewX, ewZ - 1, South));
+        }
+
+        // --- 3. Walker carry rule ----------------------------------------------------------------
+
+        [Fact]
+        public void WalkerStandingOnStreetBelt_IsNotCarried_WhileOffStreetBeltStillCarries()
+        {
+            var (world, host) = InPrep(mapId: "test_street", unlockAll: true);
+            const int streetZ = 13, vergeZ = 12;
+
+            // Lay ground belts (Mk1 and Mk2) along Larch Lane (z=13) and an off-street belt on the verge (z=12).
+            SimDriver.Teleport(host, TileCentre(7), TileCentre(streetZ));
+            SimDriver.StepTicks(world, 2);
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceLine(0, BeltMk1.Index, 5, streetZ, 7, streetZ, East)));
+            Assert.Equal(OpResult.Ok, Put(world, host, BeltMk2, 8, streetZ, East));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceLine(0, BeltMk1.Index, 5, vergeZ, 8, vergeZ, East)));
+            world.Step();
+
+            // 1. Standing on the street Mk1 belt: server does NOT move the carrier, and belt is still walkable.
+            float sx = TileCentre(6), sz = TileCentre(streetZ);
+            SimDriver.Teleport(host, sx, sz);
+            Stand(world, host, Tps);
+            Assert.Equal(sx, host.Move.X, 3);
+            Assert.Equal(sz, host.Move.Z, 3);
+            Assert.True(host.Move.Grounded);
+
+            // 2. Standing on the street Mk2 belt: also NOT moved.
+            float fx = TileCentre(8);
+            SimDriver.Teleport(host, fx, sz);
+            Stand(world, host, Tps);
+            Assert.Equal(fx, host.Move.X, 3);
+            Assert.Equal(sz, host.Move.Z, 3);
+
+            // 3. PlayerMovement.Step directly (shared by client prediction): no carry on street belt, full walking over it.
+            var c = MoveConstants.From(Db);
+            var s = new PlayerMoveState { X = sx, Z = sz, Grounded = true };
+            for (int i = 0; i < Tps; i++) PlayerMovement.Step(ref s, new PlayerInput(), world.Map, 1f, c, world.Constructs);
+            Assert.Equal((sx, sz), (s.X, s.Z));
+
+            // Walking east across the street belt moves at exact walk speed (not walk + belt speed, not blocked).
+            var walk = new PlayerInput { MoveX = PlayerInput.QuantizeAxis(1f) };
+            float beforeWalk = s.X;
+            for (int i = 0; i < 15; i++) PlayerMovement.Step(ref s, walk, world.Map, 1f, c, world.Constructs);
+            Assert.InRange(s.X - beforeWalk, 15 * SimConstants.TickDt * c.WalkSpeed - 0.05f, 15 * SimConstants.TickDt * c.WalkSpeed + 0.05f);
+
+            // 4. Off-street belt on the verge STILL carries the walker at 2 m/s.
+            float vx = TileCentre(5), vz = TileCentre(vergeZ);
+            SimDriver.Teleport(host, vx, vz);
+            Stand(world, host, 1);
+            float startX = host.Move.X;
+            Stand(world, host, Tps);
+            Assert.InRange(host.Move.X - startX, 1.95f, 2.05f);
+            Assert.Equal(vz, host.Move.Z, 3);
+        }
+
+        // --- 4. Mail flow & mailbox delivery -----------------------------------------------------
+
+        [Fact]
+        public void MailFlowsAlongStreetBelt_IntoVergeBelt_AndDeliversToMailbox()
+        {
+            // 1. On test_street: mail flows freely along a ground belt on Larch Lane (both Mk1 and Mk2).
+            {
+                var (tw, th) = InPrep(mapId: "test_street", unlockAll: true);
+                SimDriver.Teleport(th, TileCentre(12), TileCentre(13));
+                SimDriver.StepTicks(tw, 2);
+                Assert.Equal(OpResult.Ok, SimDriver.Request(tw, th, SimRequest.PlaceLine(0, BeltMk1.Index, 10, 13, 13, 13, East)));
+                Assert.Equal(OpResult.Ok, Put(tw, th, BeltMk2, 14, 13, East));
+                tw.Step();
+                var mk1Seg = tw.Belts.SegmentAt(10, 13)!;
+                var mk2Seg = tw.Belts.SegmentAt(14, 13)!;
+                Assert.Equal(4, mk1Seg.Tiles.Count);
+                Assert.Same(mk2Seg, mk1Seg.Next);
+                var house1 = tw.Map.Destinations.Single(d => d.Address.Number == 1);
+                var letter = TestContent.Mail("letter", house1.Address, _nextMail++, tw.Run.Shift);
+                Assert.True(tw.PutOnBelt(mk1Seg, letter));
+                // 8 m at 2 m/s (4 s) + 2 m at 4 m/s (0.5 s) -> reaches end of Mk2 street belt within 6 s.
+                SimDriver.StepTicks(tw, 6 * Tps);
+                Assert.Equal(letter.Id, mk2Seg.Items.Single().Mail.Id);
+            }
+
+            // 2. On debug_world: a ground belt runs South along Anvil Close (29, 28..31), feeds directly onto a verge/grass
+            //    belt at (29, 32) turning East and North into 1 Anvil Close's mailbox at (33, 26), and delivers + pays in Delivery.
+            var (world, host) = InPrep(mapId: "debug_world", unlockAll: true);
+            var dest = world.Map.Destinations.Single(d => d.Street.Name == "Anvil Close" && d.Address.Number == 1);
+            Assert.Equal((33, 26), ((int)(dest.MailboxX / SimConstants.TileSize), (int)(dest.MailboxZ / SimConstants.TileSize)));
+
+            SimDriver.Teleport(host, TileCentre(29), TileCentre(30));
+            SimDriver.StepTicks(world, 2);
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceLine(0, BeltMk1.Index, 29, 28, 29, 31, South)));
+            Assert.Equal(TileType.Street, world.Map.GetTile(29, 31));
+            Assert.NotEqual(TileType.Street, world.Map.GetTile(29, 32));
+
+            SimDriver.Teleport(host, TileCentre(31), TileCentre(32));
+            SimDriver.StepTicks(world, 2);
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceLine(0, BeltMk1.Index, 29, 32, 32, 32, East)));
+            SimDriver.Teleport(host, TileCentre(33), TileCentre(30));
+            SimDriver.StepTicks(world, 2);
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceLine(0, BeltMk1.Index, 33, 32, 33, 27, North)));
+
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(RunPhase.Delivery, world.Run.Phase);
+            world.Step();
+
+            var streetSeg = world.Belts.SegmentAt(29, 28)!;
+            Assert.Equal(BeltEndKind.Mailbox, streetSeg.End);
+            Assert.Equal(dest.Id, streetSeg.DestId);
+            var mail = TestContent.Mail("letter", dest.Address, _nextMail++, world.Run.Shift);
+            Assert.True(world.PutOnBelt(streetSeg, mail));
+
+            int walletBefore = world.Economy.Wallet;
+            bool delivered = false;
+            for (int t = 0; t < 20 * Tps; t++)
+            {
+                world.Step();
+                if (world.Events.OfType<DeliveredEvent>().Any(e => e.MailId == mail.Id && e.DestId == dest.Id))
+                {
+                    delivered = true;
+                    break;
+                }
+            }
+            Assert.True(delivered, "letter placed on street belt did not deliver to 1 Anvil Close's mailbox");
+            Assert.True(world.Economy.Wallet > walletBefore);
+        }
+
+        private sealed class CapturingSink : IBeltSink
+        {
+            public readonly List<(int DestId, uint MailId)> Delivered = new List<(int, uint)>();
+            public bool TryDeliver(BeltSegment segment, in BeltItem item) { Delivered.Add((segment.DestId, item.Mail.Id)); return true; }
+            public void Moved(BeltSegment from, BeltSegment to, in BeltItem item) { }
+            public bool TryStore(BeltSegment segment, in BeltItem item) => false;
+            public void Took(BeltSegment from, in BeltItem item) { }
+            public void Sorted(SorterNode sorter, int port, BeltSegment to, in BeltItem item) { }
+        }
+
+        [Fact]
+        public void StreetBeltEndingFacingAMailbox_DirectlyFeedsAndDeliversToIt()
+        {
+            // Synthetic straight EW street (x = 2..6, z = 4..5) dead-ending directly in front of a mailbox at (7, 4).
+            const int cols = 12, rows = 10;
+            var tiles = new TileType[cols * rows];
+            FillRect(tiles, cols, 2, 4, 5, 2, TileType.Street);
+            var street = new StreetDef { Id = 1, Name = "Dead End Lane", District = 1, Rect = new TileRect(2, 4, 5, 2) };
+            var dest = new DestinationDef
+            {
+                Id = 0,
+                Type = Db.DestinationType("house"),
+                Address = new AddressId(1, 1, 1),
+                Street = street,
+                Lot = new TileRect(7, 3, 4, 4),
+                Building = new TileRect(8, 3, 3, 2),
+                MailboxX = TileCentre(7),
+                MailboxZ = TileCentre(4),
+            };
+            var map = SyntheticMap(cols, rows, tiles, new[] { dest });
+            var constructs = new ConstructField(map);
+
+            // Ground belts along the street ending at (6, 4) facing East directly into mailbox (7, 4).
+            for (int x = 3; x <= 6; x++)
+            {
+                Assert.Equal(OpResult.Ok, CheckPlacement(map, constructs, BeltMk1, x, 4, East));
+                constructs.Add(BeltMk1, x, 4, East, BeltMk1.Hp, 0);
+            }
+            Assert.Equal(OpResult.AcrossStreet, CheckPlacement(map, constructs, BeltMk1, 3, 5, North));
+
+            var belts = new BeltNetwork(Db, map, constructs);
+            belts.Compile();
+            var seg = belts.SegmentAt(3, 4)!;
+            Assert.Equal(4, seg.Tiles.Count);
+            Assert.Equal(BeltEndKind.Mailbox, seg.End);
+            Assert.Equal(dest.Id, seg.DestId);
+
+            var mail = TestContent.Mail("letter", dest.Address, _nextMail++, shift: 1);
+            Assert.True(belts.TryInsert(seg, mail, out _));
+            var sink = new CapturingSink();
+            for (uint tick = 1; tick <= 6 * Tps; tick++)
+                belts.Step(SimConstants.TickDt, sink, tick);
+
+            var hit = Assert.Single(sink.Delivered);
+            Assert.Equal((dest.Id, mail.Id), hit);
+        }
+    }
+}

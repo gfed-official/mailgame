@@ -237,6 +237,27 @@ namespace PerformativeMail.Sim.Tests
         }
 
         [Fact]
+        public void StreetAlong_OnNonGroundBelt_IsAProblem()
+        {
+            string buildings = File.ReadAllText(Content("buildings/buildings.json"));
+            Assert.Contains("\"id\": \"splitter\"", buildings);
+            Assert.Contains("\"id\": \"belt_mk1_ramp\"", buildings);
+            Assert.Contains("\"id\": \"belt_mk1_elevated\"", buildings);
+            File.WriteAllText(Content("buildings/buildings.json"), buildings
+                .Replace("\"id\": \"splitter\", \"name\": \"Splitter\", \"footprint\": [1, 1], \"rotations\": 4, \"hp\": 150,\n    \"placement\": { \"onStreet\": false }",
+                         "\"id\": \"splitter\", \"name\": \"Splitter\", \"footprint\": [1, 1], \"rotations\": 4, \"hp\": 150,\n    \"placement\": { \"onStreet\": false, \"streetAlong\": true }")
+                .Replace("\"id\": \"belt_mk1_ramp\", \"name\": \"Belt Ramp\", \"footprint\": [1, 2], \"rotations\": 8, \"hp\": 120,\n    \"placement\": { \"onStreet\": false }",
+                         "\"id\": \"belt_mk1_ramp\", \"name\": \"Belt Ramp\", \"footprint\": [1, 2], \"rotations\": 8, \"hp\": 120,\n    \"placement\": { \"onStreet\": false, \"streetAlong\": true }")
+                .Replace("\"id\": \"belt_mk1_elevated\", \"name\": \"Elevated Belt\", \"footprint\": [1, 1], \"rotations\": 4, \"hp\": 80,\n    \"placement\": { \"onStreet\": true }",
+                         "\"id\": \"belt_mk1_elevated\", \"name\": \"Elevated Belt\", \"footprint\": [1, 1], \"rotations\": 4, \"hp\": 80,\n    \"placement\": { \"onStreet\": true, \"streetAlong\": true }"));
+            Assert.Equal(Program.ExitInvalid, Run(_dir, "content"));
+            string err = _err.ToString();
+            Assert.Contains("'splitter': placement.streetAlong is only for a 1x1 ground belt", err);
+            Assert.Contains("'belt_mk1_ramp': placement.streetAlong is only for a 1x1 ground belt", err);
+            Assert.Contains("'belt_mk1_elevated': placement.streetAlong is only for a 1x1 ground belt", err);
+        }
+
+        [Fact]
         public void AWrongCommandIsExitCodeTwo()
         {
             Assert.Equal(Program.ExitUsage, Run(_dir, "no-such-dir"));

@@ -7,7 +7,7 @@ Mail delivery is automated by building constructs and networks. Conveyor belts a
 ### 1.1 Placement
 
 - Constructs snap to the 2 m tile grid and 4 cardinal rotations (belts and pipes additionally support corner pieces). Vehicles are not constructs and are free-placed.  
-- Build mode shows a ghost preview with validity colouring. Validity requires: tiles buildable, not a street tile (except belt/pipe crossings, which are allowed on streets via an elevated variant), not overlapping another construct, slope \< 15° (buildings auto-level the terrain under them by up to 1 m).  
+- Build mode shows a ghost preview with validity colouring. Validity requires: tiles buildable, not a street tile (except ground conveyor belts running along a straight street's axis — never across or on a junction/corner — and elevated belt / buried pipe crossings in any direction), not overlapping another construct, slope \< 15° (buildings auto-level the terrain under them by up to 1 m).  
 - Placing consumes the recipe's materials from the player's inventory, or from the PO Depot if the player is within 20 m of the PO ("shared build" perk widens this). Build recipes are placement costs only — there is no crafting or forge loop.  
 - Drag-placement for belts, pipes, walls: hold and drag to lay a straight line; the server receives one PlaceLine request and validates each tile.  
 - Deconstruct returns 100% materials during Prep, 50% during Delivery.
@@ -33,7 +33,7 @@ Some recipes are locked behind a blueprint bought once per run from the PO Shop 
 - One direction. Two lanes (left/right), each a sequence of items with 0.5 m spacing minimum (so 4 items per lane per tile). Items on a belt are simulated as a lane position (float, metres from lane start) in a per-lane array; the belt network is compiled into segments (maximal straight/curved runs between splitters, sorters, and endpoints) so a 40-tile belt is one segment, not 40 nodes.  
 - Speed tiers: Mk1 2 m/s, Mk2 4 m/s (blueprint), Mk3 6 m/s (perk). Belts always run at full rated speed.  
 - Item size on belts: every mail item occupies one lane slot regardless of grid size except Cargo, which occupies both lanes and 2 m of length (so Cargo needs a clear belt).  
-- Player operation: a player standing on a belt is carried (fun, and a valid fast-travel). A player "pushing" a belt (interact with a belt segment) gives that segment +50% speed while held — the player-interaction incentive from the doc.  
+- Player operation: a player standing on a belt is carried (fun, and a valid fast-travel; ground belts standing on a street tile do not carry walkers). A player "pushing" a belt (interact with a belt segment) gives that segment +50% speed while held — the player-interaction incentive from the doc.  
 - Endpoints: a belt ending at a mailbox, container, inserter, sorter, vehicle loading zone, or another belt transfers items; a belt ending in air drops items onto the ground as WorldItems (these despawn back to Intake after 5 min, so leaking mail is wasteful but not catastrophic).  
 - Elevated variant: belts may be raised one level (1 m) to cross streets and other belts. Ramps are 2 tiles long.
 

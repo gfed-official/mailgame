@@ -615,8 +615,10 @@ namespace PerformativeMail.Sim.Content
         public int Level { get; init; }
         /// <summary>A Belt Ramp: from one level to the other over its two tiles, up or down by its rotation.</summary>
         public bool Ramp { get; init; }
-        /// <summary>May stand on a street tile (doc 04 §1.1: the elevated belt crossing).</summary>
+        /// <summary>May stand on a street tile in any direction (doc 04 §1.1: elevated belt crossing, underground pipe).</summary>
         public bool OnStreet { get; init; }
+        /// <summary>May stand on a straight street tile only when facing along the street's axis (ground conveyor belts).</summary>
+        public bool StreetAlong { get; init; }
         public int Hp { get; init; }
         public BuildingBehaviour Behaviour { get; init; }
         /// <summary>A <see cref="BuildingBehaviour.Container"/>: what it holds.</summary>
