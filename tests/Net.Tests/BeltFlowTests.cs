@@ -911,7 +911,7 @@ namespace PerformativeMail.Net.Tests
         }
 
         [Fact]
-        public void GroundBeltOnStreet_GhostRefusesAcross_AllowsAlong_AndReplicatesWithoutWalkerCarry()
+        public void GroundBeltOnStreet_GhostAllowsAllRotations_AndReplicatesCornerAndCrossingWithoutWalkerCarry()
         {
             var session = new Session(delay: 1);
             var host = session.Join("host");
@@ -929,70 +929,84 @@ namespace PerformativeMail.Net.Tests
             var clientWorld = host.World!;
 
             // Stand beside Larch Lane (z=13, East-West) and test ghost states & prompts.
-            hp.Move.X = TileCentre(12);
+            hp.Move.X = TileCentre(11);
             hp.Move.Z = TileCentre(13);
             session.Run(6);
 
-            Assert.Equal(OpResult.Ok, clientWorld.PlaceState(belt, 11, 13, 0));
-            Assert.Equal(OpResult.AcrossStreet, clientWorld.PlaceState(belt, 11, 13, 1));
-            Assert.Equal(OpResult.Ok, clientWorld.PlaceState(belt, 11, 13, 2));
-            Assert.Equal(OpResult.AcrossStreet, clientWorld.PlaceState(belt, 11, 13, 3));
+            // Ground belts are valid in all 4 rotations on a street; walls remain OnStreet.
+            for (int rot = 0; rot < 4; rot++)
+                Assert.Equal(OpResult.Ok, clientWorld.PlaceState(belt, 11, 13, rot));
             Assert.Equal(OpResult.OnStreet, clientWorld.PlaceState(wall, 11, 13, 0));
-
-            Assert.Equal("A belt runs along a street, not across it: cross with a Ramp and an Elevated Belt",
-                HudText.PlaceReason(clientWorld, belt, OpResult.AcrossStreet));
-            Assert.Equal("A belt runs along a street, not across it: cross with a Ramp and an Elevated Belt",
-                HudText.BuildRefused(OpResult.AcrossStreet));
             Assert.Equal("On the street: it stays open for the mail",
                 HudText.PlaceReason(clientWorld, wall, OpResult.OnStreet));
 
-            // Drag preview along Larch Lane is all Ok; across Larch Lane is all AcrossStreet.
+            // Drag preview along Larch Lane and across Larch Lane are both all Ok.
             var line = new List<(int Tx, int Tz, OpResult State)>();
             Assert.True(clientWorld.LineStates(belt, 10, 13, 13, 13, line, 0));
             Assert.Equal(4, line.Count);
             Assert.All(line, t => Assert.Equal(OpResult.Ok, t.State));
 
-            Assert.True(clientWorld.LineStates(belt, 11, 13, 11, 14, line, 1));
+            Assert.True(clientWorld.LineStates(belt, 12, 13, 12, 14, line, 1));
             Assert.Equal(2, line.Count);
-            Assert.All(line, t => Assert.Equal(OpResult.AcrossStreet, t.State));
-            var acrossGhost = new BuildGhost { Aim = BuildAim.Place, Recipe = belt, Tx = 11, Tz = 13, Rotation = 1, State = OpResult.AcrossStreet, Line = line };
-            Assert.Equal("Conveyor Belt   ·   A belt runs along a street, not across it: cross with a Ramp and an Elevated Belt",
-                HudText.BuildPrompt(clientWorld, acrossGhost, out var tone));
-            Assert.Equal(PromptTone.Mismatch, tone);
+            Assert.All(line, t => Assert.Equal(OpResult.Ok, t.State));
+            var acrossGhost = new BuildGhost { Aim = BuildAim.Place, Recipe = belt, Tx = 12, Tz = 13, Rotation = 1, State = OpResult.Ok, Line = line };
+            Assert.StartsWith("Lay 2 Conveyor Belts", HudText.BuildPrompt(clientWorld, acrossGhost, out var tone));
+            Assert.Equal(PromptTone.Match, tone);
 
-            // Drag-place 4 ground belts along Larch Lane over the wire: replicates to host and guest.
-            Assert.NotEqual(0u, host.PlaceLine(belt, 10, 13, 13, 13, 0));
+            // Drag-place 3 ground belts along Larch Lane (10..12, 13) East over the wire: replicates to host and guest.
+            Assert.NotEqual(0u, host.PlaceLine(belt, 10, 13, 12, 13, 0));
             session.Run(12);
-            Assert.Equal(4, sim.Belts.SegmentAt(10, 13)!.Tiles.Count);
-            Assert.Equal(4, clientWorld.Belts.SegmentAt(10, 13)!.Tiles.Count);
-            Assert.Equal(4, guest.World!.Belts.SegmentAt(10, 13)!.Tiles.Count);
+            Assert.Equal(3, sim.Belts.SegmentAt(10, 13)!.Tiles.Count);
+            Assert.Equal(3, clientWorld.Belts.SegmentAt(10, 13)!.Tiles.Count);
+            Assert.Equal(3, guest.World!.Belts.SegmentAt(10, 13)!.Tiles.Count);
 
-            // Re-orienting an existing street belt across the street is refused on client ghost & server.
-            Assert.Equal(OpResult.AcrossStreet, clientWorld.PlaceState(belt, 11, 13, 1));
+            // Re-orienting an existing street belt across the street is allowed on client ghost & server.
+            Assert.Equal(OpResult.Ok, clientWorld.PlaceState(belt, 12, 13, 1));
             var turnAcross = new BuildGhost
             {
                 Aim = BuildAim.Place,
                 Recipe = belt,
-                Tx = 11,
+                Tx = 12,
                 Tz = 13,
                 Rotation = 1,
-                State = OpResult.AcrossStreet,
-                Target = clientWorld.Constructs.At(11, 13),
+                State = OpResult.Ok,
+                Target = clientWorld.Constructs.At(12, 13),
             };
-            Assert.Equal("Conveyor Belt   ·   A belt runs along a street, not across it: cross with a Ramp and an Elevated Belt",
-                HudText.BuildPrompt(clientWorld, turnAcross, out _));
+            Assert.StartsWith("Turn Conveyor Belt   ·   free", HudText.BuildPrompt(clientWorld, turnAcross, out var turnTone));
+            Assert.Equal(PromptTone.Match, turnTone);
 
-            // Feed mail onto the street belt: flows identically on server, host, and guest.
-            var to = sim.Map.Destinations.Single(d => d.Address.Number == 1);
-            Assert.True(sim.PutOnBelt(sim.Belts.SegmentAt(10, 13)!, TestMail.Letter(session.Content, to.Address, 985001, sim.Run.Shift)));
+            // Turn (12, 13) South to form a corner on the street and add (12, 14) South into 2 Larch Lane's mailbox (12, 15).
+            Assert.NotEqual(0u, host.PlaceConstruct(belt, 12, 13, 1));
+            Assert.NotEqual(0u, host.PlaceConstruct(belt, 12, 14, 1));
+            session.Run(12);
 
-            // Host is standing right on the street belt at (12, 13): neither server nor prediction carries them!
+            var dest2 = sim.Map.Destinations.Single(d => d.Address.Number == 2);
+            Assert.Equal(BeltNetwork.TurnRight, sim.Belts.TurnAt(12, 13));
+            Assert.Equal(BeltNetwork.TurnRight, clientWorld.Belts.TurnAt(12, 13));
+            Assert.Equal(BeltNetwork.TurnRight, guest.World.Belts.TurnAt(12, 13));
+            Assert.True(sim.Belts.SegmentAt(10, 13)!.HasCorners);
+            Assert.Equal(BeltEndKind.Mailbox, sim.Belts.SegmentAt(10, 13)!.End);
+            Assert.Equal(dest2.Id, sim.Belts.SegmentAt(10, 13)!.DestId);
+
+            // Ready up into Delivery so the mailbox accepts the letter riding around the street corner.
+            Assert.NotEqual(0u, host.SetReady(true));
+            Assert.NotEqual(0u, guest.SetReady(true));
+            session.Run(8);
+            Assert.Equal(RunPhase.Delivery, sim.Run.Phase);
+
+            // Feed mail onto the street belt: rides around the street corner and delivers to 2 Larch Lane across the street.
+            var delivered = new List<DeliveredEvent>();
+            host.EventReceived += ev => { if (ev is DeliveredEvent d) delivered.Add(d); };
+            Assert.True(sim.PutOnBelt(sim.Belts.SegmentAt(10, 13)!, TestMail.Letter(session.Content, dest2.Address, 985001, sim.Run.Shift)));
+
+            // Host is standing right on the street belt at (11, 13): neither server nor prediction carries them!
             float startX = hp.Move.X, startZ = hp.Move.Z;
-            session.Run(60);
+            session.Run(210);
             Assert.Equal(startX, hp.Move.X, 3);
             Assert.Equal(startZ, hp.Move.Z, 3);
             Assert.Equal(startX, clientWorld.Local.X, 2);
             Assert.Equal(startZ, clientWorld.Local.Z, 2);
+            Assert.Contains(delivered, d => d.MailId == 985001 && d.DestId == dest2.Id && d.Machine == DeliveryMachine.Belt);
             Assert.Equal(Layout(sim.Belts), Layout(clientWorld.Belts));
             Assert.Equal(Layout(sim.Belts), Layout(guest.World.Belts));
             Assert.Equal(0, clientWorld.BeltMismatches);
