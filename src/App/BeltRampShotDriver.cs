@@ -169,11 +169,23 @@ namespace PerformativeMail.App
                             Check(world.Local.Grounded && player.Move.Grounded && world.Local.Y > ground + BeltNetwork.SurfaceHeight + 0.2f && world.Local.Y < ground + BeltNetwork.SurfaceHeight + BeltNetwork.LevelHeight
                                 && MathF.Abs(world.Local.Y - player.Move.Y) < 0.05f,
                                 $"standing on the ramp: client y {world.Local.Y:0.00}, server y {player.Move.Y:0.00}, ground {ground:0.00}, grounded {world.Local.Grounded}/{player.Move.Grounded}");
-                            // From the side of the slope, so the host is seen standing on the ramp.
-                            float mx = BuildRules.TileCentre(_col);
-                            _screen.Camera.LookFrom(new Vector3(mx - 5.0f, 2.6f, BuildRules.TileCentre(9)), new Vector3(mx, 1.0f, BuildRules.TileCentre(12)));
-                            SaveShot("belt-ramp-standing");
                         }
+                        return;
+                    }
+                    // From the side of the slope, so the host is seen standing on the ramp (after the pause, so the view has moved).
+                    if (_midFrames == 20)
+                    {
+                        _midFrames = 21;
+                        float mx = BuildRules.TileCentre(_col);
+                        _screen.Camera.LookFrom(new Vector3(mx - 5.0f, 2.6f, BuildRules.TileCentre(9)), new Vector3(mx, 1.0f, BuildRules.TileCentre(12)));
+                        _frames = 0;
+                        return;
+                    }
+                    if (_midFrames == 21 && _frames >= 3)
+                    {
+                        _midFrames = 22;
+                        SaveShot("belt-ramp-standing");
+                        _screen.Camera.FreeLook = false;
                         return;
                     }
                     if (world.Local.Z >= BuildRules.TileCentre(18))
