@@ -119,6 +119,10 @@ namespace PerformativeMail.Client.UI
         public Control? Panel;
         /// <summary>The pause menu overlay: while it is open world labels, crosshair and duplicate PAUSED text wait.</summary>
         public PauseMenuPanel? PausePanel;
+        /// <summary>The Build catalog overlay (doc 09 §2.7): while it is open world labels and crosshair wait.</summary>
+        public BuildCatalogPanel? BuildCatalog;
+        /// <summary>The Build catalog hint near the recipe bar while shown, else empty.</summary>
+        public string BuildCatalogHintText => _catalogHint != null && _catalogHint.Visible ? _catalogHint.Text : "";
         /// <summary>The tracker row of the run's perks once there are any, else empty.</summary>
         public string PerksText => _perks.Visible ? _perks.Text : "";
         /// <summary>The tick (Match) or cross (Mismatch) drawn beside the prompt right now; Neutral when there is none.</summary>
@@ -183,6 +187,7 @@ namespace PerformativeMail.Client.UI
             AddPanel(_generating);
             AddPanel(_overlay);
             AddPanel(Panel);
+            AddPanel(BuildCatalog);
             if (PausePanel != null && PausePanel.Visible) AddPanel(PausePanel.Card);
             if (MapOpen?.Invoke() == true && MapArea != null)
             {
@@ -338,6 +343,7 @@ namespace PerformativeMail.Client.UI
         /// <summary>The font the hotbar draws its stacks in (the smoke checks the mail tags fit).</summary>
         public Font HotbarFont => _hotbar.GetThemeDefaultFont();
         private HFlowContainer _recipeBar = null!;
+        private Label _catalogHint = null!;
         private const float RecipeBarHalfWidth = 280f, RecipeBarHeight = 94f;
         /// <summary>A recipe card's width: half the bar, less the gap between two.</summary>
         public const float RecipeCardWidth = RecipeBarHalfWidth - RecipeCardGap * 0.5f;
@@ -587,6 +593,11 @@ namespace PerformativeMail.Client.UI
             Place(_recipeBar, 0.5f, 1f, -RecipeBarHalfWidth, -m - RecipeBarHeight, RecipeBarHalfWidth, -m);
             AddChild(_recipeBar);
 
+            _catalogHint = AddLabel("BuildCatalogHint", 12, 0.5f, 1f, -RecipeBarHalfWidth, -m + 2f, RecipeBarHalfWidth, -m + 20f, HorizontalAlignment.Center);
+            _catalogHint.Text = HudText.BuildCatalogBarHint;
+            _catalogHint.Modulate = new Color(Palette.Amber, 0.9f);
+            _catalogHint.Visible = false;
+
             // What was just picked up takes the place of the held stack's name for a few seconds.
             _loot = new LootPanel { Lift = m + GridView.Cell + 10f };
             AddChild(_loot);
@@ -695,9 +706,10 @@ namespace PerformativeMail.Client.UI
             // The card's lines first, so that its first frame is dodged too (PROGRESS §5h's known first frame).
             RefreshOverlay(world);
             bool pauseMenuUp = PausePanel != null && PausePanel.Visible;
+            bool catalogUp = BuildCatalog != null && BuildCatalog.Visible;
             // The e5be644 playtest's N3: the ring stood on the card's words.
-            // The 24cbd0a playtest's N19: nor on the map. Nor over the pause menu.
-            _crosshair.Visible = !_overlay.Visible && !pauseMenuUp && MapOpen?.Invoke() != true;
+            // The 24cbd0a playtest's N19: nor on the map. Nor over the pause menu or Build catalog.
+            _crosshair.Visible = !_overlay.Visible && !pauseMenuUp && !catalogUp && MapOpen?.Invoke() != true;
             var panel = PanelBox();
             LayoutTrackers(panel);
             HideTrackersUnderMap();
@@ -858,6 +870,7 @@ namespace PerformativeMail.Client.UI
         private void RefreshRecipeBar(ClientWorld world, bool building)
         {
             _recipeBar.Visible = building;
+            _catalogHint.Visible = building && !(BuildCatalog != null && BuildCatalog.Visible);
             _hotbar.Visible = !building;
             if (!building)
             {

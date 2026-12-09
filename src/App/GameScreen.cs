@@ -37,6 +37,8 @@ namespace PerformativeMail.App
         public FirstPersonCamera Camera { get; private set; } = null!;
         public Hud Hud { get; private set; } = null!;
         public InventoryPanel Inventory { get; private set; } = null!;
+        /// <summary>The full-screen Build catalog (doc 09 §2.7), opened by B or Tab in Build mode.</summary>
+        public BuildCatalogPanel BuildCatalog { get; private set; } = null!;
         /// <summary>The map overlay (doc 09 §2.6), M.</summary>
         public MapPanel Map { get; private set; } = null!;
         public LabelDeclutterer Labels { get; private set; } = null!;
@@ -190,6 +192,14 @@ namespace PerformativeMail.App
             layer.AddChild(Inventory);
             Inventory.Setup(client);
             Hud.Panel = Inventory;
+            BuildCatalog = new BuildCatalogPanel();
+            BuildCatalog.Setup(client, session.Build);
+            BuildCatalog.PauseMenuOpen = () => PauseController?.IsOpen == true;
+            BuildCatalog.Picked += _ => OnBuildCatalogClosed();
+            BuildCatalog.Closed += OnBuildCatalogClosed;
+            BuildCatalog.LeaveBuildRequested += OnBuildCatalogClosed;
+            layer.AddChild(BuildCatalog);
+            Hud.BuildCatalog = BuildCatalog;
             Hud.MapOpen = () => Map.Visible;
             Hud.MapArea = Map.PanelArea;
             Map.BottomClear = () => Hud.FeedTop;
@@ -222,8 +232,12 @@ namespace PerformativeMail.App
             _input.PauseMenuOpen = () => PauseController?.IsOpen == true;
             _input.PauseMenuBack += () => PauseController?.HandleEscape();
             _input.InventoryOrShopOpen = () => InventoryOpen(client.World);
+            _input.BuildCatalogOpen = () => BuildCatalog.Visible;
             _input.Setup(client, session.Interaction, Mouse, session.Build);
             _input.InventoryToggled += () => _inventoryOpen = !_inventoryOpen;
+            _input.BuildCatalogOpened += OpenBuildCatalog;
+            _input.BuildCatalogToggled += ToggleBuildCatalog;
+            _input.BuildCatalogClosed += CloseBuildCatalog;
             _input.MapToggled += Map.Toggle;
             _input.MapChipPressed += Map.Layers.Toggle;
             _input.ContentReloadAsked += () => session.HotReload(new GodotContentSource());
@@ -245,10 +259,56 @@ namespace PerformativeMail.App
             else _session.Tips.Dismiss();
         }
 
+        /// <summary>Opens the Build catalog screen while Build mode is active (same path as B / Tab in Build mode).</summary>
+        public void OpenBuildCatalog()
+        {
+            if (_session == null || !_session.Build.Active) return;
+            var client = _session.Client;
+            if (Map.Visible) Map.Toggle();
+            _inventoryOpen = false;
+            client.CloseContainer();
+            client.CloseShop();
+            client.CloseFilters();
+            BuildCatalog.Open();
+            SyncMouseCapture();
+        }
+
+        /// <summary>Closes the Build catalog screen without leaving Build mode.</summary>
+        public void CloseBuildCatalog()
+        {
+            BuildCatalog.Close();
+            SyncMouseCapture();
+        }
+
+        /// <summary>Toggles the Build catalog screen while Build mode is active (Tab / pad Y).</summary>
+        public void ToggleBuildCatalog()
+        {
+            if (BuildCatalog.Visible) CloseBuildCatalog();
+            else OpenBuildCatalog();
+        }
+
+        private void OnBuildCatalogClosed()
+        {
+            _input?.SwallowAttack();
+            SyncMouseCapture();
+        }
+
+        private void SyncMouseCapture()
+        {
+            var world = _session?.Client.World;
+            if (world == null) return;
+            Mouse.SetPanelOpen(SummaryDismissPolicy.ShouldPanelHoldMouse(
+                world,
+                inventoryOrShopOpen: InventoryOpen(world),
+                pauseMenuOpen: PauseController?.IsOpen == true,
+                buildCatalogOpen: BuildCatalog.Visible));
+        }
+
         /// <summary>Esc with something open: closes the open container, shop, filter, or route editor.</summary>
         public void Cancel()
         {
             var client = _session.Client;
+            if (BuildCatalog.Visible) BuildCatalog.Close();
             if (Map.Editing) Map.Toggle();
             _inventoryOpen = false;
             client.CloseContainer();
@@ -269,7 +329,9 @@ namespace PerformativeMail.App
             }
             World.ShowDistricts(world.Global.Shift, world.DistrictsEarly);
             World.ShowSeeps(world.Constructs);
+            if (BuildCatalog.Visible && !_session!.Build.Active) BuildCatalog.Close();
             bool open = InventoryOpen(world);
+            if (open && BuildCatalog.Visible) BuildCatalog.Close();
             // The route editor (doc 09 §2.6): the map over the console takes the clicks, the console's cards wait.
             Inventory.Visible = open && !Map.Editing;
             if (Inventory.Visible) Inventory.KeepBetween(Hud.HintLineBottom + 6f, Hud.HotbarTop - 6f);
@@ -277,7 +339,8 @@ namespace PerformativeMail.App
             Mouse.SetPanelOpen(SummaryDismissPolicy.ShouldPanelHoldMouse(
                 world,
                 inventoryOrShopOpen: open,
-                pauseMenuOpen: PauseController?.IsOpen == true));
+                pauseMenuOpen: PauseController?.IsOpen == true,
+                buildCatalogOpen: BuildCatalog.Visible));
         }
 
         private void OnLeaveConfirmed() => LeaveRequested?.Invoke();

@@ -18,6 +18,7 @@ namespace PerformativeMail.Client.InputHandling
         public const string Jump = "jump";
         public const string Interact = "interact";
         public const string DeliverAll = "deliver_all";
+        /// <summary>Inventory panel (doc 09 §4: Tab / pad Y); while Build mode is active, opens/closes the Build catalog instead.</summary>
         public const string Inventory = "inventory";
         public const string Pause = "pause";
         /// <summary>Start the run / ready / continue. Doc 09 §4 has no key for it; R is Rotate and Enter is Chat there, so G ("go").</summary>
@@ -36,7 +37,7 @@ namespace PerformativeMail.Client.InputHandling
         /// </summary>
         public const string Shop = "shop";
 
-        /// <summary>Build mode (doc 09 §4: B).</summary>
+        /// <summary>Build mode and Build catalog (doc 09 §4: B / pad LB — enters Build mode + opens catalog; while open, closes catalog and leaves Build mode).</summary>
         public const string Build = "build";
         /// <summary>The next starting kit, in the Lobby. Doc 09 §4 has no key for it; K.</summary>
         public const string Kit = "kit";

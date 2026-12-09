@@ -146,6 +146,21 @@ namespace PerformativeMail.App
                 _buildLogs = CarriedLogs(world);
                 Check(build.Toggle() && build.Active, $"B in Prep did not put Build mode up ({build.Refused})");
                 Check(build.PressKey(0) && build.Recipe!.Building.Id == "wall_wood", "key 1 in Build mode is not the Wooden Wall");
+                // Build catalog smoke check (doc 09 §2.7): open through the key's API, verify all recipes
+                // including Vehicle Depot are listed, pick Vehicle Depot through the card path, verify it
+                // closes with Build mode still active, then restore the group choice and prior recipe.
+                _screen.ToggleBuildCatalog();
+                Check(_screen.BuildCatalog.Visible, "Tab in Build mode did not open the Build catalog");
+                Check(_screen.BuildCatalog.CardCount == world.Content.Recipes.Count && _screen.BuildCatalog.HasRecipe("recipe_vehicle_depot"),
+                    $"Build catalog lists {_screen.BuildCatalog.CardCount} of {world.Content.Recipes.Count} recipes (vehicle depot: {_screen.BuildCatalog.HasRecipe("recipe_vehicle_depot")})");
+                foreach (char c in FontCheck.MissingGlyphs(_screen.BuildCatalog))
+                    if (_missingGlyphs.IndexOf(c) < 0) _missingGlyphs += c;
+                Check(_screen.BuildCatalog.PickByRecipeId("recipe_vehicle_depot"), "Build catalog did not pick recipe_vehicle_depot");
+                Check(!_screen.BuildCatalog.Visible && build.Active && build.Recipe!.Id == "recipe_vehicle_depot",
+                    $"after picking Vehicle Depot: catalog {(_screen.BuildCatalog.Visible ? "open" : "closed")}, build {(build.Active ? "active" : "off")}, recipe {build.Recipe?.Id}");
+                // Restore key 2's group choice to Chest so BuildStep.TakeDown -> PressKey(1) still selects Chest, then back to Wooden Wall.
+                build.Select(BuildRecipe("chest"));
+                Check(build.PressKey(0) && build.Recipe!.Building.Id == "wall_wood", "could not restore Wooden Wall after catalog pick");
                 // Turned across the view, so that the wall shows its face.
                 Check(build.Rotate() && build.Rotation == 1, $"R turned the wall to {build.Rotation}");
                 NextBuildStep(BuildStep.Ghost);
@@ -181,6 +196,8 @@ namespace PerformativeMail.App
                         $"the green ghost's prompt is \"{hud.PromptText}\" ({hud.PromptMark}), expected \"{want}\"");
                     Check(hud.RecipeBarText.Split('\n').Length == world.Content.RecipeKeys.Count && hud.RecipeShown == 0 && hud.HeldText == HudText.BuildKeys,
                         $"the recipe bar reads \"{hud.RecipeBarText}\" ({hud.RecipeShown}), over \"{hud.HeldText}\"");
+                    Check(hud.BuildCatalogHintText == HudText.BuildCatalogBarHint,
+                        $"the recipe bar catalog hint reads \"{hud.BuildCatalogHintText}\", expected \"{HudText.BuildCatalogBarHint}\"");
                     // The bar stands where the hotbar does, clear of the health bars and the trackers.
                     var bar = hud.RecipeBar.GetGlobalRect();
                     var seen = GetViewport().GetVisibleRect();

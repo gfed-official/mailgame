@@ -987,6 +987,10 @@ namespace PerformativeMail.Client
             return Unlimited || BuildBlind || BuildRules.HasMaterials(recipe, Hotbar, Inventory, BuildDepot, ActiveBackpack) ? OpResult.Ok : OpResult.MissingMaterials;
         }
 
+        /// <summary>Units of <paramref name="item"/> available to build with: hotbar, inventory, active backpack, and Shared Build depot.</summary>
+        public int BuildHave(ItemDef item) =>
+            HotbarId == 0 ? 0 : BuildRules.Have(Hotbar, Inventory, item, BuildDepot, ActiveBackpack);
+
         /// <summary>Doc 10 §4.2 Shared Build: the Post Office's depot (the map's chest by it) as this client mirrors it; null without the perk or the mirror.</summary>
         public GridContainer? BuildDepot =>
             TeamHas(RuleFlag.SharedBuild) && ChestContainerIds.Count > 0 && Containers.TryGetValue(ChestContainerIds[0], out var depot) ? depot : null;
