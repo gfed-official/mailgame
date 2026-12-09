@@ -46,8 +46,9 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(Mail.DeliveryRules.KindAccepted(Db.MailKind("cargo"), dock.Type));
             Assert.False(Mail.DeliveryRules.KindAccepted(Db.MailKind("letter"), dock.Type));
 
-            // Shift 5 alone: Cargo in the mix (enough of the shift's value for a crate), and all of it for the dock.
-            var (world, _, _) = InDelivery(5);
+            // Shift 7 alone: with the slower 2026-12-09 quota curve, solo Cargo's 15% share first reaches a crate
+            // on shift 7 (1034 c >= 960 c; 2+ players still get Cargo on shift 5), and all of it is for the dock.
+            var (world, _, _) = InDelivery(7);
             int crates = 0;
             for (int i = 0; i < 300 * Tps && world.Run.Phase == RunPhase.Delivery && crates == 0; i++)
             {
@@ -60,7 +61,7 @@ namespace PerformativeMail.Sim.Tests
                     crates++;
                 }
             }
-            Assert.True(crates > 0, "no Cargo came in shift 5");
+            Assert.True(crates > 0, "no Cargo came in shift 7");
         }
 
         [Fact]

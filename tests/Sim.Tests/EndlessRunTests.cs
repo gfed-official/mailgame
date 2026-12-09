@@ -36,28 +36,53 @@ namespace PerformativeMail.Sim.Tests
         [Theory]
         [InlineData(1, 1, 600)]
         [InlineData(2, 1, 1100)]
-        [InlineData(3, 1, 1800)]
-        [InlineData(4, 1, 2700)]
-        [InlineData(5, 1, 4000)]
-        [InlineData(6, 1, 4800)]
-        [InlineData(7, 1, 5760)]
-        [InlineData(10, 1, 9953)]
-        [InlineData(15, 1, 24768)]
-        [InlineData(20, 1, 61631)]
+        [InlineData(3, 1, 1570)]
+        [InlineData(4, 1, 2240)]
+        [InlineData(5, 1, 3200)]
+        [InlineData(6, 1, 3712)]
+        [InlineData(7, 1, 4306)]
+        [InlineData(10, 1, 6721)]
+        [InlineData(15, 1, 14115)]
+        [InlineData(20, 1, 29646)]
         [InlineData(1, 4, 1477)]
-        [InlineData(5, 4, 9849)]
-        [InlineData(6, 4, 11819)]
-        [InlineData(12, 4, 35292)]
-        [InlineData(20, 4, 151753)]
+        [InlineData(3, 4, 3866)]
+        [InlineData(5, 4, 7879)]
+        [InlineData(6, 4, 9140)]
+        [InlineData(9, 4, 14267)]
+        [InlineData(12, 4, 22266)]
+        [InlineData(20, 4, 72997)]
         [InlineData(1, 8, 2318)]
-        [InlineData(5, 8, 15455)]
-        [InlineData(10, 8, 38456)]
-        public void Quota_PreservesShiftsOneToFive_AndCompoundsByTwentyPercentBeyondFive(int shift, int players, int expected)
+        [InlineData(5, 8, 12364)]
+        [InlineData(10, 8, 25968)]
+        public void Quota_UsesAuthoredShiftsOneToFive_AndCompoundsBySixteenPercentBeyondFive(int shift, int players, int expected)
         {
             int actual = QuotaFormula.Quota(Db.Balance, shift, players);
             Assert.Equal(expected, actual);
             // Deterministic across calls.
             Assert.Equal(expected, QuotaFormula.Quota(Db.Balance, shift, players));
+        }
+
+        [Fact]
+        public void QuotaCurve_KeepsEarlyShifts_LowersShiftFiveByTwentyPercent_AndGrowsSixteenPercentBeyondFive()
+        {
+            // Evan 2026-12-09 (design choice 225): shifts 1-2 unchanged, shift 5 is 20% lower (+/-1%) than
+            // the original 4000 c baseline (3200 c), and endless growth compounds by +16%/shift (1160 permille).
+            Assert.Equal(600, QuotaFormula.Quota(Db.Balance, 1, 1));
+            Assert.Equal(1100, QuotaFormula.Quota(Db.Balance, 2, 1));
+            int shift5 = QuotaFormula.Quota(Db.Balance, 5, 1);
+            Assert.InRange(shift5, (int)Math.Round(4000 * 0.79), (int)Math.Round(4000 * 0.81));
+            Assert.Equal(3200, shift5);
+
+            int growthPermille = Db.Balance.GetInt("baseQuotaGrowthPermille");
+            Assert.Equal(1160, growthPermille);
+            int prev = shift5;
+            for (int shift = 6; shift <= 15; shift++)
+            {
+                int expected = (int)ShiftSchedule.MulDivRH(prev, growthPermille, 1000);
+                int actual = QuotaFormula.Quota(Db.Balance, shift, 1);
+                Assert.Equal(expected, actual);
+                prev = actual;
+            }
         }
 
         [Fact]
@@ -122,9 +147,9 @@ namespace PerformativeMail.Sim.Tests
             world.Run.PhaseEndTick = world.Tick + 1;
             SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 2);
 
-            // Shift 6: quota 4800, 90 s prep, 300 s delivery, non-zero mail spawned, raid scheduled.
+            // Shift 6: quota 3712, 90 s prep, 300 s delivery, non-zero mail spawned, raid scheduled.
             Assert.Equal(6, world.Run.Shift);
-            Assert.Equal(4800, world.Run.Quota);
+            Assert.Equal(3712, world.Run.Quota);
             Assert.Equal(90u * Tps, world.Run.PhaseEndTick - world.Run.PhaseStartTick);
 
             uint mailBefore = world.Spawner.MailSpawnedTotal;

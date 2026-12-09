@@ -120,7 +120,7 @@ Acceptance criteria:
 - Every perk and stamp is applied purely through data plus the closed Stat/RuleFlag enums (code review: no perk-specific branches outside rule flag handlers).  
 - 100 Large Island seeds validate (all destinations reachable by walk or ferry lane; ≥ 1 Business Dock).  
 - Same seed + stamps + player count reproduces the mail schedule and perk offers exactly (replay test).  
-- Telemetry shows target outcomes trending toward chapter 11 §12 (solo median shifts 5–6, 4-player median shifts 8–10, strong 4-player ceiling shifts 12–18) across an internal playtest of ≥ 40 runs; tuning changes made only in data.
+- Telemetry shows target outcomes trending toward chapter 11 §12 (solo median shifts 6–8, 4-player median shifts 10–13, strong 4-player ceiling shifts 16–24) across an internal playtest of ≥ 40 runs; tuning changes made only in data.
 
 ## M5 — Hardening and release: dedicated server, performance, accessibility, Free Play toggle
 

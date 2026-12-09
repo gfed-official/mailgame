@@ -165,9 +165,9 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(SimDriver.WalkTo(world, host, far.MailboxX, far.MailboxZ, stopDistance: 1.5f, maxTicks: 9000, sprint: true), $"no walk from the landing to {map.FormatAddress(far.Address)}");
         }
 
-        /// <summary>Doc 02 §3.5 "Business Dock · Yes on Large Island": its docks open in shift 4, and Cargo comes for them (by shift 5, solo, there is budget for a crate), only for them.</summary>
+        /// <summary>Doc 02 §3.5 "Business Dock · Yes on Large Island": its docks open in shift 4, and Cargo comes for them (by shift 7, solo, there is budget for a crate under the 2026-12-09 quota curve), only for them.</summary>
         [Theory]
-        [InlineData(5)]
+        [InlineData(7)]
         public void CargoComesForTheIslandsDocks(int shift)
         {
             var world = new SimWorld(Db, new SimSettings { Seed = 6, MapId = LargeIslandGenerator.LargeIsland, Raids = false });

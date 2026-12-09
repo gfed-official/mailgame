@@ -34,7 +34,7 @@ The state machine is server-only. Clients receive the current phase, the phase d
 | Payday | 20 s | Quota evaluated. Summary shown. Shop opens for a fixed window. Uncollected perk drops remain on the ground until next Prep. | Shop, move, collect perk drops |  
 | Results | until host continues | Score, shifts completed, new-best check, Postal Rank XP, unlocks. | View, return to lobby |
 
-Nominal pacing: shifts 1–5 take ~25–29 minutes (Prep 60+90×4 = 420 s, Delivery 240+270×3+300 = 1350 s, Payday 5×20 = 100 s; typically faster when Prep ends early). Each shift beyond shift 5 adds 300 s of Delivery plus up to 90 s Prep and 20 s Payday (~6–7 min max; ~5.5 min typical). Strong 4-player factories generally run 12–18 shifts before quota overtakes them.
+Nominal pacing: shifts 1–5 take ~25–29 minutes (Prep 60+90×4 = 420 s, Delivery 240+270×3+300 = 1350 s, Payday 5×20 = 100 s; typically faster when Prep ends early). Each shift beyond shift 5 adds 300 s of Delivery plus up to 90 s Prep and 20 s Payday (~6–7 min max; ~5.5 min typical). Strong 4-player factories generally run 16–24 shifts before quota overtakes them.
 
 ### Shift clock
 
@@ -89,8 +89,8 @@ Both `baseQuota(N)` and `playerScale(n)` are evaluated with deterministic intege
 quota(shift, n) = round(baseQuota(shift) × playerScale(n)) × stampMultiplier  // integer ¢
 
 baseQuota(shift):
-  shift 1..5 = [600, 1100, 1800, 2700, 4000]                                  // tunable, unchanged
-  shift N>5  = round(baseQuota(N - 1) × baseQuotaGrowthPermille / 1000)       // +20%/shift (1200‰), cap 100,000,000
+  shift 1..5 = [600, 1100, 1570, 2240, 3200]                                  // tunable (shifts 1–2 unchanged; shift 5 −20% vs original 4000)
+  shift N>5  = round(baseQuota(N - 1) × baseQuotaGrowthPermille / 1000)       // +16%/shift (1160‰), cap 100,000,000
 
 playerScale(n)  = n ^ 0.65                 // sublinear: 1→1.00, 2→1.57, 4→2.46, 8→3.86  
 ```
@@ -99,7 +99,7 @@ Both `baseQuota(N)` and `playerScale(n)` are evaluated with deterministic intege
 
 playerScale is intentionally sublinear: an 8-player run should be socially busy, not 8× the volume. Mail volume scales with the same curve so per-player workload drops to about half at 8 players, and the larger group's advantage is parallelism in building rather than raw delivery. stampMultiplier here refers only to stamps that change quota (Skeleton Crew); score multipliers are separate (§6).
 
-Why +20%/shift beyond shift 5: from shift 5 onward, Delivery duration caps at 300 s (5 minutes) while mail value increases linearly (`+10%/shift`). Compounding quota by 1.20× per shift outpaces linear value inflation so required physical throughput climbs ~1.12–1.15× every shift. A strong solo factory typically hits its ceiling around shifts 9–12, and a well-built 4-player factory (multiple sorted belt lines, trucks, NPC drivers, boat/port, perks) is overtaken around shifts 12–18. See chapter 11 §3 for the full shifts 1–20 quota table.
+Why +16%/shift beyond shift 5: from shift 5 onward, Delivery duration caps at 300 s (5 minutes) while mail value increases linearly (`+10%/shift`). Compounding quota by 1.16× per shift outpaces linear value inflation so required physical throughput climbs ~1.08–1.12× every shift (gentler than the earlier +20%/shift curve, Evan 2026-12-09). Endless ceilings move correspondingly later: a strong solo factory typically hits its ceiling around shifts 13–16 (previously 9–12), and a well-built 4-player factory (multiple sorted belt lines, trucks, NPC drivers, boat/port, perks) is overtaken around shifts 16–24 (previously 12–18). See chapter 11 §3 for the full shifts 1–20 quota table.
 
 ### 3.2 Spawn budget
 

@@ -4781,6 +4781,45 @@ and no map hash changes.
     `BushCoverage_IsDeterministicAcrossIndependentWorldsAndFields`.
   - `tests/Net.Tests/BeltBushFlowTests.cs`:
     `ClientAndServerAgreeOnBushBelts_GhostAimMapLayersAndLateJoiner_WithNoNewNetworkState`.
+### 25. Slower quota curve (Gemini 4 Neon, branch gemini-neon/quota-curve)
+
+Owner request (Evan, 2026-12-09): *"The game needs to scale a little slower in terms of quota."* Implemented as a data-only change in `content/balance.json` (zero `src/` code changes; zero wire changes; Practice's 2-shift curve and raid wave budgets untouched). See design choice **225** (tuning the quota parameters of design choice **214** without rewriting §18 history).
+
+- **Data keys changed (`content/balance.json`):**
+  - `baseQuota`: `[600, 1100, 1800, 2700, 4000]` → `[600, 1100, 1570, 2240, 3200]` (shifts 1–2 unchanged; shift 5 = exactly −20%; shifts 3–4 geometrically interpolated between 1100 and 3200, rounded to 10 ¢).
+  - `baseQuotaGrowthPermille`: `1200` → `1160` (+16%/shift beyond shift 5, reducing the +20% endless increment by 20%).
+  - Because `spawnValue = round(quota × spawnOverhead)` (`1.6`), mail spawn volume scales down automatically with the quota. Required physical throughput beyond shift 5 now climbs ~1.08–1.12×/shift (down from ~1.12–1.15×/shift), moving typical endless ceilings later (strong solo ~shifts 13–16 vs 9–12; strong 4-player ~shifts 16–24 vs 12–18).
+- **Before / after quota table (exact `ShiftSchedule.Quota` integer math, ¢):**
+
+  | Shift | Solo old | Solo new | Δ | 4p old | 4p new |
+  | ---: | ---: | ---: | ---: | ---: | ---: |
+  | 1 | 600 | 600 | 0.0% | 1477 | 1477 |
+  | 2 | 1100 | 1100 | 0.0% | 2709 | 2709 |
+  | 3 | 1800 | 1570 | −12.8% | 4432 | 3866 |
+  | 4 | 2700 | 2240 | −17.0% | 6648 | 5516 |
+  | 5 | 4000 | 3200 | −20.0% | 9849 | 7879 |
+  | 6 | 4800 | 3712 | −22.7% | 11819 | 9140 |
+  | 7 | 5760 | 4306 | −25.2% | 14183 | 10603 |
+  | 8 | 6912 | 4995 | −27.7% | 17019 | 12299 |
+  | 9 | 8294 | 5794 | −30.1% | 20422 | 14267 |
+  | 10 | 9953 | 6721 | −32.5% | 24507 | 16549 |
+  | 11 | 11944 | 7796 | −34.7% | 29410 | 19196 |
+  | 12 | 14333 | 9043 | −36.9% | 35292 | 22266 |
+  | 13 | 17200 | 10490 | −39.0% | 42351 | 25829 |
+  | 14 | 20640 | 12168 | −41.0% | 50822 | 29961 |
+  | 15 | 24768 | 14115 | −43.0% | 60986 | 34755 |
+
+- **Tests updated and added:**
+  - `tests/Sim.Tests/EndlessRunTests.cs`: renamed theory to `Quota_UsesAuthoredShiftsOneToFive_AndCompoundsBySixteenPercentBeyondFive` and updated pinned quota assertions (plus added `(3, 4, 3866)` and `(9, 4, 14267)` cases); updated shift-6 quota assert (`4800` → `3712`) in `ShiftFiveMet_ContinuesToShiftSix_WithMailClockForecastAndRaid_ThenMissedQuotaEndsRun`; added focused data-driven test `QuotaCurve_KeepsEarlyShifts_LowersShiftFiveByTwentyPercent_AndGrowsSixteenPercentBeyondFive` asserting shifts 1–2 unchanged, shift 5 within ±1% of −20% (`3200`), and +16%/shift compounding across shifts 6–15.
+  - `tests/Sim.Tests/ContentTests.cs`: updated shift-5 solo assert in `QuotaFollowsChapter01Formula` (`4000` → `3200`).
+  - `tests/Sim.Tests/DockTests.cs` (`CargoIsAddressedToTheDock_FromTheShiftItOpens`) & `tests/Sim.Tests/LargeIslandTests.cs` (`CargoComesForTheIslandsDocks`): shifted solo Cargo spawn check from shift `5` → shift `7`. Because `spawnValue` scales with quota, solo Cargo's 15% share on shift 5 (`768 ¢`) and shift 6 (`891 ¢`) falls below 1 crate (`600 × shiftMult` = `840 / 900 ¢`) and rolls into Large Packages per design choice **114(d)**; solo crosses the 1-crate threshold on shift 7 (`1034 ¢ ≥ 960 ¢`), while 2+ players still receive Cargo on shift 5 (`1205 ¢ ≥ 840 ¢`) and 4+ on shift 4 (`883 ¢ ≥ 780 ¢`).
+- **Docs updated:** `design/drive/01-run-structure.md` (nominal pacing + §3.1 formula and +16%/shift rationale), `design/drive/08-data-schemas.md` (`baseQuotaGrowthPermille (1160)`), `design/drive/09-ui-and-ux.md` (shift-3 4p HUD mock `4432` → `3866`), `design/drive/11-balance-baselines.md` (§1 nominal run, §3 shifts 1–20 table, §3.1 approximate solo item counts, §4.1 viability checks, §12 target outcomes), `design/drive/12-milestones.md` (M4 acceptance target mirror).
+- **Verification:**
+  - `PerformativeMail.Sim.Tests`: **825 / 825** passed (0 failed, 0 skipped).
+  - `PerformativeMail.Net.Tests`: **397 / 397** passed (0 failed, 0 skipped).
+  - `ContentValidator`: `content OK` (`content hash 5f087ae5`).
+  - `tools/check-progress.sh`: OK.
+  - **Skipped on this host**: Godot runtime, `tools/ci.sh`, smoke, and loadtest left for the planner.
 
 ## How to build and check
 
@@ -7122,6 +7161,23 @@ See "Commands" at the bottom (filled in as the tooling lands).
     unshaded ground rings (rim + expanding fill disc, `TopLevel = true` locked to authoritative strike `(X, Z)` so
     they never trail behind 5-tick movement interpolation) scaled to exact player-centre `Reach` for `Heavy` (Giant,
     Tank), `Fuse` (Wall Breaker, paired with a pulsing fiery-orange overlay flash), and `Bomb` (Balloon hoist and fall).
+
+225. **Slower quota curve (Evan 2026-12-09).** Evan's words: *"The game needs to scale a little slower in terms of
+    quota."* Pure data change in `content/balance.json` (no code changes in `src/`), tuning the quota parameters of
+    design choice **214** while leaving shifts 1–2 (and Practice's 2-shift run) and raid wave budgets untouched:
+    - `baseQuota`: `[600, 1100, 1800, 2700, 4000]` → `[600, 1100, 1570, 2240, 3200]` — shifts 1–2 stay `600 / 1100`,
+      shift 5 drops by exactly 20% to `3200`, and shifts 3–4 follow geometric interpolation between `1100` and `3200`
+      rounded to 10 ¢ (`1570`, `2240`; −12.8% and −17.0%).
+    - `baseQuotaGrowthPermille`: `1200` → `1160` (+16%/shift beyond shift 5, cutting the +20% endless growth increment
+      by 20%). With Delivery capped at 300 s and mail value inflating +10%/shift linearly, required physical throughput
+      beyond shift 5 now rises ~1.08–1.12×/shift instead of ~1.12–1.15×/shift, pushing typical endless ceilings later
+      (strong solo ~shifts 13–16 vs 9–12; strong 4-player ~shifts 16–24 vs 12–18).
+    - **Side effect on solo Cargo onset (choice 114(d)):** because `spawnValue = round(quota × 1.6)`, solo Cargo's 15%
+      share on shift 5 (`768 ¢ < 840 ¢`) and shift 6 (`891 ¢ < 900 ¢`) now falls below 1 crate (`600 × shiftMult`) and
+      hands its share to Large Packages until **shift 7** (`1034 ¢ ≥ 960 ¢`). Co-op groups are unaffected in practice
+      (2+ players still cross 1 crate on shift 5 at `1205 ¢ ≥ 840 ¢`, and 4+ players on shift 4 at `883 ¢ ≥ 780 ¢`), so
+      `content/mail/kinds.json` and `mix.json` are left untouched and solo Cargo tests (`DockTests`, `LargeIslandTests`)
+      now exercise shift 7.
 
 ## Commands
 

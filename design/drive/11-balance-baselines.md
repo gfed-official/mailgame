@@ -11,7 +11,7 @@ Every number here is a starting point for tuning, stored in content/balance.json
 | raidWindowSeconds | 90 | Overlaps the end of Delivery (shifts 2+) |  
 | paydaySeconds | 20 | Long enough to read the summary, buy, and grab late-raid perk drops |  
 | mailWarnSeconds | 60 | Mail deadline timer turns amber when estimated time to shift rollover is ≤ 60 s (radial pie full window = current shift's `deliverySeconds`) |  
-| Nominal run | Endless (shifts 1–5: ~25–29 min; ~5.5–7 min per shift beyond 5) | Strong solo runs reach shifts 9–12; strong 4-player runs reach shifts 12–18 (Draft removed) |
+| Nominal run | Endless (shifts 1–5: ~25–29 min; ~5.5–7 min per shift beyond 5) | Strong solo runs reach shifts 13–16; strong 4-player runs reach shifts 16–24 (Draft removed) |
 
 ## 2. Player-count scaling
 
@@ -34,37 +34,37 @@ Wave scaling uses a steeper linear curve (1 + 0.35 × (n − 1), 8 players → 3
 
 ## 3. Quota and spawn
 
-Shifts 1–5 use the authored `baseQuota` table `[600, 1100, 1800, 2700, 4000]`. From shift 6 onward, `baseQuota` grows geometrically by `+20%/shift` (`baseQuotaGrowthPermille = 1200`, integer half-up rounding, capped at `100,000,000`):
+Shifts 1–5 use the authored `baseQuota` table `[600, 1100, 1570, 2240, 3200]` (shifts 1–2 unchanged; shifts 3–4 geometrically interpolated to shift 5 = −20% vs the earlier 4000 ¢ baseline, Evan 2026-12-09). From shift 6 onward, `baseQuota` grows geometrically by `+16%/shift` (`baseQuotaGrowthPermille = 1160`, integer half-up rounding, capped at `100,000,000`):
 
 ```  
-baseQuota(N) = round(baseQuota(N - 1) × 1200 / 1000)   // for N > 5
+baseQuota(N) = round(baseQuota(N - 1) × 1160 / 1000)   // for N > 5
 quota(N, p)  = round(baseQuota(N) × playerScale(p))    // exact integer millionths table for p = 1..10
 ```
 
-Because Delivery caps at 300 s from shift 5 while mail value grows linearly (`+10%/shift`), compounding `+20%/shift` makes required physical throughput grow ~1.12–1.15× per shift until the quota overtakes even a fully automated island.
+Because Delivery caps at 300 s from shift 5 while mail value grows linearly (`+10%/shift`), compounding `+16%/shift` makes required physical throughput grow ~1.08–1.12× per shift until the quota overtakes even a fully automated island.
 
 | Shift | baseQuota / 1p (¢) | Solo spawn (×1.6) | 2p quota | 4p quota | 8p quota | Delivery (s) | Wave baseBudget |  
 | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |  
 | 1 | 600 | 960 | 942 | 1477 | 2318 | 240 | 0 |  
 | 2 | 1100 | 1760 | 1726 | 2709 | 4250 | 270 | 120 |  
-| 3 | 1800 | 2880 | 2825 | 4432 | 6955 | 270 | 150 |  
-| 4 | 2700 | 4320 | 4237 | 6648 | 10432 | 270 | 250 |  
-| 5 | 4000 | 6400 | 6277 | 9849 | 15455 | 300 | 360 |  
-| 6 | 4800 | 7680 | 7532 | 11819 | 18546 | 300 | 414 |  
-| 7 | 5760 | 9216 | 9038 | 14183 | 22255 | 300 | 476 |  
-| 8 | 6912 | 11059 | 10846 | 17019 | 26706 | 300 | 547 |  
-| 9 | 8294 | 13270 | 13015 | 20422 | 32046 | 300 | 629 |  
-| 10 | 9953 | 15925 | 15618 | 24507 | 38456 | 300 | 723 |  
-| 11 | 11944 | 19110 | 18742 | 29410 | 46149 | 300 | 831 |  
-| 12 | 14333 | 22933 | 22491 | 35292 | 55379 | 300 | 956 |  
-| 13 | 17200 | 27520 | 26990 | 42351 | 66456 | 300 | 1099 |  
-| 14 | 20640 | 33024 | 32388 | 50822 | 79748 | 300 | 1264 |  
-| 15 | 24768 | 39629 | 38865 | 60986 | 95697 | 300 | 1454 |  
-| 16 | 29722 | 47555 | 46639 | 73184 | 114838 | 300 | 1672 |  
-| 17 | 35666 | 57066 | 55966 | 87820 | 137804 | 300 | 1923 |  
-| 18 | 42799 | 68478 | 67159 | 105384 | 165364 | 300 | 2211 |  
-| 19 | 51359 | 82174 | 80591 | 126461 | 198438 | 300 | 2543 |  
-| 20 | 61631 | 98610 | 96709 | 151753 | 238126 | 300 | 2924 |
+| 3 | 1570 | 2512 | 2464 | 3866 | 6066 | 270 | 150 |  
+| 4 | 2240 | 3584 | 3515 | 5516 | 8655 | 270 | 250 |  
+| 5 | 3200 | 5120 | 5021 | 7879 | 12364 | 300 | 360 |  
+| 6 | 3712 | 5939 | 5825 | 9140 | 14342 | 300 | 414 |  
+| 7 | 4306 | 6890 | 6757 | 10603 | 16637 | 300 | 476 |  
+| 8 | 4995 | 7992 | 7838 | 12299 | 19299 | 300 | 547 |  
+| 9 | 5794 | 9270 | 9092 | 14267 | 22387 | 300 | 629 |  
+| 10 | 6721 | 10754 | 10546 | 16549 | 25968 | 300 | 723 |  
+| 11 | 7796 | 12474 | 12233 | 19196 | 30122 | 300 | 831 |  
+| 12 | 9043 | 14469 | 14190 | 22266 | 34940 | 300 | 956 |  
+| 13 | 10490 | 16784 | 16461 | 25829 | 40531 | 300 | 1099 |  
+| 14 | 12168 | 19469 | 19094 | 29961 | 47014 | 300 | 1264 |  
+| 15 | 14115 | 22584 | 22149 | 34755 | 54537 | 300 | 1454 |  
+| 16 | 16373 | 26197 | 25692 | 40315 | 63261 | 300 | 1672 |  
+| 17 | 18993 | 30389 | 29803 | 46766 | 73384 | 300 | 1923 |  
+| 18 | 22032 | 35251 | 34572 | 54249 | 85126 | 300 | 2211 |  
+| 19 | 25557 | 40891 | 40103 | 62929 | 98746 | 300 | 2543 |  
+| 20 | 29646 | 47434 | 46520 | 72997 | 114545 | 300 | 2924 |
 
 spawnOverhead 1.6 means a team must deliver \~63% of spawned value, correctly and on time, to meet quota. Typical waste sources: undelivered backlog, late mail (50%), misdelivery (−50% and item lost).
 
@@ -76,9 +76,9 @@ Using the mail mix (chapter 03) and base values with district/shift multipliers 
 | :-: | :-: | :-: | :-: | :-: |  
 | 1 | \~85 | \~72 | \~13 | 0 |  
 | 2 | \~120 | \~95 | \~25 | 0 |  
-| 3 | \~150 | \~105 | \~40 | 1–2 |  
-| 4 | \~190 | \~120 | \~60 | 3–4 |  
-| 5 | \~250 | \~150 | \~85 | 6–8 |
+| 3 | \~130 | \~92 | \~35 | 1–2 |  
+| 4 | \~160 | \~100 | \~50 | 2–3 |  
+| 5 | \~200 | \~120 | \~68 | 5–6 |
 
 Letters stack per address (\~7 per house on shift 1), so the number of stacks to move is much lower than the item count.
 
@@ -102,12 +102,12 @@ BalanceSim simulates a shift with abstract "delivery agents" against the spawn s
 | :-: | :-: |  
 | Solo, hand only, shift 1 | 220 × 4 min ≈ 880 ≥ 600 → pass with margin |  
 | Solo, hand only, shift 2 | 180 × 4.5 ≈ 810 \< 1100 → fail; bike (Land kit or 120 ¢) alone gives 200 × 4.5 = 900, still short; hand + bike + one belt from Intake to the nearest 2 houses (8 tiles funded free by the Land kit, with a second 8-tile line available via the 250 ¢ `starter_belt_pack`) ≈ 1150 → marginal pass. This is the intended "you must start building" moment |  
-| Solo, shift 3 | Requires sorter or truck; truck alone ≈ 520 × 4.5 = 2340 ≥ 1800 → pass |  
-| Solo, shift 5 (checkpoint) | 4000 over 5 min = 800/min: truck + belt line + NPC driver ≈ 1600/min capacity → pass if the factory survives raids (mid-run checkpoint; run continues into shift 6+) |  
+| Solo, shift 3 | Requires sorter or truck; truck alone ≈ 520 × 4.5 = 2340 ≥ 1570 → pass |  
+| Solo, shift 5 (checkpoint) | 3200 over 5 min = 640/min: truck + belt line + NPC driver ≈ 1600/min capacity → pass if the factory survives raids (mid-run checkpoint; run continues into shift 6+) |  
 | 4 players, hand only, shift 1 | 4 × 220 × 4 = 3520 ≥ 1477 → easy (by design; groups should be able to skip early automation and invest in it during shift 1–2) |  
-| 8 players, shift 5 (checkpoint) | Quota 15455 over 5 min = 3091/min; requires ≥ 2 belt lines + trucks; feasible with \~4 players building and 4 driving |  
-| Solo, shifts 9–12 (endless ceiling) | Quota 8294–14333 over 5 min = 1659–2867/min (~920–1365/min in shift-1-equivalent value): overtakes a single-player factory with one sorted belt line, truck, and NPC driver |  
-| 4 players, shifts 12–18 (endless ceiling) | Quota 35292–105384 over 5 min = 7058–21077/min (~3360–7800/min shift-1-equivalent): overtakes a mature 4-player factory (multiple Mk2 belt lines, sorters, depots, trucks, NPC drivers, boat/port, perks) |
+| 8 players, shift 5 (checkpoint) | Quota 12364 over 5 min = 2473/min; requires ≥ 2 belt lines + trucks; feasible with \~4 players building and 4 driving |  
+| Solo, shifts 13–16 (endless ceiling) | Quota 10490–16373 over 5 min = 2098–3275/min (~954–1310/min in shift-1-equivalent value): overtakes a single-player factory with one sorted belt line, truck, and NPC driver |  
+| 4 players, shifts 16–24 (endless ceiling) | Quota 40315–132171 over 5 min = 8063–26434/min (~3225–8010/min shift-1-equivalent): overtakes a mature 4-player factory (multiple Mk2 belt lines, sorters, depots, trucks, NPC drivers, boat/port, perks) |
 
 BalanceSim runs these as regression tests: a content change that makes "solo, shift 1 hand only" fail or "8 players, shift 5 full factory" fail by more than 20% breaks CI.
 
@@ -259,4 +259,4 @@ Worked examples (0 stamps):
 1. Every value above is loaded from data; the debug overlay exposes a live editor for balance.json in dev builds.  
 2. tools/BalanceSim runs the viability checks in §4 on every content change (CI).  
 3. Telemetry (opt-in, local file in v1): per run, per shift: earned, quota, deliveries by kind, misdeliveries, constructs built/lost, deaths, perks picked, time in each phase. Used to re-derive the throughput models from real play.  
-4. Target outcomes after tuning (no stamps, Rank 5 player): median solo run reaches shifts 5–6 (strong solo automation reaches shifts 9–12); median 4-player run reaches shifts 8–10 (strong 4-player factories reach shifts 12–18); ≤ 10% of runs end at shift 1.  
+4. Target outcomes after tuning (no stamps, Rank 5 player): median solo run reaches shifts 6–8 (strong solo automation reaches shifts 13–16); median 4-player run reaches shifts 10–13 (strong 4-player factories reach shifts 16–24); ≤ 10% of runs end at shift 1.  
