@@ -72,13 +72,17 @@ namespace PerformativeMail.Client
         /// <summary>
         /// Where the marker's words go about its tip, a box of <paramref name="w"/> by <paramref name="h"/> (the f40acb7
         /// playtest: the chevron and "Post Office under attack" were each cleared of the HUD on their own and drifted
-        /// apart). Over the construct the words stand over the chevron; on the edge they stand beside it, level with
-        /// its middle, on the side towards the middle of a screen <paramref name="width"/> wide.
+        /// apart). Over the construct the words stand over the chevron, slid along to stay on the screen; on the edge they
+        /// stand beside it, level with its middle, on the side towards the middle of a screen <paramref name="width"/> wide.
         /// </summary>
         public static ScreenBox WordsAbout(float tipX, float angle, bool over, float w, float h, float width, float gap = 6f)
         {
             Extent(angle, out float x0, out float y0, out float x1, out float y1);
-            if (over) return new ScreenBox(-w * 0.5f, y0 - gap - h, w * 0.5f, y0 - gap);
+            if (over)
+            {
+                float ox = MathF.Max(8f - tipX, MathF.Min(-w * 0.5f, width - 8f - tipX - w));
+                return new ScreenBox(ox, y0 - gap - h, ox + w, y0 - gap);
+            }
             float my = (y0 + y1) * 0.5f;
             bool left = tipX > width * 0.5f;
             // Kept on the screen: beside a chevron near the edge the other way.
