@@ -206,13 +206,13 @@ namespace PerformativeMail.Net.Tests
             missedH.Step(5);
             Assert.Equal((RunPhase.Results, RunOutcome.QuotaMissed), (hostC.World!.Global.Phase, hostC.World.Global.Outcome));
 
-            // Last shift (shift 5, quota met) -> Results (Victory).
+            // Arcade shift 5 (quota met) -> endless: the next Prep (shift 6), never Victory.
             var lastH = new Harness(startShift: 5);
             var hostD = lastH.Join("Ada");
             lastH.ReachPayday(hostD, meetQuota: true);
             Assert.NotEqual(0u, hostD.DismissSummary());
             lastH.Step(5);
-            Assert.Equal((RunPhase.Results, RunOutcome.Victory), (hostD.World!.Global.Phase, hostD.World.Global.Outcome));
+            Assert.Equal((RunPhase.Prep, (byte)6, RunOutcome.None), (hostD.World!.Global.Phase, hostD.World.Global.Shift, hostD.World.Global.Outcome));
         }
 
         [Fact]
