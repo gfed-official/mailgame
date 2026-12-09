@@ -99,6 +99,8 @@ namespace PerformativeMail.Client.UI
         public string TipText { get; private set; } = "";
         /// <summary>The lines of the Payday summary / Results panel while it is shown, else empty.</summary>
         public string OverlayText => _overlay.Visible ? _overlayText : "";
+        /// <summary>The text of the summary card's primary close/continue button while visible, else empty.</summary>
+        public string OverlayCloseButtonText => _overlay.Visible && _overlayCloseButton != null && _overlayCloseButton.Visible ? _overlayCloseButton.Text : "";
         public Control Overlay => _overlay;
         /// <summary>The cards of the Draft while they lie open.</summary>
         public DraftPanel Draft => _draft;
@@ -319,6 +321,9 @@ namespace PerformativeMail.Client.UI
         private PanelContainer _overlay = null!;
         private VBoxContainer _overlayLines = null!;
         private object? _overlaySource;
+        private bool _overlayIsHost, _overlayShopServes;
+        private RunMode _overlayMode;
+        private Button? _overlayCloseButton;
         private string _overlayText = "";
         private ProgressBar _hold = null!;
         private MatchMark _mark = null!;
@@ -583,7 +588,12 @@ namespace PerformativeMail.Client.UI
             var global = world.Global;
             bool between = global.Phase == RunPhase.Lobby || global.Phase == RunPhase.Generating || global.Phase == RunPhase.Results;
 
-            _phase.Text = HudText.ShiftAndPhase(world);
+            _phase.Text = HudText.ShiftAndPhase(world, Profile?.Profile.BestShift ?? 0);
+            if (_phase.GetThemeFont("font") is { } phaseFont)
+            {
+                int fit = TopCorner.PhaseFit(s => phaseFont.GetStringSize(_phase.Text, HorizontalAlignment.Left, -1, s).X, TopCorner.Width);
+                _phase.AddThemeFontSizeOverride("font_size", fit);
+            }
             double left = world.PhaseSecondsLeft;
             bool timed = global.Phase == RunPhase.Delivery;
             var urgency = timed && left < RedSeconds ? Palette.Mismatch : timed && left < AmberSeconds ? Palette.Amber : Colors.White;
@@ -842,7 +852,7 @@ namespace PerformativeMail.Client.UI
             }
         }
 
-        /// <summary>Payday shows the shift summary, Results the run results; the lines are rebuilt only when their source changes.</summary>
+        /// <summary>Payday shows the shift summary, Results the run results; the lines are rebuilt only when their source or host controls change.</summary>
         private void RefreshOverlay(ClientWorld world)
         {
             if (world.Global.Phase != RunPhase.Lobby) HowToPlayOpen = false;
@@ -852,8 +862,13 @@ namespace PerformativeMail.Client.UI
                 : null;
             // At Payday's counter the shop's cards stand where the summary does.
             _overlay.Visible = source != null && !world.ShopOpen;
-            if (ReferenceEquals(source, _overlaySource)) return;
+            _overlay.MouseFilter = world.CanDismissSummary ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore;
+            bool canShop = source is ShiftSummary s0 && !HudText.IsLastShift(world, s0.Shift) && (s0.QuotaMet || world.QuotaWaived) && world.ShopServes;
+            if (ReferenceEquals(source, _overlaySource) && _overlayIsHost == world.IsHost && _overlayMode == world.Global.Mode && _overlayShopServes == canShop) return;
             _overlaySource = source;
+            _overlayIsHost = world.IsHost;
+            _overlayMode = world.Global.Mode;
+            _overlayShopServes = canShop;
 
             // Out of the box at once, not at the frame's end, so the card's size this frame is the new lines'.
             foreach (var child in _overlayLines.GetChildren())
@@ -862,6 +877,7 @@ namespace PerformativeMail.Client.UI
                 child.QueueFree();
             }
             _overlayText = "";
+            _overlayCloseButton = null;
             _earnedLabel = null;
             _xpBar = null;
             _stamp = null;
@@ -927,8 +943,69 @@ namespace PerformativeMail.Client.UI
                     _overlayLines.AddChild(_xpBar);
                 }
             }
+            AddSummaryActions(world, source is ShiftSummary, canShop);
             _overlayText = string.Join("\n", lines);
             StepOverlay(0f);
+        }
+
+        /// <summary>Adds the clickable close/continue controls (host only) and key/waiting footer to Payday and Results cards.</summary>
+        private void AddSummaryActions(ClientWorld world, bool isPayday, bool canShop)
+        {
+            _overlayLines.AddChild(MenuStyle.MakeDivider("SummaryDivider"));
+            if (world.IsHost)
+            {
+                var actions = new HBoxContainer
+                {
+                    Name = "SummaryActions",
+                    Alignment = BoxContainer.AlignmentMode.Center,
+                    MouseFilter = MouseFilterEnum.Ignore,
+                };
+                actions.AddThemeConstantOverride("separation", 10);
+                if (isPayday)
+                {
+                    if (canShop)
+                    {
+                        var shopBtn = MenuStyle.MakeButton("SummaryShopButton", HudText.PaydayShopButton, MenuButtonTone.Secondary, 15, 36f);
+                        shopBtn.Pressed += () => _client.ToggleShop();
+                        actions.AddChild(shopBtn);
+                    }
+                    var closeBtn = MenuStyle.MakeButton("SummaryCloseButton", HudText.PaydayContinueButton, MenuButtonTone.Primary, 16, 38f);
+                    closeBtn.Pressed += () => _client.DismissSummary();
+                    _overlayCloseButton = closeBtn;
+                    actions.AddChild(closeBtn);
+                }
+                else
+                {
+                    string playAgainLabel = HudText.SummaryPlayAgainButton(world);
+                    if (playAgainLabel.Length > 0)
+                    {
+                        var playAgainBtn = MenuStyle.MakeButton("SummaryPlayAgainButton", playAgainLabel, MenuButtonTone.Secondary, 15, 36f);
+                        playAgainBtn.Pressed += () => _client.PlayAgain(false);
+                        actions.AddChild(playAgainBtn);
+                    }
+                    string newSeedLabel = HudText.SummaryNewSeedButton(world);
+                    if (newSeedLabel.Length > 0)
+                    {
+                        var newSeedBtn = MenuStyle.MakeButton("SummaryNewSeedButton", newSeedLabel, MenuButtonTone.Secondary, 15, 36f);
+                        newSeedBtn.Pressed += () => _client.PlayAgain(true);
+                        actions.AddChild(newSeedBtn);
+                    }
+                    var backBtn = MenuStyle.MakeButton("SummaryCloseButton", HudText.ResultsBackToLobbyButton, MenuButtonTone.Primary, 16, 38f);
+                    backBtn.Pressed += () => _client.DismissSummary();
+                    _overlayCloseButton = backBtn;
+                    actions.AddChild(backBtn);
+                }
+                _overlayLines.AddChild(actions);
+            }
+            string footerText = HudText.SummaryFooter(world);
+            if (footerText.Length > 0)
+            {
+                var footer = MakeLabel("SummaryFooter", 13, HorizontalAlignment.Center);
+                footer.Text = footerText;
+                footer.Modulate = MenuStyle.Muted;
+                _overlayLines.AddChild(footer);
+                FitCardLine(footer, 13);
+            }
         }
 
         /// <summary>

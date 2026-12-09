@@ -68,7 +68,7 @@ The key mid-game construct. 2 × 2 tiles, 1 input, 4 outputs (one per side excep
 
 | Construct | Grid | Belt access | Notes |  
 | :-: | :-: | :-: | :-: |  
-| Chest | 4x8 | Via inserter only | 4 Logs |  
+| Chest | 4x8 | Via inserter only | 3 Logs |  
 | Depot | 10x16 | Belts can feed directly on any side; inserters pull from any side | Stone + Iron |  
 | PO Depot | 16x20 | Same as Depot | Pre-built |  
 | PO Intake | 16x20 | Output side only: belts and inserters can pull from the Intake's "outfeed" face | Pre-built; the start of every automated line |
@@ -106,7 +106,7 @@ The Intake outfeed pops items in spawn order (FIFO). A perk ("Presort") makes th
 
 | Port | Footprint | Requires | Function |  
 | :-: | :-: | :-: | :-: |  
-| Pier | 1 × 3 over shallow water | 6 Logs | Rowboat mooring; player loading only |  
+| Pier | 1 × 3 over shallow water | 4 Logs | Rowboat mooring; player loading only |  
 | Small Port | 3 × 4 with 2 tiles over deep water | Blueprint, Stone + Iron | Motorboat parking zone with loading face; belts and inserters connect. Route Console for NPC boat captains. |  
 | Deep Water Port | 6 × 8 | Deferred | Large Boat |
 

@@ -27,14 +27,14 @@ This specification is derived from the "Performative Mail" design document ("Mai
 1. **The mail must flow.** Every system exists to move addressed items from the Post Office to the right mailbox. Automation, vehicles, and combat are all in service of throughput and accuracy.  
 2. **Friendslop surface, factory depth.** The game reads as a silly co-op delivery sim. Under it are open-ended logistics systems (sorting, routing, transport networks) with real optimization space.  
 3. **Hands beat machines, until they don't.** Autonomous systems work without players, but a player operating a machine or vehicle is always faster. Players should never feel that automation removed their reason to move.  
-4. **Short runs, long game.** Arcade runs are 20–30 minutes and always end. Meta-progression, seeds, and modifiers make each run different; nothing carried between runs makes a run easier by default.  
+4. **Endless runs, rising pressure.** Arcade runs have no fixed shift limit and always end when the compounding quota or raids overtake the factory (typically 20–45 minutes depending on how far automation scales). Meta-progression, seeds, and modifiers make each run different; nothing carried between runs makes a run easier by default.  
 5. **Scales from 1 to 8.** Mail volume, quota, and raid size scale with player count sublinearly so a solo run is winnable and an 8-player run is busy rather than trivial.
 
 ## Scope
 
 ### In scope (Arcade v1)
 
-- Arcade mode: 5-shift rogue-lite run, seeded, 1–8 players, online co-op.  
+- Arcade mode: endless rogue-lite run (ends on missed quota or Post Office destruction), seeded, 1–8 players, online co-op. (Practice mode remains a fixed 2-shift tutorial run.)  
 - One-island maps (Small Island and Large Island archetypes) with districts that unlock during the run.  
 - Hand delivery, grid inventory, backpack, bike, mail truck.  
 - Conveyors, pipes, splitters/mergers, address sorters, inserters, depots, vehicle depot with NPC drivers. Constructs run without a power/energy system.  
@@ -76,13 +76,13 @@ These are decisions the design document left open. They are stated once here and
 
 | Term | Meaning |  
 | :-: | :-: |  
-| Run | One complete Arcade session, from seed to Victory or Run Over. |  
-| Shift | One "day" of a run. A run has 5 shifts. Each shift is Prep → Delivery → Raid → Payday → Draft. |  
+| Run | One complete Arcade session, from seed to Run Over (missed quota, Post Office destroyed, or abandoned). Practice runs are fixed 2-shift runs ending in Practice Done. |  
+| Shift | One "day" of a run. Arcade runs are endless (no fixed shift limit). Each shift is Prep → Delivery → Raid (shift 2+) → Payday → Draft. |  
 | Post Office (PO) | The team's central building. Mail spawns here. If it is destroyed the run ends. |  
 | Mail | Any deliverable item: Letter, Postcard, Small/Medium/Large Package, Cargo. Each has exactly one destination address. |  
 | Destination | A building that accepts mail: House (one mailbox), Apartment Complex (mail room with slots), PO Box Bank, Business Dock. |  
 | Address | Human-readable identifier \<number> \<street>, \<district> (plus Unit N for apartments). Unique per map. |  
-| District | A contiguous set of streets. Arcade unlocks one district per shift. |  
+| District | A contiguous set of streets. Arcade unlocks one scheduled district per shift until all districts on the island are open. |  
 | Quota | Money the team must earn during a shift to continue. |  
 | Complaint meter | Team-wide penalty gauge raised by misdelivery and late mail. High values increase raid size. |  
 | Perk | Run-scoped upgrade drafted after each successful shift. Discarded when the run ends. |  

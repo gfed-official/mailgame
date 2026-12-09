@@ -139,9 +139,7 @@ namespace PerformativeMail.App
             {
                 if (_beltVisits > 0 || _defenceVisits == 0 || world.Local.Dead || client.PendingRequestCount > 0) return false;
                 _session.FixedTicksPerFrame = 1;
-                var player = server.GetPlayer(world.LocalId)!;
-                Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("plank"), BeltLine)), "no room for five Planks");
-                Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("iron_ingot"), BeltLine)), "no room for five Iron Ingots");
+                GiveRecipe("belt_mk1", BeltLine);
                 if (!FindBeltSite(world))
                 {
                     Fail("no row of five open tiles ends at a mailbox");
@@ -337,8 +335,7 @@ namespace PerformativeMail.App
                     if (_beltFrames == 1)
                     {
                         var player = server.GetPlayer(world.LocalId)!;
-                        Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("plank"), 2)), "no room for two Planks");
-                        Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("iron_ingot"), 2)), "no room for two Iron Ingots");
+                        GiveRecipe("belt_mk1", 2);
                         Check(BuildRules.CheckTile(world.Map, world.Constructs, ox, oz) == OpResult.Ok && BuildRules.CheckTile(world.Map, world.Constructs, ox, oz - 1) == OpResult.Ok,
                             $"the outfeed's tiles ({ox}, {oz}) and ({ox}, {oz - 1}) cannot take a belt");
                         // Beside the counter, south-east of the outfeed.
@@ -408,9 +405,7 @@ namespace PerformativeMail.App
                     Check(IntakeMail(server.Intake) == _outfeedIntake && world.Belts.Outfeed == null, $"after the outfeed's belts went the Intake holds {IntakeMail(server.Intake)} of {_outfeedIntake}");
                     // A Splitter (doc 04 §2.3) on open ground two tiles off, by its key.
                     var splitter = world.Content.Recipes.First(r => r.Building.Id == "splitter");
-                    var player = server.GetPlayer(world.LocalId)!;
-                    Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("plank"), 1)), "no room for a Plank");
-                    Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("iron_ingot"), 2)), "no room for two Iron Ingots");
+                    GiveRecipe("splitter");
                     if (!FindNear(2, 3, (x, z) => BuildRules.CheckTile(world.Map, world.Constructs, x, z) == OpResult.Ok, "no open tile near the Intake for the Splitter")) return false;
                     int key = splitter.Key;
                     Check(build.PressKey(key) && build.Recipe == splitter, $"key {key + 1} in Build mode is not the Splitter");
@@ -438,9 +433,7 @@ namespace PerformativeMail.App
                 {
                     if (client.PendingRequestCount > 0 || server.Constructs.At(_splitX, _splitZ) != null) break;
                     // A Belt Ramp (doc 04 §2.1), two tiles long, by the wheel on the belt's key.
-                    var player = server.GetPlayer(world.LocalId)!;
-                    Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("plank"), 5)), "no room for five Planks");
-                    Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("iron_ingot"), 3)), "no room for three Iron Ingots");
+                    GiveRecipe("belt_mk1_ramp", "belt_mk1_elevated");
                     var ramp = world.Content.Building("belt_mk1_ramp");
                     bool RampFits(int x, int z)
                     {
@@ -520,8 +513,7 @@ namespace PerformativeMail.App
                     var player = server.GetPlayer(world.LocalId)!;
                     var sorting = world.Content.ShopItem("bp_sorting");
                     server.Economy.AddLoot(sorting.Price);
-                    Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("iron_ingot"), 4)), "no room for four Iron Ingots");
-                    Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("stone"), 6)), "no room for six Stones");
+                    GiveRecipe("address_sorter_mk1");
                     if (build.Active) build.Toggle();
                     player.Move.X = world.Map.PostOffice.ShopX + ShopStandOff;
                     player.Move.Z = world.Map.PostOffice.ShopZ;
@@ -649,8 +641,7 @@ namespace PerformativeMail.App
                     // An Inserter (doc 04 §2.5) on the outfeed's tile, out of the Intake onto a belt:
                     // the wheel on the sorter's key, turned to face away from the counter.
                     var player = server.GetPlayer(world.LocalId)!;
-                    Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("iron_ingot"), 3)), "no room for three Iron Ingots");
-                    Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("plank"), 2)), "no room for two Planks");
+                    GiveRecipe("inserter", "belt_mk1");
                     var belts = world.Belts;
                     player.Move.X = BuildRules.TileCentre(belts.OutfeedX + 1);
                     player.Move.Z = BuildRules.TileCentre(belts.OutfeedZ + 1);
@@ -721,8 +712,7 @@ namespace PerformativeMail.App
                     // A Long Inserter (doc 04 §2.5, bp_sorting) a tile past the outfeed: it reaches over
                     // the empty outfeed tile into the Intake and puts the mail on a belt two tiles on.
                     var player = server.GetPlayer(world.LocalId)!;
-                    Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("iron_ingot"), 4)), "no room for four Iron Ingots");
-                    Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("plank"), 2)), "no room for two Planks");
+                    GiveRecipe("inserter_long", "belt_mk1");
                     player.Move.X = BuildRules.TileCentre(belts.OutfeedX + 1);
                     player.Move.Z = BuildRules.TileCentre(belts.OutfeedZ - 1);
                     var longOne = world.Content.Building("inserter_long");
@@ -812,8 +802,7 @@ namespace PerformativeMail.App
                     // key, pipes up the yard to a junction and west to an outlet.
                     var player = server.GetPlayer(world.LocalId)!;
                     Check(server.Grant(world.Content.ShopItem("bp_pipes"), player.Id), "the team owned the Pneumatics blueprint already");
-                    Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("iron_ingot"), 14)), "no room for fourteen Iron Ingots");
-                    Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("glass"), 6)), "no room for six Glass");
+                    GiveRecipe("pipe_inlet", "pipe", "pipe", "pipe", "pipe", "pipe_junction", "pipe_outlet");
                     var belts = world.Belts;
                     player.Move.X = BuildRules.TileCentre(belts.OutfeedX - 1);
                     player.Move.Z = BuildRules.TileCentre(belts.OutfeedZ - 3);
@@ -929,8 +918,7 @@ namespace PerformativeMail.App
                     if (client.PendingRequestCount > 0 || _beltFrames < 2) break;
                     var player = server.GetPlayer(world.LocalId)!;
                     Check(server.Grant(world.Content.ShopItem("bp_truck"), player.Id), "the team owned the Motor Pool blueprint already");
-                    Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("iron_ingot"), 2)), "no room for two Iron Ingots");
-                    Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("plank"), 2)), "no room for two Planks");
+                    GiveRecipe("belt_mk1", 2);
                     Check(client.PlaceConstruct(belt, ox, oz, BeltNetwork.OutfeedRotation) != 0 && client.PlaceConstruct(belt, ox, oz - 1, BeltNetwork.OutfeedRotation) != 0,
                         "the belts out of the outfeed were not asked for");
                     var truckDef = world.Content.Vehicle("mail_truck");
@@ -1081,8 +1069,7 @@ namespace PerformativeMail.App
                     if (client.PendingRequestCount > 0 || server.Constructs.At(world.Belts.OutfeedX, world.Belts.OutfeedZ) != null) break;
                     // A Depot (doc 04 §2.6) by the wheel on the chest's key, on four open tiles.
                     var player = server.GetPlayer(world.LocalId)!;
-                    Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("stone"), 8)), "no room for eight Stones");
-                    Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("iron_ingot"), 4)), "no room for four Iron Ingots");
+                    GiveRecipe("depot");
                     var depot = world.Content.Building("depot");
                     var map = world.Map;
                     if (!FindNear(2, 10, (x, z) => OpenBehind(map, world, depot, x, z), "no four open tiles near the Post Office for the Depot")) return false;
@@ -1185,9 +1172,7 @@ namespace PerformativeMail.App
                     // chest's key, on nine open tiles.
                     if (_beltFrames < 2) break;
                     var player = server.GetPlayer(world.LocalId)!;
-                    Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("plank"), 12)), "no room for twelve Planks");
-                    Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("stone"), 8)), "no room for eight Stones");
-                    Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("iron_ingot"), 4)), "no room for four Iron Ingots");
+                    GiveRecipe("vehicle_depot");
                     var vd = world.Content.Building("vehicle_depot");
                     var map = world.Map;
                     if (!FindNear(2, 12, (x, z) => OpenBehind(map, world, vd, x, z), "no nine open tiles near the Post Office for the Vehicle Depot")) return false;

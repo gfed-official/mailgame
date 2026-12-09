@@ -458,7 +458,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal("12 Letters", HudText.CountAndKind("Letter", 12));
 
             var s = new Session();
-            Assert.StartsWith("Shift 1 / 5   DELIVERY 0", HudText.ShiftAndPhase(s.World));
+            Assert.StartsWith("Shift 1   DELIVERY 0", HudText.ShiftAndPhase(s.World));
             Assert.Equal("quota 0 / 600 g", HudText.Quota(s.World.Global));
         }
 
