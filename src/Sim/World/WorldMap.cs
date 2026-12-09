@@ -513,10 +513,10 @@ namespace PerformativeMail.Sim.World
         /// non-bush solid prop): belts may be built on it, hiding those bushes while they stand.
         /// </summary>
         public bool IsBushOnlyBlocked(int tx, int tz) =>
-            InBounds(tx, tz) && _navBlocked[tz * Cols + tx] && !_nonBushNavBlocked[tz * Cols + tx];
+            InBounds(tx, tz) && _navBlocked.Length > 0 && _navBlocked[tz * Cols + tx] && !_nonBushNavBlocked[tz * Cols + tx];
 
         /// <summary>Indices into <see cref="Props"/> of the bushes that nav-block this tile; null if none.</summary>
-        public int[]? BushesBlocking(int tx, int tz) => InBounds(tx, tz) ? _tileBushes[tz * Cols + tx] : null;
+        public int[]? BushesBlocking(int tx, int tz) => InBounds(tx, tz) && _tileBushes.Length > 0 ? _tileBushes[tz * Cols + tx] : null;
 
         /// <summary>Tiles nav-blocked by the bush at <paramref name="propIndex"/>; null for a non-bush or out-of-range index.</summary>
         public (int Tx, int Tz)[]? BushFootprint(int propIndex) =>
