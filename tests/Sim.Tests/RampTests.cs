@@ -487,5 +487,150 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal((TileCentre(x), TileCentre(StreetZ0)), (s.X, s.Z));
             Assert.Equal(world.Map.HeightAt(s.X, s.Z), s.Y, 3);
         }
+
+        [Fact]
+        public void WalkingUpTwoLevelRamps_FollowsSlopeToLevelOneAndTwo_AndRaisedBeltsDoNotCarry()
+        {
+            var (world, host) = InPrep();
+            int x = CrossingColumn(world, 1, 10, 18);
+            // South across Larch Lane: RampUp(11..12: 0->1), Elevated(13..14: L1), RampUp(15..16: 1->2), Elevated(17: L2), Belt(18: inherits L2).
+            Assert.Equal(OpResult.Ok, Put(world, host, Ramp, x, 11, 1));
+            Assert.Equal(OpResult.Ok, Put(world, host, Elevated, x, 13, 1));
+            Assert.Equal(OpResult.Ok, Put(world, host, Elevated, x, 14, 1));
+            Assert.Equal(OpResult.Ok, Put(world, host, Ramp, x, 15, 1));
+            Assert.Equal(OpResult.Ok, Put(world, host, Elevated, x, 17, 1));
+            Assert.Equal(OpResult.Ok, Put(world, host, Belt, x, 18, 1));
+            world.Step();
+            Assert.Equal(4, world.Constructs.BeltInLevel(x, 18));
+
+            var c = MoveConstants.From(Db);
+            var s = new PlayerMoveState { X = TileCentre(x), Z = TileCentre(10), Y = 0f, Grounded = true };
+            var south = new PlayerInput { MoveZ = 127 };
+            var north = new PlayerInput { MoveZ = -127 };
+            var still = new PlayerInput();
+
+            // Walk south up Ramp 1 onto Level-1 Elevated Belt (z = 13).
+            bool sawMidSlope = false;
+            while (s.Z < TileCentre(13))
+            {
+                PlayerMovement.Step(ref s, south, world.Map, 1f, c, world.Constructs);
+                Assert.True(s.Grounded, $"detached while walking up ramp 1 at z={s.Z:0.00}, y={s.Y:0.00}");
+                if (s.Z > 12f * SimConstants.TileSize - 0.3f && s.Z < 12f * SimConstants.TileSize + 0.3f)
+                {
+                    sawMidSlope = true;
+                    Assert.InRange(s.Y, BeltNetwork.SurfaceHeight + BeltNetwork.LevelHeight * 0.3f, BeltNetwork.SurfaceHeight + BeltNetwork.LevelHeight * 0.7f);
+                }
+            }
+            Assert.True(sawMidSlope, "never sampled midpoint of ramp 1");
+            float level1Y = BeltNetwork.SurfaceHeight + BeltNetwork.LevelHeight;
+            Assert.Equal(level1Y, s.Y, 3);
+
+            // Standing still on Level 1: NOT carried.
+            float z1 = s.Z;
+            for (int i = 0; i < 30; i++) PlayerMovement.Step(ref s, still, world.Map, 1f, c, world.Constructs);
+            Assert.Equal(z1, s.Z, 4);
+            Assert.Equal(level1Y, s.Y, 3);
+
+            // Continue south up Ramp 2 onto Level-2 Elevated Belt (z = 17).
+            while (s.Z < TileCentre(17))
+            {
+                PlayerMovement.Step(ref s, south, world.Map, 1f, c, world.Constructs);
+                Assert.True(s.Grounded, $"detached while walking up ramp 2 at z={s.Z:0.00}, y={s.Y:0.00}");
+            }
+            float level2Y = BeltNetwork.SurfaceHeight + 2f * BeltNetwork.LevelHeight;
+            Assert.Equal(level2Y, s.Y, 3);
+
+            // Standing still on Level 2 Elevated Belt: NOT carried.
+            float z2 = s.Z;
+            for (int i = 0; i < 30; i++) PlayerMovement.Step(ref s, still, world.Map, 1f, c, world.Constructs);
+            Assert.Equal(z2, s.Z, 4);
+            Assert.Equal(level2Y, s.Y, 3);
+
+            // Step onto raised belt_mk1 at (x, 18) (inherits level 2): stands at level 2 and is NOT carried!
+            while (s.Z < TileCentre(18))
+                PlayerMovement.Step(ref s, south, world.Map, 1f, c, world.Constructs);
+            Assert.Equal(level2Y, s.Y, 3);
+            float z3 = s.Z;
+            for (int i = 0; i < 30; i++) PlayerMovement.Step(ref s, still, world.Map, 1f, c, world.Constructs);
+            Assert.Equal(z3, s.Z, 4);
+
+            // Walk back north down both ramps to ground at z = 10: stays smoothly grounded the entire descent.
+            while (s.Z > TileCentre(10))
+            {
+                PlayerMovement.Step(ref s, north, world.Map, 1f, c, world.Constructs);
+                Assert.True(s.Grounded, $"detached while walking down ramps at z={s.Z:0.00}, y={s.Y:0.00}");
+            }
+            Assert.Equal(0f, s.Y, 3);
+        }
+
+        [Fact]
+        public void SteppingOffRaisedBelt_FallsWithGravity_AndUnderOrBesideHighRamp_StaysAtGround()
+        {
+            var (world, host) = InPrep();
+            int x = CrossingColumn(world, 2, 10, 18);
+            Assert.Equal(OpResult.Ok, Put(world, host, Ramp, x, 11, 1));
+            Assert.Equal(OpResult.Ok, Put(world, host, Elevated, x, 13, 1));
+            Assert.Equal(OpResult.Ok, Put(world, host, Elevated, x, 14, 1));
+            Assert.Equal(OpResult.Ok, Put(world, host, Ramp, x, 15, 1));
+            Assert.Equal(OpResult.Ok, Put(world, host, Elevated, x, 17, 1));
+            // Adjacent level-1 elevated belt beside the level-2 belt at (x + 1, 17) to test stepping down a level.
+            Assert.Equal(OpResult.Ok, Put(world, host, Elevated, x + 1, 17, 1));
+            world.Step();
+
+            var c = MoveConstants.From(Db);
+            float level1Y = BeltNetwork.SurfaceHeight + BeltNetwork.LevelHeight;
+            float level2Y = BeltNetwork.SurfaceHeight + 2f * BeltNetwork.LevelHeight;
+
+            // 1. Stepping west off Level-2 belt onto empty ground falls under gravity (takes multiple airborne ticks).
+            var fall = new PlayerMoveState { X = TileCentre(x), Z = TileCentre(17), Y = level2Y, Grounded = true };
+            var west = new PlayerInput { MoveX = -127 };
+            int airTicks = 0;
+            bool startedFalling = false;
+            for (int i = 0; i < 60; i++)
+            {
+                PlayerMovement.Step(ref fall, startedFalling ? new PlayerInput() : west, world.Map, 1f, c, world.Constructs);
+                if (!fall.Grounded) { startedFalling = true; airTicks++; }
+                else if (startedFalling) break;
+            }
+            Assert.True(startedFalling && airTicks >= 15, $"expected gravity fall from level 2, saw {airTicks} air ticks");
+            Assert.True(fall.Grounded);
+            Assert.Equal(0f, fall.Y, 3);
+
+            // 2. Stepping east from Level-2 belt onto adjacent Level-1 belt falls with gravity and lands on Level 1.
+            var dropOne = new PlayerMoveState { X = TileCentre(x), Z = TileCentre(17), Y = level2Y, Grounded = true };
+            var east = new PlayerInput { MoveX = 127 };
+            int dropAir = 0;
+            bool leftL2 = false;
+            for (int i = 0; i < 60; i++)
+            {
+                PlayerMovement.Step(ref dropOne, leftL2 ? new PlayerInput() : east, world.Map, 1f, c, world.Constructs);
+                if (!dropOne.Grounded) { leftL2 = true; dropAir++; }
+                else if (leftL2) break;
+            }
+            Assert.True(leftL2 && dropAir >= 10, $"expected gravity fall from level 2 to level 1, saw {dropAir} air ticks");
+            Assert.True(dropOne.Grounded);
+            Assert.Equal(level1Y, dropOne.Y, 3);
+
+            // 3. Walking AND jumping underneath the Level-1 Elevated Belt on Larch Lane never teleports up onto it.
+            var under = new PlayerMoveState { X = TileCentre(x - 1), Z = TileCentre(13), Y = 0f, Grounded = true };
+            float maxY = 0f;
+            for (int i = 0; i < 40; i++)
+            {
+                var inp = new PlayerInput { MoveX = 127, Buttons = i == 10 ? InputButtons.Jump : InputButtons.None };
+                PlayerMovement.Step(ref under, inp, world.Map, 1f, c, world.Constructs);
+                maxY = System.MathF.Max(maxY, under.Y);
+            }
+            Assert.True(maxY < c.JumpHeight + 0.05f, $"jumped under elevated belt and snapped up to {maxY:0.00}");
+            Assert.True(under.Grounded);
+            Assert.Equal(0f, under.Y, 3);
+
+            // 4. Walking from open ground into the HIGH half of a ramp (tile 1 at z=12) stays at ground height.
+            var side = new PlayerMoveState { X = TileCentre(x - 1), Z = TileCentre(12), Y = 0f, Grounded = true };
+            for (int i = 0; i < 20; i++)
+            {
+                PlayerMovement.Step(ref side, east, world.Map, 1f, c, world.Constructs);
+                Assert.Equal(0f, side.Y, 3);
+            }
+        }
     }
 }

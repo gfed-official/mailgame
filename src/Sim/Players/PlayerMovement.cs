@@ -92,6 +92,13 @@ namespace PerformativeMail.Sim.Players
     /// </summary>
     public static class PlayerMovement
     {
+        /// <summary>Highest belt surface above a grounded carrier's current feet they can step onto (design choice 223).</summary>
+        public const float StepUpHeight = 0.75f;
+        /// <summary>Greatest vertical drop a grounded carrier snaps down smoothly (level-0 belt off-step, ramp descent); larger drops detach into freefall.</summary>
+        public const float StepDownHeight = 0.50f;
+        /// <summary>Vertical slack above previous feet when a descending airborne carrier lands on a belt surface.</summary>
+        public const float AirStepUp = 0.15f;
+
         /// <summary>
         /// <paramref name="airJumps"/>: jumps the carrier may make off the ground (Bunny Hop's double jump: 1);
         /// <paramref name="bikeMult"/>: the speed of a vehicle pedalled on land, as a share (Bike Courier). Both are
@@ -161,11 +168,12 @@ namespace PerformativeMail.Sim.Players
             float speed = (sprint ? c.SprintSpeed : c.WalkSpeed) * speedMult;
             s.X += mx * speed * dt;
             s.Z += mz * speed * dt;
-            // Doc 04 §2.1: a carrier standing on a belt is carried, at the belt's rated speed the way
-            // it runs (a push speeds the mail, not the ride, so a client predicts it exactly). Ground
-            // belts standing on a street tile do not carry walkers.
+            // Doc 04 §2.1: a carrier standing on a ground-level (level 0, non-ramp) belt is carried, at the belt's
+            // rated speed the way it runs (a push speeds the mail, not the ride, so a client predicts it exactly;
+            // ground belts on a street tile do not carry walkers; ramps and raised belts are walked on without carrying, design choice 223).
             if (s.Grounded && !s.Dead && BeltUnder(constructs, s.X, s.Z) is { } belt
-                && map.GetTile(belt.Tx, belt.Tz) != TileType.Street)
+                && map.GetTile(belt.Tx, belt.Tz) != TileType.Street
+                && s.Y <= map.HeightAt(s.X, s.Z) + BeltNetwork.SurfaceHeight + StepDownHeight)
             {
                 var d = BeltNetwork.Dirs[belt.Rotation & 3];
                 s.X += d.Dx * belt.Def.Speed * dt;
@@ -185,12 +193,31 @@ namespace PerformativeMail.Sim.Players
                 s.VelY = MathF.Sqrt(2f * c.Gravity * c.JumpHeight);
                 s.AirJumped = true;
             }
-            float ground = Floor(map, constructs, s.X, s.Z);
+            float prevY = s.Y;
+            if (s.Grounded)
+            {
+                float ground = Floor(map, constructs, s.X, s.Z, prevY, StepUpHeight, allowBelt: true);
+                if (ground < prevY - StepDownHeight)
+                {
+                    // Stepped off a raised belt or high ramp edge: detach and fall under gravity.
+                    s.Grounded = false;
+                    s.VelY = 0f;
+                    s.AirJumped = false;
+                }
+                else
+                {
+                    s.Y = ground;
+                }
+            }
             if (!s.Grounded)
             {
                 // Exact integration of constant gravity, so the apex really is jumpHeight.
-                s.Y += s.VelY * dt - 0.5f * c.Gravity * dt * dt;
-                s.VelY -= c.Gravity * dt;
+                float nextY = s.Y + s.VelY * dt - 0.5f * c.Gravity * dt * dt;
+                float nextVelY = s.VelY - c.Gravity * dt;
+                // Only land on a belt surface while descending from above it, so jumping underneath an elevated belt never snaps upward.
+                float ground = Floor(map, constructs, s.X, s.Z, prevY, AirStepUp, allowBelt: s.VelY <= 0f);
+                s.Y = nextY;
+                s.VelY = nextVelY;
                 if (s.Y <= ground)
                 {
                     s.Y = ground;
@@ -199,20 +226,69 @@ namespace PerformativeMail.Sim.Players
                     s.AirJumped = false;
                 }
             }
-            else s.Y = ground;
         }
 
-        /// <summary>The belt, splitter or merger on the ground on the tile of a point; null for none.</summary>
+        /// <summary>
+        /// Running surface height (world Y) of any belt, ramp, splitter, or merger on the tile of (x, z),
+        /// using the exact same half-level slope model as <see cref="BeltNetwork.HeightAt"/>.
+        /// False when no belt-carrying construct stands on the tile.
+        /// </summary>
+        public static bool BeltSurfaceAt(WorldMap map, ConstructField? constructs, float x, float z, out float surfaceY)
+        {
+            surfaceY = 0f;
+            if (constructs == null) return false;
+            const float tile = SimConstants.TileSize;
+            int tx = (int)MathF.Floor(x / tile), tz = (int)MathF.Floor(z / tile);
+            var c = constructs.At(tx, tz);
+            if (c == null || !c.Def.Carries) return false;
+            int inHalf = constructs.BeltInLevel(tx, tz);
+            int outHalf = constructs.BeltOutLevel(tx, tz);
+            float elevation;
+            if (inHalf == outHalf)
+            {
+                elevation = inHalf * 0.5f * BeltNetwork.LevelHeight;
+            }
+            else
+            {
+                float fx = Math.Clamp((x - tx * tile) / tile, 0f, 1f);
+                float fz = Math.Clamp((z - tz * tile) / tile, 0f, 1f);
+                float t = (c.Rotation & 3) switch
+                {
+                    0 => fx,
+                    1 => fz,
+                    2 => 1f - fx,
+                    _ => 1f - fz,
+                };
+                elevation = (inHalf + (outHalf - inHalf) * t) * 0.5f * BeltNetwork.LevelHeight;
+            }
+            surfaceY = map.HeightAt(x, z) + BeltNetwork.SurfaceHeight + elevation;
+            return true;
+        }
+
+        /// <summary>The ground-level (level 0, non-ramp) belt, splitter or merger on the tile of a point; null for none or raised/sloped pieces.</summary>
         public static Construct? BeltUnder(ConstructField? constructs, float x, float z)
         {
             if (constructs == null) return null;
-            var c = constructs.At((int)MathF.Floor(x / SimConstants.TileSize), (int)MathF.Floor(z / SimConstants.TileSize));
-            return c != null && c.Def.Rideable ? c : null;
+            int tx = (int)MathF.Floor(x / SimConstants.TileSize), tz = (int)MathF.Floor(z / SimConstants.TileSize);
+            var c = constructs.At(tx, tz);
+            return c != null && c.Def.Rideable && constructs.BeltInLevel(tx, tz) == 0 && constructs.BeltOutLevel(tx, tz) == 0 ? c : null;
         }
 
-        /// <summary>What a carrier stands on: the ground, or a belt's running surface on it.</summary>
+        /// <summary>
+        /// What a carrier whose feet are at <paramref name="feetY"/> stands on at (x, z): terrain ground, or
+        /// a belt/ramp surface on the tile when reachable (at most <paramref name="maxStepUp"/> above feetY).
+        /// </summary>
+        public static float Floor(WorldMap map, ConstructField? constructs, float x, float z, float feetY, float maxStepUp = StepUpHeight, bool allowBelt = true)
+        {
+            float terrain = map.HeightAt(x, z);
+            if (allowBelt && BeltSurfaceAt(map, constructs, x, z, out float beltY) && beltY <= feetY + maxStepUp)
+                return MathF.Max(terrain, beltY);
+            return terrain;
+        }
+
+        /// <summary>What a carrier on the ground stands on at (x, z): terrain, or a reachable low belt surface.</summary>
         public static float Floor(WorldMap map, ConstructField? constructs, float x, float z) =>
-            map.HeightAt(x, z) + (BeltUnder(constructs, x, z) != null ? BeltNetwork.SurfaceHeight : 0f);
+            Floor(map, constructs, x, z, map.HeightAt(x, z));
 
         /// <summary>True on a tile of <paramref name="closed"/> (an empty rect closes nothing).</summary>
         public static bool Closed(TileRect closed, float x, float z) =>

@@ -248,6 +248,82 @@ namespace PerformativeMail.Net.Tests
         }
 
         [Fact]
+        public void WalkingUpTwoLevelRamps_ClientPredictionMatchesServer_AndSteppingOffFallsInSync()
+        {
+            var session = new Session(delay: 2);
+            var host = session.Join("host");
+            Assert.NotEqual(0u, host.PressGo());
+            session.Run(14);
+            var world = host.World!;
+            var truth = session.Truth(host);
+
+            // Find an open column across Larch Lane (z=10..17) and build a 2-level ramp line.
+            int x = -1;
+            for (int cx = 16; cx < world.Map.Cols - 2 && x < 0; cx++)
+            {
+                bool open = true;
+                for (int z = 10; z <= 17 && open; z++)
+                    if (z < 13 || z > 14) open = BuildRules.CheckTile(world.Map, world.Constructs, cx, z) == OpResult.Ok;
+                if (open) x = cx;
+            }
+            Assert.True(x >= 0, "no open column across Larch Lane");
+            var ramp = session.Content.Building("belt_mk1_ramp");
+            var elevated = session.Content.Building("belt_mk1_elevated");
+            session.Sim.PutUp(ramp, x, 11, 1);     // 11..12: 0->1
+            session.Sim.PutUp(elevated, x, 13, 1); // 13: L1
+            session.Sim.PutUp(elevated, x, 14, 1); // 14: L1
+            session.Sim.PutUp(ramp, x, 15, 1);     // 15..16: 1->2
+            session.Sim.PutUp(elevated, x, 17, 1); // 17: L2
+            // Park host at the low approach (x, 10) and sync before walking.
+            truth.Move.X = TileCentre(x);
+            truth.Move.Z = TileCentre(10);
+            truth.Move.Y = 0f;
+            truth.Move.Grounded = true;
+            session.Run(16);
+            Assert.Equal(4, world.Constructs.BeltInLevel(x, 17));
+
+            // Walk south up Ramp 1 -> Level 1 -> Ramp 2 -> Level 2 via real client input.
+            float level2Y = BeltNetwork.SurfaceHeight + 2f * BeltNetwork.LevelHeight;
+            host.Input.MoveZ = 1f;
+            for (int i = 0; i < 120 && world.Local.Z < TileCentre(17); i++)
+                session.Run(1);
+            host.Input.MoveZ = 0f;
+            session.Run(20);
+
+            Assert.Equal(level2Y, world.Local.Y, 2);
+            Assert.Equal(level2Y, truth.Move.Y, 2);
+            Assert.True(world.Local.Grounded && truth.Move.Grounded);
+            Assert.True(System.MathF.Abs(world.Local.Z - truth.Move.Z) < 0.05f, $"client Z {world.Local.Z} vs server Z {truth.Move.Z}");
+            Assert.True(System.MathF.Abs(world.Local.Y - truth.Move.Y) < 0.02f, $"client Y {world.Local.Y} vs server Y {truth.Move.Y}");
+
+            // Standing still on level 2: not carried on either client or server.
+            float heldZ = world.Local.Z;
+            session.Run(30);
+            Assert.Equal(heldZ, world.Local.Z, 3);
+            Assert.Equal(heldZ, truth.Move.Z, 3);
+
+            // Step west off the level-2 belt: falls with gravity to ground on both ends in sync.
+            host.Input.MoveX = -1f;
+            bool sawAirborne = false;
+            for (int i = 0; i < 30 && world.Local.X > TileCentre(x - 1); i++)
+            {
+                session.Run(1);
+                if (!world.Local.Grounded) sawAirborne = true;
+            }
+            host.Input.MoveX = 0f;
+            for (int i = 0; i < 40; i++)
+            {
+                session.Run(1);
+                if (!world.Local.Grounded) sawAirborne = true;
+            }
+            Assert.True(sawAirborne, "stepping off level-2 belt should fall through the air");
+            Assert.True(world.Local.Grounded && truth.Move.Grounded);
+            Assert.Equal(0f, world.Local.Y, 2);
+            Assert.Equal(0f, truth.Move.Y, 2);
+            Assert.True(System.MathF.Abs(world.Local.X - truth.Move.X) < 0.05f, $"client X {world.Local.X} vs server X {truth.Move.X}");
+        }
+
+        [Fact]
         public void ADragLine_ByAClient_IsBuiltTileByTile_AndItsGhostSaysWhichTilesWouldBe()
         {
             var session = new Session();
