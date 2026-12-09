@@ -8,6 +8,7 @@ using PerformativeMail.Sim.Combat;
 using PerformativeMail.Sim.Core;
 using PerformativeMail.Sim.Content;
 using PerformativeMail.Sim.Inventory;
+using PerformativeMail.Sim.Mail;
 using PerformativeMail.Sim.Net;
 using PerformativeMail.Sim.Perks;
 using PerformativeMail.Sim.Run;
@@ -1086,6 +1087,52 @@ namespace PerformativeMail.Client
             if (!stack.Priority) return "";
             double left = PrioritySecondsLeft(world, stack);
             return left > 0 ? $"{PriorityWord} {Clock(left)} " : $"{PriorityWord} (late) ";
+        }
+
+        /// <summary>Doc 03 §2.2, doc 09 §2.5: shift-deadline timer for a mail stack's soonest piece; false outside active run phases or for non-mail.</summary>
+        public static bool TryMailTimer(ClientWorld world, ItemStack stack, out MailTimer timer)
+        {
+            int deadline = stack.SoonestDeadline;
+            if (deadline < 0) { timer = default; return false; }
+            return MailDeadline.TryGet(world.Content.Balance, world.Global.Shift, world.Global.Phase, world.PhaseSecondsLeft, deadline, out timer);
+        }
+
+        /// <summary>Short bottom-band label for a mail stack's shift deadline: "01:42" while on time or warning, "LATE" once late.</summary>
+        public static string MailTimerTag(in MailTimer timer) =>
+            timer.State == MailTimerState.Late ? "LATE" : Clock(timer.SecondsLeft);
+
+        /// <summary>
+        /// Pure tooltip second line for a mail stack's shift deadline (doc 03 §2.2, doc 09 §2.5):
+        /// "Due in 01:42 (end of shift 3)" / "Due in 00:45 - hurry" / "LATE: pays 50%" (or "LATE: pays nothing"
+        /// when more than one shift late), with " (2 of 5 late)" when a stack mixes late and on-time pieces.
+        /// </summary>
+        public static string MailDueLine(in MailTimer timer, int currentShift, int deadlineShift,
+            double lateValueRatio, int lateCount = 0, int totalCount = 1)
+        {
+            if (timer.State == MailTimerState.OnTime)
+                return $"Due in {Clock(timer.SecondsLeft)} (end of shift {deadlineShift.ToString(CultureInfo.InvariantCulture)})";
+            if (timer.State == MailTimerState.Warning)
+                return $"Due in {Clock(timer.SecondsLeft)} - hurry";
+            string pay = currentShift == deadlineShift + 1 && lateValueRatio > 0.0
+                ? $"LATE: pays {Num(lateValueRatio * 100.0)}%"
+                : "LATE: pays nothing";
+            if (totalCount > 1 && lateCount > 0 && lateCount < totalCount)
+                return $"{pay} ({lateCount.ToString(CultureInfo.InvariantCulture)} of {totalCount.ToString(CultureInfo.InvariantCulture)} late)";
+            return pay;
+        }
+
+        /// <summary>
+        /// Hover tooltip for a grid stack (doc 09 §2.5): <see cref="Stack"/> plus its shift-deadline line while
+        /// a shift clock is live; empty for non-mail items.
+        /// </summary>
+        public static string MailTooltip(ClientWorld world, ItemStack stack)
+        {
+            if (stack.Kind != StackKind.Mail) return "";
+            string head = Stack(world, stack);
+            if (!TryMailTimer(world, stack, out var timer)) return head;
+            double lateRatio = Math.Clamp(world.LocalStat(Stat.LateValueRatio, (float)world.Content.MailMix.LateValueRatio), 0f, 1f);
+            string due = MailDueLine(timer, world.Global.Shift, stack.SoonestDeadline, lateRatio, stack.LateCount(world.Global.Shift), stack.Count);
+            return $"{head}\n{due}";
         }
 
         /// <summary>A line of the Intake manifest: "8 Larch Lane  —  3 Letters", with the stack count when there are several.</summary>

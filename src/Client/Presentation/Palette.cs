@@ -39,6 +39,10 @@ namespace PerformativeMail.Client.Presentation
         public static readonly Color Cursed = new Color("b65cff");
         /// <summary>Doc 05 §2.1: a Lost Parcel's tag, a Mega's prize.</summary>
         public static readonly Color Lost = new Color("e8a33a");
+        /// <summary>Doc 09 §2.5: mail deadline timer states (on time, warning, late).</summary>
+        public static readonly Color MailOnTime = new Color("2a8f4c");
+        public static readonly Color MailWarning = Amber;
+        public static readonly Color MailLate = new Color("d93829");
         /// <summary>Doc 09 §2.10: perk pickup and HUD toast rarity colours (Common, Uncommon, Rare).</summary>
         private static readonly Color[] PerkRarities = { new Color("b8c4d0"), new Color("5bc0eb"), new Color("f6c453") };
 
