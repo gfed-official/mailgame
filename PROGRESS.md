@@ -4744,7 +4744,7 @@ Implements Evan's playtest feedback (2026-12-08): *"the conveyor belts when slop
 ### 23. Belts can be built over bushes (Gemini 4 Neon, branch `gemini-neon/belt-bushes`)
 
 Implements Evan's approved feature so conveyor networks and dragged belt lines run cleanly across grassy areas without
-leaving gaps at bushes (choice **225**, amending choice **72**). Everything is derived deterministically from
+leaving gaps at bushes (choice **227**, amending choice **72**). Everything is derived deterministically from
 `ConstructField` + `WorldMap.Props` with zero new network state, no wire/protocol changes (`WireGoldenTests` untouched),
 and no map hash changes.
 
@@ -5449,7 +5449,7 @@ See "Commands" at the bottom (filled in as the tooling lands).
     - *Regrowth.* Bushes are full again when a shift begins (doc 02 §3.9: "Regrows in 1
       shift"); trees and rock stay as they were left until the run ends. A node worked out
       stays solid — stump, twig, rubble — so no path opens mid-run and no navigation changes
-      *(amended by choice 225: a picked bush still stays solid on its own, but a bush under a
+      *(amended by choice 227: a picked bush still stays solid on its own, but a bush under a
       standing belt is hidden, non-solid and unharvestable until the belt is removed or broken).*
     - *The key.* Doc 09 §2.4 names "harvest" among the interact prompts, so it is E, held: every
       0.6 s of holding is a swing, the hit lands at its end. The bar fills on while the last
@@ -7041,6 +7041,7 @@ See "Commands" at the bottom (filled in as the tooling lands).
     standing on top, saving `belt-ramps.png` and `belt-ramps-side.png` (`SHOTS OK`).
 223. **Belts can be built over bushes (Evan-approved, amending choice 72).** Dragged belt lines across grass were broken
 225. **Belts can be built over bushes (Evan-approved, amending choice 72).** Dragged belt lines across grass were broken
+227. **Belts can be built over bushes (Evan-approved, amending choice 72).** Dragged belt lines across grass were broken
     up by bushes because `WorldMap.IndexProps` nav-blocked every tile within `prop.Radius + NavRadius` (`0.42 m`) of a
     bush and `BuildRules.CheckTile` refused all nav-blocked tiles. Choices:
     - *Bush-only rule and belt family:* `WorldMap.IndexProps` records per-tile non-bush nav-blockers (`Building`,
