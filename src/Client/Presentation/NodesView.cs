@@ -18,6 +18,8 @@ namespace PerformativeMail.Client.Presentation
         private ClientRuntime? _client;
         private NodeField? _drawn;
         private int _version;
+        private ConstructField? _constructs;
+        private int _coverVersion;
 
         public void Setup(ClientRuntime client)
         {
@@ -27,15 +29,19 @@ namespace PerformativeMail.Client.Presentation
 
         public override void _Process(double delta) => Refresh();
 
-        /// <summary>Draws the nodes anew if any of them has changed since they were drawn.</summary>
+        /// <summary>Draws the nodes anew if any of them has changed or been covered/uncovered by a belt since they were drawn.</summary>
         public void Refresh()
         {
             var world = _client?.World;
             if (world == null) return;
             var nodes = world.Nodes;
-            if (ReferenceEquals(nodes, _drawn) && nodes.Version == _version) return;
+            var constructs = world.Constructs;
+            if (ReferenceEquals(nodes, _drawn) && nodes.Version == _version
+                && ReferenceEquals(constructs, _constructs) && constructs.BushCoverVersion == _coverVersion) return;
             _drawn = nodes;
             _version = nodes.Version;
+            _constructs = constructs;
+            _coverVersion = constructs.BushCoverVersion;
 
             foreach (var child in GetChildren())
             {
@@ -47,7 +53,7 @@ namespace PerformativeMail.Client.Presentation
             for (int i = 0; i < nodes.Count; i++)
             {
                 var def = nodes.Def(i);
-                if (def == null) continue;
+                if (def == null || constructs.BushCovered(i)) continue;
                 bool depleted = nodes.Depleted(i);
                 SceneryView.ResourceNode(batch, world.Map, world.Map.Props[i], def, depleted);
                 if (depleted) Bare++;

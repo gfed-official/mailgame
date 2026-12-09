@@ -129,9 +129,8 @@ namespace PerformativeMail.Sim
 
         private bool ParkingFree(int tx, int tz)
         {
-            if (!Map.InBounds(tx, tz) || Map.IsSolid(tx, tz) || Map.IsNavBlocked(tx, tz)) return false;
-            var props = Map.SolidPropsAt(tx, tz);
-            if (props != null && props.Length > 0) return false;
+            if (!Map.InBounds(tx, tz) || Map.IsSolid(tx, tz) || Constructs.NavBlocked(tx, tz)) return false;
+            if (Constructs.HasSolidProp(tx, tz)) return false;
             if (Constructs.At(tx, tz) != null) return false;
             const float tile = SimConstants.TileSize;
             float cx = (tx + 0.5f) * tile, cz = (tz + 0.5f) * tile;

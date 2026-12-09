@@ -955,6 +955,7 @@ namespace PerformativeMail.Client
             var def = Nodes.Def(node);
             if (def == null || HotbarId == 0) return OpResult.BadRequest;
             if (!HarvestRules.IsOpen(Global.Phase)) return OpResult.WrongPhase;
+            if (Constructs.BushCovered(node)) return OpResult.Blocked;
             return HarvestRules.Check(Content, def, Nodes.HitsLeft(node), HarvestRules.Held(Content, Hotbar, heldSlot), Hotbar, Inventory, ActiveBackpack);
         }
 

@@ -4740,6 +4740,47 @@ Implements Evan's playtest feedback (2026-12-08): *"the conveyor belts when slop
 - [x] **Client aiming, rendering, ghost & HUD (`ViewRay`, `BuildController`, `HudText`, `ConstructsView`, `ConstructHealthView`)**: Level-accurate `AimBox` heights; belt-family aiming lets ghosts reach empty tiles past a ramp's high end or ahead on a raised belt's deck plane while preserving RMB removal and Q pipette; `HudText.RampNote` shows destination level (`"up to level 2"`, `"down to level 1"`, `"down to level 0"`); `ConstructsView` draws tall multi-level trestle posts and cross-braces for built pieces and ghosts.
 - [x] **Godot-free tests (`Sim.Tests`, `Net.Tests`)**: 2-level and 3-level mail runs up/down into ground belts and mailboxes, contradictory loop non-linking and termination, standing/walking up ramps, standing on level 1/2 without carrying, walking under elevated belts on streets, falling off raised belts with gravity, server/client prediction parity, aiming/pipette/removal, ramp prompt text, and item height rendering.
 - [x] **Smoke & screenshot driver (`SmokeDriver.Belts.cs`, `tools/smoke.sh`, `BeltRampShotDriver.cs`, `Boot.cs`)**: Smoke builds a 2-level ramp line, walks the host up onto the level-2 belt, prints `[smoke] belt ramps: ...`, and is grepped in `tools/smoke.sh`; added `--belt-ramp-shot --shots=DIR` capturing `belt-ramps.png` and `belt-ramps-side.png` (`SHOTS OK`).
+### 23. Belts can be built over bushes (Gemini 4 Neon, branch `gemini-neon/belt-bushes`)
+
+Implements Evan's approved feature so conveyor networks and dragged belt lines run cleanly across grassy areas without
+leaving gaps at bushes (choice **227**, amending choice **72**). Everything is derived deterministically from
+`ConstructField` + `WorldMap.Props` with zero new network state, no wire/protocol changes (`WireGoldenTests` untouched),
+and no map hash changes.
+
+- [x] **Bush-only placement for the belt family (`WorldMap`, `BuildRules`)**:
+  - `WorldMap.IndexProps` additionally records per tile whether any non-bush blocker (`Building`, `Water`, `DeepWater`,
+    or any non-bush solid prop) nav-blocks the tile, the bush prop indices nav-blocking each tile (`BushesBlocking`),
+    and each bush's nav-block footprint tiles (`BushFootprint`, where `d < radius + NavRadius`), exposing
+    `IsBushOnlyBlocked(tx, tz)`.
+  - `BuildRules.CheckTile` gains an optional `bool allowBushes = false` parameter (non-belt callers unchanged);
+    `BuildRules.CheckPlacement` passes `allowBushes: def.Carries` (covering `belt_mk1`, `belt_mk2`, `belt_mk1_ramp`
+    across both tiles, `belt_mk1_elevated`, `splitter`, and `merger`) and applies the same bush-only allowance in its
+    flat-belt in-place re-orient/upgrade branch.
+  - Non-bush blockers (trees, boulders, fences, lamps, benches, houses, fixtures, water, street rules, mixed bush +
+    other solid tiles) and non-belt buildings (walls, chests, pipes, inserters, sorters, etc.) on bush-only tiles
+    remain `Blocked`. Dragged `PlaceLineOp` belt lines through bushes now build every tile with no gaps.
+- [x] **Dynamic bush hiding, solidity, pathing, harvesting, ruins, and client views (`ConstructField`, `PlayerMovement`, `TilePathfinder`, `SimWorld.*`, `ClientWorld`, `InteractionController`, `MapLayers`, `NodesView`)**:
+  - `ConstructField` refcounts standing belt (`def.Carries`) coverage per bush footprint tile and exposes
+    `BushCovered(propIndex)`, `NavBlocked(tx, tz)`, `HasSolidProp(tx, tz)`, and `BushCoverVersion`. Ruins do not count
+    as covering (only standing belts do); removing or destroying a belt restores the bush with its `NodeField` picked/
+    depleted state intact, and rebuilding a belt ruin in Prep covers it again.
+  - Runtime solidity/navigation checks (`PlayerMovement.ResolveCollisions`, `Landing`, `Ashore`, `TilePathfinder.Find`,
+    `SimWorld.Combat` `LineClear`/`FindPath`, `SimWorld.Ranged.BackOff`, `SimWorld.Steal`, `SimWorld.Vehicles.ParkingFree`)
+    consult dynamic coverage so walkers, vehicles, carriers, and raiders cross covered bushes unimpeded; if a bush
+    reappears under a player's exact centre, `ResolveCollisions` pushes them onto a non-solid, non-water direction.
+  - `SimWorld.HarvestOp` and `ClientWorld.NodeState` refuse covered bushes with `OpResult.Blocked`;
+    `InteractionController` skips covered bushes so aiming passes through to the belt; `MapLayers` omits covered bushes
+    from the Resources overlay; `NodesView` omits covered bushes and redraws only when `NodeField.Version` or
+    `ConstructField.BushCoverVersion` changes (never per-frame or on unrelated construct edits/damage).
+- [x] **Tests**:
+  - `tests/Sim.Tests/BeltBushTests.cs`: `BushOnlyTile_AcceptsEveryBeltPiece_AndAllowsFlatBeltReplace`,
+    `NonBushBlockers_MixedBushTiles_AndNonBeltsOnBush_AreStillRefused`,
+    `StandingBeltHidesBush_RemovesCollision_OpensPath_AndBlocksHarvest_UntilRemoved`,
+    `DestroyedBeltRuin_DoesNotCoverBush_PreservesDepletedState_AndRebuildingCoversAgain`,
+    `PlaceLineDragThroughBushes_BuildsEveryTileWithNoGaps`,
+    `BushCoverage_IsDeterministicAcrossIndependentWorldsAndFields`.
+  - `tests/Net.Tests/BeltBushFlowTests.cs`:
+    `ClientAndServerAgreeOnBushBelts_GhostAimMapLayersAndLateJoiner_WithNoNewNetworkState`.
 
 ## How to build and check
 
@@ -5406,7 +5447,9 @@ See "Commands" at the bottom (filled in as the tooling lands).
       10: "melee 15") they wait for the weapon slots.
     - *Regrowth.* Bushes are full again when a shift begins (doc 02 §3.9: "Regrows in 1
       shift"); trees and rock stay as they were left until the run ends. A node worked out
-      stays solid — stump, twig, rubble — so no path opens mid-run and no navigation changes.
+      stays solid — stump, twig, rubble — so no path opens mid-run and no navigation changes
+      *(amended by choice 227: a picked bush still stays solid on its own, but a bush under a
+      standing belt is hidden, non-solid and unharvestable until the belt is removed or broken).*
     - *The key.* Doc 09 §2.4 names "harvest" among the interact prompts, so it is E, held: every
       0.6 s of holding is a swing, the hit lands at its end. The bar fills on while the last
       answer is on its way, but the next hit is not asked for before it is here. Nothing is
@@ -6995,6 +7038,32 @@ See "Commands" at the bottom (filled in as the tooling lands).
     builds a 2-level line across Larch Lane and walks the host up onto level 2 (`[smoke] belt ramps: ...`), and
     `--belt-ramp-shot --shots=DIR` (`BeltRampShotDriver.cs`) builds a 2-level line with live mail and the player
     standing on top, saving `belt-ramps.png` and `belt-ramps-side.png` (`SHOTS OK`).
+227. **Belts can be built over bushes (Evan-approved, amending choice 72).** Dragged belt lines across grass were broken
+    up by bushes because `WorldMap.IndexProps` nav-blocked every tile within `prop.Radius + NavRadius` (`0.42 m`) of a
+    bush and `BuildRules.CheckTile` refused all nav-blocked tiles. Choices:
+    - *Bush-only rule and belt family:* `WorldMap.IndexProps` records per-tile non-bush nav-blockers (`Building`,
+      `Water`, `DeepWater`, or any non-bush solid prop) alongside the list of `PropKind.Bush` indices nav-blocking each
+      tile (`BushesBlocking`) and each bush's footprint (`BushFootprint`). A tile with `IsBushOnlyBlocked(tx, tz)` is
+      accepted by `BuildRules.CheckTile(..., allowBushes: true)` and the flat-belt replace branch of `CheckPlacement`
+      strictly for belt-family constructs (`def.Carries`: `belt_mk1`, `belt_mk2`, `belt_mk1_ramp` across both tiles,
+      `belt_mk1_elevated`, `splitter`, `merger`). Non-belt buildings, non-bush props (trees, boulders, fences, lamps,
+      benches, houses, fixtures), and mixed bush + non-bush tiles remain `Blocked`, even if a sibling tile of a bush's
+      footprint already holds a belt.
+    - *Derived coverage, zero network state:* `ConstructField` refcounts standing `def.Carries` constructs on each
+      bush's footprint tiles and exposes `BushCovered(propIndex)`, `NavBlocked(tx, tz)`, `HasSolidProp(tx, tz)`, and
+      `BushCoverVersion`. Because both server and clients share the map-hash `WorldMap.Props` and replicate constructs
+      already, no new message, `WelcomeMsg` field, wire bump, or map hash change is needed.
+    - *Ruins do not cover:* When a belt over a bush is destroyed to 0 HP, `RemoveConstruct` uncovers the bush and
+      `AddRuin` leaves `_bushCovers` unchanged, so the bush reappears (preserving its `NodeField` picked/depleted state).
+      Rebuilding the belt ruin in Prep (or via Insured) calls `CheckPlacement` with the belt def and covers the bush
+      again.
+    - *Runtime solidity, harvest, push-out, and redraws:* While covered, a bush is skipped in `PlayerMovement`
+      (`ResolveCollisions`, `Landing`, `Ashore`), `TilePathfinder`, `LineClear`, `BackOff`, `Steal`, `ParkingFree`,
+      `InteractionController`, `MapLayers`, and `NodesView`, and refused by `SimWorld.HarvestOp` / `ClientWorld.NodeState`
+      with `OpResult.Blocked`. When a belt is removed under a player standing at a bush's exact centre,
+      `ResolveCollisions` chooses a non-solid, non-water push-out cardinal direction so a house-corner bush never traps
+      the player against a wall. `NodesView` tracks `ConstructField.BushCoverVersion` (bumped only on 0↔1 bush cover
+      transitions) so unrelated construct placement or damage triggers zero node-batch rebuilds.
 
 231. **Single-house filters on Address Sorters and Pipe Outlets (`FilterKind.Address`) + two-level House Picker.**
     Reuses the existing 16-bit `FilterKind.Address` wire encoding (`0x8000 | destId`, no wire format change for filters)

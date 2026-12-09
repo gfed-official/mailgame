@@ -788,13 +788,13 @@ namespace PerformativeMail.Sim
             // One that shoves what is built out of its way goes round the houses only.
             if (e.Def.PushesConstructs)
             {
-                if (!LineClear(e.X, e.Z, gx, gz, ignoreBuilt: true)) TilePathfinder.Find(Map, e.X, e.Z, gx, gz, e.Path, _navScratch);
+                if (!LineClear(e.X, e.Z, gx, gz, ignoreBuilt: true)) TilePathfinder.Find(Map, e.X, e.Z, gx, gz, e.Path, _navScratch, Constructs, ignoreBuilt: true);
                 return;
             }
             bool jumper = e.Def.JumpsWalls;
             if (LineClear(e.X, e.Z, gx, gz, jumper)) return;
             if (TilePathfinder.Find(Map, e.X, e.Z, gx, gz, e.Path, _navScratch, Constructs, jumper: jumper) || Constructs.All.Count == 0) return;
-            TilePathfinder.Find(Map, e.X, e.Z, gx, gz, e.Path, _navScratch);
+            TilePathfinder.Find(Map, e.X, e.Z, gx, gz, e.Path, _navScratch, Constructs, ignoreBuilt: true);
         }
 
         /// <summary>
@@ -995,7 +995,7 @@ namespace PerformativeMail.Sim
             {
                 float t = i / (float)steps;
                 int tx = (int)MathF.Floor((x0 + dx * t) / tile), tz = (int)MathF.Floor((z0 + dz * t) / tile);
-                if (Map.IsNavBlocked(tx, tz) || (!ignoreBuilt && Constructs.Blocks(tx, tz, jumper: jumper))) return false;
+                if (Constructs.NavBlocked(tx, tz) || (!ignoreBuilt && Constructs.Blocks(tx, tz, jumper: jumper))) return false;
             }
             return true;
         }
