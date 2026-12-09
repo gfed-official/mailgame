@@ -4417,6 +4417,76 @@ smoke drivers, and tests).
   - `ContentValidator`: `content OK` (`content hash d3a4b628`).
   - **Skipped on this host**: Godot runtime (`tools/smoke.sh`, `--perk-drop-shot`) left for the planner.
 
+### 20. Belts along streets (Gemini 4 Neon, branch gemini-neon/belt-street)
+
+Implements Evan's recorded decision (2026-12-08): *"Allow ground belts along streets (they don't carry walkers there)."*
+Plain flat ground conveyor belts (`belt_mk1`, `belt_mk2`) may now be built on straight `TileType.Street` tiles when
+facing along the street's axis, while across-street belts and junction/corner tiles are refused with a distinct message
+pointing players to Ramps and Elevated Belts, and ground belts on street tiles do not carry walkers.
+
+- **Decision & spec updates**: Amended `design/drive/04-automation.md` §1.1 Placement and §2.1 Conveyor belts; added
+  design choice **#222** and marked choices **#77** and **#99** superseded in part by choice **#222**.
+- **Street axis rule & thresholds (`WorldMap.StreetAxis`)**:
+  - `WorldMap.StreetWidth = 2` (standard road width). `WorldMap.StreetAxis(tx, tz)` returns `StreetAxisKind`
+    (`None`, `EastWest`, `NorthSouth`, `Junction`) directly from the `TileType.Street` grid in O(1) time (checking at
+    most 2 tiles in each cardinal direction to determine whether the contiguous street run length `ew` / `ns` exceeds
+    `StreetWidth`, i.e. `>= 3`).
+  - `ew > 2 && ns <= 2` → `EastWest` (rotations 0 / 2 allowed); `ns > 2 && ew <= 2` → `NorthSouth` (rotations 1 / 3
+    allowed).
+  - **Crossings, junctions, corners, and ambiguous shapes**: tiles with both runs `> 2` (cross intersections,
+    T-junctions, 90° L-corners such as `debug_world` and Large Island inlet road bends, or 3+-wide plazas) and tiles
+    with neither run `> 2` (isolated 1×1 / 2×2 stubs) return `Junction` and are refused regardless of rotation (safe
+    default: ambiguous = crossing = refused). Out-of-bounds bounds-checking prevents streets running along or ending at
+    grid edges from being misread.
+- **Content flag & validation (`placement.streetAlong`)**:
+  - Added `placement.streetAlong: true` → `BuildingDef.StreetAlong` on `belt_mk1` and `belt_mk2` in
+    `content/buildings/buildings.json` (`belt_mk1_elevated` and `pipe_underground` keep `placement.onStreet: true`;
+    ramps, splitters, mergers, sorters, inserters, walls, and regular pipes have neither).
+  - `ContentDb` (used by `ContentValidator`) rejects `placement.streetAlong: true` on any building that is not a 1×1
+    level-0 non-ramp `BuildingBehaviour.Belt` with `onStreet: false`.
+- **Placement, re-orient, drag & refusal (`OpResult.AcrossStreet`)**:
+  - Appended `OpResult.AcrossStreet` at the end of `OpResult` (`src/Sim/Inventory/InventoryOps.cs`).
+  - Unified street validation in `BuildRules.CheckStreet`, wired through `BuildRules.CheckTile`, both branches of
+    `BuildRules.CheckPlacement` (new placement and flat-belt in-place re-orient/replace), and `SimWorld.Push.cs`.
+    Client ghost preview (`ClientWorld.PlaceState`, `ClientWorld.LineStates`, `BuildController`) and server
+    `PlaceConstruct` / `PlaceLine` / `RebuildRuin` all share `BuildRules.CheckPlacement`.
+  - `HudText.PlaceReason` and `HudText.BuildRefused` map `OpResult.AcrossStreet` to
+    `"A belt runs along a street, not across it: cross with a Ramp and an Elevated Belt"`; walls and other non-street
+    buildings keep `OpResult.OnStreet` (`"On the street: it stays open for the mail"`).
+- **Walker carry & mail flow**:
+  - `PlayerMovement.Step` skips belt carry whenever `map.GetTile(belt.Tx, belt.Tz) == TileType.Street` (shared by
+    server simulation and client prediction); belts remain non-solid and walkable-over, while off-street belts still
+    carry walkers at rated speed.
+  - Mail flows on street belts like any ground belt and feeds mailboxes either directly (when a straight street tile
+    faces a mailbox tile) or through a verge belt fed by a street belt.
+- **Wire, protocol & content impact**:
+  - No wire message layout changes (`Protocol.Schema` stays `m5.6`, `WireGoldenTests` untouched). Appending
+    `OpResult.AcrossStreet` at the end of the `byte` enum preserves all existing enum values, and editing
+    `content/buildings/buildings.json` changes `ContentDb.ContentHash` to `45c5ca9a`, which automatically updates
+    `Protocol.Hash(content)` so mismatched builds fail the connect handshake.
+- **Smoke check & `--belt-street-shot`**:
+  - Added a street-belt placement & across-refusal check to `src/App/SmokeDriver.Belts.cs` (cases 91–92, printing
+    `[smoke] street belt: a Conveyor Belt built along the street ...`) and matching grep in `tools/smoke.sh`.
+  - Added `src/App/BeltStreetShotDriver.cs` gated by `--belt-street-shot` (with `--shots=DIR`, wired in `Boot.cs`),
+    laying a 6-tile `belt_mk1` run with 4 mail items along Larch Lane, checking along/across/no-walker-carry, and saving
+    `belt-street.png` (`SHOTS OK`).
+- **Files changed**:
+  - Spec & docs: `design/drive/04-automation.md`, `PROGRESS.md`
+  - Content: `content/buildings/buildings.json`
+  - Sim: `src/Sim/World/WorldMap.cs`, `src/Sim/Inventory/InventoryOps.cs`, `src/Sim/Content/{Defs,ContentDb}.cs`,
+    `src/Sim/Run/BuildRules.cs`, `src/Sim/SimWorld.Push.cs`, `src/Sim/Players/PlayerMovement.cs`
+  - Client & App: `src/Client/HudText.cs`, `src/App/{Boot,BeltStreetShotDriver,SmokeDriver.Belts}.cs`, `tools/smoke.sh`
+  - Tests: added `tests/Sim.Tests/BeltStreetTests.cs` (8 tests); added validator test in
+    `tests/Sim.Tests/ContentValidatorTests.cs` (1 test) and networked ghost/drag/replication/no-carry test in
+    `tests/Net.Tests/BeltFlowTests.cs` (1 test); updated old `OnStreet` assertions in `tests/Sim.Tests/BeltTests.cs` and
+    `tests/Sim.Tests/RampTests.cs`.
+- **Verification**:
+  - `PerformativeMail.sln`: builds with **0 warnings, 0 errors**.
+  - `PerformativeMail.Sim.Tests`: **832 / 832** passed.
+  - `PerformativeMail.Net.Tests`: **398 / 398** passed.
+  - `ContentValidator`: `content OK` (`content hash 45c5ca9a`, 27 buildings).
+  - **Skipped on this host**: Godot runtime (`tools/smoke.sh`, `--belt-street-shot`) left for the planner.
+
 ## How to build and check
 
 See "Commands" at the bottom (filled in as the tooling lands).
@@ -5136,7 +5206,8 @@ See "Commands" at the bottom (filled in as the tooling lands).
     phases, the refund and "not on streets"; doc 08 §2.6 the building's fields. What was
     chosen where they stop:
     - *What a tile takes.* Open ground only (`BuildRules.CheckTile`): never a Street tile
-      (`OnStreet` — the mail and the raid both need it, and the test street has one); not a
+      (`OnStreet` — the mail and the raid both need it, and the test street has one; superseded in
+      part by choice 222: ground belts may run along a straight street); not a
       tile the tile paths already keep off (a house, a tree, a fence: `Blocked`); not a tile
       with a fixture that has to stay in reach (a mailbox, the Intake, the counter, a map
       chest, the pad and its eight seats); not onto a body (`Occupied`: a carrier's or a
@@ -5405,8 +5476,9 @@ See "Commands" at the bottom (filled in as the tooling lands).
     4 m ramp up 2.2 m is steep, as factory belts are. A ramp faces the way the mail goes and
     runs up (turned 0–3) or down (4–7), so one recipe serves both ends of a crossing. Mail moves
     between tiles only at the same height; a ramp is fed from behind only (from the side it
-    would come in half way up). Only the elevated belt is built on a street; ramps stand on
-    the verges. Neither is solid (the posts are walked through, as belts are walked over) and
+    would come in half way up). Only the elevated belt is built on a street (superseded in part by
+    choice 222: ground belts may also run along a straight street, without carrying walkers); ramps
+    stand on the verges. Neither is solid (the posts are walked through, as belts are walked over) and
     neither carries a walker. Crossing another belt needs two constructs on one tile and is
     left for later.
 
@@ -6554,6 +6626,22 @@ See "Commands" at the bottom (filled in as the tooling lands).
     `--playtest-perks=ID`, default `postal_sprint`) spawns and kills a Horned Giant with a guaranteed perk drop ahead of
     the player on Larch Lane, captures `perk-drop.png`, walks over it to pick it up, captures `perk-toast.png`, checks
     assertions and glyphs, and exits with `SHOTS OK`.
+222. **Ground belts along streets, axis rule, and walker non-carry (supersedes choices 77 and 99 in part).**
+    Per Evan's 2026-12-08 decision, plain 1×1 level-0 non-ramp ground conveyor belts (`belt_mk1`, `belt_mk2`,
+    marked with `placement.streetAlong: true` → `BuildingDef.StreetAlong`) may be placed on straight
+    `TileType.Street` tiles only when facing along the street's axis. `WorldMap.StreetAxis(tx, tz)` derives
+    `StreetAxisKind` (`None`, `EastWest`, `NorthSouth`, `Junction`) purely from the tile grid using
+    `StreetWidth = 2`: a contiguous street run strictly longer than 2 (`>= 3`) along one axis and `<= 2`
+    across it sets that axis; both runs `>= 3` (intersections, T-junctions, L-corners/bends, wide plazas) or
+    neither `>= 3` (ambiguous 1×1/2×2 stubs) return `Junction` and are refused safely in all rotations.
+    Across-street and junction placements (including flat-belt in-place re-orient/replace and `PlaceLine`
+    drags) return `OpResult.AcrossStreet` (appended at the end of `OpResult`, keeping wire layout unchanged
+    at `m5.6` while `buildings.json` bumps `ContentHash` → `Protocol.Hash`) with HUD guidance telling the
+    player to cross with a Ramp and an Elevated Belt; elevated belts and buried pipes keep `onStreet: true`
+    (any direction, including junctions), and non-belt buildings keep `OpResult.OnStreet`. To keep streets
+    comfortable to walk on, `PlayerMovement.Step` skips belt carry when the belt stands on `TileType.Street`
+    (belts remain walkable-over; off-street belts still carry). Added `--belt-street-shot`
+    (`BeltStreetShotDriver.cs`) and a `SmokeDriver.Belts.cs` street-belt check.
 
 ## Commands
 
