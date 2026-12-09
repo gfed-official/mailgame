@@ -167,7 +167,7 @@ namespace PerformativeMail.Sim.Combat
         public float Travelled;
     }
 
-    /// <summary>An arrow in flight from an Archer (design choice 223): travels straight at enemyArrowSpeed and can be sidestepped.</summary>
+    /// <summary>An arrow in flight from an Archer (design choice 235): travels straight at enemyArrowSpeed and can be sidestepped.</summary>
     public sealed class EnemyArrow
     {
         public float X, Z, DirX, DirZ;
@@ -177,7 +177,7 @@ namespace PerformativeMail.Sim.Combat
         public int TargetTx = -1, TargetTz;
     }
 
-    /// <summary>A bomb falling from a Bomb Balloon (design choice 223): detonates on ExplodeTick after enemyBombFallSeconds.</summary>
+    /// <summary>A bomb falling from a Bomb Balloon (design choice 235): detonates on ExplodeTick after enemyBombFallSeconds.</summary>
     public sealed class EnemyBomb
     {
         public float X, Z;

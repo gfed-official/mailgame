@@ -4655,7 +4655,7 @@ Addresses Evan's feedback (*"We can only sort by Lane, not house number, and we 
   - `PerformativeMail.Net.Tests`: **401 / 401** passed (4 new tests across `CodecTests`, `SorterFlowTests`, and `BeltFlowTests`; all `WireGoldenTests` green).
   - `tools/check-progress.sh`: OK.
   - **Skipped on this host**: Godot runtime / `tools/smoke.sh` left for the planner.
-### 20. Honest enemy wind-ups (Gemini 4 Neon, branch gemini-neon/enemy-telegraphs)
+### 28. Honest enemy wind-ups (Gemini 4 Neon, branch gemini-neon/enemy-telegraphs)
 
 Implements the owner request: *"Enemy animations need to be more accurate to dodge hits."* Every enemy attack now
 commits visually when the server commits, aligns its strike/impact frame to the exact server damage tick from the local
@@ -4674,7 +4674,7 @@ for heavy and AoE attacks.
      and `CombatEffects` drew its blast with the cannon's `2.0 m` radius instead of `1.5 m`.
   4. Archer arrows and Balloon bombs applied damage **instantly on release tick** (0 ticks flight/fall) while
      `CombatEffects` animated them visually over `0.15–0.75 s` and `0.7 s` afterwards — impossible to dodge.
-- **Reliable `EnemyWindupEvent` & un-delayed animation timeline (`m5.7`, design choice 222)**:
+- **Reliable `EnemyWindupEvent` & un-delayed animation timeline (`m5.9`, design choice 233)**:
   - Added `EnemyWindupEvent` (type `79`, 23 bytes: `Enemy`, `Kind` [`Melee`, `Heavy`, `Ranged`, `Fuse`, `Bomb`],
     `StrikeTick`, `WindupTicks`, authoritative `X`/`Z`, `Reach`), emitted reliably whenever any enemy enters
     `EnemyState.Windup`.
@@ -4684,9 +4684,9 @@ for heavy and AoE attacks.
     and `StrikeTick`. Because enemies stop walking on entering `Windup` (`12` ticks = `400 ms` > `5` ticks lag), the
     interpolated body finishes stepping into its committed `(X, Z)` during the raise and lands its impact pose on the
     exact tick damage arrives (`0` ticks error).
-  - Protocol bumped `m5.6` → `m5.7` (`WireGoldenTests`: added `EnemyWindupEvent=23:8840128a`; `M3AcceptanceTests`
+  - Protocol bumped `m5.6` → `m5.9` (`WireGoldenTests`: added `EnemyWindupEvent=23:8840128a`; `M3AcceptanceTests`
     40-raider / 8-client bandwidth stayed well within budget at `26.8 kbps` mean / `36.6 kbps` peak vs `40 / 80 kbps`).
-- **Exact player reach, frontal arc, and Wall Breaker `0.4 s` fuse (design choice 223)**:
+- **Exact player reach, frontal arc, and Wall Breaker `0.4 s` fuse (design choice 234)**:
   - Removed player `WindupSlack` (`0.6 m` → `0 m`); melee hit reach judged against players is now exact
     `AttackRange + Radius` (`MeleeTriggerMargin = 0.15 m` steps enemies inside reach before committing so crowd bumps
     never whiff stationary targets; `ConstructWindupSlack = 0.2 m` kept for immovable constructs/PO).
@@ -4698,7 +4698,7 @@ for heavy and AoE attacks.
     its normal 3% perk drop). **Balance note**: slightly lowers solo Wall Breaker threat against alert players or fast
     turret fire (0.4 s extra kill window and dodgeable blast), which is intentional so players can read and react to
     keg runners instead of taking undodgeable instant blasts.
-- **Simulated Archer arrows, Balloon bombs & heavy/AoE ground rings (design choice 224)**:
+- **Simulated Archer arrows, Balloon bombs & heavy/AoE ground rings (design choice 235)**:
   - Added `enemyArrowSpeed: 24` (m/s) and `enemyBombFallSeconds: 0.5` (15 ticks) to `content/balance.json` (validated in
     `ContentDb` / `ContentValidator`).
   - Archer `Loose()` spawns a real `EnemyArrow` flying straight at `24 m/s` (sub-stepped every `0.25 m`, hit radius
@@ -6963,7 +6963,7 @@ See "Commands" at the bottom (filled in as the tooling lands).
     belt, and replicates over the existing `BeltItemRemovedEvent` + `ContainerDeltaEvent`. `Protocol.Schema` bumps to
     `m5.8` (`"m5.8;Kinds:+pickBeltItem;"`, on top of restart-to-lobby's `m5.7`; request kind 33).
 
-222. **Honest enemy wind-up timeline via reliable `EnemyWindupEvent` (`m5.7`).** Enemy bodies continue to interpolate
+233. **Honest enemy wind-up timeline via reliable `EnemyWindupEvent` (`m5.9`).** Enemy bodies continue to interpolate
     5 ticks (`167 ms`) behind `ServerTick` from unreliable 10 Hz snapshots so movement stays smooth without extra
     bandwidth, while attack timing uses the un-delayed `ServerTick + TickFraction` timeline (Option ii rather than
     server-side enemy rewind). Whenever any enemy commits to `EnemyState.Windup`, the server emits a 23-byte reliable
@@ -6971,11 +6971,11 @@ See "Commands" at the bottom (filled in as the tooling lands).
     stop walking during their 12-tick (`0.4 s`) wind-up, the interpolated body finishes stepping onto `(X, Z)` during
     the quick weapon lift (`0..35%`), holds cocked (`35..78%`), and snaps through the downswing (`78..100%`) so the
     visual impact pose lands at `nowTick == StrikeTick` — 0 ticks error relative to server damage arrival, 100%
-    deterministic, and identical for players and constructs. `Protocol.Schema` bumps `m5.6` → `m5.7` (`EventType` 79,
+    deterministic, and identical for players and constructs. `Protocol.Schema` bumps `m5.6` → `m5.9` (`EventType` 79,
     `EnemyWindupEvent=23:8840128a`); 40-raider / 8-client bandwidth increases by only `+2.8 kbps` mean (`26.8 kbps`
     vs `40 kbps` budget).
 
-223. **Exact player melee reach (zero player `WindupSlack`), frontal hemisphere, and Wall Breaker `0.4 s` fuse.**
+234. **Exact player melee reach (zero player `WindupSlack`), frontal hemisphere, and Wall Breaker `0.4 s` fuse.**
     Against players, melee strike resolution removes the hidden `0.6 m` `WindupSlack` so judged reach equals visual
     reach `AttackRange + Radius` (`MeleeTriggerMargin = 0.15 m` ensures enemies step inside reach before committing so
     crowd separation bumps do not whiff stationary players; `ConstructWindupSlack = 0.2 m` remains for immovable
@@ -6986,7 +6986,7 @@ See "Commands" at the bottom (filled in as the tooling lands).
     player-centre blast radius, or kill the runner mid-fuse to cancel the explosion (at a modest reduction in solo
     Wall Breaker lethality against alert players/turrets).
 
-224. **Simulated enemy projectiles (`enemyArrowSpeed`, `enemyBombFallSeconds`) and heavy/AoE ground ring telegraphs.**
+235. **Simulated enemy projectiles (`enemyArrowSpeed`, `enemyBombFallSeconds`) and heavy/AoE ground ring telegraphs.**
     Archer arrows (`enemyArrowSpeed: 24` m/s in `balance.json`, sub-stepped at `0.25 m`, `playerRadius + 0.15 m` hit
     radius) and Balloon bombs (`enemyBombFallSeconds: 0.5` s / 15 ticks) are now server-simulated projectiles instead
     of instant damage on release tick, with `EnemyShotEvent` emitted on launch and `CombatEffects` matching the exact

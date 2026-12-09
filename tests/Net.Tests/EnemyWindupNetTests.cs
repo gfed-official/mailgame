@@ -12,7 +12,7 @@ using Xunit;
 namespace PerformativeMail.Net.Tests
 {
     /// <summary>
-    /// End-to-end replication tests for <see cref="EnemyWindupEvent"/> (design choice 222):
+    /// End-to-end replication tests for <see cref="EnemyWindupEvent"/> (design choice 233):
     /// protocol bump, reliable delivery ahead of 10 Hz snapshots, exact strike-tick alignment with
     /// damage arrival, and clean cancellation on enemy death or raid end.
     /// </summary>
@@ -48,7 +48,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void ProtocolVersionIsBumped_AndAllWindupKindsRoundTrip()
         {
-            Assert.Equal("m5.7", Protocol.Version);
+            Assert.Equal("m5.9", Protocol.Version);
             foreach (EnemyWindupKind kind in System.Enum.GetValues<EnemyWindupKind>())
             {
                 var ev = new EnemyWindupEvent

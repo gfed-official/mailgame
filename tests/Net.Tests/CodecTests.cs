@@ -789,7 +789,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void PickBeltItemAndAddressFilterConfigure_RoundTripOnM58Protocol()
         {
-            Assert.Equal("m5.8", Protocol.Version);
+            Assert.Equal("m5.9", Protocol.Version);
 
             var pick = SimRequest.PickBeltItem(77, 14, 22);
             var w = new NetWriter();

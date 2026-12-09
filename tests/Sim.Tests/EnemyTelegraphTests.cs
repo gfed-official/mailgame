@@ -12,7 +12,7 @@ using Xunit;
 namespace PerformativeMail.Sim.Tests
 {
     /// <summary>
-    /// Honest enemy attack telegraphs (design choices 222–224): every enemy commits with a reliable
+    /// Honest enemy attack telegraphs (design choices 233–235): every enemy commits with a reliable
     /// <see cref="EnemyWindupEvent"/> whose StrikeTick and Reach match the exact hit judgement;
     /// leaving the hit area during wind-up or projectile flight avoids damage, staying takes it, and
     /// the Wall Breaker burns its readable fuse before detonating.

@@ -212,7 +212,7 @@ namespace PerformativeMail.Sim
     }
 
     /// <summary>
-    /// An enemy committed to an attack (design choice 222): sent reliably when the wind-up starts so
+    /// An enemy committed to an attack (design choice 233): sent reliably when the wind-up starts so
     /// clients schedule the raise and strike pose directly against <see cref="StrikeTick"/> on their
     /// server-tick clock instead of waiting for 10 Hz snapshots.
     /// </summary>
