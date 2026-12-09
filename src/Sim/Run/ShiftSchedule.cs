@@ -6,7 +6,7 @@ namespace PerformativeMail.Sim.Run
 {
     /// <summary>
     /// Unbounded per-shift rules and formulas for endless Arcade runs (doc 01 §3.1, §5.1; doc 05 §3.2; doc 11;
-    /// design choice 213). Every shift-indexed value uses deterministic integer arithmetic so server and clients
+    /// design choice 214). Every shift-indexed value uses deterministic integer arithmetic so server and clients
     /// agree bit-for-bit at any shift without clamping to a fixed 5-shift table.
     /// </summary>
     public static class ShiftSchedule

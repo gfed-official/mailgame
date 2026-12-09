@@ -4183,13 +4183,90 @@ determinism (`ReplayTests` and 32 golden map hashes), and existing CLI smoke/sho
 - **Skipped on this host**: Godot runtime (`tools/smoke.sh`, `--debug-world --shots`, `--belt-shots`) not executed here
   per host constraints; left for the planner on the GPU machine (`omarchy`).
 
+### 17. Summaries: dismissable round/run summary (Gemini 4 Neon, branch gemini-neon/summary-dismiss)
+
+#### Root cause (confirmed)
+
+1. **Display-only cards & captured cursor**: `Hud._overlay` had `MouseFilter = Ignore` and only rendered labels / stamp /
+   XP bar (no clickable buttons), and `GameScreen._Process` omitted the summary card from `Mouse.SetPanelOpen(...)`, so
+   the cursor remained captured and nothing on the card could be clicked.
+2. **Incomplete dismiss keys & unskippable Payday**: Results could only be closed by the host pressing `[G]` (or `[R]` /
+   `[N]` to play again), discovered only on the top hint line — `Esc`, `Enter`, and `Space` did not dismiss. Payday could
+   not be skipped at all (`SimWorld.ContinueRunOp` rejected `RunPhase.Payday` with `OpResult.WrongPhase` and
+   `ClientRuntime.PressGo` returned `0`, forcing the full 20 s timer).
+3. **Batch 3 `Esc` regression**: In batch 3 `Esc` (`InputActions.Pause`) replaced "Esc frees the mouse" with opening the
+   Pause Menu (`PauseMenuController.HandleEscape()`). Because the summary overlay was not `UiOpen`, pressing `Esc` on a
+   Payday or Results summary opened the Pause Menu on top of the card; in solo play that also froze the server
+   (`world.Paused = true`), which froze Payday's 20 s clock and made `PlayerInputController` ignore `[G]`.
+
+#### What changed
+
+- **Sim (`dc2b991`)**: Extended existing `ContinueRunOp` (`src/Sim/SimWorld.Run.cs`) to also accept `RunPhase.Payday` for
+  the host (returning `OpResult.NotHost` for guests, leaving the 20 s default timer untouched when nobody dismisses) and
+  transition via the existing `EndPayday()` path (`Draft` when quota met + draft on; next shift's `Prep` when draft off;
+  `Results` on missed quota or final shift). Zero wire-format or protocol changes (`WireGoldenTests` and `ReplayTests`
+  unchanged).
+- **Godot-free client logic & HUD strings (`b80e6c0`)**:
+  - `src/Client/ClientWorld.cs`: `SummaryVisible` (`!ShopOpen` during Payday/Results with payload) and
+    `CanDismissSummary` (`IsHost && SummaryVisible`).
+  - `src/Client/ClientRuntime.cs`: `DismissSummary()`, extended `PressGo()` for Payday, and `_continuePending` debounce so
+    rapid double-dismiss on a missed-quota/final Payday cannot accidentally skip straight through Results to Lobby.
+  - `src/Client/SummaryDismissPolicy.cs`: Godot-free panel/cursor policy (`ShouldPanelHoldMouse`,
+    `IsDismissableSummaryActive`) and input router (`ResolveEscape`, `HandleEscape`, `TryHandleSummaryConfirmKey`) so a
+    host-dismissable summary holds the cursor visible/clickable, `Esc` closes overlays/map/build first, then dismisses the
+    summary without opening `PauseMenu` (returning `Esc` to Pause once the summary is gone; guests keep `Esc` -> Pause as
+    usual), and `Enter`/`Space` dismiss instead of chat/jump.
+  - `src/Client/HudText.cs`: `SummaryCloseKeys` (`[Esc/Enter/Space/G]`), `SummaryCloseButton`, `SummaryPlayAgainButton`,
+    `SummaryNewSeedButton`, `SummaryFooter`, and updated `PhaseHint` on Payday (host continue keys placed before
+    `[C] shop`) and Results.
+- **Godot UI, input & smoke (`49fa4d1`)**:
+  - `src/Client/UI/Hud.cs`: styled action row on `_overlay` matching `MenuStyle` / `UiTheme` (Fredoka + Nunito): Payday
+    shows primary `Continue` (plus secondary `Shop [C]` when a shift follows and shop serves); Results shows secondary
+    `Play again (same seed)` (or `Practise again`), secondary `New seed` (omitted in practice), and primary
+    `Back to lobby`; muted key/waiting footer underneath (guests get only the waiting caption, no fake close button);
+    `_overlay.MouseFilter` switches to `Stop` while `CanDismissSummary` is true; rebuilds if host role/mode changes.
+  - `src/App/GameScreen.cs` & `src/Client/Input/PlayerInputController.cs`: wired `SummaryDismissPolicy` for
+    `Mouse.SetPanelOpen`, `Esc`, and `Enter` / `KpEnter` / `Space`; generalized attack-swallow on panel close so clicking
+    a summary button never triggers a stray hammer swing on the next frame.
+  - `src/App/SmokeDriver.cs` & `src/App/SmokeDriver.Shop.cs`: updated Results hint assertion to `SummaryCloseKeys`, added
+    `OverlayCloseButtonText` and `Mouse.PanelOpen` checks on Payday and Results, and updated `StepPaydayShop` step 5 so
+    closing the Payday shop expects the mouse to remain free while the Payday summary card is back on screen.
+
+#### Design choices added
+
+- **Choice 212**: Host early dismiss of Payday via `ContinueRun` -> `EndPayday()` (20 s default clock preserved; skipping
+  trades away remaining Payday shop time; no protocol bump).
+- **Choice 213**: Host-dismissable Payday and Results summaries act as clickable panels (`Mouse.SetPanelOpen(true)`), with
+  `Esc` / `Enter` / `Space` / `G` closing them (and `Esc` not opening the Pause Menu while they are active); guests keep
+  normal `Esc` -> Pause Menu and receive no fake close button.
+
+#### Tests added & counts
+
+- **`PerformativeMail.Sim.Tests`**: **750 / 750** passed (**+3** from 747; 0 failed, 0 skipped):
+  - `RunLoopTests.Payday_HostContinueEndsEarly_IntoDraftOrNextPrep`
+  - `RunLoopTests.Payday_HostContinueEndsEarly_IntoResultsOnMissedQuotaAndLastShift`
+  - `RunLoopTests.Payday_GuestCannotSkip_AndWithoutDismissFullClockRuns`
+  - (All 3 watched failing with `WrongPhase` before the `SimWorld.Run.cs` fix; `ReplayTests` unchanged.)
+- **`PerformativeMail.Net.Tests`**: **386 / 386** passed (**+6** from 380; 0 failed, 0 skipped):
+  - `SummaryDismissTests` (6 tests): Results dismiss (button / Go / Esc / Enter / Space / Play again / New seed / Practice
+    / guest refusal), Payday early dismiss across all 4 outcomes + double-dismiss debounce, Payday guest refusal + Shop
+    overlay priority, solo host Esc-vs-PauseMenu & cursor capture policy (verifying `Go` is never blocked by a pause from
+    Esc-on-summary), guest vs host cursor policy after Payday shop closes, and `HudText` hint/button/footer labels.
+  - `ResultsKeysTests`, `MenuTests` (71/71), `MouseCaptureTests` (4/4), and `WireGoldenTests` (2/2) all green.
+
+#### What was skipped and why
+
+- **Out of scope by brief**: accessibility, localisation, gamepad summary navigation, telemetry, and protocol bumps.
+- **Deferred to omarchy GPU machine (planner instruction)**: Godot headless smoke (`tools/smoke.sh` / `tools/ci.sh`),
+  rendered `--smoke --shots=DIR` (`payday1..N.png`, `results.png`, `playtest-payday.png`), and loadtest.
+
 ### 18. Endless runs and cheaper builds (Gemini 4 Neon, branch `gemini-neon/endless` from `24679e2`, 2026-12-05)
 
-Owner decision (Evan, 2026-12-05 10:38 PM PT): *"we need to rethink some balancing, it is a little hard to get to the point of automation in a 5 run game. Maybe the game should not have a run limit, and make it cheaper to build things."* Implemented as (1) endless Arcade runs (ending only on missed quota, Post Office HP 0, all players disconnecting, or host quitting; Practice keeps its fixed 2-shift tutorial run ending in `PRACTICE DONE`), and (2) ~33% cheaper build recipe costs across `content/recipes/recipes.json` (× ~0.67, min 1 per listed resource, preserving tier order; shop consumables/tools/vehicles/blueprints/services and `postOfficeRepairLogs` unchanged). See design choice **213** (superseding choices **25, 33, 36, 53, 59, 66, 133, 148, 174, 176, 177**).
+Owner decision (Evan, 2026-12-05 10:38 PM PT): *"we need to rethink some balancing, it is a little hard to get to the point of automation in a 5 run game. Maybe the game should not have a run limit, and make it cheaper to build things."* Implemented as (1) endless Arcade runs (ending only on missed quota, Post Office HP 0, all players disconnecting, or host quitting; Practice keeps its fixed 2-shift tutorial run ending in `PRACTICE DONE`), and (2) ~33% cheaper build recipe costs across `content/recipes/recipes.json` (× ~0.67, min 1 per listed resource, preserving tier order; shop consumables/tools/vehicles/blueprints/services and `postOfficeRepairLogs` unchanged). See design choice **214** (superseding choices **25, 33, 36, 53, 59, 66, 133, 148, 174, 176, 177**).
 
 #### Spec & code commits
 
-- `75dc4cd` — `Spec: endless runs, builds ~33% cheaper (Evan 2026-12-05)`: updated `design/drive/` (`00-readme.md`, `01-run-structure.md`, `03-mail-destinations-inventory-economy.md`, `04-automation.md`, `05-combat.md`, `08-data-schemas.md`, `09-ui-and-ux.md`, `10-content-tables.md`, `11-balance-baselines.md`, `12-milestones.md`, `SOURCE.md`) and recorded design choice 213 in `PROGRESS.md`.
+- `75dc4cd` — `Spec: endless runs, builds ~33% cheaper (Evan 2026-12-05)`: updated `design/drive/` (`00-readme.md`, `01-run-structure.md`, `03-mail-destinations-inventory-economy.md`, `04-automation.md`, `05-combat.md`, `08-data-schemas.md`, `09-ui-and-ux.md`, `10-content-tables.md`, `11-balance-baselines.md`, `12-milestones.md`, `SOURCE.md`) and recorded design choice 214 in `PROGRESS.md`.
 - `a6c459a` — `Sim: endless shift schedule, formulas, and mode rules (47760 LOC)`: added `src/Sim/Run/ShiftSchedule.cs` (pure integer arithmetic for unbounded shift N: quota, clocks, wave budget, mega chance/finale, mail mix fallback, endless XP); updated `RunModes.ShiftCount` (`0` = endless for Arcade Normal/Daily, `2` for Practice) plus `IsEndless` / `IsLastShift` / `MaxStartShift`; extended `content/balance.json`, `content/waves/waves.json`, `Defs.cs`, `ContentDb.cs` validation, `MailSpawner.cs` (shift 6+ falls back to shift 5 mix instead of spawning 0 mail), `ShopRules.ServiceCheck`, `SimWorld.Run/Combat/RunEvents/Playtest`; added `tests/Sim.Tests/EndlessRunTests.cs`.
 - `ad94cd8` — `Content: cut build recipe costs by ~33% (47760 LOC)`: scaled all 27 build recipes in `content/recipes/recipes.json` and updated recipe assertions across `tests/Sim.Tests/`.
 - `2ab8118` — `Client/App: endless HUD, BestShift profile, and late-shift smoke (47885 LOC)`: added `MetaProfile.BestShift` (`stats.bestShift`, safely migrated from `max(recentRuns[].shiftsCompleted)` on pre-endless saves while keeping `stats.wins`/`recentRuns[].victory` compatible), `ProfileGain.NewBestShift`, updated `HudText.ShiftAndPhase` (`Shift 7   DELIVERY 04:59` / `Shift 7 · best 9   DELIVERY 04:59`, no `/ 5` in Arcade; Practice keeps `/ 2`), `TopCorner.PhaseFit` + 5-line `Hud.cs` width fit, `HudText.ResultsHeadline` / `ShiftsLine` (`RUN OVER — quota missed on shift N`, `Shifts completed N (NEW BEST!)`, no Arcade `VICTORY`), `Looks.Earned` (5 completed shifts unlocks `first_victory` / `stamped_victory`), `TipTracker` shift-1 raids tip fix, `SmokeDriver` / `DebugWorldDriver` updates, and flag-gated late-shift harness (`--smoke --shift=N` for `N >= 6`, shooting `late-prep`, `late-hud`, `late-payday`, `late-results`); added `tests/Net.Tests/EndlessClientTests.cs`.
@@ -4243,7 +4320,7 @@ Total across all 27 recipes: **172 → 120 units (−30.2%)**, **3540¢ → 2451
 - **Saves:** Backward-compatible (`stats.bestShift` added and auto-migrated from `recentRuns` on older saves; `stats.wins` & `recentRuns[].victory` preserved).
 - **Skipped on this host (for GPU machine):** Godot smokes, screenshots, and loadtest were not run on this CPU-paused host; see planner verification commands.
 
-#### Follow-up: Starter Belt Pack & Land kit belt materials (Evan 2026-12-06, design choice 214)
+#### Follow-up: Starter Belt Pack & Land kit belt materials (Evan 2026-12-06, design choice 215)
 
 Owner follow-up (Evan, 2026-12-06, *"do it"*): to eliminate the 490 ¢ early-belt barrier (`plank_x20` 140 ¢ + `iron_ingot_x10` 350 ¢ = 82% of solo shift-1 quota) without lowering `belt_mk1`/`belt_mk2`/pipe recipe costs or altering individual bundle prices, added two approved items:
 - **Shop pack (`starter_belt_pack`):** shift-1 `fixed` material special ("Starter Belt Pack", `tags: ["material", "special"]`, `oncePerRun: false`) priced at **250 ¢** (200 ¢ on 20% special; cheaper than the 336 ¢ unit-equivalent rate and 490 ¢ two-bundle buy), granting **8 Plank + 8 Iron Ingot** (builds 8 `belt_mk1` tiles) via backward-compatible `grants.items` support on `ShopKind.Item` (`ShopGrant`, `ShopItemDef.Items`, atomic all-or-nothing `ShopRules.Fits`/`PlaceAll` across Inventory → Hotbar → Backpack, combined sell-back validation in `ContentDb`). `ShopPanel` adjusted to 10-tile rows (`Width = 78`, `TileGap = 4`, `h_separation = 12`) so 9–10 Supplies tiles stay on one row and Tools + Vehicles share one row at 720p.
@@ -6241,7 +6318,25 @@ See "Commands" at the bottom (filled in as the tooling lands).
     publishes them plus `SHA256SUMS.txt` to a GitHub Release (`--prerelease` on hyphenated tags); `workflow_dispatch`
     uploads artifacts only.
 
-213. **Owner decision (Evan, 2026-12-05): endless Arcade runs and ~33% cheaper build costs.** Evan's words: *"we need
+212. **Host may dismiss Payday early.** Doc 09 §2.9 ("overlay for 20 s") and doc 11 ("long enough to read and buy")
+    describe the default Payday duration, not a ban on closing once the report card has been read. `ContinueRunOp`
+    now also accepts `RunPhase.Payday` from the host (`OpResult.NotHost` for guests) and runs the existing
+    `EndPayday()` path immediately (Draft when quota met and draft on; next shift's Prep when draft off; Results on a
+    missed quota or final shift). Without a host dismiss, Payday still lasts the full `paydaySeconds` (20 s) clock;
+    dismissing early trades away remaining Payday shop time. Reusing `ContinueRun` keeps the wire format and
+    `WireGoldenTests` unchanged (no protocol bump).
+
+213. **Summary cards as clickable panels with Esc / Enter / Space dismiss.** While a Payday or Results summary card
+    that the local player can dismiss is showing (`ClientWorld.CanDismissSummary`: host only, not hidden under the
+    Payday shop), it is treated as a clickable panel (`MouseCapture.SetPanelOpen(true)` -> cursor visible and buttons
+    clickable). On that card, `Esc` closes any open inventory/shop/map/build overlay first, and otherwise dismisses
+    the summary without opening the Pause Menu (and without pausing solo play); once the summary is gone, `Esc`
+    opens the Pause Menu again. `Enter` and `Space` dismiss instead of chat / jump while the summary is active, and
+    `[G]` remains supported. Results shows visible buttons for "Play again (same seed)" / "Practise again", "New
+    seed" (omitted in practice), and primary "Back to lobby"; Payday shows primary "Continue" (plus "Shop [C]" when a
+    shift follows). Guests do not receive a working close button and keep normal `Esc` -> Pause Menu behaviour.
+
+214. **Owner decision (Evan, 2026-12-05): endless Arcade runs and ~33% cheaper build costs.** Evan's words: *"we need
     to rethink some balancing, it is a little hard to get to the point of automation in a 5 run game. Maybe the game
     should not have a run limit, and make it cheaper to build things."* He explicitly chose (1) endless Arcade runs
     ending only on missed quota, Post Office destruction, all players disconnecting (60 s grace), or host quitting
@@ -6275,7 +6370,7 @@ See "Commands" at the bottom (filled in as the tooling lands).
         absent); `stats.wins` and `recentRuns[].victory` (`false` in Arcade) stay for backward save compatibility.
       - Wire: unchanged (`Protocol.Schema` & `WireGoldenTests` untouched; `RunOutcome.Victory` reserved for Practice).
 
-214. **Owner decision (Evan, 2026-12-06): Starter Belt Pack (250 ¢) and Land kit 8+8 belt materials.** Because `belt_mk1`
+215. **Owner decision (Evan, 2026-12-06): Starter Belt Pack (250 ¢) and Land kit 8+8 belt materials.** Because `belt_mk1`
     stays at its min-1 floor (`1 Plank + 1 Iron Ingot`), starting with wallet 0 and no planks/ingots previously forced a
     490 ¢ outlay (`plank_x20` 140 ¢ + `iron_ingot_x10` 350 ¢ = 82% of solo shift-1 quota) before laying the first belt.
     Evan approved two targeted additions (and explicitly not "one recipe places 3 belt tiles", leaving all belt/pipe

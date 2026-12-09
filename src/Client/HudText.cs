@@ -106,6 +106,50 @@ namespace PerformativeMail.Client
         public const string QuotaWaivedTag = "playtest: the run goes on";
 
         public const string GoKey = "[G]";
+        /// <summary>Keys that close a host-dismissable Payday or Results summary card.</summary>
+        public const string SummaryCloseKeys = "[Esc/Enter/Space/G]";
+        public const string PaydayContinueButton = "Continue";
+        public const string PaydayShopButton = "Shop [C]";
+        public const string ResultsBackToLobbyButton = "Back to lobby";
+        public const string ResultsPlayAgainButton = "Play again (same seed)";
+        public const string ResultsPracticeAgainButton = "Practise again";
+        public const string ResultsNewSeedButton = "New seed";
+
+        /// <summary>The primary close/continue button label on the Payday or Results summary card (empty for guests).</summary>
+        public static string SummaryCloseButton(ClientWorld world)
+        {
+            if (!world.IsHost) return "";
+            return world.Global.Phase switch
+            {
+                RunPhase.Payday => PaydayContinueButton,
+                RunPhase.Results => ResultsBackToLobbyButton,
+                _ => "",
+            };
+        }
+
+        /// <summary>The "Play again" button label on Results (host only; empty for guests).</summary>
+        public static string SummaryPlayAgainButton(ClientWorld world) =>
+            world.IsHost && world.Global.Phase == RunPhase.Results
+                ? (world.Global.Mode == RunMode.Practice ? ResultsPracticeAgainButton : ResultsPlayAgainButton)
+                : "";
+
+        /// <summary>The "New seed" button label on Results (host only, non-practice; empty otherwise).</summary>
+        public static string SummaryNewSeedButton(ClientWorld world) =>
+            world.IsHost && world.Global.Phase == RunPhase.Results && world.Global.Mode != RunMode.Practice
+                ? ResultsNewSeedButton
+                : "";
+
+        /// <summary>The quiet caption under the summary card's action row (close keys for host, waiting note for guests).</summary>
+        public static string SummaryFooter(ClientWorld world)
+        {
+            string host = world.Players.TryGetValue(world.Global.Host, out var h) ? h.Name : "the host";
+            return world.Global.Phase switch
+            {
+                RunPhase.Payday => world.IsHost ? $"{SummaryCloseKeys} continue" : $"Waiting for {host} or timer",
+                RunPhase.Results => world.IsHost ? $"{SummaryCloseKeys} back to lobby" : $"Waiting for {host} to return to the lobby",
+                _ => "",
+            };
+        }
         /// <summary>The host's keys for the world in the Lobby. Doc 09 §4 has none; V steps through the worlds, N draws a new seed.</summary>
         public const string WorldKey = "[V]", SeedKey = "[N]";
 
@@ -515,13 +559,14 @@ namespace PerformativeMail.Client
                     string clock = Clock(world.PhaseSecondsLeft);
                     if (s == null) return "";
                     bool last = IsLastShift(world, s.Shift);
-                    // The counter serves the team where it stands, for as long as the summary is up.
+                    // Host may close Payday early; the counter still serves the team where it stands while the summary is up.
+                    string close = world.IsHost ? $"   ·   {SummaryCloseKeys} continue" : "";
                     string shop = world.ShopServes ? $"   ·   {ShopKey} shop" : "";
                     // One word for a waived quota everywhere: "QUOTA OFF" on the card, "Quota off" here and in the feed (the e36633c playtest).
-                    if (!s.QuotaMet && world.QuotaWaived && !last) return $"Quota off — {QuotaWaivedTag}   ·   shift {s.Shift + 1} in {clock}{shop}";
-                    if (!s.QuotaMet && world.QuotaWaived) return $"Quota off — results in {clock}";
-                    if (!s.QuotaMet) return $"Quota missed — results in {clock}";
-                    return last ? $"Final quota met — results in {clock}" : $"Quota met — shift {s.Shift + 1} in {clock}{shop}";
+                    if (!s.QuotaMet && world.QuotaWaived && !last) return $"Quota off — {QuotaWaivedTag}   ·   shift {s.Shift + 1} in {clock}{close}{shop}";
+                    if (!s.QuotaMet && world.QuotaWaived) return $"Quota off — results in {clock}{close}";
+                    if (!s.QuotaMet) return $"Quota missed — results in {clock}{close}";
+                    return last ? $"Final quota met — results in {clock}{close}" : $"Quota met — shift {s.Shift + 1} in {clock}{close}{shop}";
                 }
                 case RunPhase.Draft:
                 {
@@ -546,8 +591,8 @@ namespace PerformativeMail.Client
                     // Doc 09 §2.11: "Play again (same seed)", "New seed", "Back to lobby" (a practice run's seed is fixed).
                     if (!world.IsHost) return $"Waiting for {host} to return to the lobby";
                     return world.Global.Mode == RunMode.Practice
-                        ? $"{RerollKey} practise again   ·   {GoKey} back to the lobby"
-                        : $"{RerollKey} play again (same seed)   ·   {SeedKey} new seed   ·   {GoKey} back to the lobby";
+                        ? $"{RerollKey} practise again   ·   {SummaryCloseKeys} back to the lobby"
+                        : $"{RerollKey} play again (same seed)   ·   {SeedKey} new seed   ·   {SummaryCloseKeys} back to the lobby";
                 case RunPhase.Delivery when world.ClockStopped:
                     return world.IsHost
                         ? $"Playtest: the shift clock is stopped   ·   {GoKey} ends the shift"

@@ -25,7 +25,7 @@ namespace PerformativeMail.Sim.Run
 
         /// <summary>
         /// Fixed shift limit of a run mode: <c>practiceShifts</c> (2) for Practice, <see cref="Endless"/> (0) for
-        /// endless Arcade runs (Normal and Daily; Evan 2026-12-05, design choice 213).
+        /// endless Arcade runs (Normal and Daily; Evan 2026-12-05, design choice 214).
         /// </summary>
         public static int ShiftCount(ContentDb content, RunMode mode) =>
             mode == RunMode.Practice ? Math.Clamp(content.Balance.GetInt("practiceShifts"), 1, ShiftSchedule.MaxShift) : Endless;

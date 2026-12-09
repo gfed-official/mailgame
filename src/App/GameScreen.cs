@@ -221,6 +221,8 @@ namespace PerformativeMail.App
             _input.Settings = session.Settings;
             _input.PauseMenuOpen = () => PauseController?.IsOpen == true;
             _input.PauseMenuBack += () => PauseController?.HandleEscape();
+            _input.InventoryOrShopOpen = () => InventoryOpen(client.World);
+            _input.DraftChoosingActive = () => client.World?.ChoosingCard == true && !_draftAside;
             _input.Setup(client, session.Interaction, Mouse, session.Build);
             _input.InventoryToggled += () => _inventoryOpen = !_inventoryOpen;
             _input.MapToggled += Map.Toggle;
@@ -251,7 +253,7 @@ namespace PerformativeMail.App
         public void Cancel()
         {
             var client = _session.Client;
-            if (!InventoryOpen(client.World)) _draftAside = true;
+            if (!InventoryOpen(client.World) && client.World?.ChoosingCard == true) _draftAside = true;
             if (Map.Editing) Map.Toggle();
             _inventoryOpen = false;
             client.CloseContainer();
@@ -279,7 +281,11 @@ namespace PerformativeMail.App
             // The Draft's cards take a click until the local player has chosen; then the mouse is the view's again.
             if (!world.ChoosingCard) _draftAside = false;
             PauseController?.SyncPause();
-            Mouse.SetPanelOpen(open || (world.ChoosingCard && !_draftAside) || PauseController?.IsOpen == true);
+            Mouse.SetPanelOpen(SummaryDismissPolicy.ShouldPanelHoldMouse(
+                world,
+                inventoryOrShopOpen: open,
+                draftAside: _draftAside,
+                pauseMenuOpen: PauseController?.IsOpen == true));
         }
 
         private void OnLeaveConfirmed() => LeaveRequested?.Invoke();

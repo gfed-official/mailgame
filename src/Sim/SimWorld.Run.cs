@@ -411,10 +411,13 @@ namespace PerformativeMail.Sim
         private OpResult ContinueRunOp(Player player)
         {
             // A stopped clock never ends the shift; the host does, with the same key.
+            // During Payday the host may also dismiss the summary early (same EndPayday path as the 20 s timer).
             bool stoppedShift = Run.Phase == RunPhase.Delivery && ClockStopped;
-            if (Run.Phase != RunPhase.Results && !stoppedShift) return OpResult.WrongPhase;
+            bool payday = Run.Phase == RunPhase.Payday;
+            if (Run.Phase != RunPhase.Results && !payday && !stoppedShift) return OpResult.WrongPhase;
             if (player.Id != Run.Host) return OpResult.NotHost;
             if (stoppedShift) BeginPayday();
+            else if (payday) EndPayday();
             else ReturnToLobby();
             return OpResult.Ok;
         }

@@ -142,7 +142,7 @@ namespace PerformativeMail.Sim.Run
         public static int Quota(Balance balance, int shift, int players) => ShiftSchedule.Quota(balance, shift, players);
 
         /// <summary>
-        /// Endless Postal Rank XP per player before stamp bonus (doc 01 §5.1, doc 11 §11, design choice 213).
+        /// Endless Postal Rank XP per player before stamp bonus (doc 01 §5.1, doc 11 §11, design choice 214).
         /// </summary>
         public static int Xp(Balance balance, int shiftsCompleted, int teamDeliveries, int players) =>
             ShiftSchedule.Xp(balance, shiftsCompleted, teamDeliveries, players);

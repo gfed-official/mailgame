@@ -258,7 +258,9 @@ namespace PerformativeMail.Net.Tests
             // The e36633c playtest: the feed said "quota missed" under it.
             Assert.Contains(feed.Entries, e => !e.Bad && e.Text.StartsWith("Shift 2 is over: quota off (", StringComparison.Ordinal));
             Assert.DoesNotContain(feed.Entries, e => e.Text.Contains("quota missed", StringComparison.Ordinal));
-            Assert.Equal(HudText.PhaseHint(world), HudText.PhaseHint(host.World));
+            Assert.StartsWith($"Quota off — {HudText.QuotaWaivedTag}   ·   shift 3 in 00:", HudText.PhaseHint(host.World));
+            Assert.Contains(HudText.SummaryCloseKeys, HudText.PhaseHint(host.World));
+            Assert.DoesNotContain(HudText.SummaryCloseKeys, HudText.PhaseHint(world));
             while (server.Run.Phase == RunPhase.Payday) s.Step(30);
             s.Step(10);
             Assert.Equal((RunPhase.Prep, (byte)3, RunOutcome.None), (world.Global.Phase, world.Global.Shift, world.Global.Outcome));

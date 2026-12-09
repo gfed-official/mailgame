@@ -170,7 +170,7 @@ Selected per player in the lobby. Contents are placed in the player's inventory 
 | Sea (Rank 2) | Backpack, Axe, Rope ×2 | Rowboat blueprint, 10 Logs |  
 | Pipes (Rank 10) | Backpack, Pickaxe | 8 Pipe, 1 Pump blueprint, 10 Iron Ingot |
 
-Per Evan's 2026-12-06 follow-up (design choice 214), the Land kit's team stash includes 8 Planks and 8 Iron Ingots alongside the 10 Logs so a brand-new solo run can place a short 8-tile conveyor belt line in Prep 1 with wallet 0 and no shop visit. Sea and Pipes kits are unchanged: Sea still grants Rope (shop material, not a craft product) and its rowboat blueprint unlocks build placement (or the rowboat can be bought from the shop); there is no craft recipe for the boat.
+Per Evan's 2026-12-06 follow-up (design choice 215), the Land kit's team stash includes 8 Planks and 8 Iron Ingots alongside the 10 Logs so a brand-new solo run can place a short 8-tile conveyor belt line in Prep 1 with wallet 0 and no shop visit. Sea and Pipes kits are unchanged: Sea still grants Rope (shop material, not a craft product) and its rowboat blueprint unlocks build placement (or the rowboat can be bought from the shop); there is no craft recipe for the boat.
 
 ### 4.5 Reference economy check
 

@@ -724,7 +724,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.Dead, Request(world, host, SimRequest.Buy(0, 0)));
         }
 
-        // --- multi-stack packs & Starter Belt Pack (Evan 2026-12-06, design choice 214) ---------
+        // --- multi-stack packs & Starter Belt Pack (Evan 2026-12-06, design choice 215) ---------
 
         [Fact]
         public void StarterBeltPack_IsShiftOneFixedSpecialAt250_CheaperThanBundleUnitRates_AndBuildsEightBelts()

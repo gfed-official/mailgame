@@ -186,7 +186,7 @@ Constructs always run at full rated speed. There are no wattage, brownout, or ge
 
 ### 9.1 First automation line & reference factory (shift 1–3 targets)
 
-**First belt line & starting resources (Evan 2026-12-06, design choice 214):**
+**First belt line & starting resources (Evan 2026-12-06, design choice 215):**
 With wallet 0 and `belt_mk1` remaining at the min-1 floor (`1 Plank + 1 Iron Ingot` per tile — the 3-tiles-per-recipe idea was not adopted), previously the first belt tiles required buying `plank_x20` (140 ¢) + `iron_ingot_x10` (350 ¢) = **490 ¢** (82% of the 600 ¢ solo shift-1 quota; 336 ¢ unit-equivalent for 8 Planks + 8 Iron Ingots). Two targeted additions fix that early-game wall without changing `belt_mk1`/`belt_mk2`/pipe recipes or individual bundle prices:
 
 - **Land kit team stash:** starts with **8 Planks + 8 Iron Ingots** alongside the existing 10 Logs (in the PO chest, once per run), letting a brand-new solo run place an 8-tile `belt_mk1` line in Prep 1 with wallet 0 and no shop visit.
