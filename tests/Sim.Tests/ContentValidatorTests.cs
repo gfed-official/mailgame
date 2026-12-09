@@ -203,6 +203,40 @@ namespace PerformativeMail.Sim.Tests
         }
 
         [Fact]
+        public void BadEnemyPerkDropAndPerkDropBalanceKeysAreProblems()
+        {
+            string enemies = File.ReadAllText(Content("enemies/enemies.json"));
+            Assert.Contains("\"perkDrop\": { \"chance\": 0.02, \"rarityWeights\": [80, 18, 2] }", enemies);
+            Assert.Contains("\"perkDrop\": { \"chance\": 0.05, \"rarityWeights\": [70, 25, 5] }", enemies);
+            Assert.Contains("\"perkDrop\": { \"chance\": 0.25, \"rarityWeights\": [35, 45, 20] }", enemies);
+            File.WriteAllText(Content("enemies/enemies.json"), enemies
+                .Replace(",\n    \"perkDrop\": { \"chance\": 0.02, \"rarityWeights\": [80, 18, 2] }", "")
+                .Replace("\"perkDrop\": { \"chance\": 0.05, \"rarityWeights\": [70, 25, 5] }", "\"perkDrop\": { \"chance\": 1.5, \"rarityWeights\": [70, 25, 5] }")
+                .Replace("\"perkDrop\": { \"chance\": 0.25, \"rarityWeights\": [35, 45, 20] }", "\"perkDrop\": { \"chance\": 0.25, \"rarityWeights\": [0, 0, 0] }"));
+
+            string balance = File.ReadAllText(Content("balance.json"));
+            File.WriteAllText(Content("balance.json"), balance
+                .Replace("\"perkDropDespawnSeconds\": 300", "\"perkDropDespawnSeconds\": 0")
+                .Replace("\"perkPityStartKills\": 6", "\"perkPityStartKills\": 0")
+                .Replace("\"perkPityStepChance\": 0.10", "\"perkPityStepChance\": 1.5")
+                .Replace("\"perkFirstRaidWaveGuaranteedPerPlayer\": 1", "\"perkFirstRaidWaveGuaranteedPerPlayer\": -1")
+                .Replace("\"megaPerkRarityBonus\": [0, 15, 25]", "\"megaPerkRarityBonus\": [0, -5, 25]")
+                .Replace("\"perkLuckBonus\": 0.25", "\"perkLuckBonus\": -0.1"));
+
+            Assert.Equal(Program.ExitInvalid, Run(_dir, "content"));
+            string err = _err.ToString();
+            Assert.Contains("'swarmling': missing 'perkDrop' object", err);
+            Assert.Contains("'barbarian': perkDrop.chance must be in 0..1", err);
+            Assert.Contains("'giant': perkDrop.rarityWeights must sum to > 0 when chance > 0", err);
+            Assert.Contains("'perkDropDespawnSeconds' must be > 0", err);
+            Assert.Contains("'perkPityStartKills' must be >= 1", err);
+            Assert.Contains("'perkPityStepChance' must be in 0..1", err);
+            Assert.Contains("'perkFirstRaidWaveGuaranteedPerPlayer' must be >= 0", err);
+            Assert.Contains("'megaPerkRarityBonus' must be 3 non-negative numbers [common, uncommon, rare]", err);
+            Assert.Contains("'perkLuckBonus' must be >= 0", err);
+        }
+
+        [Fact]
         public void AWrongCommandIsExitCodeTwo()
         {
             Assert.Equal(Program.ExitUsage, Run(_dir, "no-such-dir"));

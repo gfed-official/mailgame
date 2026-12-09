@@ -6,6 +6,8 @@ These Markdown files are exports of the Performative Mail design docs from Googl
 - Folder id: `1LNxykPVsTFBVd8Nl9m_0XWOGQ47LjyZO`
 - Exported as Markdown on Nov 10, 2026 (America/Los_Angeles).
 - Times below are converted from the Drive `modifiedTime` (UTC) into America/Los_Angeles.
+- **Post-export owner amendments**:
+  - 2026-12-06 (Evan): *"Drops only, remove the end-of-round draft"* — updated `00`, `01`, `05`, `08`, `09`, `10`, `11` for Risk-of-Rain-style enemy perk drops and full removal of the Draft phase.
 
 | File | Drive document | Document id | Last modified |
 |---|---|---|---|

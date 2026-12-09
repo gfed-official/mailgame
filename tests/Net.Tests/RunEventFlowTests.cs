@@ -21,7 +21,7 @@ namespace PerformativeMail.Net.Tests
         {
             var hub = new LoopbackHub();
             var content = Shared.Content;
-            var server = new ServerRuntime(content, new SimSettings { Seed = 3, Raids = false, Draft = false, RunEvents = true, ForcedEvent = forced }, hub);
+            var server = new ServerRuntime(content, new SimSettings { Seed = 3, Raids = false, RunEvents = true, ForcedEvent = forced }, hub);
             var ada = new ClientRuntime(content, hub.CreateClient(), "Ada", PlaytestFlags.NoQuota, shift);
             var feed = new EventFeed();
             ada.EventReceived += ev => feed.OnEvent(ada.World!, ev);

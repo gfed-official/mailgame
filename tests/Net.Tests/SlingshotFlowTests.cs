@@ -23,7 +23,7 @@ namespace PerformativeMail.Net.Tests
         {
             var hub = new LoopbackHub();
             var content = Shared.Content;
-            var server = new ServerRuntime(content, new SimSettings { Seed = 3, Raids = false, Draft = false, StartingKits = false }, hub);
+            var server = new ServerRuntime(content, new SimSettings { Seed = 3, Raids = false, StartingKits = false }, hub);
             var ada = new ClientRuntime(content, hub.CreateClient(), "Ada", PlaytestFlags.None, 1);
             var bob = new ClientRuntime(content, hub.CreateClient(), "Bob", PlaytestFlags.None, 1);
             int stonesHeard = 0;
@@ -78,7 +78,7 @@ namespace PerformativeMail.Net.Tests
             // client some ticks behind where the server has it; the server rewinds it there.
             var hub = new LoopbackHub { DelayPolls = 1 };
             var content = Shared.Content;
-            var server = new ServerRuntime(content, new SimSettings { Seed = 3, Raids = false, Draft = false, StartingKits = false }, hub);
+            var server = new ServerRuntime(content, new SimSettings { Seed = 3, Raids = false, StartingKits = false }, hub);
             var ada = new ClientRuntime(content, hub.CreateClient(), "Ada", PlaytestFlags.None, 1);
             void Run(int ticks)
             {
@@ -140,7 +140,7 @@ namespace PerformativeMail.Net.Tests
             {
                 var hub = new LoopbackHub();
                 var content = Shared.Content;
-                var server = new ServerRuntime(content, new SimSettings { Seed = 3, Raids = false, Draft = false, StartingKits = false }, hub);
+                var server = new ServerRuntime(content, new SimSettings { Seed = 3, Raids = false, StartingKits = false }, hub);
                 var ada = new ClientRuntime(content, hub.CreateClient(), "Ada", PlaytestFlags.None, 1);
                 int airHits = 0;
                 ada.EventReceived += ev => { if (ev is SlingshotFiredEvent { Hit: SlingHit.Air }) airHits++; };

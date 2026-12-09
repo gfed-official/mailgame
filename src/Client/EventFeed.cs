@@ -125,11 +125,11 @@ namespace PerformativeMail.Client
                             + (world.Players.TryGetValue(e.Owner, out var owner) && owner.Away ? "stood" : "fell"));
                     break;
                 case BagGoneEvent e: OnBagGone(world, e); break;
-                case DraftOfferEvent e when e.Reroll:
-                    Add(HudText.Rerolled(e.RerollsLeft));
-                    break;
                 case PerkPickedEvent e when e.Perk < world.Content.Perks.Count:
-                    Add(HudText.PerkPicked(world, e.Player, world.Content.Perks[e.Perk], e.Auto));
+                    Add(HudText.PerkPicked(world, e.Player, world.Content.Perks[e.Perk]), good: true);
+                    break;
+                case PerkPickupRefusedEvent e when e.Perk < world.Content.Perks.Count:
+                    Add(HudText.PerkRefused(world, world.Content.Perks[e.Perk], e.Reason), bad: true);
                     break;
                 case ShopOfferEvent:
                 {
@@ -298,11 +298,6 @@ namespace PerformativeMail.Client
                 if (result == OpResult.Ok) Add(HudText.KitChosen(Content.Kits[request.Count]));
                 else if (HudText.KitRefused(result).Length > 0) Add(HudText.KitRefused(result), bad: true);
             }
-            if (result != OpResult.Ok && request.Kind == RequestKind.Reroll)
-            {
-                string why = HudText.RerollRefused(result);
-                if (why.Length > 0) Add(why, bad: true);
-            }
             if (result != OpResult.Ok && request.Kind == RequestKind.Harvest)
             {
                 // A swing a moment too soon is simply swung again.
@@ -383,7 +378,6 @@ namespace PerformativeMail.Client
                 case RunPhase.Lobby: Add("Back in the lobby"); break;
                 case RunPhase.Prep: Add($"Shift {e.Shift}: get ready — the quota will be about {HudText.Gold(e.Quota)}"); break;
                 case RunPhase.Delivery: Add($"Shift {e.Shift} has started: deliver {HudText.Gold(e.Quota)} of mail"); break;
-                case RunPhase.Draft: Add($"The Draft: one perk each before shift {e.Shift + 1}"); break;
                 case RunPhase.Results: Add(e.Outcome == RunOutcome.Victory ? "Practice complete" : "The run is over", bad: e.Outcome != RunOutcome.Victory); break;
             }
         }

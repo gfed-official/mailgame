@@ -132,7 +132,7 @@ namespace PerformativeMail.Sim.Tests
         public void AFerryLane_HasTheTeamsRowboat_AndACarrierRowsAcrossToTheFarTown()
         {
             uint seed = Enumerable.Range(1, 20).Select(s => (uint)s).First(s => LargeIslandGenerator.Generate(Db, s).FerryLanes.Count > 0);
-            var world = new SimWorld(Db, new SimSettings { Seed = seed, MapId = LargeIslandGenerator.LargeIsland, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = seed, MapId = LargeIslandGenerator.LargeIsland, Raids = false });
             var host = world.AddPlayer("host")!;
             uint id = 1;
             OpResult Request(SimRequest r)
@@ -179,7 +179,7 @@ namespace PerformativeMail.Sim.Tests
         [InlineData(5)]
         public void CargoComesForTheIslandsDocks(int shift)
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 6, MapId = LargeIslandGenerator.LargeIsland, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 6, MapId = LargeIslandGenerator.LargeIsland, Raids = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.NoQuota | PlaytestFlags.NoTimer, shift);
             world.Submit(host.Id, SimRequest.StartRun(1));
@@ -217,7 +217,7 @@ namespace PerformativeMail.Sim.Tests
         public void AWallIsBuiltPastColumn255_WhereItWasAskedFor()
         {
             uint seed = Enumerable.Range(1, 20).Select(s => (uint)s).First(s => LargeIslandGenerator.Generate(Db, s).Cols > 256);
-            var world = new SimWorld(Db, new SimSettings { Seed = seed, MapId = LargeIslandGenerator.LargeIsland, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = seed, MapId = LargeIslandGenerator.LargeIsland, Raids = false });
             var host = world.AddPlayer("host")!;
             uint id = 1;
             OpResult Request(SimRequest r)
@@ -258,7 +258,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void ARunIsPlayedOnTheIsland_ALetterIsDeliveredInThePostOfficesTown()
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 7, MapId = LargeIslandGenerator.LargeIsland, Raids = false, Draft = false, QuickStart = true });
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, MapId = LargeIslandGenerator.LargeIsland, Raids = false, QuickStart = true });
             Assert.Equal(LargeIslandGenerator.LargeIsland, world.Map.Id);
             var host = world.AddPlayer("host")!;
             for (int i = 0; i < 30 * 30 && world.Intake.EntryCount == 0; i++) world.Step();

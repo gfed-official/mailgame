@@ -102,8 +102,13 @@ namespace PerformativeMail.Client.UI
         /// <summary>The text of the summary card's primary close/continue button while visible, else empty.</summary>
         public string OverlayCloseButtonText => _overlay.Visible && _overlayCloseButton != null && _overlayCloseButton.Visible ? _overlayCloseButton.Text : "";
         public Control Overlay => _overlay;
-        /// <summary>The cards of the Draft while they lie open.</summary>
-        public DraftPanel Draft => _draft;
+        /// <summary>HUD toast state for perk pickups and ineligible-pickup notices (doc 09 §2.10).</summary>
+        public PerkToast PerkToast { get; } = new PerkToast();
+        /// <summary>Headline of the perk pickup toast while it is visible, else empty.</summary>
+        public string PerkToastText => _perkToastPanel.Visible ? _perkToastHeadline.Text : "";
+        /// <summary>Description line of the perk pickup toast while visible, else empty.</summary>
+        public string PerkToastDetail => _perkToastPanel.Visible && _perkToastDetail.Visible ? _perkToastDetail.Text : "";
+        public Control PerkToastPanel => _perkToastPanel;
         /// <summary>The loading screen of the Generating phase.</summary>
         public GeneratingPanel Generating => _generating;
         /// <summary>Whose the mouse is; without it the HUD says nothing about a mouse let go.</summary>
@@ -146,11 +151,10 @@ namespace PerformativeMail.Client.UI
         public (Font Body, Font Display) Faces => (_card.BodyFont, _phase.GetThemeFont("font"));
 
         /// <summary>
-        /// Where no world label may be drawn (nit 14): the top plate and the hint under it, and the
-        /// banner while it says something. Not the ring in the middle: the address of the mailbox
-        /// being looked at stands right over it. And every panel that is up (issue (d) of the 25fbca5
-        /// playtest: a guest's name over a corner of the Draft's cards): the cards, the Payday
-        /// summary and the Results, the inventory screen.
+        /// Where no world label may be drawn (nit 14): the top plate and the hint under it, the
+        /// perk toast, and the banner while it says something. Not the ring in the middle: the
+        /// address of the mailbox being looked at stands right over it. And every panel that is
+        /// up: the Payday summary and the Results, the inventory screen.
         /// </summary>
         public IReadOnlyList<ScreenBox> KeepClear()
         {
@@ -175,7 +179,7 @@ namespace PerformativeMail.Client.UI
                 var at = line.GetGlobalRect();
                 _keepClear.Add(new ScreenBox(at.Position.X, at.Position.Y, at.Position.X + TextWidth(line), at.End.Y));
             }
-            AddPanel(_draft);
+            AddPanel(_perkToastPanel);
             AddPanel(_generating);
             AddPanel(_overlay);
             AddPanel(Panel);
@@ -293,14 +297,17 @@ namespace PerformativeMail.Client.UI
         /// <summary>The host's pointer among the Postage Stamps in the Lobby ("[T] Rush Hour ×1.1 · [Y] on"); empty when hidden.</summary>
         public string StampPickText => _stampPick.Visible ? _stampPick.Text : "";
         public string ModeKeysText => _modeKeys.Visible ? _modeKeys.Text : "";
-        private DraftPanel _draft = null!;
+        private PanelContainer _perkToastPanel = null!;
+        private StyleBoxFlat _perkToastBox = null!;
+        private Label _perkToastHeadline = null!, _perkToastDetail = null!;
+        private int _perkToastRevision = -1;
         private GeneratingPanel _generating = null!;
         private MeterBar _repairBar = null!;
         /// <summary>The Repair Hammer's target bar under the crosshair: -1 while it is down, else what it shows.</summary>
         public float RepairBarValue => _repairBar.Visible ? _repairBar.Value : -1f;
         private PromptCard _card = null!;
         private RingCrosshair _crosshair = null!;
-        /// <summary>The ring in the middle of the view is drawn (not while the Payday / Results card or the Draft is up).</summary>
+        /// <summary>The ring in the middle of the view is drawn (not while the Payday / Results card is up).</summary>
         public bool CrosshairShown => _crosshair.Visible;
         /// <summary>The prompt's row is drawn: false while no spot clear of the open panel is left for it.</summary>
         public bool PromptShown => _promptRow.Visible;
@@ -416,10 +423,43 @@ namespace PerformativeMail.Client.UI
             _overlay.AddChild(_overlayLines);
             AddChild(_overlay);
 
-            // The cards of the Draft, where the Payday summary stood a moment ago.
-            _draft = new DraftPanel();
-            _draft.Setup(client);
-            AddChild(_draft);
+            // Perk pickup / refusal toast (doc 09 §2.10): top-centre, below the hint row and clear of banners and overlays.
+            _perkToastBox = new StyleBoxFlat
+            {
+                BgColor = new Color(0.08f, 0.13f, 0.21f, 0.94f),
+                BorderColor = Palette.PerkRarity(Sim.Perks.PerkRarity.Common),
+                ShadowSize = 8,
+                AntiAliasing = true,
+            };
+            _perkToastBox.SetCornerRadiusAll(8);
+            _perkToastBox.SetBorderWidthAll(2);
+            _perkToastBox.BorderWidthLeft = 5;
+            _perkToastBox.ContentMarginLeft = _perkToastBox.ContentMarginRight = 16f;
+            _perkToastBox.ContentMarginTop = _perkToastBox.ContentMarginBottom = 7f;
+            _perkToastPanel = new PanelContainer
+            {
+                Name = "PerkToast",
+                Visible = false,
+                MouseFilter = MouseFilterEnum.Ignore,
+                ZIndex = 2,
+                AnchorLeft = 0.5f,
+                AnchorRight = 0.5f,
+                AnchorTop = 0f,
+                AnchorBottom = 0f,
+                GrowHorizontal = GrowDirection.Both,
+                GrowVertical = GrowDirection.End,
+            };
+            _perkToastPanel.AddThemeStyleboxOverride("panel", _perkToastBox);
+            var toastCol = new VBoxContainer { Name = "Lines", MouseFilter = MouseFilterEnum.Ignore };
+            toastCol.AddThemeConstantOverride("separation", 2);
+            _perkToastHeadline = MakeDisplayLabel("Headline", 18, HorizontalAlignment.Center);
+            _perkToastDetail = MakeLabel("Detail", 14, HorizontalAlignment.Center);
+            _perkToastDetail.Modulate = CardTitle;
+            toastCol.AddChild(_perkToastHeadline);
+            toastCol.AddChild(_perkToastDetail);
+            _perkToastPanel.AddChild(toastCol);
+            AddChild(_perkToastPanel);
+
             // The panels hang from under the corner's plate and the hint.
             _topLayout = -1;
             LayoutTop(quota: true, hintLow: false);
@@ -557,7 +597,9 @@ namespace PerformativeMail.Client.UI
 
         private void OnLootEvent(SimEvent ev)
         {
-            if (_client.World != null) _loot.Cards.OnEvent(_client.World, ev);
+            if (_client.World == null) return;
+            _loot.Cards.OnEvent(_client.World, ev);
+            PerkToast.OnEvent(_client.World, ev);
         }
 
         /// <summary>A HUD let go (the world replaced in the Lobby) hears no more of the client.</summary>
@@ -568,6 +610,7 @@ namespace PerformativeMail.Client.UI
 
         public override void _Process(double delta)
         {
+            PerkToast.Update(delta);
             Refresh();
             StepEarnPop((float)delta);
             StepOverlay((float)delta);
@@ -651,12 +694,10 @@ namespace PerformativeMail.Client.UI
             foreach (var row in _trackerRows) row.Visible = !world.ShopOpen;
             // The card's lines first, so that its first frame is dodged too (PROGRESS §5h's known first frame).
             RefreshOverlay(world);
-            _draft.Mouse = Mouse;
-            _draft.Refresh(world);
             bool pauseMenuUp = PausePanel != null && PausePanel.Visible;
-            // The e5be644 playtest's N3: the ring stood on the card's words. The cards take the mouse; the ring waits.
+            // The e5be644 playtest's N3: the ring stood on the card's words.
             // The 24cbd0a playtest's N19: nor on the map. Nor over the pause menu.
-            _crosshair.Visible = !_overlay.Visible && !_draft.Visible && !pauseMenuUp && MapOpen?.Invoke() != true;
+            _crosshair.Visible = !_overlay.Visible && !pauseMenuUp && MapOpen?.Invoke() != true;
             var panel = PanelBox();
             LayoutTrackers(panel);
             HideTrackersUnderMap();
@@ -697,10 +738,11 @@ namespace PerformativeMail.Client.UI
             // Doc 10 §6: a run event's name for a few seconds as it begins, under everything more urgent.
             string eventLine = HudText.RunEventBanner(world);
             _banner.Text = down.Length > 0 ? down : safe.Length > 0 ? safe : raidLine.Length > 0 ? raidLine : eventLine;
-            // The Payday and Results panel stands where the banner does, and so do the cards; the tracker still says the raiders flee.
-            _banner.Visible = _banner.Text.Length > 0 && !Overlay.Visible && !_draft.Visible;
+            // The Payday and Results panel stands where the banner does; the tracker still says the raiders flee.
+            _banner.Visible = _banner.Text.Length > 0 && !Overlay.Visible;
             _bannerWanted = _banner.Visible;
             _banner.Modulate = down.Length > 0 ? Palette.Mismatch : safe.Length > 0 ? Palette.Match : raidLine.Length == 0 ? Palette.Gold : world.Raid == RaidState.Warning ? Palette.Mismatch : Palette.Amber;
+            RefreshPerkToast(pauseMenuUp);
             var manned = world.LocalTurret;
             var mender = RepairRules.Hammer(world.Content, world.Hotbar, _client!.Input.HeldSlot);
             var sling = SlingRules.Held(world.Content, world.Hotbar, _client.Input.HeldSlot);
@@ -1122,16 +1164,36 @@ namespace PerformativeMail.Client.UI
             }
         }
 
+        private const float PerkToastFadeSeconds = 0.6f;
+
+        private void RefreshPerkToast(bool pauseMenuUp)
+        {
+            if (_perkToastRevision != PerkToast.Revision)
+            {
+                _perkToastRevision = PerkToast.Revision;
+                _perkToastHeadline.Text = PerkToast.Headline;
+                _perkToastDetail.Text = PerkToast.Detail;
+                _perkToastDetail.Visible = PerkToast.Detail.Length > 0;
+                var accent = PerkToast.Refused ? Palette.Mismatch : Palette.PerkRarity(PerkToast.Rarity);
+                _perkToastBox.BorderColor = accent;
+                _perkToastBox.ShadowColor = new Color(accent, 0.35f);
+                _perkToastHeadline.Modulate = accent;
+            }
+            bool show = PerkToast.Visible && !pauseMenuUp && MapOpen?.Invoke() != true;
+            _perkToastPanel.Visible = show;
+            if (!show) return;
+            float alpha = Mathf.Clamp((float)((PerkToast.Duration - PerkToast.Age) / PerkToastFadeSeconds), 0f, 1f);
+            _perkToastPanel.Modulate = new Color(1f, 1f, 1f, alpha);
+        }
+
         /// <summary>The box of what covers the middle of the screen: the inventory screen (the Intake, a chest, the bag) or the Payday / Results card; else null.</summary>
         private ScreenBox? PanelBox()
         {
             // The inventory screen, else the Payday / Results card (the 720p Results had a pump's prompt on it).
-            // And the Draft's cards (the e5be644 playtest's N6: the Intake's prompt behind "[R] New cards").
             Control? up = Panel != null && Panel.Visible && Panel.IsInsideTree() ? Panel
-                : _overlay.Visible && _overlay.IsInsideTree() ? _overlay
-                : _draft.Visible && _draft.IsInsideTree() ? _draft : null;
+                : _overlay.Visible && _overlay.IsInsideTree() ? _overlay : null;
             if (up == null) return null;
-            if (up == _overlay || up == _draft) return LaidOutBox(up);
+            if (up == _overlay) return LaidOutBox(up);
             var rect = up.GetGlobalRect();
             return new ScreenBox(rect.Position.X, rect.Position.Y, rect.End.X, rect.End.Y);
         }
@@ -1152,8 +1214,6 @@ namespace PerformativeMail.Client.UI
 
         /// <summary>The Payday / Results card's box as the prompt and the trackers dodge it this frame; null while it is down.</summary>
         public ScreenBox? OverlayDodgeBox => _overlay.Visible && _overlay.IsInsideTree() ? LaidOutBox(_overlay) : null;
-        /// <summary>The Draft's box as the prompt dodges it this frame; null while it is down.</summary>
-        public ScreenBox? DraftDodgeBox => _draft.Visible && _draft.IsInsideTree() ? LaidOutBox(_draft) : null;
         /// <summary>Where the hint's words are drawn while it is shown; null while it is hidden or says nothing.</summary>
         public ScreenBox? HintTextBox => _hint.Visible && _hint.Text.Length > 0 ? TextBox(_hint) : null;
 
@@ -1289,8 +1349,8 @@ namespace PerformativeMail.Client.UI
 
         /// <summary>
         /// The corner's plate with its quota rows (in a run) or without (between runs), the hint on the top row or, when
-        /// its words fit there at no size, under the plate; the playtest's tag under the plate; the banner, the Payday /
-        /// Results card and the Draft's cards under all of them.
+        /// its words fit there at no size, under the plate; the playtest's tag under the plate; the perk toast below the
+        /// hint; the banner and the Payday / Results card under all of them.
         /// </summary>
         private void LayoutTop(bool quota, bool hintLow, bool tag = false)
         {
@@ -1301,21 +1361,21 @@ namespace PerformativeMail.Client.UI
             var (plateTop, plateBottom) = TopCorner.Plate(quota);
             Place(_topPlate, 0f, 0f, m - TopCorner.PlatePad, m + plateTop, TopCorner.PlateRight(m), m + plateBottom);
             float hintTop = hintLow ? m + plateBottom + 6f : m + TopCorner.Hint.Top;
-            Place(_hint, 0.5f, 0f, -520f, hintTop, 520f, hintTop + TopCorner.Hint.Bottom - TopCorner.Hint.Top);
+            float hintBottom = hintTop + TopCorner.Hint.Bottom - TopCorner.Hint.Top;
+            Place(_hint, 0.5f, 0f, -520f, hintTop, 520f, hintBottom);
             Place(_playtestTag, 0f, 0f, m, m + plateBottom + 4f, m + 420f, m + plateBottom + 22f);
-            // Under the plate and the hint, whichever reaches lower (the cards of the Draft are wide enough to reach the plate's column at 720p).
-            float under = Mathf.Max(m + plateBottom, hintTop + TopCorner.Hint.Bottom - TopCorner.Hint.Top);
+            float under = Mathf.Max(m + plateBottom, hintBottom);
             // The 24cbd0a playtest's N17: the banner ("PROTECTED at the mailbox") lay on the playtest's tag under the plate.
             if (tag) under = Mathf.Max(under, m + plateBottom + 22f);
             _bannerTop = under + 8f;
             Place(_banner, 0.5f, 0f, -520f, _bannerTop, 520f, _bannerTop + 40f);
             float panelTop = under + 10f;
-            foreach (var panel in new Control?[] { _overlay, _draft })
-            {
-                if (panel == null) continue;
-                panel.AnchorTop = panel.AnchorBottom = 0f;
-                panel.OffsetTop = panel.OffsetBottom = panelTop;
-            }
+            _overlay.AnchorTop = _overlay.AnchorBottom = 0f;
+            _overlay.OffsetTop = _overlay.OffsetBottom = panelTop;
+            // The perk toast sits cleanly below the top-centre hint row (clear of TopPlate on the left and Overlay/Banner below).
+            float toastTop = hintLow ? _bannerTop + 44f : hintBottom + 6f;
+            _perkToastPanel.AnchorTop = _perkToastPanel.AnchorBottom = 0f;
+            _perkToastPanel.OffsetTop = _perkToastPanel.OffsetBottom = toastTop;
         }
 
         private int _topLayout = -1;

@@ -14,14 +14,14 @@ namespace PerformativeMail.Client.Meta
         public int StampTiers;
         public List<string> PerkPools = new List<string>();
         public List<string> Cosmetics = new List<string>();
-        /// <summary>Draft rerolls a run (doc 01 §5.2 rank 4: the second).</summary>
-        public int Rerolls;
+        /// <summary>Lucky Drops perk drop chance bonus percent (doc 01 §5.2 rank 4: +25%, replacing former second reroll).</summary>
+        public int PerkDropBonus;
     }
 
     /// <summary>
     /// Doc 01 §5.2's unlock tracks, read from where the content already keeps them rather than a table of their own
-    /// (design choice 167): the kits' ranks, the stamps' tier ranks, the perks' rankMin by category, the second reroll's
-    /// rank. "Ranks unlock content, never stats."
+    /// (design choice 167): the kits' ranks, the stamps' tier ranks, the perks' rankMin by category, and Rank 4's
+    /// Lucky Drops bonus.
     /// </summary>
     public static class RankUnlocks
     {
@@ -43,7 +43,8 @@ namespace PerformativeMail.Client.Meta
                     if (perk.Category == category) open = Math.Min(open, perk.RankMin);
                 if (open <= rank) u.PerkPools.Add(category.ToString().ToLowerInvariant());
             }
-            u.Rerolls = content.Balance.GetInt("rerollsPerRun") + (rank >= content.Balance.GetInt("rerollSecondRank") ? 1 : 0);
+            int bonusPct = (int)Math.Round(content.Balance.GetDouble("perkLuckBonus") * 100.0);
+            u.PerkDropBonus = rank >= content.Balance.GetInt("perkLuckRank") ? bonusPct : 0;
             // Doc 01 §5.2 "15+: cosmetics every rank" (doc 10 §8); those of achievements are the profile's (Looks).
             u.Cosmetics.AddRange(Looks.Open(content, rank, Array.Empty<string>()));
             return u;
@@ -51,8 +52,8 @@ namespace PerformativeMail.Client.Meta
 
         /// <summary>
         /// What rising from <paramref name="before"/> to <paramref name="after"/> opened, in words for the Results card
-        /// (doc 09 §2.11 "unlock reveals"): "the Sea kit", "Postage Stamps tier 2", "facility perks in the Draft",
-        /// "a second Draft reroll".
+        /// (doc 09 §2.11 "unlock reveals"): "the Sea kit", "Postage Stamps tier 2", "facility perks in enemy drops",
+        /// "Lucky Drops (+25% perk drop chance)".
         /// </summary>
         /// <summary>Every uniform, then every cap.</summary>
         public static IEnumerable<CosmeticDef> Cosmetics(ContentDb content)
@@ -74,8 +75,8 @@ namespace PerformativeMail.Client.Meta
             if (now.Archetypes.Contains(LargeIslandGenerator.LargeIsland) && !was.Archetypes.Contains(LargeIslandGenerator.LargeIsland)) words.Add("the Large Island");
             for (int t = was.StampTiers + 1; t <= now.StampTiers; t++) words.Add($"Postage Stamps tier {t}");
             foreach (string pool in now.PerkPools)
-                if (!was.PerkPools.Contains(pool)) words.Add($"{pool} perks in the Draft");
-            if (now.Rerolls > was.Rerolls) words.Add(now.Rerolls == 2 ? "a second Draft reroll" : $"{now.Rerolls} Draft rerolls");
+                if (!was.PerkPools.Contains(pool)) words.Add($"{pool} perks in enemy drops");
+            if (now.PerkDropBonus > was.PerkDropBonus) words.Add($"Lucky Drops (+{now.PerkDropBonus}% perk drop chance)");
             foreach (var c in Cosmetics(content))
                 if (now.Cosmetics.Contains(c.Id) && !was.Cosmetics.Contains(c.Id)) words.Add(CosmeticName(c));
             return words;

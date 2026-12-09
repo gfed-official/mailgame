@@ -37,25 +37,23 @@ namespace PerformativeMail.Client
 
         /// <summary>
         /// Whether <see cref="MouseCapture.SetPanelOpen"/> should be true this frame:
-        /// inventory/chest/shop/filters, the Draft while picking, the Pause Menu, or a
+        /// inventory/chest/shop/filters, the Pause Menu, or a
         /// host-dismissable Payday / Results summary card.
         /// </summary>
         public static bool ShouldPanelHoldMouse(
             ClientWorld? world,
             bool inventoryOrShopOpen,
-            bool draftAside,
             bool pauseMenuOpen)
         {
             if (inventoryOrShopOpen || pauseMenuOpen) return true;
             if (world == null) return false;
-            if (world.ChoosingCard && !draftAside) return true;
             return world.CanDismissSummary;
         }
 
         /// <summary>
         /// Priority order for Esc:
         /// 1. Open Pause Menu -> step back / close Pause Menu.
-        /// 2. Open Inventory / Container / Shop / Filters / active Draft -> close overlay.
+        /// 2. Open Inventory / Container / Shop / Filters -> close overlay.
         /// 3. Open Map -> close Map.
         /// 4. Active Build mode -> leave Build mode.
         /// 5. Host-dismissable Payday / Results summary -> dismiss summary (do NOT open Pause Menu).
@@ -65,12 +63,11 @@ namespace PerformativeMail.Client
             ClientWorld? world,
             bool pauseMenuOpen,
             bool inventoryOrShopOpen,
-            bool draftChoosingActive,
             bool mapOpen,
             bool buildActive)
         {
             if (pauseMenuOpen) return EscapeAction.PauseMenuBack;
-            if (inventoryOrShopOpen || draftChoosingActive) return EscapeAction.CloseOverlay;
+            if (inventoryOrShopOpen) return EscapeAction.CloseOverlay;
             if (mapOpen) return EscapeAction.CloseMap;
             if (buildActive) return EscapeAction.LeaveBuild;
             if (world != null && world.CanDismissSummary) return EscapeAction.DismissSummary;
@@ -85,7 +82,6 @@ namespace PerformativeMail.Client
             ClientRuntime client,
             PauseMenuController? pauseMenu,
             bool inventoryOrShopOpen,
-            bool draftChoosingActive,
             bool mapOpen,
             bool buildActive,
             out uint dismissRequestId)
@@ -95,7 +91,6 @@ namespace PerformativeMail.Client
                 client.World,
                 pauseMenu?.IsOpen == true,
                 inventoryOrShopOpen,
-                draftChoosingActive,
                 mapOpen,
                 buildActive);
             switch (action)

@@ -17,7 +17,7 @@ namespace PerformativeMail.Sim.Tests
         private uint _nextRequest = 1;
 
         private static SimWorld NewWorld(bool generating = true) =>
-            new SimWorld(TestContent.Db, new SimSettings { Seed = 7, Draft = false, Raids = false, Generating = generating });
+            new SimWorld(TestContent.Db, new SimSettings { Seed = 7, Raids = false, Generating = generating });
 
         private OpResult Request(SimWorld world, Player p, SimRequest request)
         {

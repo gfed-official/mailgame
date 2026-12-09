@@ -86,6 +86,8 @@ namespace PerformativeMail.Sim.Combat
         public sbyte SteerSide = 1;
         /// <summary>Pushes constructs: not before this tick does it shove the next one.</summary>
         public uint PushReadyTick;
+        /// <summary>Bad-luck protection (doc 05 §2.2): marked on the first raid wave's lead enemy so killing it guarantees a perk drop.</summary>
+        public bool GuaranteedPerkDrop;
 
         /// <summary>
         /// Doc 06 §4.3's rewind buffer: where it stood at the end of each of the last ticks (250 ms
@@ -140,6 +142,21 @@ namespace PerformativeMail.Sim.Combat
         /// <summary>Not before this tick: the drop is seen to fall first, and a full inventory is not retried every tick.</summary>
         public uint PickupTick;
         public uint DespawnTick;
+    }
+
+    /// <summary>A glowing perk pickup dropped on enemy death (doc 01 §2.5, doc 05 §2.2), taken by walking over it.</summary>
+    public sealed class PerkDrop
+    {
+        public uint Id;
+        public PerformativeMail.Sim.Perks.PerkDef Perk = null!;
+        public float X, Z;
+        public byte EnemyKind;
+        public bool Mega;
+        /// <summary>Not before this tick: the drop settles before walk-over pickup.</summary>
+        public uint PickupTick;
+        public uint DespawnTick;
+        /// <summary>Per-player tick until which refusal notices are suppressed while they stand near an ineligible drop.</summary>
+        public readonly Dictionary<EntityId, uint> RefusedUntil = new Dictionary<EntityId, uint>();
     }
 
     /// <summary>A package in flight from the mail cannon.</summary>

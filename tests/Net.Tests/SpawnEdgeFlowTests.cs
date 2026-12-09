@@ -20,7 +20,7 @@ namespace PerformativeMail.Net.Tests
         public void TheRaidsWaysIn_ReachTheClient_AreNamed_AndMarkedOnTheMap()
         {
             var hub = new LoopbackHub();
-            var server = new ServerRuntime(Shared.Content, new SimSettings { Seed = 1, MapId = WorldGenerator.SmallIsland, Draft = false }, hub);
+            var server = new ServerRuntime(Shared.Content, new SimSettings { Seed = 1, MapId = WorldGenerator.SmallIsland }, hub);
             var client = new ClientRuntime(Shared.Content, hub.CreateClient(), "Ada");
             var feed = new EventFeed();
             client.EventReceived += e => feed.OnEvent(client.World!, e);

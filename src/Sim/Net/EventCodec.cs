@@ -35,7 +35,6 @@ namespace PerformativeMail.Sim.Net
         BagGone = 25,
         PlayerAway = 26,
         PlayerBack = 27,
-        DraftOffer = 28,
         PerkPicked = 29,
         ShopOffer = 30,
         ShopBought = 31,
@@ -83,6 +82,9 @@ namespace PerformativeMail.Sim.Net
         RunEvent = 73,
         MailForecast = 74,
         BackpackChanged = 75,
+        PerkDropped = 76,
+        PerkDropGone = 77,
+        PerkPickupRefused = 78,
     }
 
     /// <summary>
@@ -120,7 +122,6 @@ namespace PerformativeMail.Sim.Net
             EventType.BagGone => new BagGoneEvent(),
             EventType.PlayerAway => new PlayerAwayEvent(),
             EventType.PlayerBack => new PlayerBackEvent(),
-            EventType.DraftOffer => new DraftOfferEvent(),
             EventType.PerkPicked => new PerkPickedEvent(),
             EventType.ShopOffer => new ShopOfferEvent(),
             EventType.ShopBought => new ShopBoughtEvent(),
@@ -168,6 +169,9 @@ namespace PerformativeMail.Sim.Net
             EventType.RunEvent => new RunEventEvent(),
             EventType.MailForecast => new MailForecastEvent(),
             EventType.BackpackChanged => new BackpackChangedEvent(),
+            EventType.PerkDropped => new PerkDroppedEvent(),
+            EventType.PerkDropGone => new PerkDropGoneEvent(),
+            EventType.PerkPickupRefused => new PerkPickupRefusedEvent(),
             _ => null,
         };
 

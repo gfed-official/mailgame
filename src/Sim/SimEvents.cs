@@ -317,37 +317,49 @@ namespace PerformativeMail.Sim
         public override void Io(NetIo io) => io.U32(ref ContainerId).Bool(ref Returned).U16(ref Mail);
     }
 
-    /// <summary>
-    /// The cards of a Draft (doc 01 §2.5) before the <see cref="SimEvent.Audience"/>, as indices
-    /// into ContentDb.Perks: the shared offer, sent to each player just before the PhaseChanged
-    /// into Draft, or after a <see cref="Reroll"/> that player's own.
-    /// </summary>
-    public sealed class DraftOfferEvent : SimEvent
+    /// <summary>A glowing perk pickup dropped where an enemy fell (doc 01 §2.5, doc 05 §2.2).</summary>
+    public sealed class PerkDroppedEvent : SimEvent
     {
-        public List<byte> Perks = new List<byte>();
-        /// <summary>The player's own new cards: the others' picks stand.</summary>
-        public bool Reroll;
-        /// <summary>How many rerolls the player has left in the run.</summary>
-        public byte RerollsLeft;
+        public uint DropId;
+        /// <summary>Index into ContentDb.Perks.</summary>
+        public byte Perk;
+        public float X, Z;
+        public byte EnemyKind;
+        public bool Mega;
+        public uint DespawnTick;
 
-        public override void Io(NetIo io) => io.List8(Perks, NetIo.Byte).Bool(ref Reroll).U8(ref RerollsLeft);
+        public override void Io(NetIo io) => io.U32(ref DropId).U8(ref Perk).F32(ref X).F32(ref Z).U8(ref EnemyKind).Bool(ref Mega).U32(ref DespawnTick);
     }
 
-    /// <summary>A perk was taken: a personal one is <see cref="Player"/>'s, a team perk everybody's through them.</summary>
+    /// <summary>An uncollected perk pickup despawned or was cleared at the next shift's Prep.</summary>
+    public sealed class PerkDropGoneEvent : SimEvent
+    {
+        public uint DropId;
+
+        public override void Io(NetIo io) => io.U32(ref DropId);
+    }
+
+    /// <summary>A player walked over a personal perk drop they could not take (capped, maxed, or excluded); the drop stays for teammates.</summary>
+    public sealed class PerkPickupRefusedEvent : SimEvent
+    {
+        public uint DropId;
+        /// <summary>Index into ContentDb.Perks.</summary>
+        public byte Perk;
+        public OpResult Reason;
+
+        public override void Io(NetIo io) => io.U32(ref DropId).U8(ref Perk).E8(ref Reason);
+    }
+
+    /// <summary>A perk was picked up: a personal one is <see cref="Player"/>'s, a team perk everybody's through them.</summary>
     public sealed class PerkPickedEvent : SimEvent
     {
-        /// <summary><see cref="Card"/> of a perk that did not come from a Draft card.</summary>
-        public const byte NoCard = 255;
-
         public EntityId Player;
         /// <summary>Index into ContentDb.Perks.</summary>
         public byte Perk;
-        /// <summary>The card of the Draft's offer it was.</summary>
-        public byte Card = NoCard;
-        /// <summary>The Draft's clock ran out and the server chose for them.</summary>
-        public bool Auto;
+        /// <summary>The world pickup id removed by this pickup; 0 when granted directly.</summary>
+        public uint DropId;
 
-        public override void Io(NetIo io) => io.Id(ref Player).U8(ref Perk).U8(ref Card).Bool(ref Auto);
+        public override void Io(NetIo io) => io.Id(ref Player).U8(ref Perk).U32(ref DropId);
     }
 
     /// <summary>

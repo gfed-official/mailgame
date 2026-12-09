@@ -25,11 +25,6 @@ namespace PerformativeMail.Sim
         /// <summary>Night raids (doc 05 §3). Off for tests and tools that want the shifts to themselves.</summary>
         public bool Raids = true;
         /// <summary>
-        /// The perk Draft between a Payday and the next shift (doc 01 §2.5). Off for tests and tools
-        /// that want the run without perks; a <see cref="QuickStart"/> server has none either.
-        /// </summary>
-        public bool Draft = true;
-        /// <summary>
         /// The starting kits (doc 03 §4.4): personal items into the pockets as the run starts, the
         /// host's team items into the chest by the Post Office and its vehicles by the counter. The
         /// game turns them on; tests and tools that count what is in the pockets leave them off.
@@ -48,7 +43,7 @@ namespace PerformativeMail.Sim
         public bool RunEvents;
         /// <summary>A playtest's or a test's event (its id): rolled for every shift it may come in, whatever the chance.</summary>
         public string? ForcedEvent;
-        /// <summary>Playtest (--playtest-perks=id,id): these perks are the first cards of every Draft whatever the pool, as long as somebody could take them.</summary>
+        /// <summary>Playtest (--playtest-perks=id,id): these perks drop first when enemies drop perks, bypassing shift/rank pools as long as somebody could take them.</summary>
         public IReadOnlyList<string>? ForcedPerks;
         /// <summary>The server's clock, read only for the Daily Seed's UTC date (doc 01 §5.3); tests set their own.</summary>
         public Func<DateTime> UtcNow = () => DateTime.UtcNow;

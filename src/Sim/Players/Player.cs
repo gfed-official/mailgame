@@ -66,10 +66,6 @@ namespace PerformativeMail.Sim.Players
         public PlaytestFlags Playtest;
         /// <summary>The Postal Rank the player's Hello gave: which starting kits are open to them.</summary>
         public int Rank = 1;
-        /// <summary>The Draft's rerolls this player has used in the run (doc 01 §2.5).</summary>
-        public int RerollsUsed;
-        /// <summary>The cards of this player's own after a reroll; null: the Draft's shared offer.</summary>
-        public List<PerkDef>? Offer;
         /// <summary>The starting kit chosen in the Lobby (doc 03 §4.4); the content's default until then.</summary>
         public Content.KitDef? Kit;
         /// <summary>The look the others see (doc 10 §8): uniform index | cap index &lt;&lt; 4 (SetLook).</summary>
@@ -124,8 +120,6 @@ namespace PerformativeMail.Sim.Players
         public readonly StatSheet Stats = new StatSheet();
         /// <summary>Until this tick the speed of a correct delivery lasts (<see cref="Stat.DeliveryBoost"/>); 0: none.</summary>
         public uint BoostUntilTick;
-        /// <summary>The card of the Draft under way this carrier has taken; -1: none yet.</summary>
-        public sbyte DraftPick = -1;
 
         public bool Dead => Move.Dead;
         /// <summary>Health as the snapshot carries it: 0 dead, 1..255 alive.</summary>

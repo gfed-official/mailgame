@@ -45,7 +45,7 @@ namespace PerformativeMail.Sim.Tests
         /// <summary>Prep of shift 3 (bp_pipes is sold from it), the blueprint bought unless not asked for, the pockets full.</summary>
         private (SimWorld World, Player Host) InPrep(bool blueprint = true)
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.None, 3);
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
