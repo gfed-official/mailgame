@@ -96,9 +96,10 @@ namespace PerformativeMail.Sim.Run
         /// <summary>
         /// Whether the ground of a tile takes a construct, whoever may be standing on it: open
         /// ground that satisfies the street rule, with no house, tree, fence or fixture of the map
-        /// on it and nothing built there yet.
+        /// on it and nothing built there yet. When <paramref name="allowBushes"/> is true (belts), tiles
+        /// nav-blocked solely by bushes are accepted as well.
         /// </summary>
-        public static OpResult CheckTile(WorldMap map, ConstructField constructs, int tx, int tz, bool onStreet = false, bool streetAlong = false, int rotation = 0)
+        public static OpResult CheckTile(WorldMap map, ConstructField constructs, int tx, int tz, bool onStreet = false, bool streetAlong = false, int rotation = 0, bool allowBushes = false)
         {
             if (!map.InBounds(tx, tz)) return OpResult.BadRequest;
             // The street stays open: the mail has to get through, and so do the raiders (doc 04 §1.1);
@@ -106,7 +107,8 @@ namespace PerformativeMail.Sim.Run
             var street = CheckStreet(map, tx, tz, onStreet, streetAlong, rotation);
             if (street != OpResult.Ok) return street;
             if (map.IsWater(tx, tz)) return OpResult.NotOnWater;
-            if (map.IsNavBlocked(tx, tz) || constructs.Taken(tx, tz) || HoldsFixture(map, tx, tz)) return OpResult.Blocked;
+            bool navBlocked = map.IsNavBlocked(tx, tz) && !(allowBushes && map.IsBushOnlyBlocked(tx, tz));
+            if (navBlocked || constructs.Taken(tx, tz) || HoldsFixture(map, tx, tz)) return OpResult.Blocked;
             return OpResult.Ok;
         }
 
@@ -183,13 +185,13 @@ namespace PerformativeMail.Sim.Run
                 var street = CheckStreet(map, tx, tz, def.OnStreet, def.StreetAlong, rotation);
                 if (street != OpResult.Ok) return street;
                 if (map.IsWater(tx, tz)) return OpResult.NotOnWater;
-                if (map.IsNavBlocked(tx, tz) || HoldsFixture(map, tx, tz)) return OpResult.Blocked;
+                if ((map.IsNavBlocked(tx, tz) && !map.IsBushOnlyBlocked(tx, tz)) || HoldsFixture(map, tx, tz)) return OpResult.Blocked;
                 return OpResult.Ok;
             }
             for (int i = 0; i < Math.Max(1, def.TileCount); i++)
             {
                 var (x, z) = Construct.TileOf(tx, tz, rotation, i % def.Length, i / def.Length);
-                var verdict = CheckTile(map, constructs, x, z, def.OnStreet, def.StreetAlong, rotation);
+                var verdict = CheckTile(map, constructs, x, z, def.OnStreet, def.StreetAlong, rotation, allowBushes: def.Carries);
                 if (verdict != OpResult.Ok) return verdict;
                 // A Business Dock's yard is its unloading zone's way in: belts may run over it, nothing stands on it (design choice 114).
                 if (map.DockAt(x, z) != null && !def.Carries) return OpResult.Blocked;

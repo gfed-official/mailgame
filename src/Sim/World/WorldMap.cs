@@ -494,6 +494,9 @@ namespace PerformativeMail.Sim.World
 
         private int[]?[] _tileProps = Array.Empty<int[]?>();
         private bool[] _navBlocked = Array.Empty<bool>();
+        private bool[] _nonBushNavBlocked = Array.Empty<bool>();
+        private int[]?[] _tileBushes = Array.Empty<int[]?>();
+        private (int Tx, int Tz)[]?[] _bushFootprints = Array.Empty<(int, int)[]?>();
 
         /// <summary>Indices into <see cref="Props"/> of the solid props a walker standing on this tile can touch.</summary>
         public int[]? SolidPropsAt(int tx, int tz) => InBounds(tx, tz) && _tileProps.Length > 0 ? _tileProps[tz * Cols + tx] : null;
@@ -505,12 +508,34 @@ namespace PerformativeMail.Sim.World
         /// </summary>
         public bool IsNavBlocked(int tx, int tz) => !InBounds(tx, tz) || (_navBlocked.Length > 0 ? _navBlocked[tz * Cols + tx] : Tiles[tz * Cols + tx] is TileType.Building or TileType.Water or TileType.DeepWater);
 
+        /// <summary>
+        /// True for a tile nav-blocked solely by one or more bushes (not a building, water, or any
+        /// non-bush solid prop): belts may be built on it, hiding those bushes while they stand.
+        /// </summary>
+        public bool IsBushOnlyBlocked(int tx, int tz) =>
+            InBounds(tx, tz) && _navBlocked[tz * Cols + tx] && !_nonBushNavBlocked[tz * Cols + tx];
+
+        /// <summary>Indices into <see cref="Props"/> of the bushes that nav-block this tile; null if none.</summary>
+        public int[]? BushesBlocking(int tx, int tz) => InBounds(tx, tz) ? _tileBushes[tz * Cols + tx] : null;
+
+        /// <summary>Tiles nav-blocked by the bush at <paramref name="propIndex"/>; null for a non-bush or out-of-range index.</summary>
+        public (int Tx, int Tz)[]? BushFootprint(int propIndex) =>
+            (uint)propIndex < (uint)_bushFootprints.Length ? _bushFootprints[propIndex] : null;
+
         private void IndexProps()
         {
             const float tile = SimConstants.TileSize;
             var buckets = new List<int>?[Cols * Rows];
+            var tileBushes = new List<int>?[Cols * Rows];
+            var bushFootprints = new List<(int, int)>?[Props.Count];
             _navBlocked = new bool[Cols * Rows];
-            for (int i = 0; i < _navBlocked.Length; i++) _navBlocked[i] = Tiles[i] is TileType.Building or TileType.Water or TileType.DeepWater;
+            _nonBushNavBlocked = new bool[Cols * Rows];
+            for (int i = 0; i < _navBlocked.Length; i++)
+            {
+                bool solidTile = Tiles[i] is TileType.Building or TileType.Water or TileType.DeepWater;
+                _navBlocked[i] = solidTile;
+                _nonBushNavBlocked[i] = solidTile;
+            }
             for (int i = 0; i < Props.Count; i++)
             {
                 var p = Props[i];
@@ -522,18 +547,35 @@ namespace PerformativeMail.Sim.World
                 {
                     for (int tx = Math.Max(tx0, 0); tx <= Math.Min(tx1, Cols - 1); tx++)
                     {
-                        (buckets[tz * Cols + tx] ??= new List<int>()).Add(i);
+                        int t = tz * Cols + tx;
+                        (buckets[t] ??= new List<int>()).Add(i);
                         // Nearest point of the tile's square to the prop's centre line.
                         float cx = Math.Clamp(p.X, tx * tile, (tx + 1) * tile), cz = Math.Clamp(p.Z, tz * tile, (tz + 1) * tile);
                         float d = p.Distance(cx, cz, out float nx, out float nz);
                         cx = Math.Clamp(nx, tx * tile, (tx + 1) * tile); cz = Math.Clamp(nz, tz * tile, (tz + 1) * tile);
                         d = MathF.Min(d, p.Distance(cx, cz, out _, out _));
-                        if (d < p.Radius + NavRadius) _navBlocked[tz * Cols + tx] = true;
+                        if (d < p.Radius + NavRadius)
+                        {
+                            _navBlocked[t] = true;
+                            if (p.Kind == PropKind.Bush)
+                            {
+                                (tileBushes[t] ??= new List<int>()).Add(i);
+                                (bushFootprints[i] ??= new List<(int, int)>()).Add((tx, tz));
+                            }
+                            else _nonBushNavBlocked[t] = true;
+                        }
                     }
                 }
             }
             _tileProps = new int[]?[Cols * Rows];
-            for (int i = 0; i < buckets.Length; i++) _tileProps[i] = buckets[i]?.ToArray();
+            _tileBushes = new int[]?[Cols * Rows];
+            for (int i = 0; i < buckets.Length; i++)
+            {
+                _tileProps[i] = buckets[i]?.ToArray();
+                _tileBushes[i] = tileBushes[i]?.ToArray();
+            }
+            _bushFootprints = new (int, int)[]?[Props.Count];
+            for (int i = 0; i < bushFootprints.Length; i++) _bushFootprints[i] = bushFootprints[i]?.ToArray();
         }
     }
 }

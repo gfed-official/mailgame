@@ -25,8 +25,9 @@ namespace PerformativeMail.Sim
         }
 
         /// <summary>
-        /// A felled tree and a broken boulder still stand in the way (the stump, the rubble):
-        /// what is solid and where the raiders walk does not change with the nodes.
+        /// A felled tree, a broken boulder and a picked bush still stand in the way (the stump,
+        /// the rubble, the bare bush), except a bush currently covered by a standing belt, which is
+        /// hidden, non-solid and cannot be harvested until the belt is removed or destroyed.
         /// </summary>
         private OpResult HarvestOp(Player player, in SimRequest r)
         {
@@ -35,6 +36,7 @@ namespace PerformativeMail.Sim
             int index = r.DestId;
             var node = Nodes.Def(index);
             if (node == null) return OpResult.BadRequest;
+            if (Constructs.BushCovered(index)) return OpResult.Blocked;
             var prop = Map.Props[index];
             if (!player.WasWithin(prop.X, prop.Z, _serverInteractRange + prop.Radius, _rewindTicks)) return OpResult.OutOfRange;
             var held = HarvestRules.Held(Content, player.Hotbar, r.X);

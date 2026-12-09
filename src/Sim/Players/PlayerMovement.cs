@@ -386,6 +386,9 @@ namespace PerformativeMail.Sim.Players
             map.InBounds(tx, tz) && !map.IsSolid(tx, tz) && (!map.IsWater(tx, tz) || DeckOn(constructs, tx, tz))
             && !(constructs?.At(tx, tz) is { Def.Solid: true });
 
+        private static bool HasSolidProp(WorldMap map, ConstructField? constructs, int tx, int tz) =>
+            constructs != null ? constructs.HasSolidProp(tx, tz) : map.SolidPropsAt(tx, tz) is { Length: > 0 };
+
         /// <summary>
         /// Where one getting out of a boat at (x, z) steps (doc 04 §3.3 "Rowboat mooring"): the
         /// nearest point of a pier's deck or of the shore within <see cref="LandingReach"/>, a body's
@@ -401,7 +404,7 @@ namespace PerformativeMail.Sim.Players
             for (int tz = oz - 2; tz <= oz + 2; tz++)
                 for (int tx = ox - 2; tx <= ox + 2; tx++)
                 {
-                    if (!Walkable(map, constructs, tx, tz) || map.SolidPropsAt(tx, tz) is { Length: > 0 }) continue;
+                    if (!Walkable(map, constructs, tx, tz) || HasSolidProp(map, constructs, tx, tz)) continue;
                     float px = Math.Clamp(x, tx * tile + inset, (tx + 1) * tile - inset), pz = Math.Clamp(z, tz * tile + inset, (tz + 1) * tile - inset);
                     float d = (px - x) * (px - x) + (pz - z) * (pz - z);
                     if (d >= best) continue;
@@ -434,7 +437,7 @@ namespace PerformativeMail.Sim.Players
                     for (int tx = ox - k; tx <= ox + k; tx++)
                     {
                         if (Math.Max(Math.Abs(tx - ox), Math.Abs(tz - oz)) != k) continue;
-                        if (!Walkable(map, constructs, tx, tz) || map.SolidPropsAt(tx, tz) is { Length: > 0 }) continue;
+                        if (!Walkable(map, constructs, tx, tz) || HasSolidProp(map, constructs, tx, tz)) continue;
                         float px = Math.Clamp(x, tx * tile + inset, (tx + 1) * tile - inset), pz = Math.Clamp(z, tz * tile + inset, (tz + 1) * tile - inset);
                         float d = (px - x) * (px - x) + (pz - z) * (pz - z);
                         if (d >= best) continue;
@@ -443,6 +446,8 @@ namespace PerformativeMail.Sim.Players
             }
             return best < float.MaxValue;
         }
+
+        private static readonly (float X, float Z)[] PushDirs = { (1f, 0f), (-1f, 0f), (0f, 1f), (0f, -1f) };
 
         /// <summary>
         /// Pushes a circle out of every solid tile and solid prop it overlaps. Map edges are solid.
@@ -496,6 +501,7 @@ namespace PerformativeMail.Sim.Players
                 {
                     foreach (int index in props)
                     {
+                        if (constructs != null && constructs.BushCovered(index)) continue;
                         var prop = map.Props[index];
                         if (feetY >= prop.Height) continue;
                         float reach = prop.Radius + r;
@@ -507,7 +513,19 @@ namespace PerformativeMail.Sim.Players
                             x += (x - nearX) * push;
                             z += (z - nearZ) * push;
                         }
-                        else x = nearX + reach;
+                        else
+                        {
+                            // Exact centre overlap (e.g. a bush reappearing under a carrier when a belt is removed):
+                            // push out along a direction that is not a wall or water.
+                            float px = nearX + reach, pz = nearZ;
+                            foreach (var (ox, oz) in PushDirs)
+                            {
+                                float cx = nearX + ox * reach, cz = nearZ + oz * reach;
+                                int ctx = (int)MathF.Floor(cx / tile), ctz = (int)MathF.Floor(cz / tile);
+                                if (!map.IsSolid(ctx, ctz) && !map.IsWater(ctx, ctz)) { px = cx; pz = cz; break; }
+                            }
+                            x = px; z = pz;
+                        }
                         pushed = true;
                     }
                 }

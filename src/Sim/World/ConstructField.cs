@@ -114,6 +114,8 @@ namespace PerformativeMail.Sim.World
         private readonly List<Construct> _all = new List<Construct>();
         private readonly Construct?[] _ruinTiles;
         private readonly List<Construct> _ruins = new List<Construct>();
+        /// <summary>Per prop index: how many footprint tiles of that bush currently hold a standing belt.</summary>
+        private readonly int[] _bushCovers;
 
         /// <summary>In the order they were built.</summary>
         public IReadOnlyList<Construct> All => _all;
@@ -213,6 +215,8 @@ namespace PerformativeMail.Sim.World
         }
         /// <summary>Goes up with everything a view would draw differently: built, gone, damaged.</summary>
         public int Version { get; private set; }
+        /// <summary>Goes up whenever a bush becomes covered by a standing belt or uncovered again: what node views redraw by.</summary>
+        public int BushCoverVersion { get; private set; }
         /// <summary>How many times <see cref="Clear"/> has wiped constructs or ruins: tells replication to drop old belt interest.</summary>
         public int Clears { get; private set; }
 
@@ -221,6 +225,52 @@ namespace PerformativeMail.Sim.World
             _map = map;
             _tiles = new Construct?[map.Cols * map.Rows];
             _ruinTiles = new Construct?[map.Cols * map.Rows];
+            _bushCovers = new int[map.Props.Count];
+        }
+
+        /// <summary>
+        /// True while the bush at <paramref name="propIndex"/> has a standing (non-ruin) belt on any
+        /// tile of its footprint: while covered it is hidden, non-solid and unharvestable.
+        /// </summary>
+        public bool BushCovered(int propIndex) => (uint)propIndex < (uint)_bushCovers.Length && _bushCovers[propIndex] > 0;
+
+        /// <summary>
+        /// True for a tile a walker's tile path may not use right now: static nav-blocks of the map,
+        /// except tiles nav-blocked solely by bushes that are all currently covered by standing belts.
+        /// </summary>
+        public bool NavBlocked(int tx, int tz)
+        {
+            if (!_map.IsNavBlocked(tx, tz)) return false;
+            if (!_map.IsBushOnlyBlocked(tx, tz)) return true;
+            var bushes = _map.BushesBlocking(tx, tz);
+            if (bushes == null) return true;
+            for (int i = 0; i < bushes.Length; i++)
+                if (_bushCovers[bushes[i]] == 0) return true;
+            return false;
+        }
+
+        /// <summary>True if a walker on this tile can touch any solid prop that is not a currently covered bush.</summary>
+        public bool HasSolidProp(int tx, int tz)
+        {
+            var props = _map.SolidPropsAt(tx, tz);
+            if (props == null) return false;
+            for (int i = 0; i < props.Length; i++)
+                if (!BushCovered(props[i])) return true;
+            return false;
+        }
+
+        private void AdjustBushes(int tx, int tz, int delta)
+        {
+            var bushes = _map.BushesBlocking(tx, tz);
+            if (bushes == null) return;
+            for (int i = 0; i < bushes.Length; i++)
+            {
+                int b = bushes[i];
+                int before = _bushCovers[b];
+                int after = before + delta;
+                _bushCovers[b] = after;
+                if ((before == 0) != (after == 0)) BushCoverVersion++;
+            }
         }
 
         public Construct? At(int tx, int tz) => _map.InBounds(tx, tz) ? _tiles[tz * _map.Cols + tx] : null;
@@ -286,6 +336,7 @@ namespace PerformativeMail.Sim.World
                 if (!_map.InBounds(x, z)) continue;
                 Remove(x, z);
                 _tiles[z * _map.Cols + x] = c;
+                if (def.Carries) AdjustBushes(x, z, +1);
             }
             _all.Add(c);
             _layout++;
@@ -302,7 +353,11 @@ namespace PerformativeMail.Sim.World
             for (int i = 0; i < c.Def.TileCount; i++)
             {
                 var (x, z) = c.TileAt(i);
-                if (_map.InBounds(x, z) && _tiles[z * _map.Cols + x] == c) _tiles[z * _map.Cols + x] = null;
+                if (_map.InBounds(x, z) && _tiles[z * _map.Cols + x] == c)
+                {
+                    _tiles[z * _map.Cols + x] = null;
+                    if (c.Def.Carries) AdjustBushes(x, z, -1);
+                }
             }
             _all.Remove(c);
             _layout++;
@@ -318,6 +373,14 @@ namespace PerformativeMail.Sim.World
             _all.Clear();
             _layout++;
             _beltLayout++;
+            bool uncovered = false;
+            for (int i = 0; i < _bushCovers.Length; i++)
+            {
+                if (_bushCovers[i] == 0) continue;
+                _bushCovers[i] = 0;
+                uncovered = true;
+            }
+            if (uncovered) BushCoverVersion++;
             Array.Clear(_ruinTiles, 0, _ruinTiles.Length);
             _ruins.Clear();
             Clears++;

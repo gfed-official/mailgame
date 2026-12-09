@@ -198,7 +198,7 @@ namespace PerformativeMail.Sim
                 float ax = dx * c - dz * s, az = dx * s + dz * c;
                 float ahead = e.Radius + step + 0.2f;
                 int tx = (int)MathF.Floor((e.X + ax * ahead) / tile), tz = (int)MathF.Floor((e.Z + az * ahead) / tile);
-                if (!Map.InBounds(tx, tz) || Map.IsNavBlocked(tx, tz) || Constructs.Blocks(tx, tz)) continue;
+                if (!Map.InBounds(tx, tz) || Constructs.NavBlocked(tx, tz) || Constructs.Blocks(tx, tz)) continue;
                 e.X += ax * step;
                 e.Z += az * step;
                 break;
