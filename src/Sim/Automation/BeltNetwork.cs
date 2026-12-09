@@ -331,10 +331,12 @@ namespace PerformativeMail.Sim.Automation
         /// <summary>Top of a belt's running surface above the ground: where the mail rides and a carrier on it stands.</summary>
         public const float SurfaceHeight = 0.36f;
         /// <summary>
-        /// How much higher an Elevated Belt runs (doc 04 §2.1 "one level"; design choice 99: clear
+        /// How much higher each elevated belt level runs (doc 04 §2.1; design choice 99: clear
         /// of a carrier's head and a bike's rider, so the street under it stays open).
         /// </summary>
         public const float LevelHeight = 2.2f;
+        /// <summary>Highest belt level allowed (design choice 222: 8 levels = 17.6 m, well inside snapshot i16 ycm).</summary>
+        public const int MaxLevel = 8;
         private const float Tile = SimConstants.TileSize;
 
         /// <summary>Rotation r faces (Dx, Dz)[r]: east, south, west, north — the order of <see cref="ConstructField"/>'s arms.</summary>
@@ -485,6 +487,116 @@ namespace PerformativeMail.Sim.Automation
         }
 
         /// <summary>
+        /// Predicts the entry level (0..<see cref="MaxLevel"/>) a ghost belt-carrying construct at (tx, tz) turned
+        /// <paramref name="rotation"/> would take from existing neighbours (and earlier tiles of <paramref name="line"/>
+        /// during a drag), matching <see cref="BeltLevels.Solve"/>.
+        /// </summary>
+        public int PreviewInLevel(int tx, int tz, BuildingDef def, int rotation, IReadOnlyList<(int Tx, int Tz, OpResult State)>? line = null)
+        {
+            if (!def.Carries) return 0;
+            bool up = !def.Ramp || rotation < 4;
+            int defaultIn = def.Ramp ? (up ? 0 : 1) : Math.Clamp(def.Level, 0, MaxLevel);
+            if (!_map.InBounds(tx, tz)) return defaultIn;
+            if (line == null || line.Count <= 1) return PreviewSingleInLevel(tx, tz, def, rotation, null, default);
+            Span<int> levels = line.Count <= 32 ? stackalloc int[line.Count] : new int[line.Count];
+            PreviewLevels(line, def, rotation, levels);
+            for (int i = 0; i < line.Count; i++)
+                if (line[i].Tx == tx && line[i].Tz == tz) return levels[i];
+            return PreviewSingleInLevel(tx, tz, def, rotation, null, default);
+        }
+
+        /// <summary>
+        /// Predicts the entry level (0..<see cref="MaxLevel"/>) for each tile of a ghost drag <paramref name="line"/>
+        /// in order, propagating raised levels along the drag from earlier tiles.
+        /// </summary>
+        public void PreviewLevels(IReadOnlyList<(int Tx, int Tz, OpResult State)> line, BuildingDef def, int rotation, Span<int> levelsOut)
+        {
+            int count = Math.Min(line.Count, levelsOut.Length);
+            for (int i = 0; i < count; i++)
+                levelsOut[i] = PreviewSingleInLevel(line[i].Tx, line[i].Tz, def, rotation, line, levelsOut.Slice(0, i));
+        }
+
+        private int PreviewSingleInLevel(int tx, int tz, BuildingDef def, int rotation,
+            IReadOnlyList<(int Tx, int Tz, OpResult State)>? line, ReadOnlySpan<int> priorLevels)
+        {
+            int outDir = rotation & 3;
+            bool up = !def.Ramp || rotation < 4;
+            int minIn = def.Ramp ? (up ? 0 : 1) : Math.Clamp(def.Level, 0, MaxLevel);
+            int maxIn = def.Ramp && up ? MaxLevel - 1 : MaxLevel;
+            if (!_map.InBounds(tx, tz)) return minIn;
+            int tile = tz * _map.Cols + tx;
+
+            bool hasRear = false, hasSide = false;
+            int minRear = 0, minSide = 0;
+            void Offer(int level, bool rear)
+            {
+                if (level < minIn || level > maxIn) return;
+                if (rear) { if (!hasRear || level < minRear) { hasRear = true; minRear = level; } }
+                else { if (!hasSide || level < minSide) { hasSide = true; minSide = level; } }
+            }
+
+            if (tile == OutfeedTile && outDir == OutfeedRotation) Offer(0, rear: true);
+
+            for (int d = 0; d < 4; d++)
+            {
+                if (!BeltLevels.AcceptsDir(def, rotation, d)) continue;
+                bool rear = d == outDir;
+                int fx = tx - Dirs[d].Dx, fz = tz - Dirs[d].Dz;
+                if (!_map.InBounds(fx, fz)) continue;
+                int fromTile = fz * _map.Cols + fx;
+
+                bool fromLine = false;
+                if (line != null)
+                {
+                    for (int i = 0; i < priorLevels.Length; i++)
+                    {
+                        if (line[i].Tx != fx || line[i].Tz != fz || line[i].State != OpResult.Ok) continue;
+                        fromLine = true;
+                        if (outDir == d) Offer(priorLevels[i], rear);
+                        break;
+                    }
+                }
+                if (fromLine) continue;
+
+                var fromBelt = BeltOn(fromTile);
+                if (fromBelt != null)
+                {
+                    if (!fromBelt.Def.Ramp || fromBelt.IndexOf(fx, fz) == fromBelt.Def.Length - 1)
+                    {
+                        Outputs(fromTile, _outs);
+                        if (_outs.Contains(tile))
+                        {
+                            int outHalf = OutLevel(fromTile);
+                            if ((outHalf & 1) == 0) Offer(outHalf / 2, rear);
+                        }
+                    }
+                }
+                else if (_field.At(fx, fz) is { Def.Behaviour: BuildingBehaviour.Sorter } sorter)
+                {
+                    for (int port = 0; port < SorterNode.Ports; port++)
+                        if (PortTile(sorter, port) == tile && SorterNode.Port(port, sorter.Facing).Dir == d) Offer(0, rear);
+                }
+                else if (_field.At(fx, fz) is { } src && (src.Def.Behaviour == BuildingBehaviour.Inserter || src.Def.PipeRole == PipeRole.Outlet)
+                    && src.Facing == d && Ahead(fromTile, src.Facing, src.Def.Reach) == tile)
+                {
+                    Offer(0, rear);
+                }
+            }
+
+            // Long inserters reach two tiles ahead onto this tile at level 0.
+            for (int d = 0; d < 4; d++)
+            {
+                if (!BeltLevels.AcceptsDir(def, rotation, d)) continue;
+                int fx = tx - Dirs[d].Dx * 2, fz = tz - Dirs[d].Dz * 2;
+                if (!_map.InBounds(fx, fz)) continue;
+                if (_field.At(fx, fz) is { Def.Behaviour: BuildingBehaviour.Inserter, Def.Reach: 2 } ins && ins.Facing == d)
+                    Offer(0, rear: d == outDir);
+            }
+
+            return hasRear ? minRear : hasSide ? minSide : minIn;
+        }
+
+        /// <summary>
         /// Derives the entry direction a ghost belt at (tx, tz) facing <paramref name="rotation"/> would take from
         /// existing neighbours (and any earlier tiles of <paramref name="line"/> during a drag), using the same
         /// Factorio auto-corner rule as <see cref="Compile"/>.
@@ -494,7 +606,7 @@ namespace PerformativeMail.Sim.Automation
             int outDir = rotation & 3;
             if (def.Behaviour != BuildingBehaviour.Belt || def.Ramp || !_map.InBounds(tx, tz)) return outDir;
             int tile = tz * _map.Cols + tx;
-            int lvl = 2 * def.Level;
+            int lvl = 2 * PreviewInLevel(tx, tz, def, rotation, line);
             int mask = 0;
             if (lvl == 0 && tile == OutfeedTile && outDir == OutfeedRotation) mask |= 1 << OutfeedRotation;
             for (int d = 0; d < 4; d++)
@@ -599,27 +711,13 @@ namespace PerformativeMail.Sim.Automation
         }
 
         /// <summary>
-        /// The height mail comes onto a belt tile at, in half levels: 0 on the ground, 2 an
-        /// elevated belt's; a ramp's back tile at its low or high end, its front tile at 1, half way.
+        /// The height mail comes onto a belt tile at, in half levels: 0 on the ground, 2 at level 1,
+        /// 4 at level 2, ..., derived from the belt graph (design choice 222).
         /// </summary>
-        public int InLevel(int tile)
-        {
-            var c = BeltOn(tile);
-            if (c == null) return 0;
-            if (!c.Def.Ramp) return 2 * c.Def.Level;
-            int i = c.IndexOf(tile % _map.Cols, tile / _map.Cols);
-            return RampUp(c) ? i : 2 - i;
-        }
+        public int InLevel(int tile) => _field.BeltInLevel(tile);
 
         /// <summary>The height mail leaves a belt tile at, in half levels.</summary>
-        public int OutLevel(int tile)
-        {
-            var c = BeltOn(tile);
-            if (c == null) return 0;
-            if (!c.Def.Ramp) return 2 * c.Def.Level;
-            int i = c.IndexOf(tile % _map.Cols, tile / _map.Cols);
-            return RampUp(c) ? i + 1 : 1 - i;
-        }
+        public int OutLevel(int tile) => _field.BeltOutLevel(tile);
 
         /// <summary>A ramp turned 0–3 runs up the way it faces, 4–7 down.</summary>
         public static bool RampUp(Construct c) => c.Rotation < 4;
