@@ -297,6 +297,9 @@ namespace PerformativeMail.App
                     Check(here.Def.Id == "vehicle_depot" && there.Def.Id == "vehicle_depot",
                         $"placed at ({_siteTx}, {_siteTz}): client {here.Def.Id}, server {there.Def.Id}");
                     Check(build.Recipe?.Id == "recipe_vehicle_depot", $"selected recipe after placing is {build.Recipe?.Id}");
+                    // Leave Build mode so the ghost goes and the built Vehicle Depot itself is in the shot.
+                    build.Leave();
+                    build.Update(1.0 / 30.0, false, false);
                     _screen.Constructs.Refresh();
                     hud.Refresh();
                     if (_session.Server != null && _session.Server.PlayerCount < WaitPlayers) return;
