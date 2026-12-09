@@ -4730,8 +4730,6 @@ for heavy and AoE attacks.
   - `PerformativeMail.Client.csproj` and `PerformativeMail.csproj`: **0 warnings, 0 errors**.
   - `ContentValidator`: `content OK` (`content hash 3017ceef`).
   - `tools/check-progress.sh`: exit 0.
-### 20. Multi-level belts and standing on ramps (Gemini 4 Neon, branch gemini-neon/belt-ramps)
-### 21. Multi-level belts and standing on ramps (Gemini 4 Neon, branch gemini-neon/belt-ramps)
 ### 24. Multi-level belts and standing on ramps (Gemini 4 Neon, branch gemini-neon/belt-ramps)
 
 Implements Evan's playtest feedback (2026-12-08): *"the conveyor belts when sloped were not able to be stood on, and the conveyor belts ramps could not go infinitely up" … "I just can't make 2 high"*.
