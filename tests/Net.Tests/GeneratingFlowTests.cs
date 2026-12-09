@@ -19,7 +19,7 @@ namespace PerformativeMail.Net.Tests
         public void PrepWaits_ForTheClientStillDrawingTheWorld()
         {
             var hub = new LoopbackHub();
-            var server = new ServerRuntime(Shared.Content, new SimSettings { Seed = 5, MapId = WorldGenerator.SmallIsland, Draft = false, Raids = false, Generating = true }, hub);
+            var server = new ServerRuntime(Shared.Content, new SimSettings { Seed = 5, MapId = WorldGenerator.SmallIsland, Raids = false, Generating = true }, hub);
             var host = new ClientRuntime(Shared.Content, hub.CreateClient(), "Ada");
             var guest = new ClientRuntime(Shared.Content, hub.CreateClient(), "Bo");
             bool guestDrawn = false;
@@ -67,7 +67,7 @@ namespace PerformativeMail.Net.Tests
         public void TheRealTimeClientSaysItHasTheWorld_AndPrepBeginsAtOnce()
         {
             var hub = new LoopbackHub();
-            var server = new ServerRuntime(Shared.Content, new SimSettings { Seed = 5, MapId = WorldGenerator.SmallIsland, Draft = false, Raids = false, Generating = true }, hub);
+            var server = new ServerRuntime(Shared.Content, new SimSettings { Seed = 5, MapId = WorldGenerator.SmallIsland, Raids = false, Generating = true }, hub);
             var host = new ClientRuntime(Shared.Content, hub.CreateClient(), "Ada");
             const double frame = 1.0 / 60.0;
             void Run(int frames)

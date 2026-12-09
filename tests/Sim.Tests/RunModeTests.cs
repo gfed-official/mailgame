@@ -31,7 +31,7 @@ namespace PerformativeMail.Sim.Tests
         }
 
         private static SimWorld NewWorld(DateTime? now = null) =>
-            new SimWorld(Db, new SimSettings { Seed = 7, Raids = true, Draft = false, RunEvents = true, UtcNow = () => now ?? Today });
+            new SimWorld(Db, new SimSettings { Seed = 7, Raids = true, RunEvents = true, UtcNow = () => now ?? Today });
 
         private static byte Mask(params string[] ids) => (byte)ids.Aggregate(0, (m, id) => m | 1 << Db.Stamp(id).Index);
 

@@ -38,7 +38,7 @@ namespace PerformativeMail.Net.Tests
         {
             var hub = new LoopbackHub();
             var content = Shared.Content;
-            var server = new ServerRuntime(content, new SimSettings { Seed = 1, MapId = LargeIslandGenerator.LargeIsland, Raids = false, Draft = false, StartingKits = false }, hub);
+            var server = new ServerRuntime(content, new SimSettings { Seed = 1, MapId = LargeIslandGenerator.LargeIsland, Raids = false, StartingKits = false }, hub);
             var client = new ClientRuntime(content, hub.CreateClient(), "Ada", PlaytestFlags.NoQuota | PlaytestFlags.NoTimer, 4);
             var feed = new EventFeed();
             client.EventReceived += e => feed.OnEvent(client.World!, e);

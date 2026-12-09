@@ -9,9 +9,8 @@ Every number here is a starting point for tuning, stored in content/balance.json
 | prepSeconds | [60, 90, 90, 90, 90] (shift N > 5 uses last entry: 90 s) | Shift 1 is short: Land kit starts with 8 Planks + 8 Iron Ingots for a quick starter belt line; 90 s from shift 2 onward |  
 | deliverySeconds | [240, 270, 270, 270, 300] (shift N > 5 caps at 300 s) | Shift 5+ reaches full 5-minute shifts so late factories run at steady cadence |  
 | raidWindowSeconds | 90 | Overlaps the end of Delivery (shifts 2+) |  
-| paydaySeconds | 20 | Long enough to read the summary and buy |  
-| draftSeconds | 30 | Ends early when everyone has picked; skipped if perk pool exhausted |  
-| Nominal run | Endless (shifts 1–5: ~26–31 min; ~5.5–7 min per shift beyond 5) | Strong solo runs reach shifts 9–12; strong 4-player runs reach shifts 12–18 |
+| paydaySeconds | 20 | Long enough to read the summary, buy, and grab late-raid perk drops |  
+| Nominal run | Endless (shifts 1–5: ~25–29 min; ~5.5–7 min per shift beyond 5) | Strong solo runs reach shifts 9–12; strong 4-player runs reach shifts 12–18 (Draft removed) |
 
 ## 2. Player-count scaling
 
@@ -221,7 +220,12 @@ Resource placement guarantees enough raw harvestables on a Small Island (resourc
 | megaChanceBase / per shift / max | 0.05 / +0.02 / 0.50 (×2 with Megamail) |  
 | guaranteedMegaFromShift | 5 (pulse 6 always includes ≥ 1 Mega from shift 5 onward) |  
 | Mega HP / dmg / scale / speed | ×2.5 / ×1.5 / ×1.4 / ×0.9 |  
-| Warning | 15 s (+20 s with Early Warning, +15 s per Alarm Post in range, max 45 s) |
+| Warning | 15 s (+20 s with Early Warning, +15 s per Alarm Post in range, max 45 s) |  
+| Perk drop despawn | 300 s (persists through Payday, cleared at next Prep) |  
+| Perk pity / wave guarantee | Pulse 1 marks top `N = present players × perkFirstRaidWaveGuaranteedPerPlayer` (1/player) highest-cost enemies (remainder carries to later pulses of that raid); +10%/kill after 6 dry kills (100% at 15) |  
+| Mega perk drop bonus | +35% chance, [+0, +15, +25] rarity weights; Rare +5/shift beyond shift 1 |  
+| Expected perks per shift (1 player) | Shift 1: 0 (no raid); Shift 2: ~1.5–2; Shift 3: ~2–2.5; Shifts 4–5: ~2.5–4.5 |  
+| Expected perks per shift (4 players) | Shift 1: 0 (no raid); Shift 2: ~5.5–6; Shift 3: ~6–7; Shifts 4–5: ~7.5–10 |
 
 ### 10.1 Sanity checks
 
@@ -241,8 +245,8 @@ Construct HP (chapter 05 §5) is set so that a Giant (20 DPS) destroys a belt ti
 | Base XP cap | `xpMaxBase = 4000` (before stamp bonus) |  
 | Stamp XP bonus | +10% per active stamp |  
 | rankXpPerRank | 500 |  
-| Rerolls per run | 1 (2 at Rank 4) |  
-| Personal perk cap | 5 |
+| Rank 4 Lucky Drops | ×1.25 base enemy perk drop chance (replaces former second Draft reroll) |  
+| Personal perk cap | 5 (strict; capped player leaves personal drops for teammates) |
 
 Worked examples (0 stamps):
 - Shift 1 fail (1 delivery): `0 + 0 + 5 = 5 XP`.

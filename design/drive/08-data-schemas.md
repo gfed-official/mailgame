@@ -231,6 +231,7 @@ stat values are a closed enum (Stat in code). op is mul or add. Stat resolution:
   "traits": ["jumps_walls", "steals_items"],   // closed set: swarm, ranged, siege, suicide, jumps_walls, steals_items, airborne, pushes_constructs, flees_players  
   "traitParams?": { "stealDropDistance": 3 },  
   "drops": [ { "item": "stolen", "chance": 1.0 } ],  
+  "perkDrop": { "chance": 0.10, "rarityWeights": [55, 35, 10] },  
   "mega": { "hpMult": 2.5, "dmgMult": 1.5, "scale": 1.4, "speedMult": 0.9, "auraRadius": 8, "auraSpeedMult": 1.2 }  
 }  
 ```
@@ -297,7 +298,7 @@ Balloon targetPriority is `["turret", "depot", "vehicle_depot", "sorter"]`. Gian
 
 ### 2.14 Balance (content/balance.json)
 
-Flat key/value file for every tunable not owned by another def: baseQuota, baseQuotaGrowthPermille (1200), playerScaleExponent (0.65), spawnOverhead (1.6), prepSeconds, deliverySeconds, paydaySeconds, draftSeconds, complaintDecayPerSecond, complaintInspectorThreshold, respawnSeconds, deathBagDespawnSeconds, worldItemDespawnSeconds, interestRadius, playerHp, playerRegen, walkSpeed, sprintSpeed, weightSpeedFloor, npcSpeedRatio (0.6), operatedBeltMult (1.5), salvageRatioDelivery (0.5), rerollsPerRun (1), rankXpPerRank (500), xpPerShift (100), xpFullShifts (5), xpLateShift (50), xpMilestoneEvery (5), xpMilestoneBonus (50), xpPerDelivery (5), xpDeliveryCap (2000), xpMaxBase (4000), etc. Chapter 11 lists values. There are no power-related balance keys.
+Flat key/value file for every tunable not owned by another def: baseQuota, baseQuotaGrowthPermille (1200), playerScaleExponent (0.65), spawnOverhead (1.6), prepSeconds, deliverySeconds, paydaySeconds, perkDropDespawnSeconds (300), perkRareWeightPerShift (5), megaPerkChanceBonus (0.35), megaPerkRarityBonus ([0, 15, 25]), perkPityStartKills (6), perkPityStepChance (0.10), perkFirstRaidWaveGuaranteedPerPlayer (1), perkLuckRank (4), perkLuckBonus (0.25), personalPerkCap (5), complaintDecayPerSecond, complaintInspectorThreshold, respawnSeconds, deathBagDespawnSeconds, worldItemDespawnSeconds, interestRadius, playerHp, playerRegen, walkSpeed, sprintSpeed, weightSpeedFloor, npcSpeedRatio (0.6), operatedBeltMult (1.5), salvageRatioDelivery (0.5), rankXpPerRank (500), xpPerShift (100), xpFullShifts (5), xpLateShift (50), xpMilestoneEvery (5), xpMilestoneBonus (50), xpPerDelivery (5), xpDeliveryCap (2000), xpMaxBase (4000), etc. Chapter 11 lists values. There are no power-related balance keys.
 
 ### 2.15 Streets (content/streets.json), Unlocks (content/unlocks.json)
 
@@ -330,7 +331,7 @@ Flat key/value file for every tunable not owned by another def: baseQuota, baseQ
 
 ```  
 {  
-  "phase": "delivery",             // lobby | generating | prep | delivery | raid | payday | draft | results | run_over | victory (Practice only)  
+  "phase": "delivery",             // lobby | generating | prep | delivery | raid | payday | results | run_over | victory (Practice only)  
   "shift": 3,  
   "phaseDeadlineTick": 54000,  
   "playerCountForScaling": 4,  
@@ -341,10 +342,8 @@ Flat key/value file for every tunable not owned by another def: baseQuota, baseQ
   "unlockedDistricts": [1, 2, 3],  
   "teamPerks": ["express_lane"],  
   "ownedBlueprints": ["bp_sorting", "bp_truck"],  
-  "rerollsRemaining": { "playerId": 1 },  
   "payload?": {                    // per phase  
     "shopOffer": ["bandage", "oil_can", "bp_motorboat"],  
-    "draftCards": ["express_lane", "big_pockets", "presort"],  
     "results": { "score": 12345, "xpPerPlayer": {}, "stats": {} }  
   }  
 }  
@@ -436,7 +435,7 @@ There is no `generatorFuel` field.
   "profileId": "steam:7656...",  
   "displayName": "Jules",  
   "rankXp": 3400,  
-  "unlocks": { "kits": ["land", "sea"], "archetypes": ["small_island", "large_island"], "stampTiers": 2, "perkPools": ["base", "sorting"], "cosmetics": ["cap_red"] },  
+  "unlocks": { "kits": ["land", "sea"], "archetypes": ["small_island", "large_island"], "stampTiers": 2, "perkPools": ["base", "sorting"], "perkDropBonus": 25, "cosmetics": ["cap_red"] },  
   "cosmetics": { "uniform": "default", "cap": "cap_red" },  
   "stats": { "runs": 14, "wins": 0, "bestShift": 9, "deliveries": 2310, "misdeliveries": 88, "bestScore": 21400 },  
   "recentRuns": [ { "seedString": "PM1-SMALL-7F3A9C21-CM.DR", "shiftsCompleted": 9, "victory": false, "score": 21400, "players": 3, "date": "2026-12-05" } ],  
@@ -472,6 +471,7 @@ Schema compatibility: `stats.wins` and `recentRuns[].victory` remain in the JSON
 - All ids unique per def type; all references resolve.  
 - Every MailKindDef.acceptedBy entry is a DestinationTypeDef id.  
 - Every PerkDef.modifiers[].stat is in the Stat enum; every rules[] flag is in the RuleFlag enum.  
+- Every EnemyDef.perkDrop has chance in [0, 1] and rarityWeights as 3 non-negative integers (sum > 0 when chance > 0).  
 - WaveDef.weightsByShift only references enemies with unlockShift \<= shift.  
 - ArchetypeDef.districtHouseCounts sum lies within the doc's population band for the town size.  
 - Sum of MailMixDef.shares per shift = 1.0 ± 0.001.  

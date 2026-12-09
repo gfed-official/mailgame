@@ -33,7 +33,7 @@ namespace PerformativeMail.Net.Tests
 
             public Session(string mapId = "test_street", uint seed = 3)
             {
-                Server = new ServerRuntime(Content, new SimSettings { Seed = seed, MapId = mapId, Raids = false, Draft = false }, Hub);
+                Server = new ServerRuntime(Content, new SimSettings { Seed = seed, MapId = mapId, Raids = false }, Hub);
             }
 
             public SimWorld Sim => Server.World;

@@ -31,7 +31,7 @@ namespace PerformativeMail.Net.Tests
             public readonly List<ClientRuntime> Clients = new List<ClientRuntime>();
             public readonly ContentDb Content = Shared.Content;
 
-            public Session() => Server = new ServerRuntime(Content, new SimSettings { Seed = 3, Raids = false, Draft = false }, Hub);
+            public Session() => Server = new ServerRuntime(Content, new SimSettings { Seed = 3, Raids = false }, Hub);
 
             public SimWorld Sim => Server.World;
 

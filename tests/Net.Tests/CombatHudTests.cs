@@ -24,7 +24,7 @@ namespace PerformativeMail.Net.Tests
 
             public Session(uint seed = 3, PlaytestFlags playtest = PlaytestFlags.None)
             {
-                Server = new ServerRuntime(Shared.Content, new SimSettings { Seed = seed, Draft = false }, Hub);
+                Server = new ServerRuntime(Shared.Content, new SimSettings { Seed = seed }, Hub);
                 Client = new ClientRuntime(Shared.Content, Hub.CreateClient(), "Ada", playtest, 0);
                 Client.EventReceived += e =>
                 {

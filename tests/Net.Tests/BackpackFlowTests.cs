@@ -24,7 +24,7 @@ namespace PerformativeMail.Net.Tests
         {
             var hub = new LoopbackHub();
             var content = Shared.Content;
-            var server = new ServerRuntime(content, new SimSettings { Seed = 3, Raids = false, Draft = false, StartingKits = true }, hub);
+            var server = new ServerRuntime(content, new SimSettings { Seed = 3, Raids = false, StartingKits = true }, hub);
             var ada = new ClientRuntime(content, hub.CreateClient(), "Ada", account: AdaAccount);
             void Run(int ticks) { for (int i = 0; i < ticks; i++) { ada.Tick(); server.Tick(); } }
 
@@ -75,7 +75,7 @@ namespace PerformativeMail.Net.Tests
         {
             var hub = new LoopbackHub();
             var content = Shared.Content;
-            var server = new ServerRuntime(content, new SimSettings { Seed = 7, Raids = false, Draft = false, StartingKits = false }, hub);
+            var server = new ServerRuntime(content, new SimSettings { Seed = 7, Raids = false, StartingKits = false }, hub);
             var ada = new ClientRuntime(content, hub.CreateClient(), "Ada", account: AdaAccount);
             void Run(int ticks) { for (int i = 0; i < ticks; i++) { ada.Tick(); server.Tick(); } }
 
@@ -139,7 +139,7 @@ namespace PerformativeMail.Net.Tests
         {
             var hub = new LoopbackHub();
             var content = Shared.Content;
-            var server = new ServerRuntime(content, new SimSettings { Seed = 5, Raids = false, Draft = false, StartingKits = true }, hub);
+            var server = new ServerRuntime(content, new SimSettings { Seed = 5, Raids = false, StartingKits = true }, hub);
             var clients = new List<ClientRuntime>();
             void Run(int ticks)
             {
@@ -189,7 +189,7 @@ namespace PerformativeMail.Net.Tests
         {
             var hub = new LoopbackHub();
             var content = Shared.Content;
-            var server = new ServerRuntime(content, new SimSettings { Seed = 11, Raids = false, Draft = false, StartingKits = true }, hub);
+            var server = new ServerRuntime(content, new SimSettings { Seed = 11, Raids = false, StartingKits = true }, hub);
             var clients = new List<ClientRuntime>();
             void Run(int ticks)
             {

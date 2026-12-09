@@ -16,7 +16,7 @@ namespace PerformativeMail.Sim.Tests
         private uint _nextRequest = 1;
         private uint _nextMailId = 500000;
 
-        private static SimWorld NewWorld(uint seed = 7, bool raids = true) => new SimWorld(TestContent.Db, new SimSettings { Seed = seed, Draft = false, Raids = raids });
+        private static SimWorld NewWorld(uint seed = 7, bool raids = true) => new SimWorld(TestContent.Db, new SimSettings { Seed = seed, Raids = raids });
 
         private OpResult Request(SimWorld world, Player p, SimRequest request)
         {
@@ -484,24 +484,10 @@ namespace PerformativeMail.Sim.Tests
         }
 
         [Fact]
-        public void Payday_HostContinueEndsEarly_IntoDraftOrNextPrep()
+        public void Payday_HostContinueEndsEarly_IntoNextPrep()
         {
-            // Draft on + quota met -> host ContinueRun ends Payday early into Draft.
-            var withDraft = new SimWorld(TestContent.Db, new SimSettings { Seed = 7, Draft = true, Raids = false });
-            var hostA = withDraft.AddPlayer("host")!;
-            StartDelivery(withDraft, hostA);
-            Assert.Equal(OpResult.Ok, Deliver(withDraft, hostA, withDraft.Run.Quota));
-            SimDriver.RunUntil(withDraft, () => withDraft.Run.Phase == RunPhase.Payday, 241);
-            uint draftPaydayEnd = withDraft.Run.PhaseEndTick;
-            Assert.True(draftPaydayEnd - withDraft.Tick > 10 * Tps);
-
-            Assert.Equal(OpResult.Ok, Request(withDraft, hostA, SimRequest.ContinueRun(0)));
-            Assert.Equal(RunPhase.Draft, withDraft.Run.Phase);
-            Assert.NotEmpty(withDraft.DraftOffer);
-            Assert.True(withDraft.Tick < draftPaydayEnd);
-
-            // Draft off + quota met -> host ContinueRun ends Payday early into next shift's Prep.
-            var noDraft = new SimWorld(TestContent.Db, new SimSettings { Seed = 7, Draft = false, Raids = false });
+            // Quota met -> host ContinueRun ends Payday early into next shift's Prep (no Draft since perks drop from enemies).
+            var noDraft = new SimWorld(TestContent.Db, new SimSettings { Seed = 7, Raids = false });
             var hostB = noDraft.AddPlayer("host")!;
             StartDelivery(noDraft, hostB);
             Assert.Equal(OpResult.Ok, Deliver(noDraft, hostB, noDraft.Run.Quota));
@@ -530,7 +516,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(missed.Tick < missedEnd);
 
             // Last shift (Practice's shift 2, quota met; Arcade runs are endless) -> host ContinueRun ends Payday early into Results (Victory).
-            var finalShift = new SimWorld(TestContent.Db, new SimSettings { Seed = 7, Draft = true, Raids = false });
+            var finalShift = new SimWorld(TestContent.Db, new SimSettings { Seed = 7, Raids = false });
             var hostB = finalShift.AddPlayer("host")!;
             Assert.Equal(OpResult.Ok, Request(finalShift, hostB, SimRequest.SetWorld(0, 0, 0, RunMode.Practice)));
             finalShift.SetPlaytest(hostB, PlaytestFlags.None, startShift: 2);

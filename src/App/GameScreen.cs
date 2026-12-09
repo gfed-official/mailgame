@@ -52,7 +52,7 @@ namespace PerformativeMail.App
 
         private GameSession _session = null!;
         private PlayerInputController? _input;
-        private bool _inventoryOpen, _draftAside;
+        private bool _inventoryOpen;
 
         private bool _humanInput;
 
@@ -222,7 +222,6 @@ namespace PerformativeMail.App
             _input.PauseMenuOpen = () => PauseController?.IsOpen == true;
             _input.PauseMenuBack += () => PauseController?.HandleEscape();
             _input.InventoryOrShopOpen = () => InventoryOpen(client.World);
-            _input.DraftChoosingActive = () => client.World?.ChoosingCard == true && !_draftAside;
             _input.Setup(client, session.Interaction, Mouse, session.Build);
             _input.InventoryToggled += () => _inventoryOpen = !_inventoryOpen;
             _input.MapToggled += Map.Toggle;
@@ -246,14 +245,10 @@ namespace PerformativeMail.App
             else _session.Tips.Dismiss();
         }
 
-        /// <summary>
-        /// Esc with something open: it closes what is open (the route editor with its console); with
-        /// only the Draft's cards up it sets them aside, to look around before choosing by key.
-        /// </summary>
+        /// <summary>Esc with something open: closes the open container, shop, filter, or route editor.</summary>
         public void Cancel()
         {
             var client = _session.Client;
-            if (!InventoryOpen(client.World) && client.World?.ChoosingCard == true) _draftAside = true;
             if (Map.Editing) Map.Toggle();
             _inventoryOpen = false;
             client.CloseContainer();
@@ -278,13 +273,10 @@ namespace PerformativeMail.App
             // The route editor (doc 09 §2.6): the map over the console takes the clicks, the console's cards wait.
             Inventory.Visible = open && !Map.Editing;
             if (Inventory.Visible) Inventory.KeepBetween(Hud.HintLineBottom + 6f, Hud.HotbarTop - 6f);
-            // The Draft's cards take a click until the local player has chosen; then the mouse is the view's again.
-            if (!world.ChoosingCard) _draftAside = false;
             PauseController?.SyncPause();
             Mouse.SetPanelOpen(SummaryDismissPolicy.ShouldPanelHoldMouse(
                 world,
                 inventoryOrShopOpen: open,
-                draftAside: _draftAside,
                 pauseMenuOpen: PauseController?.IsOpen == true));
         }
 

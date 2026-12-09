@@ -22,7 +22,7 @@ namespace PerformativeMail.Net.Tests
         {
             var hub = new LoopbackHub();
             var content = Shared.Content;
-            var server = new ServerRuntime(content, new SimSettings { Seed = 3, Raids = false, Draft = false, StartingKits = true }, hub);
+            var server = new ServerRuntime(content, new SimSettings { Seed = 3, Raids = false, StartingKits = true }, hub);
             var clients = new List<ClientRuntime>();
             void Run(int ticks)
             {
@@ -87,7 +87,7 @@ namespace PerformativeMail.Net.Tests
         {
             var hub = new LoopbackHub();
             var content = Shared.Content;
-            var server = new ServerRuntime(content, new SimSettings { Seed = 7, Raids = false, Draft = false, StartingKits = true }, hub);
+            var server = new ServerRuntime(content, new SimSettings { Seed = 7, Raids = false, StartingKits = true }, hub);
             var clients = new List<ClientRuntime>();
             void Run(int ticks)
             {

@@ -11,17 +11,15 @@ Prep -> Delivery (timer ends or all players Ready)
 Delivery -> Raid (raid window opens, shift >= 2)  
 Delivery -> Payday (shift clock ends, shift 1)  
 Raid -> Payday (shift clock ends)  
-Payday -> Draft (quota met and eligible perks remain)  
-Payday -> Prep (quota met and perk pool exhausted — Draft skipped)  
+Payday -> Prep (quota met; next shift)  
 Payday -> RunOver (quota missed)  
 Delivery/Raid -> RunOver (Post Office destroyed)  
-Draft -> Prep (next shift)  
 RunOver -> Results -> Lobby  
 ```
 
-*(Practice mode is the sole exception: it runs 2 shifts with no raids and transitions `Draft -> Practice Done -> Results -> Lobby` after shift 2, reusing the legacy `Victory` outcome internally.)*
+*(Practice mode is the sole exception: it runs 2 shifts with no raids and transitions `Payday -> Practice Done -> Results -> Lobby` after shift 2, reusing the legacy `Victory` outcome internally.)*
 
-The state machine is server-only. Clients receive the current phase, the phase deadline (server tick), and phase payload (shop offers, draft cards, results) via replicated RunState (see chapter 08).
+The state machine is server-only. Clients receive the current phase, the phase deadline (server tick), and phase payload (shop offers, results) via replicated RunState (see chapter 08).
 
 ### Phase table
 
@@ -32,16 +30,15 @@ The state machine is server-only. Clients receive the current phase, the phase d
 | Prep | 60 s (shift 1), 90 s (shift 2+) | Scheduled district unlocks (while locked districts remain). Shop open at PO. Build, rearrange belts, harvest. No mail spawns. Join-in-progress allowed. | Move, build, harvest, shop, sort existing mail |  
 | Delivery | 240 s (shift 1), 270 s (shifts 2–4), 300 s (shift 5+) | Mail spawns at PO on a schedule. Deliveries earn money. Clock visible to all. | Everything |  
 | Raid | last 90 s of Delivery, shift 2+ | Enemy wave spawns at map edge and advances on constructs. Overlaps Delivery; mail continues to spawn at reduced rate. | Everything |  
-| Payday | 20 s | Quota evaluated. Summary shown. Shop opens for a fixed window. | Shop, move |  
-| Draft | until all pick or 30 s | Perk draft (skipped when no eligible perks remain for any player). | Pick a card |  
+| Payday | 20 s | Quota evaluated. Summary shown. Shop opens for a fixed window. Uncollected perk drops remain on the ground until next Prep. | Shop, move, collect perk drops |  
 | Results | until host continues | Score, shifts completed, new-best check, Postal Rank XP, unlocks. | View, return to lobby |
 
-Nominal pacing: shifts 1–5 take ~26–31 minutes (Prep 60+90×4 = 420 s, Delivery 240+270×3+300 = 1350 s, Payday 5×20 = 100 s, Draft ≤ 150 s; typically faster when Prep and Draft end early). Each shift beyond shift 5 adds 300 s of Delivery plus up to 90 s Prep, 20 s Payday, and 30 s Draft (~6.5–7.3 min max; ~5.5 min typical). Strong 4-player factories generally run 12–18 shifts before quota overtakes them.
+Nominal pacing: shifts 1–5 take ~25–29 minutes (Prep 60+90×4 = 420 s, Delivery 240+270×3+300 = 1350 s, Payday 5×20 = 100 s; typically faster when Prep ends early). Each shift beyond shift 5 adds 300 s of Delivery plus up to 90 s Prep and 20 s Payday (~6–7 min max; ~5.5 min typical). Strong 4-player factories generally run 12–18 shifts before quota overtakes them.
 
 ### Shift clock
 
 - The shift clock is a server tick countdown replicated once per second plus on phase change; clients interpolate locally.  
-- Prep ends early when all connected players press Ready. Draft ends early when all players have picked.  
+- Prep ends early when all connected players press Ready.  
 - Nothing pauses the clock in multiplayer. In a solo run the host may pause (server tick freezes; a paused flag is replicated for UI).
 
 ## 2. Shift loop in detail
@@ -74,13 +71,14 @@ Nominal pacing: shifts 1–5 take ~26–31 minutes (Prep 60+90×4 = 420 s, Deliv
 - On failure the run ends. The Results screen still awards Postal Rank XP for the shifts completed.  
 - Payday summary shows: earned vs quota, deliveries by size class, misdeliveries, late deliveries, constructs lost, MVP callouts (most deliveries, most damage, most built).
 
-### 2.5 Draft
+### 2.5 Perk drops (replacing the end-of-round Draft, Evan 2026-12-06)
 
-- A Draft is offered after every met quota in endless runs. The server rolls a shared offer of 3 perk cards per draft using the perks RNG stream. Rarity weights: Common 60 / Uncommon 30 / Rare 10 (tunable; Rare weight +5 per shift).  
-- Each player picks one card. Multiple players may pick the same personal perk. A team perk, once picked by anyone, is applied once and greys out for the others (they still pick from the remaining two).  
-- Cards are filtered by prerequisites (e.g. belt perks require a belt to have been built) and by exclusion tags (no two conflicting perks in the same run).  
-- One free reroll per player per run is granted; Postal Rank can unlock a second.  
-- Pool exhaustion: because team perks are unique per run and each player can hold at most 5 personal perks (with per-perk `maxStacks`), late shifts in very long runs eventually exhaust every eligible card. If fewer than 3 eligible cards remain, only the remaining eligible cards are offered; once no eligible cards remain for any connected player, Draft is skipped automatically and Payday advances straight into the next shift's Prep.
+- There is no end-of-round Draft phase; `Payday` transitions straight to the next `Prep` (Arcade runs are endless; Practice ends after shift 2).
+- Defeated enemies roll for a glowing **perk pickup** world item using the deterministic `perks` RNG stream (integer permille arithmetic). Drop chance and rarity weights depend on enemy type (tougher enemies and Mega variants drop perks more often and at higher rarity; see chapter 05 §2.2 and chapter 10 §4.5). Rare rarity weight increases by +5 per shift beyond shift 1.
+- The specific perk is rolled at drop time so all players see the same perk and rarity on the ground. Rolls filter by prerequisites, host rank pool, exclusions, and eligibility (eligible for at least one living, present player; falling back to any present player if all are down; uncollected team perk drops on the ground are not duplicated).
+Both `baseQuota(N)` and `playerScale(n)` are evaluated with deterministic integer arithmetic (half-up rounding; `playerScale` uses a fixed 1..10 millionths lookup table for the baseline 0.65 exponent) so server and clients never drift.
+
+- Pool exhaustion: because team perks are unique per run and each player can hold at most 5 personal perks (with per-perk `maxStacks`), very long endless runs eventually exhaust every eligible perk. Once no eligible perk remains for any present player, kills simply drop no perk.
 
 ## 3. Quota and spawn budget
 
@@ -132,10 +130,10 @@ Perks are run-scoped modifiers applied to data-driven stat blocks. They never re
 
 ### 4.2 Rules
 
-- Personal perks stack per player (a player may hold up to 5 personal perks; the 6th pick must be a team perk if any is available).  
-- Team perks are unique per run.  
+- Personal perks go to whoever picks up the drop and stack per player up to `maxStacks`, with a strict cap of 5 personal perks per player. A capped player (5/5 personal perks) or a player ineligible for that personal perk (already maxed or excluded) cannot pick it up — the drop stays on the ground for eligible teammates and the HUD explains why.  
+- Team perks are unique per run; anyone (including a player at the 5-personal-perk cap) can pick up a team perk drop and it applies once for the whole team.  
 - Rare perks may be "build-around" perks that change a rule (e.g. "Insured: destroyed constructs rebuild free at next Prep").  
-- Perk effects apply immediately at Draft and persist until Results.  
+- Perk effects apply immediately on pickup and persist until Results.  
 - Full initial pool (\~28 perks; no power-related perks) is in chapter 10.
 
 ## 5. Meta-progression
@@ -160,7 +158,7 @@ Perks are run-scoped modifiers applied to data-driven stat blocks. They never re
 | 1 | Default: Land starter kit, Small Island archetype, base perk pool, Postage Stamps tier 1 |  
 | 2 | Sea starter kit (rowboat blueprint pre-unlocked, +1 rope) |  
 | 3 | Large Island archetype |  
-| 4 | Second perk reroll |  
+| 4 | Lucky Drops (+25% relative perk drop chance for the host's run; replaces the former second Draft reroll) |  
 | 5 | Facility perk pool expansion (sorter perks) |  
 | 6 | Postage Stamps tier 2 |  
 | 8 | Defense perk pool expansion |  
@@ -173,7 +171,7 @@ Unlocks are stored in the local MetaProfile (chapter 08). In a multiplayer lobby
 ### 5.3 Seeds
 
 - A seed is a 32-bit integer plus the ordered list of active Postage Stamps and the archetype. Encoded as a shareable string, e.g. PM1-SMALL-7F3A9C21-CM.DR.  
-- Same seed + same stamps + same player count reproduces map, mail schedule, and perk offers. Player actions diverge outcomes.  
+- Same seed + same stamps + same player count reproduces map, mail schedule, and perk drop rolls (from the deterministic `perks` RNG stream). Player actions diverge outcomes.  
 - A "Daily Seed" (UTC date hashed) is offered in the lobby with a fixed stamp set for leaderboards (deferred: leaderboard backend).
 
 ## 6. Postage Stamps (difficulty modifiers)
@@ -212,4 +210,4 @@ Arcade runs are endless: there is no Victory state or fixed final shift. Practic
 
 ## 9. Free Play differences (for reference)
 
-Free Play uses the same state machine with: no Payday fail, no Draft (perks replaced by the tech tree), Delivery of unbounded length with a day/night cycle, raids on a night schedule, persistent saves, and the full map archetypes including Land. Everything else in this spec applies.  
+Free Play uses the same state machine with: no Payday fail, no perk drops (replaced by the tech tree), Delivery of unbounded length with a day/night cycle, raids on a night schedule, persistent saves, and the full map archetypes including Land. Everything else in this spec applies.  

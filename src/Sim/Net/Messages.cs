@@ -37,6 +37,7 @@ namespace PerformativeMail.Sim.Net
         /// changes the protocol hash and makes old builds fail the connect check (doc 06 §2).
         /// </summary>
         private const string Schema =
+            "m5.6;Draft removed,enemy perk drops;Phases:-draft;Kinds:-pick,-reroll;Ev:-draftOffer,+perkDropped,+perkDropGone,+perkPickupRefused;PerkDropped:u32 id,u8 perk,f32 x,f32 z,u8 kind,u8 mega,u32 despawn;PerkDropGone:u32 id;PerkPickupRefused:u32 id,u8 perk,u8 reason;PerkPicked:u32 player,u8 perk,u32 dropId;Welcome:-draftOffer,-rerolls,-draftPicks,+u16 perkDrops;" +
             "m5.5;PlaceLine:to is x1 | y1 << 16 (u16 each);m5.4;Kinds:+takeAllDistrict;m5.3;Welcome:+u8 hasBackpack,state backpack;BackpackChanged:u32 player,u8 equipped;m5.2;BeltMoved:none round a ring no other segment feeds (both ends wrap it);m5.1;Snapshot:player id a seat byte,enemy id a step byte;m4.10;MailForecast:u8 shift,u16 n,{u16 kind,u8 district,u16 count};m4.9;Driver:+u8 toPort,u16 portX,u16 portY;m4.8;tile x,y u16 in requests, events and the welcome's constructs (the Large Island is 260 wide);m4.7;Player:+u8 look with the kit;Summary:+u8 n,{u16 dest,u16 count};Global:+mode in the flags (practice 4, daily 8),u16 dailyDay,u16 events;" +
             "Hello:u32 hash,str name,u8 playtest,u8 startShift,u64 account,u8 rank,u32 startWallet;Playtest:noTimer,atMailbox,noQuota,raidNow,packages,materials,allStamps;" +
             "Inputs:u8 n,u16 ack,u16 enemyAck,u32 firstSeq,u16 view,{i8 mx,i8 mz,u16 yaw,u8 buttons,u8 held};" +
@@ -77,7 +78,7 @@ namespace PerformativeMail.Sim.Net
             "Results:u8 outcome,u8 shifts,u8 firstShift,u8 lastShift,u8 quotaWaived,i32 earned,i32 score,i32 deliveries,i32 misdeliveries,i32 constructsLost,u8 n,{u32 id,u16 deliveries,u16 misdeliveries,i32 earned,i32 xp,u16 kills,u16 built,i32 damage};" +
             "Entry:u32 id,u8 x,u8 y,u8 w,u8 h,u8 rot,u8 kind,u16 def,(mail:u32 addr,u8 unit,u16 n,{u32 id,u16 value,u8 spawn,u8 deadline,u8 flags,[priority:u32 due]}|item:i32 count);ContainerState:u32 id,u16 def,u8 extraRows,u32 version,u32 hash,u16 n,{entry};Forecast:u8 shift,u16 n,{u16 street,u16 count};RunEvent:u8 event,u8 shift,u8 stage,u8 street,i32 amount;RunEventStages:fired,ended,paid,fizzled,coming";
 
-        /// <summary>The newest schema step ("m5.5"): the protocol version a person reads; the hash is what is checked.</summary>
+        /// <summary>The newest schema step ("m5.6"): the protocol version a person reads; the hash is what is checked.</summary>
         public static string Version => Schema.Substring(0, Schema.IndexOf(';'));
 
         /// <summary>32-bit hash of the message schema plus the content data hash.</summary>
@@ -225,15 +226,6 @@ namespace PerformativeMail.Sim.Net
         public byte Perk;
     }
 
-    /// <summary>Who has taken which card of the Draft under way.</summary>
-    public struct DraftPickInfo
-    {
-        public EntityId Player;
-        public byte Card;
-        /// <summary>The perk of the card: after a reroll the cards are not the same for everybody.</summary>
-        public byte Perk;
-    }
-
     /// <summary>What a resource node that has been swung at has left.</summary>
     public struct NodeInfo
     {
@@ -297,11 +289,8 @@ namespace PerformativeMail.Sim.Net
         public ContainerState Backpack = null!;
         /// <summary>The perks of the run so far, in the order they were taken; later ones come as events.</summary>
         public readonly List<PerkInfo> Perks = new List<PerkInfo>();
-        /// <summary>In a Draft: its cards, and who has taken which.</summary>
-        public readonly List<byte> DraftOffer = new List<byte>();
-        public readonly List<DraftPickInfo> DraftPicks = new List<DraftPickInfo>();
-        /// <summary>The Draft's rerolls the joining player has left in the run.</summary>
-        public byte RerollsLeft;
+        /// <summary>Uncollected perk pickups currently on the ground; later ones come as events.</summary>
+        public readonly List<PerkDroppedEvent> PerkDrops = new List<PerkDroppedEvent>();
         /// <summary>The shop: the shift's specials and what the team owns of the entries sold once, as indices into ContentDb.ShopItems.</summary>
         public readonly List<byte> ShopSpecials = new List<byte>();
         public readonly List<byte> ShopOwned = new List<byte>();
@@ -336,7 +325,7 @@ namespace PerformativeMail.Sim.Net
             Inventory = ContainerCodec.State(io, Inventory);
             io.Bool(ref HasBackpack);
             Backpack = ContainerCodec.State(io, Backpack);
-            io.List16(Perks, PerkIo).List8(DraftOffer, NetIo.Byte).U8(ref RerollsLeft).List8(DraftPicks, PickIo)
+            io.List16(Perks, PerkIo).List16(PerkDrops, PerkDropIo)
                 .List8(ShopSpecials, NetIo.Byte).List8(ShopOwned, NetIo.Byte).List16(Nodes, NodeIo).List16(Constructs, ConstructIo).List8(Vehicles, VehicleIo);
         }
 
@@ -345,7 +334,7 @@ namespace PerformativeMail.Sim.Net
         private static readonly NetIo.Item<LootDroppedEvent> LootIo = (NetIo io, ref LootDroppedEvent l) => (l ??= new LootDroppedEvent()).Io(io);
         private static readonly NetIo.Item<PlayerInfo> PlayerIo = (NetIo io, ref PlayerInfo p) => io.Id(ref p.Id).Str(ref p.Name).U8(ref p.Slot);
         private static readonly NetIo.Item<PerkInfo> PerkIo = (NetIo io, ref PerkInfo p) => io.Id(ref p.Holder).U8(ref p.Perk);
-        private static readonly NetIo.Item<DraftPickInfo> PickIo = (NetIo io, ref DraftPickInfo p) => io.Id(ref p.Player).U8(ref p.Card).U8(ref p.Perk);
+        private static readonly NetIo.Item<PerkDroppedEvent> PerkDropIo = (NetIo io, ref PerkDroppedEvent d) => (d ??= new PerkDroppedEvent()).Io(io);
         private static readonly NetIo.Item<NodeInfo> NodeIo = (NetIo io, ref NodeInfo n) => io.U16(ref n.Node).U8(ref n.HitsLeft);
         private static readonly NetIo.Item<VehicleInfo> VehicleIo = (NetIo io, ref VehicleInfo v) =>
             io.Id(ref v.Id).U8(ref v.Def).F32(ref v.X).F32(ref v.Z).F32(ref v.Heading).U32(ref v.CargoContainer).Id(ref v.Rider);

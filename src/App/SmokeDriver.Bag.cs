@@ -162,7 +162,7 @@ namespace PerformativeMail.App
                     Check(_session.Feed.Entries.Any(e => e.Text == "Your bag has been picked up"), "the feed does not say the bag was picked up");
                     Check(_missingGlyphs.Length == 0, $"the UI font has no glyph for: {_missingGlyphs}");
                     GD.Print($"[smoke] death bag: the host fell with {_bagCarried} items, found the bag where they fell and took all of it back");
-                    StartRemote();
+                    StartPerkDrop();
                     break;
                 }
             }

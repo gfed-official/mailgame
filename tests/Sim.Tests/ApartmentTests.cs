@@ -79,7 +79,7 @@ namespace PerformativeMail.Sim.Tests
         public void ItsMail_IsForItsUnits_EveryAddressAlike_FromItsDistrictsShift()
         {
             uint seed = Enumerable.Range(1, 30).Select(s => (uint)s).First(s => WorldGenerator.Generate(Db, s).Destinations.Any(d => d.IsApartment && d.Address.District == 4));
-            var world = new SimWorld(Db, new SimSettings { Seed = seed, MapId = WorldGenerator.SmallIsland, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = seed, MapId = WorldGenerator.SmallIsland, Raids = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.None, 4);
             world.Submit(host.Id, SimRequest.StartRun(1));

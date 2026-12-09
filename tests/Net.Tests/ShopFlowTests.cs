@@ -79,7 +79,7 @@ namespace PerformativeMail.Net.Tests
             public Session(ContentDb? content = null)
             {
                 Content = content ?? Counter.Value;
-                Server = new ServerRuntime(Content, new SimSettings { Seed = 3, Raids = false, Draft = false }, Hub);
+                Server = new ServerRuntime(Content, new SimSettings { Seed = 3, Raids = false }, Hub);
             }
 
             public SimWorld Sim => Server.World;

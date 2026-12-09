@@ -36,7 +36,7 @@ namespace PerformativeMail.Net.Tests
             public Session(int delay = 0)
             {
                 Hub.DelayPolls = delay;
-                Server = new ServerRuntime(Content, new SimSettings { Seed = 3, Raids = false, Draft = false }, Hub);
+                Server = new ServerRuntime(Content, new SimSettings { Seed = 3, Raids = false }, Hub);
             }
 
             public SimWorld Sim => Server.World;
