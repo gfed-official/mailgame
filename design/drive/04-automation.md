@@ -33,8 +33,8 @@ Some recipes are locked behind a blueprint bought once per run from the PO Shop 
 - One direction. Two lanes (left/right), each a sequence of items with 0.5 m spacing minimum (so 4 items per lane per tile). Items on a belt are simulated as a lane position (float, metres from lane start) in a per-lane array; the belt network is compiled into segments (maximal straight/curved runs between splitters, sorters, and endpoints) so a 40-tile belt is one segment, not 40 nodes.  
 - Speed tiers: Mk1 2 m/s, Mk2 4 m/s (blueprint), Mk3 6 m/s (perk). Belts always run at full rated speed.  
 - Item size on belts: every mail item occupies one lane slot regardless of grid size except Cargo, which occupies both lanes and 2 m of length (so Cargo needs a clear belt).  
-- Player operation: a player standing on a belt is carried (fun, and a valid fast-travel; ground belts standing on a street tile do not carry walkers). A player "pushing" a belt (interact with a belt segment) gives that segment +50% speed while held — the player-interaction incentive from the doc.  
-- Endpoints: a belt ending at a mailbox, container, inserter, sorter, vehicle loading zone, or another belt transfers items; a belt ending in air drops items onto the ground as WorldItems (these despawn back to Intake after 5 min, so leaking mail is wasteful but not catastrophic).  
+- Player operation: a player standing on a belt is carried (fun, and a valid fast-travel; ground belts standing on a street tile do not carry walkers). A player "pushing" a belt (hold interact `E` on a belt segment for ≥ 0.2 s) gives that segment +50% speed while held — the player-interaction incentive from the doc. Tapping interact `E` (< 0.2 s) on a belt tile takes the front-most hand-carryable mail piece off that tile into the player's pockets (`PickBeltItem` request, replicated via `BeltItemRemoved`; refuses with `DoesNotFit` when pockets are full or `NotAllowed` for Cargo).  
+- Endpoints: a belt ending at a mailbox, container, inserter, sorter, vehicle loading zone, or another belt transfers items; wrong-address or unaccepted pieces wait at the belt's end facing a mailbox (automation never guesses) and jam the lane until a player clears the jammed piece by tapping `E` on the last belt tile (or removes the belt). A belt ending in air waits at the end (no ground WorldItem spill in v1; taking a belt down returns its mail to the Intake).  
 - Elevated variant: belts may be raised one level (1 m) to cross streets and other belts. Ramps are 2 tiles long.
 
 ### 2.2 Pipes
@@ -53,7 +53,7 @@ Some recipes are locked behind a blueprint bought once per run from the PO Shop 
 
 The key mid-game construct. 2 × 2 tiles, 1 input, 4 outputs (one per side except input, plus an "overflow" output that is the same side as the input, offset by one tile).
 
-- Each output has a filter: any combination of district, street, numberRange, kind, unit. Filters are chosen in a UI listing only unlocked addresses. A filter of "Larch Lane" catches all mail for that street.  
+- Each output has a filter: unlocked single house/destination (`FilterKind.Address`), street, district, or mail kind (number ranges remain deferred). Filters are validated server-side against unlocked addresses for the current shift and chosen in a UI listing only unlocked addresses, including a street → house picker. A filter of "Larch Lane" catches all mail for that street; a single-house filter catches mail addressed to that house, and a filter on an Apartment Complex (or PO Box Bank) catches mail addressed to any unit (or box) of that complex.  
 - Items entering are examined at 1 item / 0.5 s (Mk1) and sent to the first matching output; unmatched go to overflow.  
 - Filter slots per output: 1 (Mk1), 3 (perk "Extra Labels"), unlimited (Rare perk "Postmaster's Eye").  
 - Sorters have a 2x4 internal buffer so short bursts do not block the input belt.  

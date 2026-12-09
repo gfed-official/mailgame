@@ -84,7 +84,7 @@ There is no power widget.
 - Ghost preview with validity colour and reason text ("On street", "Too steep", "Needs deep water", "Missing 2 Iron Ingot").  
 - Drag lines for belts, pipes, walls; R rotates; scroll switches belt tier; Q picks the hovered construct's type ("pipette").  
 - Deconstruct mode: hold on a construct for 0.5 s; refund preview shown.  
-- Configure: interacting with a sorter opens the filter panel (per output: add filter chips from a searchable list of unlocked districts, streets, number ranges, kinds; live "matches N items currently in Intake" counter). Interacting with a depot console opens the route editor on the map.
+- Configure: interacting with a sorter (or pipe outlet) opens the filter panel (per output: cycle unlocked streets, single houses/destinations, districts, and kinds, or click "House…" / press `[F]` to open the two-level street → house picker listing only unlocked streets and houses, with apartment complexes labelled `(all units)` and catching all units; live "matches N in the Intake now" counter; Shift/Ctrl + click sets Extra Labels slots 2–3). Interacting with a depot console opens the route editor on the map.
 
 ### 2.8 Shop (at PO counter during Prep and Payday)
 
@@ -136,7 +136,7 @@ Warning banner + horn + compass marker (15 s). Constructs under attack pulse on 
 | Move / look | WASD / mouse | Left stick / right stick |  
 | Sprint | Shift | L3 |  
 | Jump | Space | A |  
-| Interact / deliver | E (hold) | X (hold) |  
+| Interact / deliver / belt push & pick | E (hold to deliver or push belt; tap on belt to take mail) | X (hold / tap) |  
 | Deliver all matching | F | Hold X longer (1 s) |  
 | Attack / use tool | LMB | RT |  
 | Inventory / Build catalog (in Build mode) | Tab | Y |  
