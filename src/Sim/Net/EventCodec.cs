@@ -85,6 +85,7 @@ namespace PerformativeMail.Sim.Net
         PerkDropped = 76,
         PerkDropGone = 77,
         PerkPickupRefused = 78,
+        EnemyWindup = 79,
     }
 
     /// <summary>
@@ -172,6 +173,7 @@ namespace PerformativeMail.Sim.Net
             EventType.PerkDropped => new PerkDroppedEvent(),
             EventType.PerkDropGone => new PerkDropGoneEvent(),
             EventType.PerkPickupRefused => new PerkPickupRefusedEvent(),
+            EventType.EnemyWindup => new EnemyWindupEvent(),
             _ => null,
         };
 

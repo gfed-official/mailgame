@@ -301,6 +301,7 @@ namespace PerformativeMail.Net.Tests
                 new TurretFiredEvent { X = 30, Y = 12, TargetX = 70.5f, TargetZ = 22.25f },
                 new TurretOperatedEvent { X = 31, Y = 13, Player = player },
                 new EnemyShotEvent { Kind = EnemyShotKind.Arrow, FromX = 61.5f, FromZ = 28.25f, ToX = 50f, ToZ = 27.75f, AtConstruct = true },
+                new EnemyWindupEvent { Enemy = new EntityId(EntityClass.Enemy, 9), Kind = EnemyWindupKind.Fuse, StrikeTick = 1234, WindupTicks = 12, X = 42.5f, Z = 28.75f, Reach = 1.9f },
                 new ConstructPushedEvent { FromX = 40, FromY = 9, X = 39, Y = 9, Enemy = 7 },
                 new PostOfficeDamagedEvent { Hp = 2960, Enemy = 2 },
                 new RepairedEvent { X = 33, Y = 15, Player = player, PostOffice = true },
@@ -378,6 +379,9 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(((byte)31, (byte)13, player), (manned.X, manned.Y, manned.Player));
             var arrow = back.OfType<EnemyShotEvent>().Single();
             Assert.Equal((EnemyShotKind.Arrow, 61.5f, 28.25f, 50f, 27.75f, true), (arrow.Kind, arrow.FromX, arrow.FromZ, arrow.ToX, arrow.ToZ, arrow.AtConstruct));
+            var windup = back.OfType<EnemyWindupEvent>().Single();
+            Assert.Equal((new EntityId(EntityClass.Enemy, 9), EnemyWindupKind.Fuse, 1234u, (byte)12, 42.5f, 28.75f, 1.9f),
+                (windup.Enemy, windup.Kind, windup.StrikeTick, windup.WindupTicks, windup.X, windup.Z, windup.Reach));
             var shoved = back.OfType<ConstructPushedEvent>().Single();
             Assert.Equal(((byte)40, (byte)9, (byte)39, (byte)9, (byte)7), (shoved.FromX, shoved.FromY, shoved.X, shoved.Y, shoved.Enemy));
             var po = back.OfType<PostOfficeDamagedEvent>().Single();

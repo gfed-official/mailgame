@@ -38,6 +38,10 @@ namespace PerformativeMail.Client.Presentation
             /// <summary>An airborne one's dark patch on the ground under it (null for the rest), and how high it flies.</summary>
             public MeshInstance3D? Shadow;
             public float Altitude;
+            /// <summary>Cheap ground telegraph ring for heavy/AoE attacks (lazily created for Heavy, Fuse, Bomb).</summary>
+            public Node3D? Telegraph;
+            public MeshInstance3D? TelegraphRim, TelegraphFill;
+            public StandardMaterial3D? TelegraphRimMat, TelegraphFillMat;
         }
 
         public int ViewCount => _views.Count;
@@ -75,6 +79,7 @@ namespace PerformativeMail.Client.Presentation
             if (!(ev is EnemyDiedEvent died) || !_views.Remove((ushort)died.Enemy.Counter, out var view)) return;
             view.Dying = 0f;
             view.Bar.Visible = view.BarWanted = false;
+            if (view.Telegraph != null) view.Telegraph.Visible = false;
             view.Model.Flash();
             _dying.Add(view);
         }
@@ -84,20 +89,21 @@ namespace PerformativeMail.Client.Presentation
             var world = _client?.World;
             if (world == null) return;
             float dt = (float)delta;
-            double tick = world.ServerTick - InterpolationDelayTicks;
+            double nowTick = world.Paused ? world.ServerTick : world.ServerTick + _client!.TickFraction;
+            double tick = nowTick - InterpolationDelayTicks;
             int marks = 0;
 
             foreach (var enemy in world.Enemies.Values)
             {
                 if (!_views.TryGetValue(enemy.Id, out var view)) _views[enemy.Id] = view = Create(enemy);
                 enemy.Interpolate(tick, out float x, out float z, out float yaw);
+                float ground = world.Map.HeightAt(x, z);
                 var position = new Vector3(x, 0f, z);
                 float moved = view.Placed ? new Vector2(view.Last.X - x, view.Last.Z - z).Length() : 0f;
                 if (enemy.Def.JumpsWalls) position.Y = JumpLift(world.Constructs, x, z);
                 if (view.Shadow != null)
                 {
                     // Aloft at its altitude, bobbing a little; its shadow on the ground under it.
-                    float ground = world.Map.HeightAt(x, z);
                     position.Y = ground + view.Altitude + 0.15f * Mathf.Sin((float)(tick / SimConstants.TickRate) * 1.3f + enemy.Id);
                     view.Shadow.Position = new Vector3(0f, ground + 0.04f - position.Y, 0f);
                 }
@@ -112,16 +118,34 @@ namespace PerformativeMail.Client.Presentation
                     view.HurtTick = enemy.HurtTick;
                     view.Model.Flash();
                 }
-                // The blow lands as the windup ends.
-                if (view.State == EnemyState.Windup && enemy.State != EnemyState.Windup) view.Model.Strike();
-                view.State = enemy.State;
                 if (enemy.Hp != view.Hp)
                 {
                     view.Hp = enemy.Hp;
                     view.BarWanted = enemy.Hp < 255;
                     view.BarMaterial.SetShaderParameter("hp", enemy.Hp / 255f);
                 }
-                view.Model.Animate(dt, view.Speed, enemy.State == EnemyState.Windup, down: false);
+                if (enemy.State != EnemyState.Flee && world.EnemyWindups.TryGetValue(enemy.Id, out var windup))
+                {
+                    double span = System.Math.Max(1.0, (double)(windup.StrikeTick - windup.StartTick));
+                    double afterTicks = nowTick - windup.StrikeTick;
+                    float progress = afterTicks < 0.0 ? Mathf.Clamp((float)((nowTick - windup.StartTick) / span), 0f, 0.999f) : -1f;
+                    float sinceStrike = afterTicks >= 0.0 ? (float)(afterTicks * SimConstants.TickDt) : -1f;
+                    if (progress >= 0f || sinceStrike < CharacterModel.TelegraphRecoverSeconds)
+                        view.Model.AnimateTelegraph(dt, view.Speed, progress, sinceStrike, windup.Kind);
+                    else
+                        view.Model.Animate(dt, view.Speed, windup: false, down: false);
+                    float tx = enemy.LastTick > windup.StartTick ? enemy.X : windup.X;
+                    float tz = enemy.LastTick > windup.StartTick ? enemy.Z : windup.Z;
+                    UpdateTelegraph(view, tx, world.Map.HeightAt(tx, tz), tz, windup, progress, sinceStrike);
+                }
+                else
+                {
+                    // Fallback when joining mid-windup without an EnemyWindupEvent.
+                    if (view.State == EnemyState.Windup && enemy.State != EnemyState.Windup && enemy.State != EnemyState.Flee) view.Model.Strike();
+                    if (view.Telegraph != null) view.Telegraph.Visible = false;
+                    view.Model.Animate(dt, view.Speed, enemy.State == EnemyState.Windup, down: false);
+                }
+                view.State = enemy.State;
                 bool marked = world.Constructs.All.Count > 0 && RaidRules.Revealed(world.Constructs, x, z);
                 view.Mark.Visible = marked;
                 if (marked) marks++;
@@ -205,6 +229,62 @@ namespace PerformativeMail.Client.Presentation
                 view.Bar.Visible = show;
             }
             BarsHeldOff = held;
+        }
+
+        private static void UpdateTelegraph(View view, float worldX, float groundY, float worldZ, in EnemyWindup windup, float progress, float sinceStrike)
+        {
+            bool wantsRing = windup.Kind is EnemyWindupKind.Heavy or EnemyWindupKind.Fuse or EnemyWindupKind.Bomb;
+            bool flashImpact = windup.Kind == EnemyWindupKind.Heavy && sinceStrike >= 0f && sinceStrike < 0.08f;
+            if (!wantsRing || windup.Reach <= 0.05f || (progress < 0f && !flashImpact))
+            {
+                if (view.Telegraph != null) view.Telegraph.Visible = false;
+                return;
+            }
+            if (view.Telegraph == null)
+            {
+                view.Telegraph = new Node3D { Name = "Telegraph", TopLevel = true };
+                view.TelegraphRimMat = new StandardMaterial3D
+                {
+                    ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                    Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                    DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
+                };
+                view.TelegraphFillMat = new StandardMaterial3D
+                {
+                    ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                    Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                    DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
+                };
+                view.TelegraphRim = MeshKit.Instance(MeshKit.Torus(0.93f, 1.0f), view.TelegraphRimMat, Vector3.Zero);
+                view.TelegraphRim.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                view.TelegraphFill = MeshKit.Instance(MeshKit.Cylinder(1f, 1f, 0.015f, 24), view.TelegraphFillMat, Vector3.Zero);
+                view.TelegraphFill.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                view.Telegraph.AddChild(view.TelegraphRim);
+                view.Telegraph.AddChild(view.TelegraphFill);
+                view.Root.AddChild(view.Telegraph);
+            }
+            view.Telegraph.Visible = true;
+            view.Telegraph.Position = new Vector3(worldX, groundY + 0.05f, worldZ);
+            float r = windup.Reach;
+            view.TelegraphRim!.Scale = new Vector3(r, 1f, r);
+            float p = flashImpact ? 1f : progress;
+            float fillR = r * Mathf.Lerp(0.15f, 1f, p);
+            view.TelegraphFill!.Scale = new Vector3(fillR, 1f, fillR);
+
+            Color baseCol = windup.Kind switch
+            {
+                EnemyWindupKind.Fuse => new Color(1f, 0.24f, 0.12f),
+                EnemyWindupKind.Bomb => new Color(1f, 0.62f, 0.18f),
+                _ => new Color(1f, 0.36f, 0.16f),
+            };
+            float rimAlpha = flashImpact ? 0.95f * (1f - sinceStrike / 0.08f)
+                : windup.Kind == EnemyWindupKind.Bomb ? 0.52f
+                : Mathf.Lerp(0.55f, 0.95f, p);
+            float fillAlpha = flashImpact ? 0.45f * (1f - sinceStrike / 0.08f)
+                : windup.Kind == EnemyWindupKind.Bomb ? 0.12f
+                : Mathf.Lerp(0.14f, 0.36f, p);
+            view.TelegraphRimMat!.AlbedoColor = new Color(baseCol, rimAlpha);
+            view.TelegraphFillMat!.AlbedoColor = new Color(baseCol, fillAlpha);
         }
 
         private static StandardMaterial3D? _markMaterial;

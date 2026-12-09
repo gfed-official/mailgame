@@ -783,9 +783,10 @@ namespace PerformativeMail.Sim.Content
         /// <summary>Ranged: how near it lets a carrier come before it backs off (traitParams.keepDistance).</summary>
         public float KeepDistance { get; init; }
 
-        /// <summary>Suicide: the blast's reach, and what it does to a wall, gate or belt (traitParams); <see cref="Damage"/> to the rest.</summary>
+        /// <summary>Suicide: the blast's reach, what it does to a wall, gate or belt, and its readable fuse wind-up (traitParams); <see cref="Damage"/> to the rest.</summary>
         public float BlastRadius { get; init; }
         public float StructureDamage { get; init; }
+        public float FuseSeconds { get; init; }
 
         /// <summary>
         /// Siege: a carrier who hurts it from at most this far (traitParams.provokeRange) has it for

@@ -197,6 +197,42 @@ namespace PerformativeMail.Sim
         public override void Io(NetIo io) => io.F32(ref X).F32(ref Z).U8(ref Hits);
     }
 
+    public enum EnemyWindupKind : byte
+    {
+        /// <summary>Standard melee swing (Raider, Swarmling, Hog Rider).</summary>
+        Melee = 0,
+        /// <summary>Heavy slam (Horned Giant, Iron Tank): telegraphed with a ground reach ring.</summary>
+        Heavy = 1,
+        /// <summary>Ranged draw (Archer): bow releases on StrikeTick.</summary>
+        Ranged = 2,
+        /// <summary>Suicide fuse (Wall Breaker): detonates on StrikeTick with blast ring.</summary>
+        Fuse = 3,
+        /// <summary>Airborne bomb prep (Bomb Balloon): drops bomb on StrikeTick.</summary>
+        Bomb = 4,
+    }
+
+    /// <summary>
+    /// An enemy committed to an attack (design choice 222): sent reliably when the wind-up starts so
+    /// clients schedule the raise and strike pose directly against <see cref="StrikeTick"/> on their
+    /// server-tick clock instead of waiting for 10 Hz snapshots.
+    /// </summary>
+    public sealed class EnemyWindupEvent : SimEvent
+    {
+        public EntityId Enemy;
+        public EnemyWindupKind Kind;
+        /// <summary>Server tick when the blow lands, the arrow releases, the keg detonates, or the bomb drops.</summary>
+        public uint StrikeTick;
+        /// <summary>Total ticks of the wind-up (start tick = StrikeTick - WindupTicks).</summary>
+        public byte WindupTicks;
+        /// <summary>Committed attack origin / AoE centre on the ground.</summary>
+        public float X, Z;
+        /// <summary>Exact horizontal hit radius (metres) judged at strike/impact time.</summary>
+        public float Reach;
+
+        public override void Io(NetIo io) =>
+            io.Id(ref Enemy).E8(ref Kind).U32(ref StrikeTick).U8(ref WindupTicks).F32(ref X).F32(ref Z).F32(ref Reach);
+    }
+
     public enum EnemyShotKind : byte
     {
         Arrow = 0,

@@ -19,7 +19,7 @@
     "perkDrop": { "chance": 0.06, "rarityWeights": [65, 28, 7] } },
   { "id": "wall_breaker", "name": "Wall Breaker", "hp": 30, "damage": 20, "attackRate": 1.0, "attackRange": 0.6, "speed": 6.0,
     "aggroRange": 18, "radius": 0.35, "scale": 0.8, "cost": 12, "unlockShift": 3, "coins": [0, 0],
-    "traits": ["suicide"], "traitParams": { "blastRadius": 1.5, "structureDamage": 150 }, "targetPriority": ["wall", "gate", "belt", "player"],
+    "traits": ["suicide"], "traitParams": { "blastRadius": 1.5, "structureDamage": 150, "fuseSeconds": 0.4 }, "targetPriority": ["wall", "gate", "belt", "player"],
     "drops": [],
     "perkDrop": { "chance": 0.03, "rarityWeights": [75, 22, 3] } },
   { "id": "hog_rider", "name": "Hog Rider", "hp": 120, "damage": 20, "attackRate": 1.0, "attackRange": 1.2, "speed": 7.0,

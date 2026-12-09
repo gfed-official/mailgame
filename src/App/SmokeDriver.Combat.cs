@@ -26,7 +26,7 @@ namespace PerformativeMail.App
         private const float RaiderDistance = 2.2f, GiantDistance = 10f;
 
         private int _fightStep, _fightFrames, _fightArrows;
-        private bool _sawBreakerDrawn, _giantProvoked, _sawHogDrawn;
+        private bool _sawBreakerDrawn, _giantProvoked, _sawHogDrawn, _sawBombFalling;
         private float _hogLift;
         private Construct _hogWall = null!;
         /// <summary>The server tick by which the giant, hurt from afar, has shown it does not care (its siege, design choice 131).</summary>
@@ -490,6 +490,7 @@ namespace PerformativeMail.App
                     _fightArrows = _screen.Effects.BombsAtConstructs;
                     _hogLift = 0f;
                     _sawHogDrawn = false;
+                    _sawBombFalling = false;
                     NextFightStep();
                     break;
                 }
@@ -506,26 +507,27 @@ namespace PerformativeMail.App
                         break;
                     }
                     if (_screen.Enemies.ModelOf((ushort)_giant.Id.Value) == "Balloon") _sawHogDrawn = true;
+                    if (_screen.Effects.BombsFalling > 0) _sawBombFalling = true;
                     _hogLift = MathF.Max(_hogLift, _screen.Enemies.LiftOf((ushort)_giant.Id.Value) - world.Map.HeightAt(_giant.X, _giant.Z));
                     // The view on the balloon and the depot under it.
                     ViewRay.Aim(world.Local, _hogWall.CentreX, 3.2f, _hogWall.CentreZ, out client.Input.YawRadians, out client.Input.PitchRadians);
-                    if (_screen.Effects.BombsAtConstructs == _fightArrows)
+                    var seenDepot = world.Constructs.At(_hogWall.Tx, _hogWall.Tz);
+                    if (_screen.Effects.BombsAtConstructs == _fightArrows || _hogWall.Hp >= _hogWall.MaxHp || seenDepot == null || seenDepot.Hp >= _hogWall.MaxHp)
                     {
                         if (_fightFrames > CombatStepFrames - 10)
                             Fail($"the balloon never bombed the depot: it is at {_giant.X:0.0}, {_giant.Z:0.0} ({_giant.State}, goal {_giant.GoalTx},{_giant.GoalTz}), the depot at {_hogWall.CentreX:0.0}, {_hogWall.CentreZ:0.0}, {_screen.Effects.BombsDropped} bombs drawn");
                         break;
                     }
-                    // The first bomb the client hears of is drawn falling on the depot (the server may have dropped one more since).
+                    // The bomb fell over enemyBombFallSeconds before exploding on the depot.
                     var at = _screen.Effects.LastBomb;
                     float off = new Vector2(at.X - _hogWall.CentreX, at.Z - _hogWall.CentreZ).Length();
-                    var seenDepot = world.Constructs.At(_hogWall.Tx, _hogWall.Tz);
                     Check(_sawHogDrawn, "the balloon was never drawn as one");
                     Check(_hogLift >= _giant.Def.Altitude - 0.5f, $"the balloon was drawn no higher than {_hogLift:0.0} m");
                     Check(off < 2f, $"the balloon's bomb fell {off:0.0} m from the depot");
                     int bombs = (_hogWall.MaxHp - _hogWall.Hp) / (int)_giant.Damage;
-                    Check(bombs >= 1 && _hogWall.Hp == _hogWall.MaxHp - bombs * (int)_giant.Damage && seenDepot != null && seenDepot.Hp <= _hogWall.MaxHp - (int)_giant.Damage,
-                        $"the depot has {_hogWall.Hp} of {_hogWall.MaxHp} HP (the client's {seenDepot?.Hp}) after the bomb, not {_hogWall.MaxHp - (int)_giant.Damage} less a multiple of 30");
-                    Check(_screen.Effects.BombsFalling > 0, "the bomb is not drawn falling");
+                    Check(bombs >= 1 && _hogWall.Hp == _hogWall.MaxHp - bombs * (int)_giant.Damage && seenDepot.Hp <= _hogWall.MaxHp - (int)_giant.Damage,
+                        $"the depot has {_hogWall.Hp} of {_hogWall.MaxHp} HP (the client's {seenDepot.Hp}) after the bomb, not {_hogWall.MaxHp - (int)_giant.Damage} less a multiple of 30");
+                    Check(_sawBombFalling, "the bomb is not drawn falling");
                     Check(player.Hp == player.MaxHp, $"the bomb on the depot 8 m off took {player.MaxHp - player.Hp:0} of the host's health");
                     Shot("balloon");
                     GD.Print($"[smoke] combat: a balloon flew to a depot, drawn {_hogLift:0.0} m up, and bombed it for {(int)_giant.Damage}, the bomb drawn falling {off:0.0} m from it");

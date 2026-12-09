@@ -28,7 +28,8 @@ namespace PerformativeMail.Sim
             public readonly uint HammerCooldownTicks;
             public readonly float CannonDamage, CannonBlastRadius, CannonFuseRadius, CannonRange, CannonStep;
             public readonly uint CannonCooldownTicks;
-            public readonly uint WindupTicks, FleeTicks, LootDespawnTicks, BagDespawnTicks;
+            public readonly uint WindupTicks, FleeTicks, LootDespawnTicks, BagDespawnTicks, BombFallTicks;
+            public readonly float ArrowSpeed, ArrowStep;
             public readonly uint PerkDropDespawnTicks;
             public readonly int PerkRareWeightPerShift, MegaPerkChanceBonusPermille;
             public readonly int[] MegaPerkRarityBonus;
@@ -56,6 +57,9 @@ namespace PerformativeMail.Sim
                 CannonStep = b.GetFloat("cannonSpeed") * SimConstants.TickDt;
                 CannonCooldownTicks = SimConstants.SecondsToTicks(b.GetDouble("cannonCooldownSeconds"));
                 WindupTicks = SimConstants.SecondsToTicks(b.GetDouble("enemyWindupSeconds"));
+                ArrowSpeed = b.GetFloat("enemyArrowSpeed");
+                ArrowStep = ArrowSpeed * SimConstants.TickDt;
+                BombFallTicks = Math.Max(1u, SimConstants.SecondsToTicks(b.GetDouble("enemyBombFallSeconds")));
                 FleeTicks = SimConstants.SecondsToTicks(b.GetDouble("enemyFleeSeconds"));
                 FleeSpeedMult = b.GetFloat("enemyFleeSpeedMult");
                 LootDespawnTicks = SimConstants.SecondsToTicks(b.GetDouble("lootDespawnSeconds"));
@@ -88,8 +92,12 @@ namespace PerformativeMail.Sim
 
         /// <summary>Enemies look for a new target and a new path this often, each on its own tick.</summary>
         private const uint RepathTicks = 15;
-        /// <summary>A blow still lands on a target that backed off less than this during the windup.</summary>
-        private const float WindupSlack = 0.6f;
+        /// <summary>Melee enemies close this far inside their hit reach before committing, so crowd nudges never whiff stationary targets while player hit reach stays exact (0 slack).</summary>
+        private const float MeleeTriggerMargin = 0.15f;
+        /// <summary>Small crowd-nudge tolerance for immovable constructs and the Post Office only (down from 0.6 m).</summary>
+        private const float ConstructWindupSlack = 0.2f;
+        /// <summary>Horizontal radius of an Archer arrow in flight, shared with client hit-spark matching.</summary>
+        public const float EnemyArrowHitRadius = 0.15f;
         /// <summary>A raider this near to something built that is in its way strikes it.</summary>
         private const float StrikeReach = 0.3f;
         /// <summary>Knockback travels at this speed.</summary>
@@ -108,6 +116,8 @@ namespace PerformativeMail.Sim
         private readonly List<Enemy> _enemies = new List<Enemy>();
         private readonly List<LootBundle> _loot = new List<LootBundle>();
         private readonly List<Shot> _shots = new List<Shot>();
+        private readonly List<EnemyArrow> _enemyArrows = new List<EnemyArrow>();
+        private readonly List<EnemyBomb> _enemyBombs = new List<EnemyBomb>();
         private readonly TilePathfinder.Scratch _navScratch = new TilePathfinder.Scratch();
         private readonly List<KeyValuePair<EnemyDef, int>> _affordable = new List<KeyValuePair<EnemyDef, int>>();
         private readonly List<Enemy> _pulseSpawned = new List<Enemy>();
@@ -142,6 +152,8 @@ namespace PerformativeMail.Sim
         public IReadOnlyList<Enemy> Enemies => _enemies;
         public IReadOnlyList<LootBundle> Loot => _loot;
         public IReadOnlyList<Shot> Shots => _shots;
+        public IReadOnlyList<EnemyArrow> EnemyArrows => _enemyArrows;
+        public IReadOnlyList<EnemyBomb> EnemyBombs => _enemyBombs;
         public RaidState Raid { get; private set; }
         /// <summary>The tick of the raid's first spawn this shift, 0 if the shift has no raid.</summary>
         public uint RaidStartTick => _raidStartTick;
@@ -168,6 +180,7 @@ namespace PerformativeMail.Sim
             StepHealth();
             StepRaid();
             StepShots();
+            StepEnemyProjectiles();
             StepEnemies();
             StepTurrets();
             StepLoot();
@@ -549,14 +562,21 @@ namespace PerformativeMail.Sim
                     }
                     case EnemyState.Windup:
                     {
-                        if (Tick < e.StateEndTick) break;
+                        if (Tick < e.StateEndTick)
+                        {
+                            // An Archer tracks its target while drawing; the shot locks its line at release.
+                            if (e.Def.Ranged && e.StrikeTx < 0 && GetPlayer(e.Target) is { Dead: false } aiming)
+                                Face(e, aiming.Move.X, aiming.Move.Z);
+                            break;
+                        }
                         e.State = EnemyState.Chase;
+                        if (e.Def.Suicide) { GoOff(e); break; }
                         if (e.Def.Ranged) { Loose(e); break; }
                         if (e.Def.Airborne) { DropBomb(e); break; }
                         if (e.StrikeTx == PostOfficeStrike)
                         {
                             e.StrikeTx = -1;
-                            if (PostOfficeDistance(e.X, e.Z, out _, out _) <= e.Radius + MathF.Max(StrikeReach, e.Def.AttackRange) + WindupSlack) DamagePostOffice(e.Damage, e);
+                            if (PostOfficeDistance(e.X, e.Z, out _, out _) <= e.Radius + MathF.Max(StrikeReach, e.Def.AttackRange) + ConstructWindupSlack) DamagePostOffice(e.Damage, e);
                             break;
                         }
                         if (e.StrikeTx >= 0)
@@ -565,7 +585,7 @@ namespace PerformativeMail.Sim
                             e.StrikeTx = -1;
                             // A raider at a construct of its targetPriority strikes from its attackRange.
                             float strikeReach = MathF.Max(StrikeReach, e.Def.AttackRange);
-                            if (built != null && Constructs.Distance(built, e.X, e.Z, out _, out _) <= built.Def.Radius + e.Radius + strikeReach + WindupSlack)
+                            if (built != null && Constructs.Distance(built, e.X, e.Z, out _, out _) <= built.Def.Radius + e.Radius + strikeReach + ConstructWindupSlack)
                             {
                                 if (e.Def.StealsItems) Steal(e, built);
                                 DamageConstruct(built, e.Damage);
@@ -575,8 +595,20 @@ namespace PerformativeMail.Sim
                         var target = GetPlayer(e.Target);
                         if (target == null || target.Dead) break;
                         float dx = target.Move.X - e.X, dz = target.Move.Z - e.Z;
-                        float reach = e.Def.AttackRange + e.Radius + WindupSlack;
-                        if (dx * dx + dz * dz > reach * reach) break;
+                        float distSq = dx * dx + dz * dz;
+                        float reach = e.Def.AttackRange + e.Radius;
+                        if (distSq > reach * reach) break;
+                        // Standard melee swings land in front of the facing committed at wind-up start;
+                        // Siege (Giant) slams a full circle matching its ground ring telegraph.
+                        if (!e.Def.Siege)
+                        {
+                            float close = e.Radius + _move.Radius;
+                            if (distSq > close * close)
+                            {
+                                float fx = -MathF.Sin(e.Yaw), fz = -MathF.Cos(e.Yaw);
+                                if (dx * fx + dz * fz < 0f) break;
+                            }
+                        }
                         // A wall between them takes the blow that was meant for the carrier behind it (one who jumps walls reaches over).
                         var cover = e.Def.JumpsWalls ? null : Constructs.Between(e.X, e.Z, target.Move.X, target.Move.Z);
                         if (cover != null) DamageConstruct(cover, e.Damage);
@@ -726,12 +758,12 @@ namespace PerformativeMail.Sim
             float dx = target.Move.X - e.X, dz = target.Move.Z - e.Z;
             float dist = MathF.Sqrt(dx * dx + dz * dz);
             float reach = e.Def.AttackRange + e.Radius;
-            if (dist <= reach && Tick >= e.NextAttackTick)
+            float triggerReach = MathF.Max(e.Radius + 0.3f, reach - MeleeTriggerMargin);
+            if (dist <= triggerReach && Tick >= e.NextAttackTick)
             {
-                e.State = EnemyState.Windup;
-                e.StateEndTick = Tick + _combat.WindupTicks;
                 e.NextAttackTick = Tick + SimConstants.SecondsToTicks(e.Def.AttackRate);
                 if (dist > 1e-3f) e.Yaw = MathF.Atan2(-dx, -dz);
+                StartWindup(e, _combat.WindupTicks, EnemyWindupKind.Melee, reach);
                 return;
             }
             // Close enough to strike, or waiting for room at the carrier: hold the ground rather than walk in.
@@ -789,11 +821,38 @@ namespace PerformativeMail.Sim
         private void StartConstructWindup(Enemy e, Construct built)
         {
             if (Tick < e.NextAttackTick) return;
-            e.State = EnemyState.Windup;
-            e.StateEndTick = Tick + _combat.WindupTicks;
             e.NextAttackTick = Tick + SimConstants.SecondsToTicks(e.Def.AttackRate);
-            e.StrikeTx = built.Tx;
-            e.StrikeTz = built.Tz;
+            var kind = e.Def.Siege || e.Def.PushesConstructs ? EnemyWindupKind.Heavy : EnemyWindupKind.Melee;
+            StartWindup(e, _combat.WindupTicks, kind, MathF.Max(StrikeReach, e.Def.AttackRange) + e.Radius, built.Tx, built.Tz);
+        }
+
+        /// <summary>
+        /// Commits an enemy to its wind-up and broadcasts a reliable <see cref="EnemyWindupEvent"/> so
+        /// clients align the raise and impact frame directly to <see cref="Enemy.StateEndTick"/>.
+        /// </summary>
+        private void StartWindup(Enemy e, uint durationTicks, EnemyWindupKind kind, float reach, int strikeTx = -1, int strikeTz = 0)
+        {
+            uint ticks = Math.Max(1u, durationTicks);
+            e.State = EnemyState.Windup;
+            e.StateEndTick = Tick + ticks;
+            e.StrikeTx = strikeTx;
+            e.StrikeTz = strikeTz;
+            Events.Add(new EnemyWindupEvent
+            {
+                Enemy = e.Id,
+                Kind = kind,
+                StrikeTick = e.StateEndTick,
+                WindupTicks = (byte)Math.Min(255u, ticks),
+                X = e.X,
+                Z = e.Z,
+                Reach = reach,
+            });
+        }
+
+        private void StepEnemyProjectiles()
+        {
+            StepEnemyArrows();
+            StepEnemyBombs();
         }
 
         /// <summary>
@@ -1240,6 +1299,8 @@ namespace PerformativeMail.Sim
             _raidAtStart = false;
             _raidPerkGuaranteesLeft = 0;
             _shots.Clear();
+            _enemyArrows.Clear();
+            _enemyBombs.Clear();
             if (_enemies.Count == 0 && Raid == RaidState.None) return;
             _fleeEndTick = Tick + _combat.FleeTicks;
             foreach (var e in _enemies)
@@ -1264,6 +1325,8 @@ namespace PerformativeMail.Sim
             foreach (var e in _enemies) LoseCarried(e);
             _enemies.Clear();
             _shots.Clear();
+            _enemyArrows.Clear();
+            _enemyBombs.Clear();
             foreach (var bundle in _loot) Events.Add(new LootGoneEvent { LootId = bundle.Id });
             _loot.Clear();
             ClearPerkDrops();

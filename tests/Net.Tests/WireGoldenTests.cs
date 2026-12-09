@@ -182,6 +182,7 @@ namespace PerformativeMail.Net.Tests
             "DriverEvent=25:14546f6f",
             "EnemyDiedEvent=19:946b8465",
             "EnemyShotEvent=19:9f60d3eb",
+            "EnemyWindupEvent=23:8840128a",
             "ForecastEvent=12:d2cce2e2",
             "InserterSwungEvent=7:91b2e3d9",
             "KitGivenEvent=7:db7531a0",

@@ -53,6 +53,13 @@ namespace PerformativeMail.Net.Tests
                     Server.Tick();
                 }
             }
+
+            /// <summary>Delivers packets the server already sent on the last ticks behind <see cref="LoopbackHub.DelayPolls"/>.</summary>
+            public void DrainClients()
+            {
+                for (int i = 0; i <= Hub.DelayPolls; i++)
+                    foreach (var c in Clients) c.Tick();
+            }
         }
 
         /// <summary>
@@ -66,6 +73,7 @@ namespace PerformativeMail.Net.Tests
         {
             var s = new Session(seed: 5, bots: 8, delayPolls: 1, loss: 0.02);
             s.Run(30 * 600);
+            s.DrainClients();
 
             Assert.Equal(8, s.Server.World.Players.Count);
             int versions = 0, stacks = 0;

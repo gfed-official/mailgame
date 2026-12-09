@@ -1253,7 +1253,11 @@ namespace PerformativeMail.Client
             if (world.Enemies.Count == m.Enemies.Count) return;
             _enemyScratch.Clear();
             foreach (var e in world.Enemies.Values) if (e.LastTick != m.Tick) _enemyScratch.Add(e.Id);
-            foreach (ushort id in _enemyScratch) world.Enemies.Remove(id);
+            foreach (ushort id in _enemyScratch)
+            {
+                world.Enemies.Remove(id);
+                world.EnemyWindups.Remove(id);
+            }
         }
 
         /// <summary>
@@ -1687,10 +1691,28 @@ namespace PerformativeMail.Client
                         attacker.AttackWeapon = e.Weapon;
                     }
                     break;
+                case EnemyWindupEvent e:
+                {
+                    ushort id = (ushort)e.Enemy.Counter;
+                    world.EnemyWindups[id] = new EnemyWindup
+                    {
+                        Kind = e.Kind,
+                        StartTick = e.StrikeTick > e.WindupTicks ? e.StrikeTick - e.WindupTicks : 0,
+                        StrikeTick = e.StrikeTick,
+                        X = e.X,
+                        Z = e.Z,
+                        Reach = e.Reach,
+                    };
+                    break;
+                }
                 case EnemyDiedEvent e:
-                    world.Enemies.Remove((ushort)e.Enemy.Counter);
+                {
+                    ushort id = (ushort)e.Enemy.Counter;
+                    world.Enemies.Remove(id);
+                    world.EnemyWindups.Remove(id);
                     if (e.Killer == world.LocalId) world.LocalKills++;
                     break;
+                }
                 case LootDroppedEvent e:
                     AddLoot(world, e);
                     break;
@@ -1722,6 +1744,7 @@ namespace PerformativeMail.Client
                     world.Global = g;
                     world.RaidTick = e.Tick;
                     if (e.Raid == RaidState.None) world.Enemies.Clear();
+                    if (e.Raid == RaidState.None || e.Raid == RaidState.Fleeing) world.EnemyWindups.Clear();
                     break;
                 }
                 case PlayerDiedEvent e:

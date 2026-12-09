@@ -18,22 +18,29 @@ namespace PerformativeMail.Sim
     {
         private readonly List<Construct> _blastScratch = new List<Construct>();
 
-        /// <summary>One tick of a suicide raider that is not fleeing. It may be gone after it.</summary>
+        /// <summary>One tick of a suicide raider that is not winding up or fleeing: walks up and lights its fuse.</summary>
         private void StepSuicide(Enemy e, float dt)
         {
             if (!ChooseTarget(e, dt, out var target, out var built)) return;
             TargetPoint(e, target, built!, out float gx, out float gz, out float dist);
             Face(e, gx, gz);
             float reach = target != null ? e.Def.AttackRange + e.Radius : e.Radius + StrikeReach;
-            if (dist <= reach) { GoOff(e); return; }
-            // Whatever the carriers built that stands in its way, it goes off against.
+            if (dist <= reach) { StartFuse(e); return; }
+            // Whatever the carriers built that stands in its way, it lights its fuse against.
             if (Constructs.All.Count > 0)
             {
                 WalkPoint(e, gx, gz, out float wx, out float wz);
                 float dx = wx - e.X, dz = wz - e.Z, len = MathF.Sqrt(dx * dx + dz * dz);
-                if (len > 1e-3f && Constructs.Ahead(e.X, e.Z, dx / len, dz / len, e.Radius + StrikeReach) != null) { GoOff(e); return; }
+                if (len > 1e-3f && Constructs.Ahead(e.X, e.Z, dx / len, dz / len, e.Radius + StrikeReach) != null) { StartFuse(e); return; }
             }
             Walk(e, gx, gz, e.Speed * dt);
+        }
+
+        /// <summary>Plants its feet and burns its readable fuse (traitParams.fuseSeconds) before detonating.</summary>
+        private void StartFuse(Enemy e)
+        {
+            uint fuseTicks = Math.Max(1u, Core.SimConstants.SecondsToTicks(e.Def.FuseSeconds));
+            StartWindup(e, fuseTicks, EnemyWindupKind.Fuse, e.Def.BlastRadius + _move.Radius);
         }
 
         /// <summary>Doc 05 §2 "explodes (r = 1.5 m)": the blast, and the raider is gone (nobody's kill, no loot).</summary>

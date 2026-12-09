@@ -111,6 +111,8 @@
   "cannonRange": 30,
   "cannonSpeed": 40,
   "enemyWindupSeconds": 0.4,
+  "enemyArrowSpeed": 24,
+  "enemyBombFallSeconds": 0.5,
   "enemyFleeSeconds": 5,
   "enemyFleeSpeedMult": 1.5,
   "lootDespawnSeconds": 120,

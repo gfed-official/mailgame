@@ -166,4 +166,23 @@ namespace PerformativeMail.Sim.Combat
         public float X, Z, DirX, DirZ;
         public float Travelled;
     }
+
+    /// <summary>An arrow in flight from an Archer (design choice 223): travels straight at enemyArrowSpeed and can be sidestepped.</summary>
+    public sealed class EnemyArrow
+    {
+        public float X, Z, DirX, DirZ;
+        public float Damage, Travelled, MaxRange;
+        public byte EnemyKind;
+        /// <summary>Tile of targeted construct if aimed at one; -1 when aimed at a carrier.</summary>
+        public int TargetTx = -1, TargetTz;
+    }
+
+    /// <summary>A bomb falling from a Bomb Balloon (design choice 223): detonates on ExplodeTick after enemyBombFallSeconds.</summary>
+    public sealed class EnemyBomb
+    {
+        public float X, Z;
+        public float Damage, Radius;
+        public byte EnemyKind;
+        public uint ExplodeTick;
+    }
 }
