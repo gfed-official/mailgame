@@ -2291,7 +2291,7 @@ namespace PerformativeMail.Client
                     return $"Lay {ok.ToString(CultureInfo.InvariantCulture)}{of} {name}   ·   {cost}{OutfeedNote(world, recipe.Building, g.Tx, g.Tz, g.Rotation)}   [let go]";
                 }
                 case BuildAim.Place:
-                    if (g.Target != null && BuildRules.CanReplaceBelt(recipe.Building, g.Target))
+                    if (g.Target != null && g.Target.Tx == g.Tx && g.Target.Tz == g.Tz && BuildRules.CanReplaceBelt(recipe.Building, g.Target))
                     {
                         if (g.State != OpResult.Ok)
                         {
@@ -2311,10 +2311,10 @@ namespace PerformativeMail.Client
                     if (g.State == OpResult.Ok)
                     {
                         tone = PromptTone.Match;
-                        return $"Build {recipe.Building.Name}   ·   {Inputs(recipe.Inputs, 1.0)}{AlarmNote(world, recipe.Building, g.Tx, g.Tz)}{OutfeedNote(world, recipe.Building, g.Tx, g.Tz, g.Rotation)}{RampNote(recipe.Building, g.Rotation)}   [LMB]";
+                        return $"Build {recipe.Building.Name}   ·   {Inputs(recipe.Inputs, 1.0)}{AlarmNote(world, recipe.Building, g.Tx, g.Tz)}{OutfeedNote(world, recipe.Building, g.Tx, g.Tz, g.Rotation)}{RampNote(world, recipe.Building, g.Tx, g.Tz, g.Rotation)}   [LMB]";
                     }
                     tone = PromptTone.Mismatch;
-                    return $"{recipe.Building.Name}   ·   {PlaceReason(world, recipe, g.State)}{RampNote(recipe.Building, g.Rotation)}";
+                    return $"{recipe.Building.Name}   ·   {PlaceReason(world, recipe, g.State)}{RampNote(world, recipe.Building, g.Tx, g.Tz, g.Rotation)}";
                 case BuildAim.Construct when world.IsRuin(g.Target!):
                 {
                     string name = g.Target!.Def.Name;
@@ -2354,11 +2354,22 @@ namespace PerformativeMail.Client
             return (rotation & 3) == Sim.Automation.BeltNetwork.OutfeedRotation ? "   ·   fed by the Intake" : "   ·   [R] to face away from the Intake: fed by it";
         }
 
-        /// <summary>A Belt Ramp's ghost (doc 04 §2.1): which way it runs, up a level or down one; R turns it round and then over.</summary>
+        /// <summary>A Belt Ramp's ghost (doc 04 §2.1, design choice 230): the level it goes up or down to.</summary>
+        public static string RampNote(ClientWorld world, BuildingDef def, int tx, int tz, int rotation)
+        {
+            if (!def.Ramp) return "";
+            int inLevel = world.Belts.PreviewInLevel(tx, tz, def, rotation);
+            int to = rotation < 4 ? inLevel + 1 : Math.Max(0, inLevel - 1);
+            return rotation < 4
+                ? $"   ·   up to level {to.ToString(CultureInfo.InvariantCulture)}"
+                : $"   ·   down to level {to.ToString(CultureInfo.InvariantCulture)}";
+        }
+
+        /// <summary>Standalone Belt Ramp note (default level 0→1 up or 1→0 down).</summary>
         public static string RampNote(BuildingDef def, int rotation)
         {
             if (!def.Ramp) return "";
-            return rotation < 4 ? "   ·   up a level the way it faces" : "   ·   down a level the way it faces";
+            return rotation < 4 ? "   ·   up to level 1" : "   ·   down to level 0";
         }
 
         public static string AlarmNote(ClientWorld world, BuildingDef def, int tx, int tz)

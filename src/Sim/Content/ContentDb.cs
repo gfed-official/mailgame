@@ -1464,8 +1464,8 @@ namespace PerformativeMail.Sim.Content
                         if (def.FilterSlots < 1 || def.FilterSlots > 3 || (def.FilterSlots != 1 && !sorter)) ctx.Error($"'{id}': params.filterSlotsPerOutput is 1 (a sorter's up to 3)");
                         if (def.FilterSlotsOpen < 1 || def.FilterSlotsOpen > def.FilterSlots) ctx.Error($"'{id}': params.filterSlotsOpen is from 1 to filterSlotsPerOutput");
                         if (def.Ramp && (behaviour != BuildingBehaviour.Belt || def.Length != 2 || def.Rotations != 8 || def.Level != 0)) ctx.Error($"'{id}': a ramp is a belt of footprint [1, 2], 8 rotations and level 0");
-                        if (def.Level != 0 && (behaviour != BuildingBehaviour.Belt || def.Level != 1)) ctx.Error($"'{id}': only a belt is raised, by one level");
-                        if (def.OnStreet && def.Level != 1 && def.PipeRole != PipeRole.Underground) ctx.Error($"'{id}': only an elevated belt and an underground pipe are built on a street");
+                        if (def.Level != 0 && (behaviour != BuildingBehaviour.Belt || def.Level < 1 || def.Level > Automation.BeltNetwork.MaxLevel)) ctx.Error($"'{id}': only a belt is raised, to level 1..{Automation.BeltNetwork.MaxLevel}");
+                        if (def.OnStreet && def.Level < 1 && def.PipeRole != PipeRole.Underground) ctx.Error($"'{id}': only an elevated belt and an underground pipe are built on a street");
                         if (def.StreetAlong && (behaviour != BuildingBehaviour.Belt || def.Level != 0 || def.Ramp || def.Width != 1 || def.Length != 1 || def.OnStreet))
                             ctx.Error($"'{id}': placement.streetAlong is only for a 1x1 ground belt (not a ramp, elevated belt or other building)");
                         if (behaviour == BuildingBehaviour.Pipe && (def.PipeRole == PipeRole.None || def.Rotations != 4))

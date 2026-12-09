@@ -411,7 +411,7 @@ namespace PerformativeMail.Client
                     prompt.Built = built;
                     return prompt;
                 }
-                float t = ray.Hit(AimBox.Built(world.Map, built));
+                float t = ray.Hit(AimBox.Built(world.Map, built, world.Constructs));
                 if (t < 0f || t > best) continue;
                 best = t;
                 prompt.Kind = InteractKind.OpenChest;
@@ -486,7 +486,7 @@ namespace PerformativeMail.Client
                 if (!built.Def.Carries && !sorter) continue;
                 float reach = range + (sorter ? built.Def.Radius : 0f);
                 if (DistSq(px, pz, sorter ? built.CentreX : built.X, sorter ? built.CentreZ : built.Z) > reach * reach) continue;
-                float t = ray.Hit(AimBox.Built(world.Map, built));
+                float t = ray.Hit(AimBox.Built(world.Map, built, world.Constructs));
                 if (t < 0f || t > best) continue;
                 best = t;
                 prompt.Kind = sorter || (building && built.Def.FilterOutputs > 0) ? InteractKind.Configure : InteractKind.PushBelt;
@@ -503,7 +503,7 @@ namespace PerformativeMail.Client
                 {
                     float reach = range + (ruin.Def.Width > 1 ? ruin.Def.Radius : 0f);
                     if (DistSq(px, pz, ruin.CentreX, ruin.CentreZ) > reach * reach) continue;
-                    float t = ray.Hit(AimBox.Built(world.Map, ruin));
+                    float t = ray.Hit(AimBox.Built(world.Map, ruin, world.Constructs));
                     if (t < 0f || t > best) continue;
                     best = t;
                     prompt.Kind = world.Global.Phase == RunPhase.Prep ? InteractKind.RebuildRuin : InteractKind.ClearRuin;
@@ -521,7 +521,7 @@ namespace PerformativeMail.Client
                 {
                     if (!built.Def.IsTurret || world.TurretOperators.ContainsKey(built.Tz * world.Map.Cols + built.Tx)) continue;
                     if (DistSq(px, pz, built.CentreX, built.CentreZ) > rangeSq) continue;
-                    float t = ray.Hit(AimBox.Built(world.Map, built));
+                    float t = ray.Hit(AimBox.Built(world.Map, built, world.Constructs));
                     if (t < 0f || t > best) continue;
                     best = t;
                     prompt.Kind = InteractKind.OperateTurret;

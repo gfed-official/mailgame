@@ -356,47 +356,83 @@ namespace PerformativeMail.Client
             Rotation = rotation;
         }
 
-        /// <summary>The tile of the ground the view ray comes down on, whatever stands on it.</summary>
+        /// <summary>Height of the placement aim plane: lifts to the builder's feet when standing on a raised belt with a belt-family recipe.</summary>
+        private static float AimPlaneY(ClientWorld world, RecipeDef? recipe)
+        {
+            float ground = world.Map.HeightAt(world.Local.X, world.Local.Z);
+            if (recipe == null || !recipe.Building.Carries) return ground;
+            return world.Local.Y - ground >= 1.0f ? world.Local.Y : ground;
+        }
+
+        /// <summary>The tile of the aim plane the view ray comes down on, whatever stands on it.</summary>
         private void AimGround(ClientWorld world, ref BuildGhost ghost)
         {
             var ray = ViewRay.FromPlayer(world.Local, _client.Input.YawRadians, _client.Input.PitchRadians);
-            float ground = ray.DirY < -1e-3f ? (world.Local.Y + SimConstants.EyeHeight) / -ray.DirY : float.MaxValue;
+            float planeY = AimPlaneY(world, ghost.Recipe);
+            float plane = ray.DirY < -1e-3f ? (ray.Y - planeY) / -ray.DirY : float.MaxValue;
             ghost.Target = null;
             ghost.Aim = BuildAim.None;
-            if (ground > MaxAim * 1.5f) return;
+            if (plane > MaxAim * 1.5f) return;
             ghost.Aim = BuildAim.Place;
-            ghost.Tx = (int)MathF.Floor((ray.X + ray.DirX * ground) / SimConstants.TileSize);
-            ghost.Tz = (int)MathF.Floor((ray.Z + ray.DirZ * ground) / SimConstants.TileSize);
+            ghost.Tx = (int)MathF.Floor((ray.X + ray.DirX * plane) / SimConstants.TileSize);
+            ghost.Tz = (int)MathF.Floor((ray.Z + ray.DirZ * plane) / SimConstants.TileSize);
             if (!world.Map.InBounds(ghost.Tx, ghost.Tz)) ghost.Aim = BuildAim.None;
         }
 
-        /// <summary>The construct the view ray meets first, else the tile of the ground it comes down on.</summary>
+        /// <summary>The construct the view ray meets first, else the tile of the aim plane it comes down on.</summary>
         private void Aim(ClientWorld world, ref BuildGhost ghost)
         {
             var ray = ViewRay.FromPlayer(world.Local, _client.Input.YawRadians, _client.Input.PitchRadians);
-            float ground = ray.DirY < -1e-3f ? (world.Local.Y + SimConstants.EyeHeight) / -ray.DirY : float.MaxValue;
-            float best = MathF.Min(ground, MaxAim);
+            bool beltRecipe = ghost.Recipe?.Building.Carries == true;
+            float planeY = AimPlaneY(world, ghost.Recipe);
+            float plane = ray.DirY < -1e-3f ? (ray.Y - planeY) / -ray.DirY : float.MaxValue;
+            float bestNonBelt = MathF.Min(plane, MaxAim);
+            float bestAny = bestNonBelt;
+            Construct? nonBeltTarget = null;
+            Construct? anyTarget = null;
+
             foreach (var built in world.Constructs.All)
             {
-                float t = ray.Hit(AimBox.Built(world.Map, built));
-                if (t < 0f || t > best) continue;
-                best = t;
-                ghost.Aim = BuildAim.Construct;
-                ghost.Target = built;
+                float t = ray.Hit(AimBox.Built(world.Map, built, world.Constructs));
+                if (t < 0f) continue;
+                if (t <= bestAny) { bestAny = t; anyTarget = built; }
+                if (!built.Def.Carries && t <= bestNonBelt) { bestNonBelt = t; nonBeltTarget = built; }
             }
             // A ruin is taken down as anything built: it is cleared away (doc 05 §5).
             foreach (var ruin in world.Constructs.Ruins)
             {
-                float t = ray.Hit(AimBox.Built(world.Map, ruin));
-                if (t < 0f || t > best) continue;
-                best = t;
-                ghost.Aim = BuildAim.Construct;
-                ghost.Target = ruin;
+                float t = ray.Hit(AimBox.Built(world.Map, ruin, world.Constructs));
+                if (t < 0f) continue;
+                if (t <= bestAny) { bestAny = t; anyTarget = ruin; }
+                if (t <= bestNonBelt) { bestNonBelt = t; nonBeltTarget = ruin; }
             }
-            if (ghost.Aim == BuildAim.Construct || ground > MaxAim) return;
+
+            // With a belt-family recipe selected, let the ghost pass through belt-family constructs to reach an
+            // empty tile past a ramp's high end or along a raised belt line; looking at an occupied belt tile or
+            // up at a raised belt deck still targets that construct for RMB removal and Q pipette (design choice 230).
+            if (beltRecipe && nonBeltTarget == null && plane <= MaxAim)
+            {
+                int tx = (int)MathF.Floor((ray.X + ray.DirX * plane) / SimConstants.TileSize);
+                int tz = (int)MathF.Floor((ray.Z + ray.DirZ * plane) / SimConstants.TileSize);
+                if (world.Map.InBounds(tx, tz) && !world.Constructs.Taken(tx, tz))
+                {
+                    ghost.Aim = BuildAim.Place;
+                    ghost.Tx = tx;
+                    ghost.Tz = tz;
+                    return;
+                }
+            }
+
+            if (anyTarget != null)
+            {
+                ghost.Aim = BuildAim.Construct;
+                ghost.Target = anyTarget;
+                return;
+            }
+            if (plane > MaxAim) return;
             ghost.Aim = BuildAim.Place;
-            ghost.Tx = (int)MathF.Floor((ray.X + ray.DirX * ground) / SimConstants.TileSize);
-            ghost.Tz = (int)MathF.Floor((ray.Z + ray.DirZ * ground) / SimConstants.TileSize);
+            ghost.Tx = (int)MathF.Floor((ray.X + ray.DirX * plane) / SimConstants.TileSize);
+            ghost.Tz = (int)MathF.Floor((ray.Z + ray.DirZ * plane) / SimConstants.TileSize);
             if (!world.Map.InBounds(ghost.Tx, ghost.Tz)) ghost.Aim = BuildAim.None;
         }
     }

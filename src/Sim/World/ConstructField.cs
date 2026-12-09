@@ -118,10 +118,83 @@ namespace PerformativeMail.Sim.World
         /// <summary>In the order they were built.</summary>
         public IReadOnlyList<Construct> All => _all;
 
-        /// <summary>Bumped when something is built or taken down (not when it is hit): what <see cref="OfClass"/> is kept against.</summary>
+        /// <summary>Bumped when something is built or taken down (not when it is hit): what <see cref="OfClass"/> and belt levels are kept against.</summary>
         private int _layout;
         private readonly List<Construct>?[] _ofClass = new List<Construct>?[16];
         private readonly int[] _ofClassLayout = new int[16];
+        private byte[]? _beltInHalf;
+        private byte[]? _beltOutHalf;
+        private int _beltLayout;
+        private int _beltLevelLayout = -1;
+
+        /// <summary>A construct that belt levels depend on (a belt, or what feeds one at ground level); the rest leave them as they are.</summary>
+        private static bool FeedsBeltLevels(Construct c) =>
+            BeltNetwork.IsBelt(c) || c.Def.Behaviour == BuildingBehaviour.Sorter || c.Def.Behaviour == BuildingBehaviour.Inserter || c.Def.PipeRole == PipeRole.Outlet;
+
+        private void EnsureBeltLevels()
+        {
+            if (_beltLevelLayout == _beltLayout && _beltInHalf != null) return;
+            int n = _map.Cols * _map.Rows;
+            _beltInHalf ??= new byte[n];
+            _beltOutHalf ??= new byte[n];
+            BeltLevels.Solve(_map, this, _beltInHalf, _beltOutHalf);
+            _beltLevelLayout = _beltLayout;
+        }
+
+        /// <summary>Height mail enters the belt tile at (tx, tz), in half-levels (0 ground, 2 level 1, 4 level 2, ...); 0 if no belt stands there.</summary>
+        public int BeltInLevel(int tx, int tz)
+        {
+            if (!_map.InBounds(tx, tz)) return 0;
+            EnsureBeltLevels();
+            return _beltInHalf![tz * _map.Cols + tx];
+        }
+
+        /// <summary>Height mail leaves the belt tile at (tx, tz), in half-levels; 0 if no belt stands there.</summary>
+        public int BeltOutLevel(int tx, int tz)
+        {
+            if (!_map.InBounds(tx, tz)) return 0;
+            EnsureBeltLevels();
+            return _beltOutHalf![tz * _map.Cols + tx];
+        }
+
+        /// <summary>Height mail enters tile index <paramref name="tile"/>, in half-levels.</summary>
+        public int BeltInLevel(int tile)
+        {
+            if (tile < 0 || tile >= _tiles.Length) return 0;
+            EnsureBeltLevels();
+            return _beltInHalf![tile];
+        }
+
+        /// <summary>Height mail leaves tile index <paramref name="tile"/>, in half-levels.</summary>
+        public int BeltOutLevel(int tile)
+        {
+            if (tile < 0 || tile >= _tiles.Length) return 0;
+            EnsureBeltLevels();
+            return _beltOutHalf![tile];
+        }
+
+        /// <summary>
+        /// Whole base level (0..<see cref="BeltNetwork.MaxLevel"/>) of a belt construct: for a flat belt,
+        /// splitter, or merger its deck level; for a ramp its low end's level (so a 1→2 or 2→1 ramp returns 1).
+        /// </summary>
+        public int BeltBaseLevel(Construct c)
+        {
+            if (!c.Def.Carries) return 0;
+            if (!c.Def.Ramp) return BeltInLevel(c.Tx, c.Tz) / 2;
+            var (x1, z1) = c.TileAt(c.Def.Length - 1);
+            int a = BeltInLevel(c.Tx, c.Tz);
+            int b = _map.InBounds(x1, z1) ? BeltOutLevel(x1, z1) : a;
+            return Math.Min(a, b) / 2;
+        }
+
+        /// <summary>Top height above terrain of <paramref name="c"/>, accounting for multi-level belts and ramps.</summary>
+        public float TopHeight(Construct c)
+        {
+            if (!c.Def.Carries) return c.Def.Height > 0f ? c.Def.Height : 1.2f;
+            int highLevel = c.Def.Ramp ? BeltBaseLevel(c) + 1 : BeltBaseLevel(c);
+            float deck = highLevel * BeltNetwork.LevelHeight;
+            return deck + (c.Def.Behaviour == BuildingBehaviour.Belt ? BeltNetwork.SurfaceHeight + 0.15f : MathF.Max(c.Def.Height, 0.95f));
+        }
 
         /// <summary>
         /// What stands of a raider's target class (doc 05 §2 targetPriority), in the order of <see cref="All"/>,
@@ -216,6 +289,7 @@ namespace PerformativeMail.Sim.World
             }
             _all.Add(c);
             _layout++;
+            if (FeedsBeltLevels(c)) _beltLayout++;
             Version++;
             return c;
         }
@@ -232,6 +306,7 @@ namespace PerformativeMail.Sim.World
             }
             _all.Remove(c);
             _layout++;
+            if (FeedsBeltLevels(c)) _beltLayout++;
             Version++;
             return true;
         }
@@ -242,6 +317,7 @@ namespace PerformativeMail.Sim.World
             Array.Clear(_tiles, 0, _tiles.Length);
             _all.Clear();
             _layout++;
+            _beltLayout++;
             Array.Clear(_ruinTiles, 0, _ruinTiles.Length);
             _ruins.Clear();
             Clears++;

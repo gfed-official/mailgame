@@ -435,10 +435,11 @@ namespace PerformativeMail.Client.Presentation
                 {
                     bool belt = c.Def.Behaviour == BuildingBehaviour.Belt;
                     bool worn = c.Hp * 2 < c.MaxHp;
-                    if (c.Def.Ramp) RampTile(batch, at, c.Facing, BeltNetwork.RampUp(c), null, worn);
-                    else if (c.Def.Level > 0) ElevatedTile(batch, at, BeltEntry(world, c), c.Facing, null, worn, c.Def.Speed);
+                    int level = field.BeltBaseLevel(c);
+                    if (c.Def.Ramp) RampTile(batch, at, c.Facing, BeltNetwork.RampUp(c), null, worn, level);
+                    else if (level > 0) ElevatedTile(batch, at, belt ? BeltEntry(world, c) : c.Facing, c.Facing, null, worn, c.Def.Speed, level);
                     else BeltTile(batch, at, belt ? BeltEntry(world, c) : c.Facing, c.Facing, null, worn, c.Def.Speed);
-                    if (!belt) Housing(batch, at, c.Facing, c.Def.Behaviour == BuildingBehaviour.Splitter, null);
+                    if (!belt) Housing(batch, at + new Vector3(0f, level * BeltNetwork.LevelHeight, 0f), c.Facing, c.Def.Behaviour == BuildingBehaviour.Splitter, null);
                     continue;
                 }
                 // A sorter stands over the middle of its four tiles.
@@ -523,9 +524,14 @@ namespace PerformativeMail.Client.Presentation
             var tiles = ghost.Line ?? new System.Collections.Generic.List<(int, int, OpResult)> { (ghost.Tx, ghost.Tz, ghost.State) };
             bool canCurve = def.Behaviour == BuildingBehaviour.Belt && !def.Ramp;
             int[] inDirs = new int[tiles.Count];
+            int[] levels = new int[tiles.Count];
+            if (def.Carries) world.Belts.PreviewLevels(tiles, def, ghost.Rotation, levels);
             for (int k = 0; k < tiles.Count; k++)
+            {
                 inDirs[k] = canCurve ? world.Belts.PreviewInDir(tiles[k].Item1, tiles[k].Item2, def, ghost.Rotation, ghost.Line) : ghost.Rotation & 3;
-            string line = ghost.Line == null ? $"{inDirs[0]}" : string.Join(";", tiles) + "|" + string.Join(",", inDirs);
+                if (def.Ramp && ghost.Rotation >= 4) levels[k] = System.Math.Max(0, levels[k] - 1);
+            }
+            string line = ghost.Line == null ? $"{inDirs[0]}|{levels[0]}" : string.Join(";", tiles) + "|" + string.Join(",", inDirs) + "|" + string.Join(",", levels);
             var shape = (def, ghost.Rotation, ok, line);
             if (shape != _ghostShape)
             {
@@ -543,10 +549,15 @@ namespace PerformativeMail.Client.Presentation
                 {
                     var (tx, tz, state) = tiles[k];
                     int inDir = inDirs[k];
+                    int level = levels[k];
                     var mat = state == OpResult.Ok ? good : bad;
                     var offset = new Vector3((tx - ghost.Tx) * SimConstants.TileSize, 0f, (tz - ghost.Tz) * SimConstants.TileSize);
-                    if (def.Ramp) RampTile(batch, offset, ghost.Rotation & 3, ghost.Rotation < 4, mat, false);
-                    else if (def.Level > 0) ElevatedTile(batch, offset, inDir, ghost.Rotation & 3, mat, false, def.Speed);
+                    if (def.Ramp) RampTile(batch, offset, ghost.Rotation & 3, ghost.Rotation < 4, mat, false, level);
+                    else if (def.Carries && level > 0)
+                    {
+                        ElevatedTile(batch, offset, inDir, ghost.Rotation & 3, mat, false, def.Speed, level);
+                        if (def.Behaviour != BuildingBehaviour.Belt) Housing(batch, offset + new Vector3(0f, level * BeltNetwork.LevelHeight, 0f), ghost.Rotation & 3, def.Behaviour == BuildingBehaviour.Splitter, mat);
+                    }
                     else if (def.Carries)
                     {
                         BeltTile(batch, offset, inDir, ghost.Rotation & 3, mat, false, def.Speed);
@@ -676,13 +687,14 @@ namespace PerformativeMail.Client.Presentation
         }
 
         /// <summary>
-        /// An Elevated Belt (doc 04 §2.1): the belt tile a level up, on two steel posts and a cross
-        /// beam either side of the way it runs, clear of whoever walks the street under it.
+        /// An Elevated Belt (doc 04 §2.1, design choice 230): the belt tile <paramref name="level"/> levels up,
+        /// on full-height steel posts with cross-beams at every story, clear of whoever walks underneath.
         /// </summary>
-        public static void ElevatedTile(MeshBatch batch, Vector3 at, int inDir, int dir, Material? only, bool worn, float speed = BeltBaseSpeed)
+        public static void ElevatedTile(MeshBatch batch, Vector3 at, int inDir, int dir, Material? only, bool worn, float speed = BeltBaseSpeed, int level = 1)
         {
             var steel = only ?? MeshKit.Mat(BeltSteel, 0.45f, 0.6f);
-            const float lift = BeltNetwork.LevelHeight;
+            int clamped = System.Math.Max(1, level);
+            float lift = clamped * BeltNetwork.LevelHeight;
             BeltTile(batch, at + new Vector3(0f, lift, 0f), inDir, dir, only, worn, speed);
             float top = lift + BeltTop - 0.16f;
             if (BeltNetwork.TurnOf(inDir, dir) != BeltNetwork.TurnNone)
@@ -696,29 +708,34 @@ namespace PerformativeMail.Client.Presentation
                     batch.Box(pivot + diag * r + new Vector3(0f, top * 0.5f, 0f), new Vector3(0.14f, top, 0.14f), steel, 0.02f);
                 var beamBasis = new Basis(Vector3.Up, Mathf.Atan2(diag.X, diag.Z));
                 batch.Add(MeshKit.RoundedBox(new Vector3(0.12f, 0.12f, 1.42f), 0.02f), steel, new Transform3D(beamBasis, pivot + diag * half + new Vector3(0f, top - 0.06f, 0f)));
+                for (int lv = 1; lv < clamped; lv++)
+                    batch.Add(MeshKit.RoundedBox(new Vector3(0.1f, 0.1f, 1.42f), 0.02f), steel, new Transform3D(beamBasis, pivot + diag * half + new Vector3(0f, lv * BeltNetwork.LevelHeight, 0f)));
                 return;
             }
             var across = Dir(dir).Z != 0f ? Vector3.Right : Vector3.Back;
             for (int side = -1; side <= 1; side += 2)
                 batch.Box(at + across * side * 0.82f + new Vector3(0f, top * 0.5f, 0f), new Vector3(0.14f, top, 0.14f), steel, 0.02f);
             batch.Box(at + new Vector3(0f, top - 0.06f, 0f), across * 1.78f + new Vector3(0.12f, 0.12f, 0.12f) - across * 0.12f, steel, 0.02f);
+            for (int lv = 1; lv < clamped; lv++)
+                batch.Box(at + new Vector3(0f, lv * BeltNetwork.LevelHeight, 0f), across * 1.72f + new Vector3(0.1f, 0.1f, 0.1f) - across * 0.1f, steel, 0.02f);
         }
 
         /// <summary>
-        /// A Belt Ramp (doc 04 §2.1, two tiles long): the belt as a slope from the back edge of the
-        /// tile it was built on to the front edge of the next, a level up or down the way it faces,
-        /// on posts under its high half. <paramref name="at"/> is the first tile's middle.
+        /// A Belt Ramp (doc 04 §2.1, design choice 230, two tiles long): the belt as a slope from the back edge
+        /// of its first tile to the front edge of its second, rising or falling one level from <paramref name="lowLevel"/>,
+        /// with full-height trestle posts down to the ground. <paramref name="at"/> is the first tile's middle.
         /// </summary>
-        public static void RampTile(MeshBatch batch, Vector3 at, int dir, bool up, Material? only, bool worn)
+        public static void RampTile(MeshBatch batch, Vector3 at, int dir, bool up, Material? only, bool worn, int lowLevel = 0)
         {
             var rubber = only ?? Mat(worn ? BeltRubber.Lightened(0.15f) : BeltRubber);
             var steel = only ?? MeshKit.Mat(BeltSteel, 0.45f, 0.6f);
             var yellow = only ?? MeshKit.Mat(BeltYellow, 0.6f);
             var arrow = only ?? Mat(BeltArrow);
             const float run = 2f * SimConstants.TileSize, rise = BeltNetwork.LevelHeight, width = 1.4f;
+            float baseLift = System.Math.Max(0, lowLevel) * BeltNetwork.LevelHeight;
             var v = Dir(dir);
             var back = at - v * (SimConstants.TileSize * 0.5f);
-            float h0 = up ? 0f : rise, h1 = up ? rise : 0f;
+            float h0 = baseLift + (up ? 0f : rise), h1 = baseLift + (up ? rise : 0f);
             float slope = Mathf.Atan2(h1 - h0, run);
             float len = Mathf.Sqrt(run * run + rise * rise) + 0.05f;
             // Local Z along the slope, local Y its normal.
@@ -740,15 +757,18 @@ namespace PerformativeMail.Client.Presentation
                     var c = mid + basis * new Vector3(0f, 0.002f, n * 1.3f) + chevron * new Vector3(0f, 0f, -0.18f);
                     batch.Add(MeshKit.Box(new Vector3(0.07f, 0.01f, 0.4f)), arrow, new Transform3D(chevron, c));
                 }
-            // Posts where it is off the ground: a pair at the middle and at the high end.
+            // Posts where it is off the ground: middle and high end for ground ramps; low end too when raised, with story cross-braces.
             var across = new Vector3(Mathf.Abs(v.Z), 0f, Mathf.Abs(v.X));
-            foreach (float t in new[] { 0.5f, 0.94f })
+            float[] stations = lowLevel > 0 ? new[] { 0.06f, 0.5f, 0.94f } : new[] { 0.5f, 0.94f };
+            foreach (float t in stations)
             {
                 float along = up ? t : 1f - t;
                 float h = BeltTop - 0.16f + h0 + (h1 - h0) * along;
                 var foot = back + v * (run * along);
                 for (int side = -1; side <= 1; side += 2)
                     batch.Box(foot + across * side * 0.78f + new Vector3(0f, h * 0.5f, 0f), new Vector3(0.12f, h, 0.12f), steel, 0.02f);
+                for (int lv = 1; lv * BeltNetwork.LevelHeight < h - 0.4f; lv++)
+                    batch.Box(foot + new Vector3(0f, lv * BeltNetwork.LevelHeight, 0f), across * 1.64f + new Vector3(0.1f, 0.1f, 0.1f) - across * 0.1f, steel, 0.02f);
             }
         }
 
