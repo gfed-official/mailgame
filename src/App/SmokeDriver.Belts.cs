@@ -501,6 +501,34 @@ namespace PerformativeMail.App
                     Shot("elevated");
                     GD.Print($"[smoke] elevated: an Elevated Belt built on the street at ({_splitX}, {_splitZ}) by the wheel, {BeltNetwork.LevelHeight:0.0} m up");
                     client.RemoveConstruct(built);
+                    _beltStep = 91;
+                    _beltFrames = 0;
+                    break;
+                }
+
+                case 91:
+                {
+                    if (client.PendingRequestCount > 0 || server.Constructs.At(_splitX, _splitZ) != null) break;
+                    // A ground belt runs along a straight street, never across it (cross with a Ramp and Elevated Belt).
+                    for (int i = 0; i < 4 && build.Recipe != belt; i++) build.Cycle(1);
+                    Check(build.Recipe == belt, $"the wheel never came back to the Conveyor Belt ({build.Recipe?.Building.Name})");
+                    Check(world.PlaceState(belt, _splitX, _splitZ, 1) == OpResult.AcrossStreet,
+                        $"a ground belt across Larch Lane at ({_splitX}, {_splitZ}) was {world.PlaceState(belt, _splitX, _splitZ, 1)}, expected AcrossStreet");
+                    for (int i = 0; i < 4 && (build.Rotation & 3) != 0; i++) build.Rotate();
+                    _beltStep = 92;
+                    _beltFrames = 0;
+                    break;
+                }
+
+                case 92:
+                {
+                    if (PlaceAt(_splitX, _splitZ, 6, "Conveyor Belt", out var built, held: true)) return true;
+                    if (built == null) break;
+                    view.Refresh();
+                    Check(built.Def.Id == "belt_mk1" && world.Map.GetTile(_splitX, _splitZ) == TileType.Street && server.Constructs.At(_splitX, _splitZ)?.Def.Id == "belt_mk1",
+                        $"along the street at ({_splitX}, {_splitZ}) stands a {built.Def.Id}, on the server {server.Constructs.At(_splitX, _splitZ)?.Def.Id}");
+                    GD.Print($"[smoke] street belt: a Conveyor Belt built along the street at ({_splitX}, {_splitZ}), across refused ({OpResult.AcrossStreet})");
+                    client.RemoveConstruct(built);
                     _beltStep = 14;
                     _beltFrames = 0;
                     break;

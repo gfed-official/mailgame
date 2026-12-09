@@ -1992,10 +1992,13 @@ namespace PerformativeMail.Client
             return "Missing " + string.Join(", ", parts);
         }
 
+        public const string AcrossStreetReason = "A belt runs along a street, not across it: cross with a Ramp and an Elevated Belt";
+
         /// <summary>Why a recipe cannot go on a tile (doc 09 §2.7: "On street", "Missing 2 Iron Ingot").</summary>
         public static string PlaceReason(ClientWorld world, RecipeDef recipe, OpResult state) => state switch
         {
             OpResult.OnStreet => "On the street: it stays open for the mail",
+            OpResult.AcrossStreet => AcrossStreetReason,
             OpResult.Blocked => "Something stands there",
             OpResult.Occupied => "Somebody is in the way",
             OpResult.OutOfRange => "Too far away",
@@ -2152,6 +2155,7 @@ namespace PerformativeMail.Client
         /// <summary>Why a build or a take-down came to nothing, where the prompt had not said so already.</summary>
         public static string BuildRefused(OpResult result) => result switch
         {
+            OpResult.AcrossStreet => AcrossStreetReason,
             OpResult.Occupied => "Somebody stepped in the way",
             OpResult.Blocked => "Something stands there now",
             OpResult.OnePerCarrier => "One boat of the kind for each carrier already",
