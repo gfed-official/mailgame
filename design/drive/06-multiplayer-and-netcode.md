@@ -66,7 +66,7 @@ Each system chooses one of four strategies:
 | Mail spawn | E | MailSpawned batch event into the Intake container (which follows inventory rules). Mail ids are server-allocated sequentially so clients can pre-render labels. |  
 | Deliveries and misdeliveries | E | Delivered(mailId, destId, paid), Misdelivered(mailId, destId, penalty); drives VFX, sounds, feed, stats. |  
 | Combat hits | E + S | Damage events reliable; HP percent in snapshot. Ranged shots are client-predicted VFX, server-validated hitscan. |  
-| Run state (phase, deadline tick, shift) | E | PhaseChanged with payload (shop offer, draft cards, results). Also included in the join state. |  
+| Run state (phase, deadline tick, shift) | E + R | PhaseChanged with payload (shop offer, results). Also included in the join state. Host-only `StartRun`, `ContinueRun`, and `RestartRun` (any non-Lobby phase -> returns all connected clients to Lobby, keeping lobby settings). |  
 | Chat, pings, emotes | E | Text chat limited to 200 chars, rate-limited 3/s. Map pings are E with a 1/s rate limit. |
 
 There is no Power grid replication. Constructs always run at full rated speed on the server; clients do not receive supply/demand or brownout status.

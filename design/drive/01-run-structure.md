@@ -15,6 +15,7 @@ Payday -> Prep (quota met; next shift)
 Payday -> RunOver (quota missed)  
 Delivery/Raid -> RunOver (Post Office destroyed)  
 RunOver -> Results -> Lobby  
+Any non-Lobby phase -> Lobby (host restarts run from Pause menu; ends cleanly without Results, keeps lobby settings and player connections)
 ```
 
 *(Practice mode is the sole exception: it runs 2 shifts with no raids and transitions `Payday -> Practice Done -> Results -> Lobby` after shift 2, reusing the legacy `Victory` outcome internally.)*
@@ -198,6 +199,7 @@ Multipliers are multiplicative. Score is totalEarned × product(stampMultipliers
 | Quota missed at any Payday | Run Over |  
 | Post Office HP reaches 0 | Run Over (immediate) |  
 | All players disconnect | Run ends without Results; server shuts down after 60 s grace |  
+| Host restarts to lobby (Pause menu) | Run ends cleanly without Results; all connected players return to Lobby keeping world, seed, mode, and Postage Stamps |  
 | Host quits | Run ends for everyone (no host migration in v1). Results shown with "Run abandoned". |
 
 Arcade runs are endless: there is no Victory state or fixed final shift. Practice mode keeps a fixed 2-shift completion ("Practice Done"). Individual player death never ends the run. If every player is dead simultaneously the run continues; respawns proceed as normal.
