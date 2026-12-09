@@ -15,11 +15,11 @@ using static PerformativeMail.Sim.Run.BuildRules;
 namespace PerformativeMail.Sim.Tests
 {
     /// <summary>
-    /// Ground conveyor belts along streets: axis classification across real and edge-case maps,
-    /// along-street placement (both axes, all ground belt tiers), across-street and junction/corner
-    /// refusal with <see cref="OpResult.AcrossStreet"/>, in-place re-orient/replace enforcement,
-    /// drag lines, preserved elevated/underground/non-belt behaviour, no walker carry on street belts,
-    /// and mail flow + mailbox delivery.
+    /// Ground conveyor belts on streets: axis classification across real and edge-case maps,
+    /// placement on any street tile in all 4 rotations (both axes, junctions, L-corners, both tiers),
+    /// in-place re-orient/replace across streets, drag lines across streets and through junctions,
+    /// preserved elevated/underground/non-belt behaviour, no walker carry on street belts,
+    /// and mail flow + corner + mailbox delivery across streets.
     /// </summary>
     public class BeltStreetTests
     {
@@ -299,7 +299,7 @@ namespace PerformativeMail.Sim.Tests
         // --- 2. Placement, re-orient, replace, drag, and non-belt rules --------------------------
 
         [Fact]
-        public void GroundBelts_PlaceAlongBothStreetAxes_AllTiers_RefuseAcrossAndJunctions()
+        public void GroundBelts_PlaceOnAnyStreetTile_AllRotations_AllTiers()
         {
             // Content flag check: only 1x1 flat ground belts carry StreetAlong.
             var streetAlongDefs = Db.Buildings.Where(b => b.StreetAlong).Select(b => b.Id).OrderBy(x => x).ToArray();
@@ -319,33 +319,21 @@ namespace PerformativeMail.Sim.Tests
 
             foreach (var def in new[] { BeltMk1, BeltMk2 })
             {
-                // East-West street: East & West OK, North & South AcrossStreet.
-                Assert.Equal(OpResult.AcrossStreet, Put(world, host, def, ewX, ewZ, South));
-                Assert.Equal(OpResult.AcrossStreet, Put(world, host, def, ewX, ewZ, North));
-                Assert.Equal(OpResult.Ok, Put(world, host, def, ewX, ewZ, East));
-                Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.RemoveConstruct(0, ewX, ewZ)));
-                Assert.Equal(OpResult.Ok, Put(world, host, def, ewX, ewZ, West));
-                Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.RemoveConstruct(0, ewX, ewZ)));
-
-                // North-South street: South & North OK, East & West AcrossStreet.
-                Assert.Equal(OpResult.AcrossStreet, Put(world, host, def, nsX, nsZ, East));
-                Assert.Equal(OpResult.AcrossStreet, Put(world, host, def, nsX, nsZ, West));
-                Assert.Equal(OpResult.Ok, Put(world, host, def, nsX, nsZ, South));
-                Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.RemoveConstruct(0, nsX, nsZ)));
-                Assert.Equal(OpResult.Ok, Put(world, host, def, nsX, nsZ, North));
-                Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.RemoveConstruct(0, nsX, nsZ)));
-
-                // T-junction and L-corner: refused in every direction with AcrossStreet.
-                for (int rot = 0; rot < 4; rot++)
+                // Straight EW street, straight NS street, T-junction, and L-corner: all 4 rotations are OK.
+                foreach (var (tx, tz) in new[] { (ewX, ewZ), (nsX, nsZ), (tJuncX, tJuncZ), (cornerX, cornerZ) })
                 {
-                    Assert.Equal(OpResult.AcrossStreet, Put(world, host, def, tJuncX, tJuncZ, rot));
-                    Assert.Equal(OpResult.AcrossStreet, Put(world, host, def, cornerX, cornerZ, rot));
+                    for (int rot = 0; rot < 4; rot++)
+                    {
+                        Assert.Equal(OpResult.Ok, Put(world, host, def, tx, tz, rot));
+                        Assert.Equal((def, (byte)rot), (world.Constructs.At(tx, tz)!.Def, world.Constructs.At(tx, tz)!.Rotation));
+                        Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.RemoveConstruct(0, tx, tz)));
+                    }
                 }
             }
         }
 
         [Fact]
-        public void ReplacingOrReorienting_AStreetBelt_AllowsAlong_AndRefusesAcross()
+        public void ReplacingOrReorienting_AStreetBelt_AllowsAnyRotationAndUpgrade()
         {
             var (world, host) = InPrep(mapId: "test_street", unlockAll: true);
             const int tx = 14, tz = 13; // Larch Lane, East-West
@@ -354,23 +342,27 @@ namespace PerformativeMail.Sim.Tests
             world.DamageConstruct(world.Constructs.At(tx, tz)!, 30);
             Assert.Equal(50, world.Constructs.At(tx, tz)!.Hp);
 
-            // Re-orienting across the street (South or North) is refused and leaves the belt untouched.
-            Assert.Equal(OpResult.AcrossStreet, Put(world, host, BeltMk1, tx, tz, South));
-            Assert.Equal(OpResult.AcrossStreet, Put(world, host, BeltMk1, tx, tz, North));
-            Assert.Equal(OpResult.AcrossStreet, Put(world, host, BeltMk2, tx, tz, South));
-            Assert.Equal((BeltMk1, (byte)East, 50), (world.Constructs.At(tx, tz)!.Def, world.Constructs.At(tx, tz)!.Rotation, world.Constructs.At(tx, tz)!.Hp));
+            // Re-orienting across the street (South, then North) succeeds free and keeps HP.
+            Assert.Equal(OpResult.Ok, Put(world, host, BeltMk1, tx, tz, South));
+            Assert.Equal((BeltMk1, (byte)South, 50), (world.Constructs.At(tx, tz)!.Def, world.Constructs.At(tx, tz)!.Rotation, world.Constructs.At(tx, tz)!.Hp));
+            Assert.Equal(OpResult.Ok, Put(world, host, BeltMk1, tx, tz, North));
+            Assert.Equal((BeltMk1, (byte)North, 50), (world.Constructs.At(tx, tz)!.Def, world.Constructs.At(tx, tz)!.Rotation, world.Constructs.At(tx, tz)!.Hp));
 
-            // Re-orienting along the street (East -> West) succeeds free and keeps HP.
+            // Re-orienting along the street (West) still succeeds free and keeps HP.
             Assert.Equal(OpResult.Ok, Put(world, host, BeltMk1, tx, tz, West));
             Assert.Equal((BeltMk1, (byte)West, 50), (world.Constructs.At(tx, tz)!.Def, world.Constructs.At(tx, tz)!.Rotation, world.Constructs.At(tx, tz)!.Hp));
 
-            // Upgrading to Fast Belt along the street succeeds.
+            // Upgrading to Fast Belt across the street succeeds.
+            Assert.Equal(OpResult.Ok, Put(world, host, BeltMk2, tx, tz, South));
+            Assert.Equal((BeltMk2, (byte)South), (world.Constructs.At(tx, tz)!.Def, world.Constructs.At(tx, tz)!.Rotation));
+
+            // Re-orienting Fast Belt along the street succeeds too.
             Assert.Equal(OpResult.Ok, Put(world, host, BeltMk2, tx, tz, East));
             Assert.Equal((BeltMk2, (byte)East), (world.Constructs.At(tx, tz)!.Def, world.Constructs.At(tx, tz)!.Rotation));
         }
 
         [Fact]
-        public void PlaceLine_AlongStreetSucceeds_AcrossFails_AndSkipsJunctions()
+        public void PlaceLine_AlongAcrossAndThroughJunctions_BuildsAllTiles()
         {
             var (world, host) = InPrep(mapId: "debug_world", unlockAll: true);
 
@@ -381,21 +373,33 @@ namespace PerformativeMail.Sim.Tests
             for (int x = 10; x <= 13; x++)
                 Assert.Equal((BeltMk1, (byte)East), (world.Constructs.At(x, 18)!.Def, world.Constructs.At(x, 18)!.Rotation));
 
-            // Drag across East-West Beacon Road (15, 18) -> (15, 19), rotation South: 0 build, returns AcrossStreet.
+            // Drag across East-West Beacon Road (15, 17) -> (15, 19), rotation South: all 3 tiles build (verge + both street lanes).
             SimDriver.Teleport(host, TileCentre(15), TileCentre(18));
             SimDriver.StepTicks(world, 2);
-            Assert.Equal(OpResult.AcrossStreet, SimDriver.Request(world, host, SimRequest.PlaceLine(0, BeltMk1.Index, 15, 18, 15, 19, South)));
-            Assert.Null(world.Constructs.At(15, 18));
-            Assert.Null(world.Constructs.At(15, 19));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceLine(0, BeltMk1.Index, 15, 17, 15, 19, South)));
+            for (int z = 17; z <= 19; z++)
+                Assert.Equal((BeltMk1, (byte)South), (world.Constructs.At(15, z)!.Def, world.Constructs.At(15, z)!.Rotation));
 
-            // Drag east across the Anvil Close T-junction (27..30, 18): straight tiles 27 & 30 build, junction 28..29 stay empty.
+            // Drag across North-South Anvil Close (28, 24) -> (29, 24), rotation East: both tiles build.
+            SimDriver.Teleport(host, TileCentre(28), TileCentre(24));
+            SimDriver.StepTicks(world, 2);
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceLine(0, BeltMk1.Index, 28, 24, 29, 24, East)));
+            for (int x = 28; x <= 29; x++)
+                Assert.Equal((BeltMk1, (byte)East), (world.Constructs.At(x, 24)!.Def, world.Constructs.At(x, 24)!.Rotation));
+
+            // Drag east through the Anvil Close T-junction (27..30, 18): all 4 tiles build including junction 28..29.
             SimDriver.Teleport(host, TileCentre(28), TileCentre(18));
             SimDriver.StepTicks(world, 2);
             Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceLine(0, BeltMk1.Index, 27, 18, 30, 18, East)));
-            Assert.NotNull(world.Constructs.At(27, 18));
-            Assert.Null(world.Constructs.At(28, 18));
-            Assert.Null(world.Constructs.At(29, 18));
-            Assert.NotNull(world.Constructs.At(30, 18));
+            for (int x = 27; x <= 30; x++)
+                Assert.Equal((BeltMk1, (byte)East), (world.Constructs.At(x, 18)!.Def, world.Constructs.At(x, 18)!.Rotation));
+
+            // Drag through the Cobble Hill / Ropewalk L-corner (20..22, 4): all 3 tiles build including L-corner 20..21.
+            SimDriver.Teleport(host, TileCentre(21), TileCentre(4));
+            SimDriver.StepTicks(world, 2);
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceLine(0, BeltMk1.Index, 20, 4, 22, 4, East)));
+            for (int x = 20; x <= 22; x++)
+                Assert.Equal((BeltMk1, (byte)East), (world.Constructs.At(x, 4)!.Def, world.Constructs.At(x, 4)!.Rotation));
         }
 
         [Fact]
@@ -414,9 +418,12 @@ namespace PerformativeMail.Sim.Tests
                 Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.RemoveConstruct(0, juncX, juncZ)));
             }
 
-            // Walls, splitters, mergers, sorters, inserters, ramps, regular pipes still get OpResult.OnStreet.
+            // Walls, splitters, mergers, sorters, inserters, ramps, regular pipes still get OpResult.OnStreet (including on junctions).
             foreach (var def in new[] { Wall, Splitter, Merger, Inserter, Pipe })
+            {
                 Assert.Equal(OpResult.OnStreet, PutBeside(world, host, def, ewX, ewZ, East));
+                Assert.Equal(OpResult.OnStreet, PutBeside(world, host, def, juncX, juncZ, East));
+            }
             Assert.Equal(OpResult.OnStreet, PutBeside(world, host, Sorter, ewX, ewZ, East));
             Assert.Equal(OpResult.OnStreet, PutBeside(world, host, Ramp, ewX, ewZ, East));
             Assert.Equal(OpResult.OnStreet, PutBeside(world, host, Ramp, ewX, ewZ - 1, South));
@@ -446,11 +453,19 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(sz, host.Move.Z, 3);
             Assert.True(host.Move.Grounded);
 
-            // 2. Standing on the street Mk2 belt: also NOT moved.
+            // 2. Standing on the street Mk2 belt and on an across-street belt: also NOT moved.
             float fx = TileCentre(8);
             SimDriver.Teleport(host, fx, sz);
             Stand(world, host, Tps);
             Assert.Equal(fx, host.Move.X, 3);
+            Assert.Equal(sz, host.Move.Z, 3);
+
+            Assert.Equal(OpResult.Ok, Put(world, host, BeltMk1, 9, streetZ, South));
+            world.Step();
+            float ax = TileCentre(9);
+            SimDriver.Teleport(host, ax, sz);
+            Stand(world, host, Tps);
+            Assert.Equal(ax, host.Move.X, 3);
             Assert.Equal(sz, host.Move.Z, 3);
 
             // 3. PlayerMovement.Step directly (shared by client prediction): no carry on street belt, full walking over it.
@@ -582,7 +597,7 @@ namespace PerformativeMail.Sim.Tests
                 Assert.Equal(OpResult.Ok, CheckPlacement(map, constructs, BeltMk1, x, 4, East));
                 constructs.Add(BeltMk1, x, 4, East, BeltMk1.Hp, 0);
             }
-            Assert.Equal(OpResult.AcrossStreet, CheckPlacement(map, constructs, BeltMk1, 3, 5, North));
+            Assert.Equal(OpResult.Ok, CheckPlacement(map, constructs, BeltMk1, 3, 5, North));
 
             var belts = new BeltNetwork(Db, map, constructs);
             belts.Compile();
@@ -599,6 +614,119 @@ namespace PerformativeMail.Sim.Tests
 
             var hit = Assert.Single(sink.Delivered);
             Assert.Equal((dest.Id, mail.Id), hit);
+        }
+
+        [Fact]
+        public void GroundBeltCrossingStreet_AndCornerOnStreet_DeliverToFarSideMailbox()
+        {
+            // 1. On debug_world:
+            //    a) Straight crossing across Beacon Road (10, 17..19) South into 3 Beacon Road's mailbox (10, 20).
+            //    b) Corner on Beacon Road: (13..15, 18) East -> (16, 18) South (curved corner on street) -> (16, 19) South into 1 Beacon Road's mailbox (16, 20).
+            //    c) Corner on a T-junction: (26..27, 18) East -> (28, 18) South (corner on junction) -> (28, 19..20) South.
+            var (world, host) = InPrep(mapId: "debug_world", unlockAll: true);
+            var dest3 = world.Map.Destinations.Single(d => d.Street.Name == "Beacon Road" && d.Address.Number == 3);
+            var dest1 = world.Map.Destinations.Single(d => d.Street.Name == "Beacon Road" && d.Address.Number == 1);
+            Assert.Equal((10, 20), ((int)(dest3.MailboxX / SimConstants.TileSize), (int)(dest3.MailboxZ / SimConstants.TileSize)));
+            Assert.Equal((16, 20), ((int)(dest1.MailboxX / SimConstants.TileSize), (int)(dest1.MailboxZ / SimConstants.TileSize)));
+
+            // Straight crossing into 3 Beacon Road.
+            SimDriver.Teleport(host, TileCentre(10), TileCentre(18));
+            SimDriver.StepTicks(world, 2);
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceLine(0, BeltMk1.Index, 10, 17, 10, 19, South)));
+
+            // Corner on Beacon Road turning south into 1 Beacon Road.
+            SimDriver.Teleport(host, TileCentre(15), TileCentre(18));
+            SimDriver.StepTicks(world, 2);
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceLine(0, BeltMk1.Index, 13, 18, 15, 18, East)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceLine(0, BeltMk1.Index, 16, 18, 16, 19, South)));
+
+            // Corner on the Beacon Road / Anvil Close T-junction (28, 18).
+            SimDriver.Teleport(host, TileCentre(27), TileCentre(18));
+            SimDriver.StepTicks(world, 2);
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceLine(0, BeltMk1.Index, 26, 18, 27, 18, East)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceLine(0, BeltMk1.Index, 28, 18, 28, 20, South)));
+
+            // Enter Delivery so mailbox deliveries are accepted and paid.
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(RunPhase.Delivery, world.Run.Phase);
+            world.Step();
+
+            var crossSeg = world.Belts.SegmentAt(10, 17)!;
+            Assert.Equal(3, crossSeg.Tiles.Count);
+            Assert.Equal(BeltEndKind.Mailbox, crossSeg.End);
+            Assert.Equal(dest3.Id, crossSeg.DestId);
+
+            var cornerSeg = world.Belts.SegmentAt(13, 18)!;
+            Assert.Equal(5, cornerSeg.Tiles.Count);
+            Assert.True(cornerSeg.HasCorners);
+            Assert.Equal(TileType.Street, world.Map.GetTile(16, 18));
+            Assert.Equal(BeltNetwork.TurnRight, world.Belts.TurnAt(16, 18));
+            Assert.Equal(BeltEndKind.Mailbox, cornerSeg.End);
+            Assert.Equal(dest1.Id, cornerSeg.DestId);
+
+            var juncSeg = world.Belts.SegmentAt(26, 18)!;
+            Assert.Equal(5, juncSeg.Tiles.Count);
+            Assert.True(juncSeg.HasCorners);
+            Assert.Equal(StreetAxisKind.Junction, world.Map.StreetAxis(28, 18));
+            Assert.Equal(BeltNetwork.TurnRight, world.Belts.TurnAt(28, 18));
+
+            var crossMail = TestContent.Mail("letter", dest3.Address, _nextMail++, world.Run.Shift);
+            var cornerMail = TestContent.Mail("letter", dest1.Address, _nextMail++, world.Run.Shift);
+            var juncMail = TestContent.Mail("letter", dest1.Address, _nextMail++, world.Run.Shift);
+            Assert.True(world.PutOnBelt(crossSeg, crossMail));
+            Assert.True(world.PutOnBelt(cornerSeg, cornerMail));
+            Assert.True(world.PutOnBelt(juncSeg, juncMail));
+
+            int walletBefore = world.Economy.Wallet;
+            bool crossDelivered = false, cornerDelivered = false;
+            for (int t = 0; t < 12 * Tps; t++)
+            {
+                world.Step();
+                foreach (var ev in world.Events.OfType<DeliveredEvent>())
+                {
+                    if (ev.MailId == crossMail.Id && ev.DestId == dest3.Id && ev.Machine == DeliveryMachine.Belt) crossDelivered = true;
+                    if (ev.MailId == cornerMail.Id && ev.DestId == dest1.Id && ev.Machine == DeliveryMachine.Belt) cornerDelivered = true;
+                }
+                if (crossDelivered && cornerDelivered) break;
+            }
+            Assert.True(crossDelivered, "letter on ground belt crossing Beacon Road did not deliver to 3 Beacon Road");
+            Assert.True(cornerDelivered, "letter on ground belt corner on Beacon Road did not deliver to 1 Beacon Road");
+            Assert.True(world.Economy.Wallet > walletBefore);
+            // Junction-corner mail advanced around the T-junction corner onto the Anvil Close leg.
+            Assert.Single(juncSeg.Items, i => i.Mail.Id == juncMail.Id && i.Pos > 5f);
+
+            // 2. On test_street: ground belt corner on Larch Lane turning across into 4 Larch Lane's mailbox (19, 15).
+            var (tw, th) = InPrep(mapId: "test_street", unlockAll: true);
+            var house4 = tw.Map.Destinations.Single(d => d.Address.Number == 4);
+            Assert.Equal((19, 15), ((int)(house4.MailboxX / SimConstants.TileSize), (int)(house4.MailboxZ / SimConstants.TileSize)));
+
+            SimDriver.Teleport(th, TileCentre(18), TileCentre(13));
+            SimDriver.StepTicks(tw, 2);
+            Assert.Equal(OpResult.Ok, SimDriver.Request(tw, th, SimRequest.PlaceLine(0, BeltMk1.Index, 17, 13, 18, 13, East)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(tw, th, SimRequest.PlaceLine(0, BeltMk1.Index, 19, 13, 19, 14, South)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(tw, th, SimRequest.SetReady(0, true)));
+            Assert.Equal(RunPhase.Delivery, tw.Run.Phase);
+            tw.Step();
+
+            var larchSeg = tw.Belts.SegmentAt(17, 13)!;
+            Assert.True(larchSeg.HasCorners);
+            Assert.Equal(BeltNetwork.TurnRight, tw.Belts.TurnAt(19, 13));
+            Assert.Equal(BeltEndKind.Mailbox, larchSeg.End);
+            Assert.Equal(house4.Id, larchSeg.DestId);
+
+            var larchMail = TestContent.Mail("letter", house4.Address, _nextMail++, tw.Run.Shift);
+            Assert.True(tw.PutOnBelt(larchSeg, larchMail));
+            bool larchDelivered = false;
+            for (int t = 0; t < 10 * Tps; t++)
+            {
+                tw.Step();
+                if (tw.Events.OfType<DeliveredEvent>().Any(e => e.MailId == larchMail.Id && e.DestId == house4.Id && e.Machine == DeliveryMachine.Belt))
+                {
+                    larchDelivered = true;
+                    break;
+                }
+            }
+            Assert.True(larchDelivered, "letter on Larch Lane street corner did not deliver to 4 Larch Lane");
         }
     }
 }

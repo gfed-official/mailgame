@@ -77,20 +77,14 @@ namespace PerformativeMail.Sim.Run
 
         /// <summary>
         /// Street placement rule (doc 04 §1.1): <paramref name="onStreet"/> buildings (elevated belts,
-        /// buried pipes) stand on any street tile in any direction; <paramref name="streetAlong"/>
-        /// buildings (ground belts) may stand on a straight street tile only when facing along its axis
-        /// (never across or on a junction/corner, refused with <see cref="OpResult.AcrossStreet"/>);
-        /// everything else is refused with <see cref="OpResult.OnStreet"/>.
+        /// buried pipes) and <paramref name="streetAlong"/> ground belts stand on any street tile in
+        /// any direction (along, across, junctions, corners); everything else is refused with
+        /// <see cref="OpResult.OnStreet"/>.
         /// </summary>
         public static OpResult CheckStreet(WorldMap map, int tx, int tz, bool onStreet, bool streetAlong, int rotation)
         {
             if (map.GetTile(tx, tz) != TileType.Street) return OpResult.Ok;
-            if (onStreet) return OpResult.Ok;
-            if (!streetAlong) return OpResult.OnStreet;
-            var axis = map.StreetAxis(tx, tz);
-            bool along = axis == StreetAxisKind.EastWest ? (rotation & 1) == 0
-                : axis == StreetAxisKind.NorthSouth && (rotation & 1) == 1;
-            return along ? OpResult.Ok : OpResult.AcrossStreet;
+            return onStreet || streetAlong ? OpResult.Ok : OpResult.OnStreet;
         }
 
         /// <summary>
@@ -103,7 +97,7 @@ namespace PerformativeMail.Sim.Run
         {
             if (!map.InBounds(tx, tz)) return OpResult.BadRequest;
             // The street stays open: the mail has to get through, and so do the raiders (doc 04 §1.1);
-            // an elevated belt or buried pipe crosses it, and a ground belt may run only along it.
+            // ground belts, elevated belts and buried pipes may stand on any street tile in any direction.
             var street = CheckStreet(map, tx, tz, onStreet, streetAlong, rotation);
             if (street != OpResult.Ok) return street;
             if (map.IsWater(tx, tz)) return OpResult.NotOnWater;

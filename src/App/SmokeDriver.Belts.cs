@@ -476,8 +476,11 @@ namespace PerformativeMail.App
                     if (client.PendingRequestCount > 0 || server.Constructs.At(_splitX, _splitZ) != null) break;
                     // An Elevated Belt on the street (doc 04 §1.1, the crossing), standing on it.
                     var map = world.Map;
-                    if (!FindNear(0, 12, (x, z) => map.GetTile(x, z) == TileType.Street && map.GetTile(x + 1, z) == TileType.Street
-                        && BuildRules.CheckTile(map, world.Constructs, x, z, onStreet: true) == OpResult.Ok, "no street near the Intake for the Elevated Belt")) return false;
+                    if (!FindNear(0, 12, (x, z) => x > 0
+                        && map.GetTile(x - 1, z) == TileType.Street && map.GetTile(x, z) == TileType.Street && map.GetTile(x + 1, z) == TileType.Street
+                        && BuildRules.CheckTile(map, world.Constructs, x - 1, z, onStreet: true) == OpResult.Ok
+                        && BuildRules.CheckTile(map, world.Constructs, x, z, onStreet: true) == OpResult.Ok,
+                        "no street near the Intake for the Elevated Belt")) return false;
                     var player = server.GetPlayer(world.LocalId)!;
                     player.Move.X = BuildRules.TileCentre(_splitX + 1) + 0.5f;
                     player.Move.Z = BuildRules.TileCentre(_splitZ);
@@ -508,12 +511,17 @@ namespace PerformativeMail.App
 
                 case 91:
                 {
-                    if (client.PendingRequestCount > 0 || server.Constructs.At(_splitX, _splitZ) != null) break;
-                    // A ground belt runs along a straight street, never across it (cross with a Ramp and Elevated Belt).
+                    if (client.PendingRequestCount > 0 || server.Constructs.At(_splitX, _splitZ) != null || world.Constructs.At(_splitX, _splitZ) != null) break;
+                    // Ground belts may stand on any street tile in any direction (along, across, corners, junctions); walls stay OnStreet.
+                    GiveRecipe("belt_mk1");
                     for (int i = 0; i < 4 && build.Recipe != belt; i++) build.Cycle(1);
                     Check(build.Recipe == belt, $"the wheel never came back to the Conveyor Belt ({build.Recipe?.Building.Name})");
-                    Check(world.PlaceState(belt, _splitX, _splitZ, 1) == OpResult.AcrossStreet,
-                        $"a ground belt across Larch Lane at ({_splitX}, {_splitZ}) was {world.PlaceState(belt, _splitX, _splitZ, 1)}, expected AcrossStreet");
+                    Check(world.PlaceState(belt, _splitX, _splitZ, 1) == OpResult.Ok,
+                        $"a ground belt across Larch Lane at ({_splitX}, {_splitZ}) was {world.PlaceState(belt, _splitX, _splitZ, 1)}, expected Ok");
+                    var wall = world.Content.Recipes.First(r => r.Building.Id == "wall_wood");
+                    Check(world.PlaceState(wall, _splitX, _splitZ, 0) == OpResult.OnStreet,
+                        $"a Wooden Wall on Larch Lane at ({_splitX}, {_splitZ}) was {world.PlaceState(wall, _splitX, _splitZ, 0)}, expected OnStreet");
+                    // Place an along-street feeder at (_splitX - 1, _splitZ) facing east first, then turn south across the street at (_splitX, _splitZ) to form a street corner.
                     for (int i = 0; i < 4 && (build.Rotation & 3) != 0; i++) build.Rotate();
                     _beltStep = 92;
                     _beltFrames = 0;
@@ -522,13 +530,40 @@ namespace PerformativeMail.App
 
                 case 92:
                 {
+                    if (PlaceAt(_splitX - 1, _splitZ, 6, "Conveyor Belt", out var feeder, held: true)) return true;
+                    if (feeder == null) break;
+                    for (int i = 0; i < 4 && (build.Rotation & 3) != 1; i++) build.Rotate();
+                    _beltStep = 93;
+                    _beltFrames = 0;
+                    break;
+                }
+
+                case 93:
+                {
                     if (PlaceAt(_splitX, _splitZ, 6, "Conveyor Belt", out var built, held: true)) return true;
                     if (built == null) break;
+                    _beltStep = 94;
+                    _beltFrames = 0;
+                    break;
+                }
+
+                case 94:
+                {
+                    if (_beltFrames < 2
+                        || server.Belts.SegmentAt(_splitX, _splitZ) is not { Tiles.Count: >= 2 }
+                        || world.Belts.SegmentAt(_splitX, _splitZ) is not { Tiles.Count: >= 2 }) break;
                     view.Refresh();
-                    Check(built.Def.Id == "belt_mk1" && world.Map.GetTile(_splitX, _splitZ) == TileType.Street && server.Constructs.At(_splitX, _splitZ)?.Def.Id == "belt_mk1",
-                        $"along the street at ({_splitX}, {_splitZ}) stands a {built.Def.Id}, on the server {server.Constructs.At(_splitX, _splitZ)?.Def.Id}");
-                    GD.Print($"[smoke] street belt: a Conveyor Belt built along the street at ({_splitX}, {_splitZ}), across refused ({OpResult.AcrossStreet})");
-                    client.RemoveConstruct(built);
+                    var built = world.Constructs.At(_splitX, _splitZ);
+                    var sBuilt = server.Constructs.At(_splitX, _splitZ);
+                    Check(built != null && built.Def.Id == "belt_mk1" && built.Rotation == 1
+                        && world.Map.GetTile(_splitX, _splitZ) == TileType.Street
+                        && sBuilt?.Def.Id == "belt_mk1" && sBuilt.Rotation == 1,
+                        $"across the street at ({_splitX}, {_splitZ}) stands {built?.Def.Id} rot {built?.Rotation}, server {sBuilt?.Def.Id} rot {sBuilt?.Rotation}");
+                    Check(server.Belts.TurnAt(_splitX, _splitZ) == BeltNetwork.TurnRight && world.Belts.TurnAt(_splitX, _splitZ) == BeltNetwork.TurnRight,
+                        $"street corner at ({_splitX}, {_splitZ}) derived turn server={server.Belts.TurnAt(_splitX, _splitZ)} client={world.Belts.TurnAt(_splitX, _splitZ)}, expected TurnRight");
+                    GD.Print($"[smoke] street belt: a Conveyor Belt built across the street at ({_splitX}, {_splitZ}), forming a street corner from ({_splitX - 1}, {_splitZ})");
+                    if (world.Constructs.At(_splitX, _splitZ) is { } b1) client.RemoveConstruct(b1);
+                    if (world.Constructs.At(_splitX - 1, _splitZ) is { } b0) client.RemoveConstruct(b0);
                     _beltStep = 130;
                     _beltFrames = 0;
                     break;
@@ -536,7 +571,9 @@ namespace PerformativeMail.App
 
                 case 130:
                 {
-                    if (client.PendingRequestCount > 0 || server.Constructs.At(_splitX, _splitZ) != null) break;
+                    if (client.PendingRequestCount > 0
+                        || server.Constructs.At(_splitX, _splitZ) != null || server.Constructs.At(_splitX - 1, _splitZ) != null
+                        || world.Constructs.At(_splitX, _splitZ) != null || world.Constructs.At(_splitX - 1, _splitZ) != null) break;
                     // Multi-level belts & standing on ramps (design choices 228-230): a 2-level crossing over Larch Lane.
                     var map = world.Map;
                     var ramp = world.Content.Building("belt_mk1_ramp");
