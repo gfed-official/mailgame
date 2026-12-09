@@ -443,7 +443,7 @@ namespace PerformativeMail.Client
                 for (int i = 0; i < props.Count; i++)
                 {
                     var node = world.Nodes.Def(i);
-                    if (node == null || world.Nodes.Depleted(i)) continue;
+                    if (node == null || world.Nodes.Depleted(i) || world.Constructs.BushCovered(i)) continue;
                     var prop = props[i];
                     // Measured to the trunk's middle, as the server does: a wide boulder is reached from its side.
                     float reach = range + prop.Radius;

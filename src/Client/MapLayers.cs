@@ -113,7 +113,7 @@ namespace PerformativeMail.Client
                 for (int i = 0; i < world.Map.Props.Count; i++)
                 {
                     var def = world.Nodes.Def(i);
-                    if (def == null || world.Nodes.Depleted(i)) continue;
+                    if (def == null || world.Nodes.Depleted(i) || world.Constructs.BushCovered(i)) continue;
                     Nodes.Add((world.Map.Props[i].X, world.Map.Props[i].Z, def));
                 }
 

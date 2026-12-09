@@ -66,7 +66,7 @@ namespace PerformativeMail.App
             map.Layers.Toggle(Client.MapChip.Resources);
             map.Layers.Update(world, 0.0);
             int left = 0;
-            for (int i = 0; i < world.Map.Props.Count; i++) if (world.Nodes.Def(i) != null && !world.Nodes.Depleted(i)) left++;
+            for (int i = 0; i < world.Map.Props.Count; i++) if (world.Nodes.Def(i) != null && !world.Nodes.Depleted(i) && !world.Constructs.BushCovered(i)) left++;
             Check(map.Layers.Nodes.Count == left && left > 0, $"Resources on lists {map.Layers.Nodes.Count} nodes of the {left} with something left");
             Check(map.Layers.MailHouses.Count > 0, "Mail on rings no house though mail is carried");
             map.Layers.Toggle(Client.MapChip.Resources);
