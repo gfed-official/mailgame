@@ -5675,7 +5675,7 @@ See "Commands" at the bottom (filled in as the tooling lands).
     segment). An output with no filter takes nothing; one whose belt is missing is passed over;
     a piece with nowhere to go waits at the front of the buffer. Filters are by house/destination,
     street, district and kind (single houses and apartment complexes via `FilterKind.Address` added
-    in section 20 / choice 222; number ranges remain deferred), one a slot, one slot an output (Extra
+    in section 27 / choice 231; number ranges remain deferred), one a slot, one slot an output (Extra
     Labels comes with that perk); the server and panel both gate sorter/outlet address, street, and
     district filters to those open by the shift. The splitter's filter (doc 04 §2.3) is a kind
     only; its filtered outputs take what they catch, its unfiltered ones the rest, each in its
@@ -6862,7 +6862,7 @@ See "Commands" at the bottom (filled in as the tooling lands).
       subview (`PauseMenuView.ConfirmRestart`) matching `ConfirmLeave`, which automatically closes back to Root
       if the run returns to Lobby or host ownership transfers away.
 
-229. **Single-house filters on Address Sorters and Pipe Outlets (`FilterKind.Address`) + two-level House Picker.**
+231. **Single-house filters on Address Sorters and Pipe Outlets (`FilterKind.Address`) + two-level House Picker.**
     Reuses the existing 16-bit `FilterKind.Address` wire encoding (`0x8000 | destId`, no wire format change for filters)
     on `BuildingDef.FiltersAddresses` constructs (Address Sorter and Pipe Outlet) while leaving Vehicle Depot and Small
     Port route console behaviour unchanged. `MailFilter.Matches(WorldMap, in MailItem)` delegates `FilterKind.Address` to
@@ -6875,7 +6875,7 @@ See "Commands" at the bottom (filled in as the tooling lands).
     cycling (starting with `FilterKind.Street` and ending with `FilterKind.Kind`) for fast street/kind selection and smoke
     compatibility.
 
-230. **Taking mail off conveyor belts: tap `E` vs hold `E` and `PickBeltItem` (`m5.8`).**
+232. **Taking mail off conveyor belts: tap `E` vs hold `E` and `PickBeltItem` (`m5.8`).**
     Because belts already use `hold E` for pushing (+50% speed), taking mail off a belt shares `E` via a 0.2 s tap/hold
     split (`InteractionController.BeltPushHoldSeconds = 0.2`): releasing `E` before 0.2 s (or a sub-frame tap) sends
     `RequestKind.PickBeltItem(tx, tz)`, while holding ≥ 0.2 s enters push mode and suppresses pick on release; a fresh
