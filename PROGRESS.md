@@ -4486,7 +4486,7 @@ pointing players to Ramps and Elevated Belts, and ground belts on street tiles d
   - `PerformativeMail.Net.Tests`: **398 / 398** passed.
   - `ContentValidator`: `content OK` (`content hash 45c5ca9a`, 27 buildings).
   - **Skipped on this host**: Godot runtime (`tools/smoke.sh`, `--belt-street-shot`) left for the planner.
-### 20. Per-mail deadline timer on grid tiles and hover tooltips (Gemini 4 Neon, branch `gemini-neon/mail-timer`)
+### 21. Per-mail deadline timer on grid tiles and hover tooltips (Gemini 4 Neon, branch `gemini-neon/mail-timer`)
 
 Implements Evan's request (*"a timer on each piece of mail to show when it's late would be good"*): every piece of
 mail now shows how long until it is late, and clearly marks when it is already late, across all grid containers
@@ -6700,7 +6700,7 @@ See "Commands" at the bottom (filled in as the tooling lands).
     (belts remain walkable-over; off-street belts still carry). Added `--belt-street-shot`
     (`BeltStreetShotDriver.cs`) and a `SmokeDriver.Belts.cs` street-belt check.
 
-222. **Client-derived per-mail deadline timers (`mailWarnSeconds = 60`, no wire bump).** Every `MailItem` already
+223. **Client-derived per-mail deadline timers (`mailWarnSeconds = 60`, no wire bump).** Every `MailItem` already
     replicates its shift-granular `DeadlineShift` (`SpawnShift + DeadlineOffsetShifts`), and `DeliveryRules` flips
     timeliness at `EndPayday()` (`50%` pay one shift late, `0%` after, `+2` complaint — unchanged). Rather than adding
     per-item tick clocks or wire traffic, `MailDeadline.TryGet` derives seconds remaining client-side from the
