@@ -6950,8 +6950,6 @@ See "Commands" at the bottom (filled in as the tooling lands).
       run, and shown disabled with `"Only the host can restart"` for non-hosts. Pressing it opens a confirmation
       subview (`PauseMenuView.ConfirmRestart`) matching `ConfirmLeave`, which automatically closes back to Root
       if the run returns to Lobby or host ownership transfers away.
-222. **Multi-level belt height solver (supersedes choice 99's single-level cap).** Belt levels are derived
-223. **Multi-level belt height solver (supersedes choice 99's single-level cap).** Belt levels are derived
 228. **Multi-level belt height solver (supersedes choice 99's single-level cap).** Belt levels are derived
     deterministically from `ConstructField` (and `WorldMap` ground anchors: Intake outfeed, sorters, inserters, pipe
     outlets) with zero wire/protocol changes — cached lazily on `ConstructField` keyed by its structural `_layout`
