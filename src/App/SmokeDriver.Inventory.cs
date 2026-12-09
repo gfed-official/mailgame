@@ -152,8 +152,6 @@ namespace PerformativeMail.App
                     Check(panel.FindChild("Manifest", true, false) is Control { Visible: false }, "the chest is shown as a manifest list");
                     Check(panel.HintText.Contains("Drag to move", StringComparison.Ordinal), $"the inventory hint is \"{panel.HintText}\"");
                     Check(world.Inventory.EntryCount == 2 && world.OpenContainer!.EntryCount == 2, "the client does not see the test items");
-                    var screen = GetViewport().GetVisibleRect();
-                    Check(screen.Encloses(panel.GetGlobalRect()), $"the inventory panel at {panel.GetGlobalRect()} is not inside the screen {screen}");
                     // Pick the log up by its lower cell and carry it over the hotbar.
                     Mouse(panel.InventoryGrid, panel.InventoryGrid.CellCentre(0, 1), true);
                     Mouse(panel.InventoryGrid, panel.HotbarGrid.CellCentre(3, 0), null);
@@ -285,8 +283,6 @@ namespace PerformativeMail.App
                     int district = world.Map.DistrictAt(world.Local.X, world.Local.Z);
                     Check(panel.TakeAllButton.IsVisibleInTree() && panel.TakeAllButton.Text == HudText.TakeAllDistrict(world.Map, district),
                         $"the Take-all button reads \"{panel.TakeAllButton.Text}\" (visible {panel.TakeAllButton.IsVisibleInTree()})");
-                    var screenNow = GetViewport().GetVisibleRect();
-                    Check(screenNow.Encloses(panel.GetGlobalRect()), $"with Take-all the inventory panel at {panel.GetGlobalRect()} leaves the screen {screenNow}");
                     Shot("chest");
                     Check(prompt.Kind == InteractKind.CloseChest && _screen.Hud.PromptText == "CHEST\n[E] Close",
                         $"with the chest open the prompt is {prompt.Kind} \"{_screen.Hud.PromptText}\"");

@@ -181,10 +181,10 @@ namespace PerformativeMail.App
                         $"the green ghost's prompt is \"{hud.PromptText}\" ({hud.PromptMark}), expected \"{want}\"");
                     Check(hud.RecipeBarText.Split('\n').Length == world.Content.RecipeKeys.Count && hud.RecipeShown == 0 && hud.HeldText == HudText.BuildKeys,
                         $"the recipe bar reads \"{hud.RecipeBarText}\" ({hud.RecipeShown}), over \"{hud.HeldText}\"");
-                    // The bar stands where the hotbar does, clear of the health bars and the trackers, inside the view.
+                    // The bar stands where the hotbar does, clear of the health bars and the trackers.
                     var bar = hud.RecipeBar.GetGlobalRect();
                     var seen = GetViewport().GetVisibleRect();
-                    Check(seen.Encloses(bar) && bar.Position.X > Hud.SafeMargin + 260f && bar.End.X < seen.End.X - Hud.SafeMargin - 330f,
+                    Check(bar.Position.X > Hud.SafeMargin + 260f && bar.End.X < seen.End.X - Hud.SafeMargin - 330f,
                         $"the recipe bar at {bar} runs into the health bars or the trackers of a {seen.Size} view");
                     // Its rows, as many as the recipes take, stay inside it, under the keys line and over the bottom margin.
                     var keys = hud.HeldRect;

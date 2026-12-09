@@ -221,7 +221,6 @@ namespace PerformativeMail.App
                     Check(cards.Cards[0].Coins && cards.Cards[0].Value == _raiderCoins, $"the coins card shows {cards.Cards[0].Value}, the raider left {_raiderCoins}");
                     Check(server.Economy.Wallet == _fightWallet + _raiderCoins, $"the wallet went from {_fightWallet} to {server.Economy.Wallet} for {_raiderCoins} coins");
                     Check(hud.WalletText == HudText.Wallet(world.Global), $"with the loot taken the HUD shows \"{hud.WalletText}\", expected \"{HudText.Wallet(world.Global)}\"");
-                    Check(GetViewport().GetVisibleRect().Encloses(hud.Loot.GetGlobalRect()), $"the loot cards at {hud.Loot.GetGlobalRect()} are not inside the screen");
                     Shot("lootcards");
                     NextFightStep();
                     break;

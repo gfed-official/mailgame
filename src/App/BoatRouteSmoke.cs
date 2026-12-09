@@ -29,6 +29,7 @@ namespace PerformativeMail.App
         private GameSession _session = null!;
         private GameScreen _screen = null!;
         private readonly List<string> _failures = new List<string>();
+        private readonly HudBounds _hudBounds = new HudBounds();
         private readonly HashSet<string> _said = new HashSet<string>();
         private readonly HashSet<string> _doing = new HashSet<string>();
         private int _step, _frames, _stepFrames;
@@ -183,6 +184,14 @@ namespace PerformativeMail.App
                     bestD = Math.Abs(x - cx);
                 }
             return best;
+        }
+
+        public override void _Ready() => GetTree().ProcessFrame += CheckHudBounds;
+
+        /// <summary>At the frame's start, when the last frame's layout is settled as it was drawn.</summary>
+        private void CheckHudBounds()
+        {
+            if (_step >= 0) _hudBounds.Check(_screen.Hud.GetParent(), _failures);
         }
 
         public override void _Process(double delta)
