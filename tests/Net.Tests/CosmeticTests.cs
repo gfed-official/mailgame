@@ -74,7 +74,7 @@ namespace PerformativeMail.Net.Tests
         public void TheLookIsWornForAll_FromTheProfileOnJoining_AndPickedInTheLobbyOnly()
         {
             var hub = new LoopbackHub();
-            var server = new ServerRuntime(Content, new SimSettings { Seed = 3, Raids = false, Draft = false }, hub);
+            var server = new ServerRuntime(Content, new SimSettings { Seed = 3, Raids = false }, hub);
             var clients = new List<ClientRuntime>();
             void Run(int ticks)
             {

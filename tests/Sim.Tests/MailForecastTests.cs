@@ -24,7 +24,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void EveryPrep_EverybodyHearsTheShiftsMailByKindAndDistrict_AsTheStreetForecastReckonsIt()
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 5, MapId = WorldGenerator.SmallIsland, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 5, MapId = WorldGenerator.SmallIsland, Raids = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.NoQuota, 3);
             world.Submit(host.Id, SimRequest.StartRun(0));
@@ -53,7 +53,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void AtPayday_TheNextShiftsComes_ButNotAfterTheLastShift()
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 5, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 5, Raids = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.NoQuota, 4);
             Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
@@ -85,12 +85,12 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(RunPhase.Payday, world.Run.Phase);
             Assert.Equal(6, (int?)heard?.Shift);
 
-            var practice = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
+            var practice = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var ph = practice.AddPlayer("host")!;
-            Assert.Equal(OpResult.Ok, Request(practice, ph, SimRequest.SetWorld(0, 0, 0, RunMode.Practice)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(practice, ph, SimRequest.SetWorld(0, 0, 0, RunMode.Practice)));
             practice.SetPlaytest(ph, PlaytestFlags.NoQuota, 2);
-            Assert.Equal(OpResult.Ok, Request(practice, ph, SimRequest.StartRun(0)));
-            Assert.Equal(OpResult.Ok, Request(practice, ph, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(practice, ph, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(practice, ph, SimRequest.SetReady(0, true)));
             practice.Run.PhaseEndTick = practice.Tick + 1;
             heard = null;
             for (int i = 0; i < 5 * Tps && practice.Run.Phase != RunPhase.Payday; i++)

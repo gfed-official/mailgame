@@ -25,7 +25,7 @@ namespace PerformativeMail.Sim.Tests
         /// <summary>In Delivery without raids, the host on the street at (30, 28) facing west (−X), the Slingshot held and <paramref name="stones"/> Stone in the inventory.</summary>
         private (SimWorld World, Player Host) Armed(int stones)
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false, StartingKits = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, StartingKits = false });
             var host = world.AddPlayer("host")!;
             host.MaxHp = host.Hp = 100000f;
             world.SetPlaytest(host, PlaytestFlags.None, 1);

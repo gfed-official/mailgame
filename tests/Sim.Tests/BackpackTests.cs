@@ -48,7 +48,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void StartingKitsEquipBackpack_ForAllKitsAndPrepJoiners_AndWithoutKitsAccessIsRefused()
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 3, Raids = false, Draft = false, StartingKits = true });
+            var world = new SimWorld(Db, new SimSettings { Seed = 3, Raids = false, StartingKits = true });
             var ada = world.AddPlayer("Ada")!;
             var bo = world.AddPlayer("Bo")!;
             var cy = world.AddPlayer("Cy")!;
@@ -74,7 +74,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(dan.HasBackpack);
 
             // Without starting kits, players start without a backpack and cannot touch it.
-            var noKits = new SimWorld(Db, new SimSettings { Seed = 3, Raids = false, Draft = false, StartingKits = false });
+            var noKits = new SimWorld(Db, new SimSettings { Seed = 3, Raids = false, StartingKits = false });
             var eve = noKits.AddPlayer("Eve")!;
             Assert.Equal(OpResult.Ok, SimDriver.Request(noKits, eve, SimRequest.StartRun(0)));
             Assert.False(eve.HasBackpack);
@@ -84,7 +84,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void ShopSellsBackpack_EquipsDirectlyEvenWhenPocketsAreFull_RefusesDuplicate_AndAllowsSecondPlayer()
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false, StartingKits = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, StartingKits = false });
             var ada = world.AddPlayer("Ada")!;
             var bo = world.AddPlayer("Bo")!;
             Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.StartRun(0)));
@@ -123,7 +123,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void BigPocketsStacksWithBackpack_RowsGrowAboveDividerWithoutShiftingBackpackItems()
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 5, Raids = false, Draft = false, StartingKits = true });
+            var world = new SimWorld(Db, new SimSettings { Seed = 5, Raids = false, StartingKits = true });
             var ada = world.AddPlayer("Ada")!;
             Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.StartRun(0)));
             Assert.True(ada.HasBackpack);
@@ -160,7 +160,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void BackpackOperations_MoveQuickMoveSortDeliverWeightBuildRepairRefuelAndAmmo()
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 9, Raids = false, Draft = false, QuickStart = true, StartingKits = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 9, Raids = false, QuickStart = true, StartingKits = false });
             var ada = world.AddPlayer("Ada")!;
             world.Step(); // into Delivery
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
@@ -218,7 +218,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void UnequipBackpack_MovesItemsIntoInventoryAndHotbar_AndSpillsOverflowIntoBagWithoutLosingMail()
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 11, Raids = false, Draft = false, QuickStart = true, StartingKits = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 11, Raids = false, QuickStart = true, StartingKits = false });
             var ada = world.AddPlayer("Ada")!;
             world.Step();
             Assert.True(world.EquipBackpack(ada));
@@ -259,7 +259,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void DeathBagIncludesBackpack_ResizesUpToSevenRows_KeepsBackpackEquipped_AndReturnsItemsOnDespawn()
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 13, Raids = false, Draft = false, QuickStart = true, StartingKits = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 13, Raids = false, QuickStart = true, StartingKits = false });
             var ada = world.AddPlayer("Ada")!;
             world.Step();
             Assert.True(world.EquipBackpack(ada));
@@ -305,7 +305,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void DisconnectGraceKeepsBackpackOnReconnect_AndDropsAllThreeContainersOnExpiry()
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 17, Raids = false, Draft = false, StartingKits = true });
+            var world = new SimWorld(Db, new SimSettings { Seed = 17, Raids = false, StartingKits = true });
             var ada = world.AddPlayer("Ada", account: 0xA1)!;
             var bo = world.AddPlayer("Bo", account: 0xB2)!;
             Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.StartRun(0)));
@@ -336,7 +336,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void ReturnToLobby_ClearsAndUnequipsBackpack()
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 19, Raids = false, Draft = false, QuickStart = true, StartingKits = true });
+            var world = new SimWorld(Db, new SimSettings { Seed = 19, Raids = false, QuickStart = true, StartingKits = true });
             var ada = world.AddPlayer("Ada")!;
             world.Step();
             Assert.True(ada.HasBackpack);

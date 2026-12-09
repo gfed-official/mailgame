@@ -18,7 +18,7 @@ namespace PerformativeMail.Sim.Tests
         private uint _nextMailId = 930000;
 
         private static SimWorld SmallIslandWorld(uint seed = 7) =>
-            new SimWorld(Db, new SimSettings { MapId = WorldGenerator.SmallIsland, Seed = seed, Raids = false, Draft = false, QuickStart = true, StartingKits = false });
+            new SimWorld(Db, new SimSettings { MapId = WorldGenerator.SmallIsland, Seed = seed, Raids = false, QuickStart = true, StartingKits = false });
 
         private static void FillEveryCell(SimWorld world, GridContainer c)
         {

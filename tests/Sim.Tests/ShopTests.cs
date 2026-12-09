@@ -46,7 +46,7 @@ namespace PerformativeMail.Sim.Tests
         private static ContentDb Db => TestContent.Db;
 
         private static SimWorld NewWorld(uint seed = 7, ContentDb? content = null) =>
-            new SimWorld(content ?? Db, new SimSettings { Seed = seed, Raids = false, Draft = false });
+            new SimWorld(content ?? Db, new SimSettings { Seed = seed, Raids = false });
 
         /// <summary>The real content with these files in place of its own.</summary>
         private static MemoryContentSource Source(string? shop = null, Func<string, string>? map = null)
@@ -761,7 +761,7 @@ namespace PerformativeMail.Sim.Tests
                 if (BuildRules.CheckPlacement(world.Map, world.Constructs, belt, tx, tz, 0) != OpResult.Ok) continue;
                 SimDriver.Teleport(host, BuildRules.TileCentre(tx), BuildRules.TileCentre(tz));
                 SimDriver.StepTicks(world, 2);
-                var result = Request(world, host, SimRequest.PlaceConstruct(0, belt.Index, tx, tz, 0));
+                var result = SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, belt.Index, tx, tz, 0), keepEvents: true);
                 if (placed < 8) Assert.Equal(OpResult.Ok, result);
                 else Assert.Equal(OpResult.MissingMaterials, result);
                 placed++;

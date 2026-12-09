@@ -32,7 +32,7 @@ namespace PerformativeMail.Sim.Tests
         /// <summary>A run of a shift in its Prep, Logs and Iron Ingots in the host's pockets.</summary>
         private (SimWorld World, Player Host) InPrep(int shift = 1, bool raids = false)
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = raids, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = raids });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.None, shift);
             Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));

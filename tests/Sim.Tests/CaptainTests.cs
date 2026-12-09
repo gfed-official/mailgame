@@ -34,7 +34,7 @@ namespace PerformativeMail.Sim.Tests
         /// <summary>A Small Port as far west on the deep quay as it fits, a Motor Boat in its bay, in Prep of the shift.</summary>
         private (SimWorld World, Player Host, Construct Port, Vehicle Boat) Setup(int shift = 3)
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.None, shift);
             Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));

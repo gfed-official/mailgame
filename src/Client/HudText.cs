@@ -568,31 +568,12 @@ namespace PerformativeMail.Client
                     if (!s.QuotaMet) return $"Quota missed — results in {clock}{close}";
                     return last ? $"Final quota met — results in {clock}{close}" : $"Quota met — shift {s.Shift + 1} in {clock}{close}{shop}";
                 }
-                case RunPhase.Draft:
-                {
-                    if (world.DraftOffer.Count == 0) return "";
-                    int waiting = 0;
-                    foreach (var p in world.Players.Values)
-                        if (!p.Away && p.DraftPick < 0) waiting++;
-                    int pick = world.LocalDraftPick;
-                    if (pick >= 0 && pick < world.DraftOffer.Count)
-                    {
-                        string took = $"You took {world.DraftOffer[pick].Name}";
-                        return waiting > 0 ? $"{took}   ·   waiting for {waiting} more" : took;
-                    }
-                    string keys = "";
-                    for (int i = 0; i < world.DraftOffer.Count; i++)
-                        if (world.CardState(i) == OpResult.Ok) keys += " " + CardKey(i);
-                    if (keys.Length == 0) return $"No card is open to you   ·   shift {g.Shift + 1} in {Clock(world.PhaseSecondsLeft)}";
-                    string newCards = world.CanReroll ? $"   ·   {RerollKey} new cards" : "";
-                    return $"Take a perk:{keys}{newCards}   ·   {players - waiting} / {players} have chosen";
-                }
                 case RunPhase.Results:
                     // Doc 09 §2.11: "Play again (same seed)", "New seed", "Back to lobby" (a practice run's seed is fixed).
                     if (!world.IsHost) return $"Waiting for {host} to return to the lobby";
                     return world.Global.Mode == RunMode.Practice
-                        ? $"{RerollKey} practise again   ·   {SummaryCloseKeys} back to the lobby"
-                        : $"{RerollKey} play again (same seed)   ·   {SeedKey} new seed   ·   {SummaryCloseKeys} back to the lobby";
+                        ? $"{PlayAgainKey} practise again   ·   {SummaryCloseKeys} back to the lobby"
+                        : $"{PlayAgainKey} play again (same seed)   ·   {SeedKey} new seed   ·   {SummaryCloseKeys} back to the lobby";
                 case RunPhase.Delivery when world.ClockStopped:
                     return world.IsHost
                         ? $"Playtest: the shift clock is stopped   ·   {GoKey} ends the shift"
@@ -635,8 +616,8 @@ namespace PerformativeMail.Client
                 "Prep: build, buy at the Post Office counter, then " + GoKey + " ready",
                 "Delivery: take mail from the Intake and match each address",
                 "Belts, sorters and trucks carry mail once they are built",
-                "Payday: meet the quota in gold or the run ends, then take a perk",
-                "Raiders come from shift 2: keep the Post Office standing",
+                "Payday: meet the quota in gold or the run ends",
+                "Raiders come from shift 2 and drop glowing perks: keep the Post Office standing",
                 $"{HelpKey} close",
             };
         }
@@ -1239,88 +1220,49 @@ namespace PerformativeMail.Client
         public static string Capitalised(string text) =>
             text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text.Substring(1);
 
-        // --- the Draft (doc 09 §2.10) and the perks of the run -------------------------------------
+        // --- perk pickups, HUD toast (doc 09 §2.10) and the perks of the run ----------------------
 
-        /// <summary>The key that takes a card: "[1]".</summary>
+        /// <summary>The key that selects a shop tile or recipe: "[1]".</summary>
         public static string CardKey(int card) => card == 9 ? "[0]" : card == 10 ? "[-]" : card == 11 ? "[=]" : $"[{(card + 1).ToString(CultureInfo.InvariantCulture)}]";
 
-        public const string RerollKey = RotateKey;
+        /// <summary>Results screen key to replay the same seed ([R]).</summary>
+        public const string PlayAgainKey = RotateKey;
 
-        /// <summary>Under the cards (doc 09 §2.10 "reroll button with remaining count"); empty once the card is chosen.</summary>
-        public static string RerollLine(ClientWorld world)
+        /// <summary>Rarity name in title case ("Common", "Uncommon", "Rare").</summary>
+        public static string RarityName(PerkRarity rarity) => rarity switch
         {
-            if (world.Global.Phase != RunPhase.Draft || world.DraftOffer.Count == 0 || world.LocalDraftPick >= 0) return "";
-            return world.RerollsLeft > 0
-                ? $"{RerollKey} New cards   ·   {Rerolls(world.RerollsLeft)} left this run"
-                : "No rerolls left this run";
-        }
-
-        private static string Rerolls(int n) => n == 1 ? "1 reroll" : $"{n.ToString(CultureInfo.InvariantCulture)} rerolls";
-
-        public static string Rerolled(int left) => $"You drew new cards   ·   {Rerolls(left)} left this run";
-
-        public static string RerollRefused(OpResult result) => result switch
-        {
-            OpResult.NoRerolls => "No rerolls left this run",
-            OpResult.NoNewCards => "No other cards are left to draw",
-            OpResult.AlreadyPicked => "You have taken your card",
-            _ => "",
+            PerkRarity.Uncommon => "Uncommon",
+            PerkRarity.Rare => "Rare",
+            _ => "Common",
         };
 
-        /// <summary>Over the cards: what is chosen, and before which shift.</summary>
-        public static string DraftTitle(ClientWorld world) => $"DRAFT   ·   one perk each before shift {world.Global.Shift + 1}";
+        /// <summary>Floating 3D label above a perk pickup on the ground.</summary>
+        public static string PerkDropLabel(PerkDef perk) =>
+            perk.Team
+                ? $"TEAM · {perk.Rarity.ToString().ToUpperInvariant()} · {perk.Name}"
+                : $"{perk.Rarity.ToString().ToUpperInvariant()} · {perk.Name}";
 
-        /// <summary>"POSTAL   ·   UNCOMMON": the category badge, and the rarity the card's frame is coloured by.</summary>
-        public static string PerkBadge(PerkDef perk) =>
-            $"{perk.Category.ToString().ToUpperInvariant()}   ·   {perk.Rarity.ToString().ToUpperInvariant()}";
-
-        /// <summary>Whose the perk will be, how often it stacks, and what it never shares a run with.</summary>
-        public static string PerkScope(ContentDb content, PerkDef perk)
+        /// <summary>HUD toast headline broadcast on perk pickup ("Dana picked up Rare: Postal Sprint" / "Team perk: Express Lane — Uncommon (Dana)").</summary>
+        public static string PerkToastHeadline(ClientWorld world, EntityId player, PerkDef perk)
         {
-            string scope = perk.Team ? "Team perk" : perk.MaxStacks > 1 ? $"Personal perk   ·   stacks to {perk.MaxStacks}" : "Personal perk";
-            string never = "";
-            foreach (var other in content.Perks)
-                if (!ReferenceEquals(other, perk) && perk.ConflictsWith(other)) never += (never.Length > 0 ? ", " : "") + other.Name;
-            return never.Length > 0 ? $"{scope}   ·   never with {never}" : scope;
+            string who = world.Players.TryGetValue(player, out var p) ? p.Name : "Someone";
+            string rarity = RarityName(perk.Rarity);
+            return perk.Team
+                ? $"Team perk: {perk.Name} — {rarity} ({who})"
+                : $"{who} picked up {rarity}: {perk.Name}";
         }
 
-        /// <summary>
-        /// What has become of a card: who took it (picks are seen by everybody as they are made),
-        /// or why it is not open to the local player, or how much of it they hold already.
-        /// </summary>
-        public static string CardNote(ClientWorld world, int card)
+        /// <summary>HUD notice when the local player walks over a personal perk drop they cannot take.</summary>
+        public static string PerkRefused(ClientWorld world, PerkDef perk, OpResult reason) => reason switch
         {
-            if (card < 0 || card >= world.DraftOffer.Count) return "";
-            var perk = world.DraftOffer[card];
-            var takers = new List<string>();
-            // By the perk: after a reroll somebody else's card of the same number may be another.
-            foreach (var p in world.Players.Values)
-                if (p.DraftPick >= 0 && ReferenceEquals(p.DraftPerk, perk) && p.Id != world.LocalId) takers.Add(p.Name);
-            takers.Sort(StringComparer.Ordinal);
-            if (world.LocalDraftPick == card) takers.Insert(0, "you");
-            if (takers.Count > 0)
-            {
-                string who = string.Join(", ", takers);
-                return perk.Team ? $"Taken for the team by {who}" : $"Taken by {who}";
-            }
-            switch (world.CardState(card))
-            {
-                case OpResult.PerkTaken: return "The team has it";
-                case OpResult.PerkMaxed: return "You hold all you can of it";
-                case OpResult.PerkCapped: return PerkCapNote(world);
-                case OpResult.PerkExcluded:
-                {
-                    var with = HeldConflict(world, perk);
-                    return with != null ? $"Not with {with.Name}" : "Not with a perk already held";
-                }
-            }
-            int held = perk.Team ? 0 : perk.StacksIn(world.LocalPerks);
-            return held > 0 ? $"You hold {held} of {perk.MaxStacks}" : "";
-        }
-
-        /// <summary>Doc 01 §4.2: a personal card closed by the cap, while a team card is open ("5 personal perks held: a team perk now").</summary>
-        public static string PerkCapNote(ClientWorld world) =>
-            $"{world.Content.Balance.GetInt("personalPerkCap").ToString(CultureInfo.InvariantCulture)} personal perks held: a team perk now";
+            OpResult.PerkCapped => $"Personal perk cap ({world.Content.Balance.GetInt("personalPerkCap")}/{world.Content.Balance.GetInt("personalPerkCap")}) — {perk.Name} left for teammates",
+            OpResult.PerkMaxed => $"Already maxed {perk.Name} — left for teammates",
+            OpResult.PerkExcluded => HeldConflict(world, perk) is { } with
+                ? $"Conflicts with {with.Name} — {perk.Name} left for teammates"
+                : $"Conflicts with an active perk — {perk.Name} left for teammates",
+            OpResult.PerkTaken => $"Team already has {perk.Name}",
+            _ => $"Cannot take {perk.Name}",
+        };
 
         /// <summary>The perk already in the run that keeps <paramref name="perk"/> from the local player.</summary>
         private static PerkDef? HeldConflict(ClientWorld world, PerkDef perk)
@@ -1334,35 +1276,6 @@ namespace PerformativeMail.Client
                 foreach (var held in p.Perks)
                     if (perk.ConflictsWith(held)) return held;
             return null;
-        }
-
-        /// <summary>The lines of a card from the top: key and name, badge, what it does, scope, and the note (empty if none).</summary>
-        public static string[] DraftCard(ClientWorld world, int card)
-        {
-            var perk = world.DraftOffer[card];
-            return new[]
-            {
-                $"{CardKey(card)}  {perk.Name}",
-                PerkBadge(perk),
-                perk.Description,
-                PerkScope(world.Content, perk),
-                CardNote(world, card),
-            };
-        }
-
-        /// <summary>Everything the Draft panel says, top to bottom, for the smoke; empty where there is no Draft.</summary>
-        public static string DraftText(ClientWorld world)
-        {
-            if (world.Global.Phase != RunPhase.Draft || world.DraftOffer.Count == 0) return "";
-            var lines = new List<string> { DraftTitle(world) };
-            for (int i = 0; i < world.DraftOffer.Count; i++)
-                foreach (string line in DraftCard(world, i))
-                    if (line.Length > 0) lines.Add(line);
-            string reroll = RerollLine(world);
-            if (reroll.Length > 0) lines.Add(reroll);
-            string perks = Perks(world);
-            if (perks.Length > 0) lines.Add(perks);
-            return string.Join("\n", lines);
         }
 
         /// <summary>The perks of the run so far: "Team: Union Rep   ·   You: Long Legs x2"; empty while there are none.</summary>
@@ -1397,13 +1310,13 @@ namespace PerformativeMail.Client
             return names;
         }
 
-        /// <summary>The event feed's line for a perk taken, or given by the Draft's clock.</summary>
-        public static string PerkPicked(ClientWorld world, EntityId player, PerkDef perk, bool auto)
+        /// <summary>The event feed's line for a perk picked up.</summary>
+        public static string PerkPicked(ClientWorld world, EntityId player, PerkDef perk)
         {
             bool me = player == world.LocalId;
             string who = me ? "You" : world.Players.TryGetValue(player, out var p) ? p.Name : "Someone";
-            string verb = !auto ? "took" : me ? "were given" : "was given";
-            return perk.Team ? $"{who} {verb} {perk.Name} for the team" : $"{who} {verb} {perk.Name}";
+            string rarity = RarityName(perk.Rarity);
+            return perk.Team ? $"{who} picked up team perk {perk.Name} ({rarity})" : $"{who} picked up {rarity}: {perk.Name}";
         }
 
         // --- hot reload (doc 07 §6: F6 in a debug build) ---------------------------------------------

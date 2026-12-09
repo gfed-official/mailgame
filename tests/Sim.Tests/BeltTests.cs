@@ -32,7 +32,7 @@ namespace PerformativeMail.Sim.Tests
 
         private (SimWorld World, Player Host) InPrep(int planks = 20, int ingots = 20)
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var host = world.AddPlayer("host")!;
             Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             Assert.Equal(RunPhase.Prep, world.Run.Phase);
@@ -402,7 +402,7 @@ namespace PerformativeMail.Sim.Tests
         {
             for (uint seed = 1; seed <= 20; seed++)
             {
-                var world = new SimWorld(Db, new SimSettings { Seed = seed, MapId = WorldGenerator.SmallIsland, Raids = false, Draft = false });
+                var world = new SimWorld(Db, new SimSettings { Seed = seed, MapId = WorldGenerator.SmallIsland, Raids = false });
                 var belts = world.Belts;
                 Assert.Equal(OpResult.Ok, BuildRules.CheckTile(world.Map, world.Constructs, belts.OutfeedX, belts.OutfeedZ));
                 // And somewhere to go from it: the tile north of it, or one beside that.
@@ -626,7 +626,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void UpgradingAConveyorBeltToFastBelt_InPlace_NetsOnlyTheExtraMaterial()
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.None, startShift: 3);
             Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));

@@ -43,7 +43,7 @@ namespace PerformativeMail.Client.Menu
         /// <summary>True when the server currently reports the world as paused.</summary>
         public bool WorldIsPaused => _client.World?.Paused == true;
 
-        /// <summary>True during an active run (Prep / Delivery / Payday / Draft / Results / Generating).</summary>
+        /// <summary>True during an active run (Prep / Delivery / Payday / Results / Generating).</summary>
         public bool InRun => _client.World != null && _client.World.Global.Phase != RunPhase.Lobby;
 
         public string HeaderTitle => WorldIsPaused ? HudText.PausedTitle : "PAUSE MENU";

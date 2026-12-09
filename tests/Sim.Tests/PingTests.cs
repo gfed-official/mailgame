@@ -11,7 +11,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void APingIsForEveryone_ForTenSeconds_AtMostTwiceASecond_OnTheMap()
         {
-            var world = new SimWorld(TestContent.Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
+            var world = new SimWorld(TestContent.Db, new SimSettings { Seed = 7, Raids = false });
             var host = world.AddPlayer("host")!;
             Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Ping(0, 40.25f, 30.5f, PingKind.Danger)));
             var ping = world.Events.OfType<PingEvent>().LastOrDefault();

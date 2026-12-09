@@ -26,7 +26,7 @@ namespace PerformativeMail.Sim.Tests
         private static ContentDb Db => TestContent.Db;
 
         private static SimWorld NewWorld(uint seed = 7) =>
-            new SimWorld(Db, new SimSettings { Seed = seed, Raids = false, Draft = false });
+            new SimWorld(Db, new SimSettings { Seed = seed, Raids = false });
 
         /// <summary>A run in its first Prep.</summary>
         private (SimWorld World, Player Host) InPrep(uint seed = 7)

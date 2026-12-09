@@ -25,7 +25,7 @@ namespace PerformativeMail.Sim.Tests
 
         private static ContentDb Db => TestContent.Db;
 
-        private static SimWorld NewWorld() => new SimWorld(Db, new SimSettings { Seed = 7, Draft = false });
+        private static SimWorld NewWorld() => new SimWorld(Db, new SimSettings { Seed = 7 });
 
         private void StartDelivery(SimWorld world, Player host)
         {

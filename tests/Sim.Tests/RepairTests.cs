@@ -24,7 +24,7 @@ namespace PerformativeMail.Sim.Tests
         private static ItemDef Log => Db.Item("log");
         private (SimWorld World, Player Host) InPrep()
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var host = world.AddPlayer("host")!;
             host.MaxHp = host.Hp = 100000f;
             world.SetPlaytest(host, PlaytestFlags.None, 1);

@@ -26,7 +26,7 @@ namespace PerformativeMail.Sim.Tests
         private static ContentDb Db => TestContent.Db;
 
         private static SimWorld NewWorld(uint seed = 7, bool raids = true, ContentDb? content = null) =>
-            new SimWorld(content ?? Db, new SimSettings { Seed = seed, Raids = raids, Draft = false });
+            new SimWorld(content ?? Db, new SimSettings { Seed = seed, Raids = raids });
 
         /// <summary>Starts the run; perks are given from here on, a run begins without any.</summary>
         private void StartRun(SimWorld world, Player host)

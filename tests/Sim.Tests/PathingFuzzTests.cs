@@ -71,7 +71,7 @@ namespace PerformativeMail.Sim.Tests
         {
             var rng = new Random(1000 + n);
             int shift = 2 + rng.Next(4);
-            var world = new SimWorld(Db, new SimSettings { Seed = (uint)(77 + n), Draft = false, StartingKits = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = (uint)(77 + n), StartingKits = false });
             var team = new List<Player>();
             int carriers = 1 + rng.Next(2);
             for (int i = 0; i < carriers; i++) team.Add(world.AddPlayer("carrier" + i)!);

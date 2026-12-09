@@ -13,7 +13,7 @@ namespace PerformativeMail.Sim.Tests
 {
     /// <summary>
     /// Evan's 2026-12-05 decision (design choice 214): endless Arcade runs (no shift-5 Victory; Practice keeps 2 shifts),
-    /// formula-driven quota/waves/mail/clocks for shift N > 5, perk-pool exhaustion skipping Draft, and bounded endless XP.
+    /// formula-driven quota/waves/mail/clocks for shift N > 5, and bounded endless XP.
     /// </summary>
     public class EndlessRunTests
     {
@@ -100,7 +100,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void ShiftFiveMet_ContinuesToShiftSix_WithMailClockForecastAndRaid_ThenMissedQuotaEndsRun()
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 7, MapId = "small_island", Raids = true, Draft = true });
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, MapId = "small_island", Raids = true });
             var host = world.AddPlayer("host")!;
             host.MaxHp = host.Hp = 100000f;
             world.SetPlaytest(host, PlaytestFlags.None, 5);
@@ -112,7 +112,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal((RunPhase.Delivery, 5), (world.Run.Phase, world.Run.Shift));
             DeliverQuota(world, host, world.Run.Quota);
 
-            // Finish shift 5 Delivery -> Payday (quota met) -> Draft -> shift 6 Prep (NEVER Victory).
+            // Finish shift 5 Delivery -> Payday (quota met) -> shift 6 Prep (NEVER Victory).
             world.Run.PhaseEndTick = world.Tick + 1;
             SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 2);
             Assert.True(world.Run.LastSummary!.QuotaMet);
@@ -120,8 +120,6 @@ namespace PerformativeMail.Sim.Tests
             Assert.NotEmpty(world.LastMailForecast.Counts);
 
             world.Run.PhaseEndTick = world.Tick + 1;
-            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Draft, 2);
-            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PickPerk(0, 0)));
             SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 2);
 
             // Shift 6: quota 4800, 90 s prep, 300 s delivery, non-zero mail spawned, raid scheduled.
@@ -154,7 +152,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void ShiftSixFinalePulse_AlwaysIncludesAMega()
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 11, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 11 });
             var host = world.AddPlayer("host")!;
             host.MaxHp = host.Hp = 100000f;
             world.SetPlaytest(host, PlaytestFlags.NoTimer | PlaytestFlags.NoQuota | PlaytestFlags.RaidNow, 6);
@@ -171,35 +169,6 @@ namespace PerformativeMail.Sim.Tests
             }
             Assert.Equal(Db.Waves.Pulses, world.RaidPulsesSpawned);
             Assert.True(megas >= 1, "shift 6 pulse 6 must guarantee at least one Mega");
-        }
-
-        [Fact]
-        public void PerkPoolExhaustion_SkipsDraftCleanlyIntoNextPrep()
-        {
-            var world = new SimWorld(Db, new SimSettings { Seed = 3, Raids = false, Draft = true });
-            var host = world.AddPlayer("host")!;
-            world.SetPlaytest(host, PlaytestFlags.NoQuota, 6);
-            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
-            // Exhaust every eligible perk for host (re-looping once team perks are exhausted and the personal cap lifts).
-            bool granted;
-            do
-            {
-                granted = false;
-                foreach (var perk in Db.Perks)
-                    while (world.CanTake(host, perk) == OpResult.Ok)
-                    {
-                        Assert.Equal(OpResult.Ok, world.GrantPerk(host, perk));
-                        granted = true;
-                    }
-            } while (granted);
-            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
-            world.Run.PhaseEndTick = world.Tick + 1;
-            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 2);
-            world.Events.Clear();
-            world.Run.PhaseEndTick = world.Tick + 1;
-            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 2);
-            Assert.Equal(7, world.Run.Shift);
-            Assert.Empty(world.Events.OfType<DraftOfferEvent>());
         }
 
         [Theory]

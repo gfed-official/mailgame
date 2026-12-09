@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PerformativeMail.Sim.Combat;
 using PerformativeMail.Sim.Content;
 using PerformativeMail.Sim.Core;
 using PerformativeMail.Sim.Inventory;
@@ -10,9 +11,10 @@ using PerformativeMail.Sim.Run;
 namespace PerformativeMail.Sim
 {
     /// <summary>
-    /// Perks (doc 01 §2.5): a team perk is the whole team's once, a personal perk its holder's and
-    /// may stack. They last from the pick to the end of the run and act through the stat sheets;
-    /// no def is changed.
+    /// Perks (doc 01 §2.5, §4; Evan 2026-12-06): dropped by defeated enemies as glowing world pickups
+    /// rolled deterministically on the "perks" RNG stream. A team perk is the whole team's once; a
+    /// personal perk goes to whoever picks it up (up to the strict 5-personal-perk cap) and acts
+    /// through the stat sheets without mutating any def.
     /// </summary>
     public sealed partial class SimWorld
     {
@@ -80,9 +82,10 @@ namespace PerformativeMail.Sim
         public static int Stacks(Player p, PerkDef perk) => perk.StacksIn(p.Perks);
 
         /// <summary>
-        /// Whether this carrier may take the perk: a team perk once per run, a personal perk as
-        /// often as it stacks, and never next to a perk it excludes: for a team perk anybody's,
-        /// for a personal one the team's and the carrier's own.
+        /// Whether this carrier may take the perk: a team perk once per run (even at the personal cap),
+        /// a personal perk up to its maxStacks and strictly below <see cref="PersonalPerkCap"/>, and
+        /// never next to a perk it excludes (for a team perk anybody's; for a personal one the team's
+        /// and the carrier's own).
         /// </summary>
         public OpResult CanTake(Player p, PerkDef perk)
         {
@@ -96,43 +99,35 @@ namespace PerformativeMail.Sim
             {
                 if (Stacks(p, perk) >= perk.MaxStacks) return OpResult.PerkMaxed;
                 if (perk.ConflictsWithAny(p.Perks)) return OpResult.PerkExcluded;
-                if (AtPersonalCap(p) && TeamPerkLeftFor(p)) return OpResult.PerkCapped;
+                if (AtPersonalCap(p)) return OpResult.PerkCapped;
             }
             return perk.ConflictsWithAny(_teamPerks) ? OpResult.PerkExcluded : OpResult.Ok;
         }
 
-        /// <summary>Doc 01 §4.2: the personal perks a carrier may hold before a pick must be a team perk.</summary>
+        /// <summary>Doc 01 §4.2: maximum personal perks a single carrier may hold.</summary>
         public int PersonalPerkCap => Content.Balance.GetInt("personalPerkCap");
 
         /// <summary>The carrier holds as many personal perks as the cap allows (every stack counts).</summary>
         public bool AtPersonalCap(Player p) => p.Perks.Count >= PersonalPerkCap;
 
-        /// <summary>
-        /// Some team perk of the pool for the next shift is still open to this carrier. Only then does the cap close
-        /// personal perks to them: with no team perk left, the 6th pick may be personal (design choice 155).
-        /// </summary>
-        private bool TeamPerkLeftFor(Player p)
-        {
-            foreach (var perk in Content.Perks)
-                if (perk.Team && InPool(perk, Run.Shift + 1) && CanTake(p, perk) == OpResult.Ok) return true;
-            return false;
-        }
-
-        /// <summary>The perk may be dealt for this shift: its shift and rank are reached, and what it builds on is there.</summary>
+        /// <summary>The perk may drop on this shift: its shift and rank are reached, and what it builds on is there.</summary>
         private bool InPool(PerkDef perk, int shift) => perk.ShiftMin <= shift && perk.RankMin <= PerkPoolRank && PrerequisitesMet(perk);
 
         /// <summary>
-        /// The Postal Rank the run's perk pool is opened for (doc 01 §5.2: the facility perks from rank 5, the defense
-        /// perks from 8): the host's as the run is set up, as the stamps and the archetypes follow the host; every rank
-        /// for a host with --playtest-stamps. Kept for the run, so a host handing over does not change the pool
-        /// (design choice 164).
+        /// The Postal Rank the run's perk pool and Rank-4 Lucky Drops bonus are opened for (doc 01 §5.2):
+        /// the host's as the run is set up, or max for a host with --playtest-stamps. Kept for the run,
+        /// so a host handing over does not change the pool mid-run (design choice 164).
         /// </summary>
         public int PerkPoolRank { get; private set; } = 1;
+
+        /// <summary>Doc 01 §5.2 Rank 4 unlock (replaces the former second reroll): +25% relative enemy perk drop chance.</summary>
+        public bool PerkLuckActive { get; private set; }
 
         private void SetPerkPoolRank()
         {
             var host = GetPlayer(Run.Host);
             PerkPoolRank = host == null ? 1 : (host.Playtest & PlaytestFlags.AllUnlocks) != 0 ? int.MaxValue : host.Rank;
+            PerkLuckActive = PerkPoolRank >= _combat.PerkLuckRank;
         }
 
         /// <summary>
@@ -294,9 +289,9 @@ namespace PerformativeMail.Sim
         /// one to <paramref name="p"/>. It acts from this tick on; what was sampled before (the
         /// quota of a Delivery under way, a raid already scheduled) stays as it was.
         /// </summary>
-        public OpResult GrantPerk(Player p, PerkDef perk) => Grant(p, perk, PerkPickedEvent.NoCard, auto: false);
+        public OpResult GrantPerk(Player p, PerkDef perk) => Grant(p, perk, dropId: 0);
 
-        private OpResult Grant(Player p, PerkDef perk, byte card, bool auto)
+        private OpResult Grant(Player p, PerkDef perk, uint dropId)
         {
             var verdict = CanTake(p, perk);
             if (verdict != OpResult.Ok) return verdict;
@@ -315,11 +310,11 @@ namespace PerformativeMail.Sim
                 ApplyContainerRows();
                 RecomputeWeight(p);
             }
-            Events.Add(new PerkPickedEvent { Player = p.Id, Perk = perk.Index, Card = card, Auto = auto });
+            Events.Add(new PerkPickedEvent { Player = p.Id, Perk = perk.Index, DropId = dropId });
             return OpResult.Ok;
         }
 
-        /// <summary>A run starts and ends without perks, and draws its cards from the seed anew.</summary>
+        /// <summary>A run starts and ends without perks, with fresh drop pity and RNG stream.</summary>
         private void ClearPerks()
         {
             _teamPerks.Clear();
@@ -332,239 +327,247 @@ namespace PerformativeMail.Sim
                 RecomputeWeight(p);
             }
             ApplyContainerRows();
-            CloseDraft();
-            foreach (var p in _players) p.RerollsUsed = 0;
+            ClearPerkDrops();
+            _perkDryKills = 0;
+            _forcedPerkCursor = 0;
             _perkRng = new RngStream(Settings.Seed, "perks");
         }
 
-        // --- the Draft --------------------------------------------------------------------------
+        // --- enemy perk drops (doc 01 §2.5, doc 05 §2.2) ----------------------------------------
 
         private const int RarityCount = 3;
+        /// <summary>Rate-limit refusal notices when a capped or ineligible player stands near a personal perk drop.</summary>
+        private const uint PerkRefuseCooldownTicks = 90;
 
         private RngStream? _perkRng;
-        private readonly List<PerkDef> _offer = new List<PerkDef>();
+        private int _perkDryKills;
+        private int _forcedPerkCursor;
+        private readonly List<PerkDrop> _perkDrops = new List<PerkDrop>();
         private readonly List<PerkDef> _candidates = new List<PerkDef>();
+        private readonly List<(Player Player, float DistSq)> _perkPickers = new List<(Player, float)>();
         private readonly int[] _rarityCount = new int[RarityCount];
         private readonly int[] _rarityWeight = new int[RarityCount];
 
-        /// <summary>The shared cards of the Draft under way; empty outside it.</summary>
-        public IReadOnlyList<PerkDef> DraftOffer => _offer;
+        /// <summary>Uncollected perk pickups currently on the ground.</summary>
+        public IReadOnlyList<PerkDrop> PerkDrops => _perkDrops;
 
-        /// <summary>The cards before this player: their own after a reroll, else the shared offer.</summary>
-        public IReadOnlyList<PerkDef> OfferFor(Player p) => p.Offer ?? (IReadOnlyList<PerkDef>)_offer;
+        /// <summary>Consecutive enemy kills without a perk drop in this run (bad-luck protection counter).</summary>
+        public int PerkDryKills => _perkDryKills;
 
         /// <summary>
-        /// Rerolls a run gives a player (doc 01 §2.5, doc 11 §10: one, two from the Postal Rank
-        /// of doc 01 §5.2's "second perk reroll").
+        /// Effective perk drop chance in permille (0..1000) for killing <paramref name="def"/> given
+        /// Mega bonus, Rank-4 Lucky Drops, and the current dry-kill pity counter. Pure integer math.
         /// </summary>
-        public int RerollsAllowed(Player p)
+        public int PerkDropChancePermille(EnemyDef def, bool mega)
         {
-            var b = Content.Balance;
-            return Math.Max(0, b.GetInt("rerollsPerRun") + (p.Rank >= b.GetInt("rerollSecondRank") ? 1 : 0));
+            int basePermille = def.PerkDropChancePermille + (mega ? _combat.MegaPerkChanceBonusPermille : 0);
+            if (PerkLuckActive && basePermille > 0)
+                basePermille = basePermille * (1000 + _combat.PerkLuckBonusPermille) / 1000;
+            int pityPermille = _perkDryKills >= _combat.PerkPityStartKills
+                ? (_perkDryKills - _combat.PerkPityStartKills + 1) * _combat.PerkPityStepPermille
+                : 0;
+            return Math.Clamp(basePermille + pityPermille, 0, 1000);
         }
 
-        public int RerollsLeft(Player p) => Math.Max(0, RerollsAllowed(p) - p.RerollsUsed);
+        /// <summary>Rolls whether a slain enemy drops a perk pickup (deterministic on the "perks" RNG stream).</summary>
+        private void TryDropPerk(Enemy e)
+        {
+            if (Content.Perks.Count == 0) return;
+            if (Run.Phase == RunPhase.Lobby && !e.GuaranteedPerkDrop) return;
+            var rng = _perkRng ??= new RngStream(Settings.Seed, "perks");
+            bool drop;
+            if (e.GuaranteedPerkDrop)
+            {
+                drop = true;
+            }
+            else
+            {
+                int chance = PerkDropChancePermille(e.Def, e.Mega);
+                drop = chance >= 1000 || (chance > 0 && rng.Chance(chance));
+            }
+            if (!drop)
+            {
+                _perkDryKills++;
+                return;
+            }
+            var perk = RollPerkForDrop(e.Def, e.Mega, rng);
+            if (perk == null) return;
+            _perkDryKills = 0;
+            SpawnPerkDrop(perk, e.X, e.Z, e.Def.Index, e.Mega);
+        }
+
+        /// <summary>Spawns a perk pickup directly on the ground at (<paramref name="x"/>, <paramref name="z"/>).</summary>
+        public PerkDrop SpawnPerkDrop(PerkDef perk, float x, float z, byte enemyKind = 0, bool mega = false)
+        {
+            var drop = new PerkDrop
+            {
+                Id = _entityIds.Allocate(EntityClass.WorldItem).Value,
+                Perk = perk,
+                X = x,
+                Z = z,
+                EnemyKind = enemyKind,
+                Mega = mega,
+                PickupTick = Tick + LootSettleTicks,
+                DespawnTick = Tick + _combat.PerkDropDespawnTicks,
+            };
+            _perkDrops.Add(drop);
+            Events.Add(new PerkDroppedEvent
+            {
+                DropId = drop.Id,
+                Perk = perk.Index,
+                X = drop.X,
+                Z = drop.Z,
+                EnemyKind = enemyKind,
+                Mega = mega,
+                DespawnTick = drop.DespawnTick,
+            });
+            return drop;
+        }
 
         /// <summary>
-        /// Doc 01 §2.5: between a Payday the run survives and the next shift everybody takes one
-        /// card of a shared offer. Returns false when there is no Draft to hold: the server has
-        /// none, or no perk is left that anybody here could take.
+        /// Chooses which perk drops at enemy death time so every player sees the same perk and rarity.
+        /// Respects prerequisites, host rank pool, exclusions, non-duplication of uncollected team drops,
+        /// and eligibility for at least one living present player (fallback to any present player if all are down).
         /// </summary>
-        private bool BeginDraft()
+        private PerkDef? RollPerkForDrop(EnemyDef enemy, bool mega, RngStream rng)
         {
-            if (!Settings.Draft || Settings.QuickStart) return false;
-            RollOffer(_offer, Run.Shift + 1, null, null);
-            if (_offer.Count == 0) return false;
-            // The cards are dealt between shifts: nothing of the fight is left on the street.
-            ClearCombat();
+            if (Settings.ForcedPerks is { Count: > 0 } forced)
+            {
+                for (int n = 0; n < forced.Count; n++)
+                {
+                    int idx = (_forcedPerkCursor + n) % forced.Count;
+                    if (!Content.TryPerk(forced[idx], out var fp)) continue;
+                    if (fp.Team && GroundHasTeamPerk(fp)) continue;
+                    if (!AnyEligiblePlayer(fp)) continue;
+                    _forcedPerkCursor = (idx + 1) % forced.Count;
+                    return fp;
+                }
+            }
+
+            int shift = Math.Max(1, Run.Shift);
+            _candidates.Clear();
+            Array.Clear(_rarityCount, 0, RarityCount);
+            foreach (var perk in Content.Perks)
+            {
+                if (!InPool(perk, shift)) continue;
+                if (perk.Team && GroundHasTeamPerk(perk)) continue;
+                if (!AnyEligiblePlayer(perk)) continue;
+                _candidates.Add(perk);
+                _rarityCount[(int)perk.Rarity]++;
+            }
+            if (_candidates.Count == 0) return null;
+
+            for (int r = 0; r < RarityCount; r++)
+            {
+                int w = r < enemy.PerkRarityWeights.Length ? Math.Max(0, enemy.PerkRarityWeights[r]) : 0;
+                if (mega) w += _combat.MegaPerkRarityBonus[r];
+                _rarityWeight[r] = w;
+            }
+            _rarityWeight[(int)PerkRarity.Rare] += _combat.PerkRareWeightPerShift * Math.Max(0, shift - 1);
+
+            int total = 0;
+            for (int r = 0; r < RarityCount; r++)
+                if (_rarityCount[r] > 0) total += _rarityWeight[r];
+            if (total <= 0) return _candidates[rng.NextInt(_candidates.Count)];
+
+            int roll = rng.NextInt(total);
+            int rarity = 0;
+            for (; rarity < RarityCount - 1; rarity++)
+            {
+                if (_rarityCount[rarity] == 0) continue;
+                if (roll < _rarityWeight[rarity]) break;
+                roll -= _rarityWeight[rarity];
+            }
+            int nth = rng.NextInt(_rarityCount[rarity]);
+            foreach (var perk in _candidates)
+            {
+                if ((int)perk.Rarity != rarity || nth-- > 0) continue;
+                return perk;
+            }
+            return _candidates[_candidates.Count - 1];
+        }
+
+        private bool GroundHasTeamPerk(PerkDef perk)
+        {
+            for (int i = 0; i < _perkDrops.Count; i++)
+                if (ReferenceEquals(_perkDrops[i].Perk, perk)) return true;
+            return false;
+        }
+
+        private bool AnyEligiblePlayer(PerkDef perk)
+        {
+            bool anyLiving = false;
             foreach (var p in _players)
             {
-                p.DraftPick = -1;
-                p.Offer = null;
-                DealIfCapped(p);
-                // The same cards to everybody (but a capped carrier with none open), each with the rerolls they have left.
-                Events.Add(OfferEvent(p, reroll: false));
+                if (p.Away || p.Dead) continue;
+                anyLiving = true;
+                if (CanTake(p, perk) == OpResult.Ok) return true;
             }
-            EnterPhase(RunPhase.Draft, Content.Balance.GetDouble("draftSeconds"));
-            return true;
-        }
-
-        /// <summary>
-        /// Draws the cards for the Draft before <paramref name="shift"/>: for each card first a
-        /// rarity by the weights (Rare gains weight with every shift), then one of the perks of
-        /// that rarity that may still be offered.
-        /// </summary>
-        private void RollOffer(List<PerkDef> offer, int shift, Player? only, IReadOnlyList<PerkDef>? avoid)
-        {
-            var b = Content.Balance;
-            var rng = _perkRng ??= new RngStream(Settings.Seed, "perks");
-            int cards = b.GetInt("draftCards");
-            double[] weights = b.GetArray("draftRarityWeights");
-            for (int r = 0; r < RarityCount; r++)
-                _rarityWeight[r] = r < weights.Length ? Math.Max(0, (int)Math.Round(weights[r])) : 0;
-            _rarityWeight[(int)PerkRarity.Rare] += Math.Max(0, b.GetInt("draftRareWeightPerShift") * (shift - 2));
-
-            offer.Clear();
-            // A playtest's perks first, past the pool's shift and rank (not on a reroll: the cards asked for are on the table).
-            if (Settings.ForcedPerks != null && avoid == null)
-                foreach (string id in Settings.ForcedPerks)
-                {
-                    if (offer.Count >= cards || !Content.TryPerk(id, out var forced)) continue;
-                    if (Offerable(forced, shift, offer, only, avoid, pool: false)) offer.Add(forced);
-                }
-            while (offer.Count < cards)
-            {
-                _candidates.Clear();
-                Array.Clear(_rarityCount, 0, RarityCount);
-                foreach (var perk in Content.Perks)
-                {
-                    if (!Offerable(perk, shift, offer, only, avoid)) continue;
-                    _candidates.Add(perk);
-                    _rarityCount[(int)perk.Rarity]++;
-                }
-                if (_candidates.Count == 0) break;
-
-                int total = 0;
-                for (int r = 0; r < RarityCount; r++)
-                    if (_rarityCount[r] > 0) total += _rarityWeight[r];
-                if (total <= 0)
-                {
-                    offer.Add(_candidates[rng.NextInt(_candidates.Count)]);
-                    continue;
-                }
-                int roll = rng.NextInt(total);
-                int rarity = 0;
-                for (; rarity < RarityCount - 1; rarity++)
-                {
-                    if (_rarityCount[rarity] == 0) continue;
-                    if (roll < _rarityWeight[rarity]) break;
-                    roll -= _rarityWeight[rarity];
-                }
-                int nth = rng.NextInt(_rarityCount[rarity]);
-                foreach (var perk in _candidates)
-                {
-                    if ((int)perk.Rarity != rarity || nth-- > 0) continue;
-                    offer.Add(perk);
-                    break;
-                }
-            }
-        }
-
-        /// <summary>
-        /// A perk may be a card when its prerequisites are met, it is not on the table already and
-        /// excludes no card that is, and somebody who is here could take it — for a reroll, the
-        /// one who asked, and none of the cards they had. The pool is the host's rank's (<see cref="PerkPoolRank"/>).
-        /// </summary>
-        private bool Offerable(PerkDef perk, int shift, List<PerkDef> offer, Player? only, IReadOnlyList<PerkDef>? avoid, bool pool = true)
-        {
-            if (pool && !InPool(perk, shift)) return false;
-            foreach (var card in offer)
-                if (ReferenceEquals(card, perk) || perk.ConflictsWith(card)) return false;
-            if (avoid != null)
-                foreach (var card in avoid)
-                    if (ReferenceEquals(card, perk)) return false;
-            if (only != null) return CanTake(only, perk) == OpResult.Ok;
+            if (anyLiving) return false;
             foreach (var p in _players)
                 if (!p.Away && CanTake(p, perk) == OpResult.Ok) return true;
             return false;
         }
 
         /// <summary>
-        /// Doc 01 §4.2: "the 6th pick must be a team perk if any is available". A carrier at the cap whose shared cards
-        /// are all personal (or otherwise closed to them) is dealt cards of their own, which the cap fills with team
-        /// perks; free, not a reroll. With no team perk left there is nothing to deal, and the cap gives way.
+        /// Walk-over perk pickup (doc 01 §2.5): nearest eligible living player within pickup range claims
+        /// the drop; capped or ineligible players leave personal drops on the ground for teammates and receive
+        /// a rate-limited refusal event for HUD feedback.
         /// </summary>
-        private void DealIfCapped(Player p)
+        private void StepPerkDrops()
         {
-            if (p.Away || !AtPersonalCap(p) || FirstOpenCard(p) >= 0) return;
-            var cards = new List<PerkDef>();
-            RollOffer(cards, Run.Shift + 1, p, null);
-            if (cards.Count > 0) p.Offer = cards;
-        }
-
-        private int FirstOpenCard(Player p)
-        {
-            var offer = OfferFor(p);
-            for (int i = 0; i < offer.Count; i++)
-                if (CanTake(p, offer[i]) == OpResult.Ok) return i;
-            return -1;
-        }
-
-        private DraftOfferEvent OfferEvent(Player p, bool reroll)
-        {
-            var e = new DraftOfferEvent { Audience = p.Id, Reroll = reroll, RerollsLeft = (byte)Math.Min(RerollsLeft(p), byte.MaxValue) };
-            foreach (var perk in OfferFor(p)) e.Perks.Add(perk.Index);
-            return e;
-        }
-
-        /// <summary>
-        /// Doc 01 §2.5: "one free reroll per player per run". Before choosing, the player gets
-        /// three new cards of their own — none of those they had, all open to them — and the
-        /// others keep theirs. It draws from the Draft's perk stream like the shared cards.
-        /// </summary>
-        private OpResult RerollOp(Player player)
-        {
-            if (Run.Phase != RunPhase.Draft) return OpResult.WrongPhase;
-            if (player.DraftPick >= 0) return OpResult.AlreadyPicked;
-            if (RerollsLeft(player) <= 0) return OpResult.NoRerolls;
-            var cards = new List<PerkDef>();
-            RollOffer(cards, Run.Shift + 1, player, OfferFor(player));
-            if (cards.Count == 0) return OpResult.NoNewCards;
-            player.RerollsUsed++;
-            player.Offer = cards;
-            Events.Add(OfferEvent(player, reroll: true));
-            return OpResult.Ok;
-        }
-
-        /// <summary>Everybody who is here has taken a card, or has none left to take.</summary>
-        private bool DraftSettled()
-        {
-            if (PresentCount == 0) return false;
-            foreach (var p in _players)
-                if (!p.Away && p.DraftPick < 0 && FirstOpenCard(p) >= 0) return false;
-            return true;
-        }
-
-        private OpResult PickPerkOp(Player player, in SimRequest r)
-        {
-            if (Run.Phase != RunPhase.Draft) return OpResult.WrongPhase;
-            if (player.DraftPick >= 0) return OpResult.AlreadyPicked;
-            if (r.Count >= OfferFor(player).Count) return OpResult.BadRequest;
-            return TakeCard(player, r.Count, auto: false);
-        }
-
-        private OpResult TakeCard(Player p, int card, bool auto)
-        {
-            var verdict = Grant(p, OfferFor(p)[card], (byte)card, auto);
-            if (verdict == OpResult.Ok) p.DraftPick = (sbyte)card;
-            return verdict;
-        }
-
-        /// <summary>
-        /// The Draft is over. Whoever is here and has not chosen is given the first card still
-        /// open to them; who is away goes without. Then the next shift begins.
-        /// </summary>
-        private void EndDraft()
-        {
-            foreach (var p in _players)
+            float rangeSq = _combat.LootPickupRange * _combat.LootPickupRange;
+            for (int i = _perkDrops.Count - 1; i >= 0; i--)
             {
-                if (p.Away || p.DraftPick >= 0) continue;
-                int card = FirstOpenCard(p);
-                if (card >= 0) TakeCard(p, card, auto: true);
+                var drop = _perkDrops[i];
+                if (Tick >= drop.DespawnTick)
+                {
+                    _perkDrops.RemoveAt(i);
+                    Events.Add(new PerkDropGoneEvent { DropId = drop.Id });
+                    continue;
+                }
+                if (Tick < drop.PickupTick) continue;
+                _perkPickers.Clear();
+                foreach (var p in _players)
+                {
+                    if (p.Dead || p.Away) continue;
+                    float dx = p.Move.X - drop.X, dz = p.Move.Z - drop.Z;
+                    float sq = dx * dx + dz * dz;
+                    if (sq <= rangeSq) _perkPickers.Add((p, sq));
+                }
+                if (_perkPickers.Count == 0) continue;
+                _perkPickers.Sort((a, b) => a.DistSq != b.DistSq ? a.DistSq.CompareTo(b.DistSq) : a.Player.Id.Value.CompareTo(b.Player.Id.Value));
+
+                for (int k = 0; k < _perkPickers.Count; k++)
+                {
+                    var p = _perkPickers[k].Player;
+                    var verdict = CanTake(p, drop.Perk);
+                    if (verdict == OpResult.Ok)
+                    {
+                        _perkDrops.RemoveAt(i);
+                        Grant(p, drop.Perk, drop.Id);
+                        break;
+                    }
+                    if (!drop.RefusedUntil.TryGetValue(p.Id, out uint until) || Tick >= until)
+                    {
+                        drop.RefusedUntil[p.Id] = Tick + PerkRefuseCooldownTicks;
+                        Events.Add(new PerkPickupRefusedEvent
+                        {
+                            Audience = p.Id,
+                            DropId = drop.Id,
+                            Perk = drop.Perk.Index,
+                            Reason = verdict,
+                        });
+                    }
+                }
             }
-            CloseDraft();
-            Run.Shift++;
-            BeginShift();
         }
 
-        private void CloseDraft()
+        private void ClearPerkDrops()
         {
-            _offer.Clear();
-            foreach (var p in _players)
-            {
-                p.DraftPick = -1;
-                p.Offer = null;
-            }
+            if (_perkDrops.Count == 0) return;
+            foreach (var drop in _perkDrops) Events.Add(new PerkDropGoneEvent { DropId = drop.Id });
+            _perkDrops.Clear();
         }
 
         /// <summary>A correct delivery starts (or renews) the speed of <see cref="Stat.DeliveryBoost"/>.</summary>

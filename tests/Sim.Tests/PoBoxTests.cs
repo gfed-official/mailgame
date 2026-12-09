@@ -60,7 +60,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void ItsMail_IsLetters_ForItsBoxes_AsOneAddressAmongTheHouses()
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 9, MapId = WorldGenerator.SmallIsland, Raids = false, Draft = false, QuickStart = true });
+            var world = new SimWorld(Db, new SimSettings { Seed = 9, MapId = WorldGenerator.SmallIsland, Raids = false, QuickStart = true });
             world.AddPlayer("host");
             var bank = world.Map.Destinations.Single(d => d.IsPoBoxBank);
             int all = 0, theirs = 0;

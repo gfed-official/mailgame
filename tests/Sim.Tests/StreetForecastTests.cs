@@ -21,7 +21,7 @@ namespace PerformativeMail.Sim.Tests
         private static ContentDb Db => TestContent.Db;
 
         private static WorldMap LargeIsland(uint seed) =>
-            new SimWorld(Db, new SimSettings { Seed = seed, MapId = LargeIslandGenerator.LargeIsland, Raids = false, Draft = false }).Map;
+            new SimWorld(Db, new SimSettings { Seed = seed, MapId = LargeIslandGenerator.LargeIsland, Raids = false }).Map;
 
         [Theory]
         [InlineData(1u)]

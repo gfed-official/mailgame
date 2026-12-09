@@ -30,7 +30,7 @@ namespace PerformativeMail.Sim.Tests
 
         private (SimWorld World, Player Host) InPrep(bool blueprint = true, int players = 1)
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var host = world.AddPlayer("host")!;
             for (int i = 1; i < players; i++) world.AddPlayer($"guest{i}");
             Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));

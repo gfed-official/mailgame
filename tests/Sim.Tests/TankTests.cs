@@ -26,7 +26,7 @@ namespace PerformativeMail.Sim.Tests
         /// <summary>A run in Prep, the carrier with building materials, and a strip of open ground two rows deep and ten tiles long.</summary>
         private (SimWorld World, Player Carrier, int Tx, int Tz) OnOpenGround()
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var p = world.AddPlayer("carrier")!;
             p.MaxHp = p.Hp = 10000f;
             Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.StartRun(0)));
@@ -191,7 +191,7 @@ namespace PerformativeMail.Sim.Tests
             foreach (int shift in new[] { 4, 5 })
                 foreach (uint seed in new uint[] { 1, 2, 3, 4, 5, 6 })
                 {
-                    var world = new SimWorld(Db, new SimSettings { Seed = seed, Draft = false });
+                    var world = new SimWorld(Db, new SimSettings { Seed = seed });
                     var team = Enumerable.Range(0, 8).Select(i => world.AddPlayer("c" + i)!).ToList();
                     foreach (var c in team) world.SetPlaytest(c, PlaytestFlags.NoTimer | PlaytestFlags.NoQuota | PlaytestFlags.RaidNow, shift);
                     Assert.Equal(OpResult.Ok, SimDriver.Request(world, team[0], SimRequest.StartRun(0)));
@@ -218,7 +218,7 @@ namespace PerformativeMail.Sim.Tests
         {
             // The aa106cb playtest: host and guest in shift 5, nothing built, eight minutes in the yard,
             // 29 raiders and never a blow at the Post Office (design choice 141).
-            var world = new SimWorld(Db, new SimSettings { Seed = 3, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 3 });
             var team = Enumerable.Range(0, players).Select(i => world.AddPlayer("c" + i)!).ToList();
             foreach (var c in team)
             {

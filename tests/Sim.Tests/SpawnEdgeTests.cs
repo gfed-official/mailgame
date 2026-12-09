@@ -109,7 +109,7 @@ namespace PerformativeMail.Sim.Tests
         public void PulsesOneToThree_ComeByOneWayIn_FourToSixByTwo_AndTheyFleeByTheirOwn()
         {
             // Seed 1 in shift 5: four ways in are open.
-            var world = new SimWorld(Db, new SimSettings { Seed = 1, MapId = WorldGenerator.SmallIsland, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 1, MapId = WorldGenerator.SmallIsland });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.RaidNow | PlaytestFlags.NoQuota, 5);
             world.Submit(host.Id, SimRequest.StartRun(1));
@@ -174,7 +174,7 @@ namespace PerformativeMail.Sim.Tests
             // Shift 2 on seed 1: the east and the north are open, so the raid comes by both.
             static (int, int) Raid(uint seed, int shift)
             {
-                var world = new SimWorld(Db, new SimSettings { Seed = seed, MapId = WorldGenerator.SmallIsland, Draft = false });
+                var world = new SimWorld(Db, new SimSettings { Seed = seed, MapId = WorldGenerator.SmallIsland });
                 var host = world.AddPlayer("host")!;
                 world.SetPlaytest(host, PlaytestFlags.RaidNow, shift);
                 world.Submit(host.Id, SimRequest.StartRun(1));
@@ -187,7 +187,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(new[] { 0, 1 }, new[] { two.Item1, two.Item2 }.OrderBy(i => i));
             Assert.Equal(two, Raid(1, 2));
             // The test street has one way in: the raid comes by it alone.
-            var street = new SimWorld(Db, new SimSettings { Seed = 3, Draft = false });
+            var street = new SimWorld(Db, new SimSettings { Seed = 3 });
             var p = street.AddPlayer("host")!;
             street.SetPlaytest(p, PlaytestFlags.RaidNow, 2);
             street.Submit(p.Id, SimRequest.StartRun(1));

@@ -32,7 +32,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void NoFriendlyFire_TheHammerTheCannonAndTheSlingshotHurtNoCarrier()
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false, StartingKits = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, StartingKits = false });
             var shooter = world.AddPlayer("shooter")!;
             var friend = world.AddPlayer("friend")!;
             var beside = world.AddPlayer("beside")!;
@@ -73,7 +73,7 @@ namespace PerformativeMail.Sim.Tests
         {
             // Shift 3's raid (shift 4 and 5 lead with a Tank, which fells the Post Office of a team that builds
             // nothing, design choice 141), fought by two carriers standing at mailboxes on the street.
-            var world = new SimWorld(Db, new SimSettings { Seed = 21, Draft = false, StartingKits = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 21, StartingKits = false });
             var team = new[] { world.AddPlayer("a")!, world.AddPlayer("b")! };
             foreach (var p in team) world.SetPlaytest(p, PlaytestFlags.NoTimer | PlaytestFlags.NoQuota | PlaytestFlags.RaidNow, 3);
             Assert.Equal(OpResult.Ok, SimDriver.Request(world, team[0], SimRequest.StartRun(0), keepEvents: true));

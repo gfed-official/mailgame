@@ -43,7 +43,7 @@ namespace PerformativeMail.Sim
             if (PostOfficeHp <= 0f) BeginResults(RunOutcome.PostOfficeLost);
         }
 
-        private static bool IsRunning(RunPhase phase) => phase == RunPhase.Prep || phase == RunPhase.Delivery || phase == RunPhase.Payday || phase == RunPhase.Draft;
+        private static bool IsRunning(RunPhase phase) => phase == RunPhase.Prep || phase == RunPhase.Delivery || phase == RunPhase.Payday;
 
         /// <summary>How far a point is from the Post Office's walls, and the nearest point of them.</summary>
         public float PostOfficeDistance(float x, float z, out float nearX, out float nearZ) => RepairRules.PostOfficeDistance(Map, x, z, out nearX, out nearZ);

@@ -27,7 +27,7 @@ namespace PerformativeMail.Sim.Tests
         /// <summary>A solo run at the start of a shift's Delivery.</summary>
         private (SimWorld World, Player Host, DestinationDef Dock) InDelivery(int shift = 3)
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.None, shift);
             Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));

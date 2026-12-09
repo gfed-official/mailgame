@@ -17,7 +17,7 @@ This specification is derived from the "Performative Mail" design document ("Mai
 | 06 | Multiplayer and Netcode | Authority model, tick/snapshot model, per-system replication, lobby |  
 | 07 | Technical Architecture | Module layout, simulation loop, data-driven content, save and run state |  
 | 08 | Data Schemas | Schemas for items, mail, buildings, perks, enemies, run state |  
-| 09 | UI and UX | HUD, grid inventory UI, build mode, map/address, shop/draft, lobby |  
+| 09 | UI and UX | HUD, grid inventory UI, build mode, map/address, shop, perk drops, lobby |  
 | 10 | Content Tables | Initial items, containers, buildings, perks, enemies, events |  
 | 11 | Balance | Baseline numbers: quota curve, prices, speeds, HP |  
 | 12 | Milestones | Build order M0–M5 with acceptance criteria and risks |
@@ -77,7 +77,7 @@ These are decisions the design document left open. They are stated once here and
 | Term | Meaning |  
 | :-: | :-: |  
 | Run | One complete Arcade session, from seed to Run Over (missed quota, Post Office destroyed, or abandoned). Practice runs are fixed 2-shift runs ending in Practice Done. |  
-| Shift | One "day" of a run. Arcade runs are endless (no fixed shift limit). Each shift is Prep → Delivery → Raid (shift 2+) → Payday → Draft. |  
+| Shift | One "day" of a run. Arcade runs are endless (no fixed shift limit). Each shift is Prep → Delivery → Raid (shift 2+) → Payday. |  
 | Post Office (PO) | The team's central building. Mail spawns here. If it is destroyed the run ends. |  
 | Mail | Any deliverable item: Letter, Postcard, Small/Medium/Large Package, Cargo. Each has exactly one destination address. |  
 | Destination | A building that accepts mail: House (one mailbox), Apartment Complex (mail room with slots), PO Box Bank, Business Dock. |  
@@ -85,7 +85,7 @@ These are decisions the design document left open. They are stated once here and
 | District | A contiguous set of streets. Arcade unlocks one scheduled district per shift until all districts on the island are open. |  
 | Quota | Money the team must earn during a shift to continue. |  
 | Complaint meter | Team-wide penalty gauge raised by misdelivery and late mail. High values increase raid size. |  
-| Perk | Run-scoped upgrade drafted after each successful shift. Discarded when the run ends. |  
+| Perk | Run-scoped upgrade dropped by defeated enemies (chance by enemy type, with bad-luck protection). Discarded when the run ends. |  
 | Postal Rank | Meta-progression level. Unlocks content, never raises player power inside a run. |  
 | Postage Stamp | Optional difficulty modifier selected in the lobby. Increases score multiplier. |  
 | Construct | Any player-built object: belt, pipe, wall, depot, turret, etc. Constructs have HP. |  

@@ -57,14 +57,6 @@ namespace PerformativeMail.Client
         private const int MaxPendingInputs = 120;
         /// <summary>The cards of the shop stay up this far past the reach they were opened within (the server serves a little further still).</summary>
         private const float ShopLeaveSlack = 0.4f;
-        /// <summary>
-        /// Playtest df77576: the shop's cards open as Payday runs out came down under the Draft's,
-        /// and the next number key, meant for the shop, took a perk. For this long after that the
-        /// number keys take no card (a click still does).
-        /// </summary>
-        public const double ShopToDraftKeyGraceSeconds = 1.5;
-        /// <summary>The server tick (as this client reckons it) before which the Draft's number keys do nothing.</summary>
-        private double _draftKeysFrom;
 
         public ClientState State { get; private set; } = ClientState.Connecting;
         public RejectReason RejectReason { get; private set; }
@@ -340,47 +332,6 @@ namespace PerformativeMail.Client
             StartRun();
         }
         public uint SetPaused(bool paused) => Send(SimRequest.SetPaused(0, paused));
-
-        /// <summary>
-        /// Takes a card of the Draft (doc 01 §2.5). Returns the request id, 0 where there is nothing
-        /// to ask: no Draft, no such card, a card that is not open to this player, or a choice made.
-        /// </summary>
-        public uint PickPerk(int card)
-        {
-            var world = World;
-            if (State != ClientState.Joined || world == null || world.Global.Phase != RunPhase.Draft) return 0;
-            return world.CardState(card) == OpResult.Ok ? Send(SimRequest.PickPerk(0, card)) : 0;
-        }
-
-        /// <summary>
-        /// The reroll (doc 01 §2.5, R in the Draft): three new cards of this player's own, while
-        /// they have not chosen and have a reroll left. Returns the request id, 0 where there is
-        /// nothing to ask.
-        /// </summary>
-        public uint Reroll()
-        {
-            var world = World;
-            if (State != ClientState.Joined || world == null || !world.CanReroll) return 0;
-            return Send(SimRequest.Reroll(0));
-        }
-
-        /// <summary>
-        /// A number key, counted from 0 for "1": while a card of the Draft is open to this player
-        /// the keys of the cards take a card and no hotbar slot. Returns whether the key was the
-        /// Draft's; a card that is not open takes the key and does nothing.
-        /// </summary>
-        public bool DraftKeysHeld => World != null && World.ServerTick < _draftKeysFrom;
-
-        public bool PressCardKey(int key)
-        {
-            var world = World;
-            if (State != ClientState.Joined || world == null || world.Global.Phase != RunPhase.Draft) return false;
-            if (key < 0 || key >= world.DraftOffer.Count || world.FirstOpenCard < 0) return false;
-            // A key meant for the shop that the Draft has just replaced is swallowed, not a pick.
-            if (DraftKeysHeld) return true;
-            PickPerk(key);
-            return true;
-        }
 
         // --- the starting kit (doc 03 §4.4) ----------------------------------------------------
 
@@ -895,11 +846,7 @@ namespace PerformativeMail.Client
             if (world.FilterTarget != null && (world.Constructs.At(world.FilterTarget.Tx, world.FilterTarget.Tz) != world.FilterTarget || !CanConfigure(world.FilterTarget, FilterLeaveSlack)))
                 CloseFilters();
             if (world.ShopOpen && !AtShop(world, ShopLeaveSlack))
-            {
                 world.ShopOpen = false;
-                if (world.Global.Phase == RunPhase.Draft)
-                    _draftKeysFrom = world.ServerTick + SimConstants.SecondsToTicks(ShopToDraftKeyGraceSeconds);
-            }
 
             _inputsMsg.Inputs.Clear();
             _inputsMsg.Ack = (ushort)_baselines.Newest;
@@ -1046,15 +993,7 @@ namespace PerformativeMail.Client
             foreach (var l in m.Loot) AddLoot(world, l);
             foreach (var perk in m.Perks)
                 if (perk.Perk < _content.Perks.Count) world.AddPerk(perk.Holder, _content.Perks[perk.Perk]);
-            foreach (byte perk in m.DraftOffer)
-                if (perk < _content.Perks.Count) world.DraftOffer.Add(_content.Perks[perk]);
-            world.RerollsLeft = m.RerollsLeft;
-            foreach (var pick in m.DraftPicks)
-                if (world.Players.TryGetValue(pick.Player, out var picker))
-                {
-                    picker.DraftPick = pick.Card;
-                    picker.DraftPerk = pick.Perk < _content.Perks.Count ? _content.Perks[pick.Perk] : null;
-                }
+            foreach (var d in m.PerkDrops) AddPerkDrop(world, d);
             foreach (byte item in m.ShopSpecials)
                 if (item < _content.ShopItems.Count) world.ShopSpecials.Add(_content.ShopItems[item]);
             foreach (byte item in m.ShopOwned)
@@ -1128,6 +1067,22 @@ namespace PerformativeMail.Client
             };
             loot.Items.AddRange(e.Items);
             world.Loot[e.LootId] = loot;
+        }
+
+        private void AddPerkDrop(ClientWorld world, PerkDroppedEvent e)
+        {
+            if (e.Perk >= _content.Perks.Count) return;
+            world.PerkDrops[e.DropId] = new ClientPerkDrop
+            {
+                Id = e.DropId,
+                Perk = _content.Perks[e.Perk],
+                X = e.X,
+                Z = e.Z,
+                EnemyKind = e.EnemyKind,
+                Mega = e.Mega,
+                DespawnTick = e.DespawnTick,
+                DroppedTick = world.ServerTick,
+            };
         }
 
         /// <summary>
@@ -1384,26 +1339,20 @@ namespace PerformativeMail.Client
                         world.Nodes.Regrow(all: true);
                     }
                     if (e.Phase != RunPhase.Results) world.Results = null;
-                    // The offer comes just before the phase it is for.
-                    if (e.Phase != RunPhase.Draft) world.ClearDraft();
                     break;
                 }
-                case DraftOfferEvent e:
-                    // New cards of one's own after a reroll leave the others' picks standing.
-                    if (e.Reroll) world.DraftOffer.Clear();
-                    else world.ClearDraft();
-                    foreach (byte perk in e.Perks)
-                        if (perk < _content.Perks.Count) world.DraftOffer.Add(_content.Perks[perk]);
-                    world.RerollsLeft = e.RerollsLeft;
+                case PerkDroppedEvent e:
+                    AddPerkDrop(world, e);
+                    break;
+                case PerkDropGoneEvent e:
+                    world.PerkDrops.Remove(e.DropId);
+                    break;
+                case PerkPickupRefusedEvent:
                     break;
                 case PerkPickedEvent e:
+                    if (e.DropId != 0) world.PerkDrops.Remove(e.DropId);
                     if (e.Perk >= _content.Perks.Count) break;
                     world.AddPerk(e.Player, _content.Perks[e.Perk]);
-                    if (e.Card != PerkPickedEvent.NoCard && world.Players.TryGetValue(e.Player, out var picked))
-                    {
-                        picked.DraftPick = e.Card;
-                        picked.DraftPerk = _content.Perks[e.Perk];
-                    }
                     break;
                 case MailForecastEvent e:
                     world.MailForecast = e;

@@ -36,7 +36,7 @@ namespace PerformativeMail.Sim.Tests
         /// <returns>The belt tiles lost, how many raiders came, and how near the nearest came to the line, m.</returns>
         private (int Lost, int Raiders, float Nearest) ShiftTwo(uint seed, bool walls)
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = seed, Draft = false, StartingKits = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = seed, StartingKits = false });
             var p = world.AddPlayer("carrier")!;
             world.SetPlaytest(p, PlaytestFlags.NoTimer | PlaytestFlags.NoQuota | PlaytestFlags.RaidNow, 2);
             Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.StartRun(0), keepEvents: true));

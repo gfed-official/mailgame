@@ -28,8 +28,6 @@ namespace PerformativeMail.Sim.Inventory
         NotSolo,
         /// <summary>A carrier who is down can do nothing until the respawn (doc 05 §1.1).</summary>
         Dead,
-        /// <summary>The Draft (doc 01 §2.5): this carrier has picked their card already.</summary>
-        AlreadyPicked,
         /// <summary>A team perk somebody has taken; it is the whole team's once.</summary>
         PerkTaken,
         /// <summary>A personal perk this carrier holds as often as it stacks.</summary>
@@ -76,10 +74,6 @@ namespace PerformativeMail.Sim.Inventory
         AlreadyRiding,
         /// <summary>The starting kit asked for is not open at the player's Postal Rank.</summary>
         RankTooLow,
-        /// <summary>The Draft (doc 01 §2.5): this carrier has used the rerolls of the run.</summary>
-        NoRerolls,
-        /// <summary>No other cards are left that this carrier could take.</summary>
-        NoNewCards,
         /// <summary>Doc 04 §3.1: its tank is empty; an Oil Can fills it.</summary>
         NoFuel,
         /// <summary>Its tank takes no more.</summary>
@@ -98,7 +92,7 @@ namespace PerformativeMail.Sim.Inventory
         NotOnSeep,
         /// <summary>Doc 05 §4: another carrier operates the turret.</summary>
         Manned,
-        /// <summary>Doc 01 §4.2: the carrier holds five personal perks, and a team perk is still to be had.</summary>
+        /// <summary>Doc 01 §4.2: the carrier holds the maximum number of personal perks (5) and cannot take another personal drop.</summary>
         PerkCapped,
     }
 

@@ -4328,6 +4328,92 @@ Owner follow-up (Evan, 2026-12-06, *"do it"*): to eliminate the 490 ¢ early-bel
 - **Explicitly not done:** the unapproved "one recipe places 3 belt tiles" idea was not implemented; `belt_mk1`, `belt_mk2`, pipe recipes, `plank_x20` (140 ¢), and `iron_ingot_x10` (350 ¢) are unchanged.
 - **Commits & tests:** `6e4f938` (`RunLoopTests` merge fixup), `735ec8e` (`Sim/Client: multi-stack shop grants for item packs`), `fc04183` (`EndlessRunTests` merge fixup), `c966be2` (`Content/Tests: Starter Belt Pack (250c) and Land kit 8+8 belt materials`), plus docs commit. Added Godot-free tests in `KitTests`, `ShopTests`, and `ShopFlowTests` covering Land kit Prep-1 8-belt placement with wallet 0, 250 ¢ vs 336 ¢/490 ¢ pricing, repeat Payday purchase, special discount, atomic `DoesNotFit`/overflow to Hotbar & Backpack, and validator rejection of unknown items / sell-back loops inside `grants.items`. `Sim.Tests` **836 / 836**, `Net.Tests` **400 / 400**, `ContentValidator` **OK** (`35ce8a74`, 29 shop entries), `PerformativeMail.csproj` builds with **0 warnings, 0 errors**, zero wire/protocol changes (`WireGoldenTests` untouched).
 
+### 19. Perk drops replace the Draft (Gemini 4 Neon, branch gemini-neon/perk-drops)
+
+Implements Evan's recorded decision (2026-12-06 11:03 PM PT): *"Drops only, remove the end-of-round draft."*
+Perks now drop from slain enemies as Risk-of-Rain-style glowing 3D world pickups rolled deterministically on the
+`"perks"` RNG stream, and the end-of-round `Draft` phase is removed end-to-end (state machine, protocol, UI,
+smoke drivers, and tests).
+
+- **Decision & spec updates** (`8dd2916`): Updated `design/drive/00-readme.md`, `01-run-structure.md`,
+  `05-combat.md`, `08-data-schemas.md`, `09-ui-and-ux.md`, `10-content-tables.md`, `11-balance-baselines.md`, and
+  `SOURCE.md`. Added design choices **#216–#221** and explicitly marked superseded choices **#66, #75, #91, #101,
+  #155, #164, #165**. No Accepted ADR contradicted.
+- **Per-enemy perk drop table** (`content/enemies/enemies.json`, validated by `ContentValidator`):
+
+  | Enemy | Drop chance | Rarity weights (C / U / R) | Notes |
+  | --- | ---: | :---: | --- |
+  | Swarmling (`swarmling`) | 2% | 80 / 18 / 2 | |
+  | Wall Breaker (`wall_breaker`) | 3% | 75 / 22 / 3 | Killed only (0% on self-destruct) |
+  | Raider (`barbarian`) | 5% | 70 / 25 / 5 | |
+  | Archer (`archer`) | 6% | 65 / 28 / 7 | |
+  | Hog Rider (`hog_rider`) | 10% | 55 / 35 / 10 | |
+  | Bomb Balloon (`balloon`) | 12% | 50 / 38 / 12 | |
+  | Horned Giant (`giant`) | 25% | 35 / 45 / 20 | |
+  | Iron Tank (`tank`) | 50% | 20 / 45 / 35 | |
+  | Mega modifier (`megaPerkChanceBonus`, `megaPerkRarityBonus`) | +35% (cap 100%) | +0 / +15 / +25 | Stacks with enemy base |
+  | Shift Rare scaling (`perkRareWeightPerShift`) | — | +5 Rare / shift > 1 | Applied before integer weight draw |
+
+- **Bad-luck protection & despawn** (`content/balance.json`):
+  - **First-raid-wave guarantee** (`perkFirstRaidWaveGuaranteedPerPlayer: 1`): Pulse 1 of each shift's raid marks
+    the `N = present players × perkFirstRaidWaveGuaranteedPerPlayer` highest-cost enemies (`GuaranteedPerkDrop = true`,
+    tie-break: Mega first, then spawn order) so multiplayer matches the old Draft's per-player cadence (1 player → 1,
+    4 players → 4). If pulse 1 spawns fewer than N enemies, the remainder carries over to subsequent pulses of that
+    same raid (fleeing unkilled grants none).
+  - **Per-kill pity** (`perkPityStartKills: 6`, `perkPityStepChance: 0.10`): Consecutive non-dropping kills increment
+    `PerkDryKills`; starting at dry kill 6, each dry kill adds +10% (100 permille) to the next drop roll (100% by
+    dry kill 15) and resets to 0 on any drop. All chance and rarity math uses integer permille arithmetic on the
+    `"perks"` `RngStream`.
+  - **Pickup despawn & Payday window**: Perk drops last `perkDropDespawnSeconds: 300` (5 min, vs 120 s for normal
+    loot), survive through `Payday` so late-raid drops can be picked up after the shift clock ends, and are swept
+    when the next shift's `Prep` calls `ClearCombat()`.
+- **Walk-over pickup, 5-perk cap, and team perks**:
+  - Perk is rolled at drop time (filtering prerequisites, exclusions, host `PerkPoolRank`, non-duplication of ground
+    team drops, and eligibility for at least one living present player) so all clients see the exact same perk/rarity.
+  - Nearest eligible living player within `lootPickupRange` after settle picks it up. Strict `personalPerkCap` (5):
+    capped, maxed, or excluded players cannot take a personal drop; it remains on the ground for teammates and emits
+    a rate-limited `PerkPickupRefusedEvent` (3 s cooldown) with a clear HUD refusal toast. Team perks apply once to
+    the whole team and can be picked up by anyone (even at 5/5 personal perks).
+- **Reroll replacement & save migration**:
+  - Rank 4's former second Draft reroll (`rerollsPerRun`, `rerollSecondRank`) is replaced by **Lucky Drops**
+    (`perkLuckRank: 4`, `perkLuckBonus: 0.25`): when the host is Postal Rank 4+ (or `--playtest-stamps` /
+    `AllUnlocks`), enemy base perk drop chances are multiplied by ×1.25 (integer permille).
+  - `MetaProfile` replaces `unlocks.rerolls` with `unlocks.perkDropBonus` (`0` or `25`); `MetaProfile.FromJson`
+    migrates legacy saves cleanly (`rerolls >= 2 -> 25`, else `0`) and re-serializes as `perkDropBonus`.
+- **Protocol & wire impact (`m5.5` → `m5.6`)**:
+  - Removed `RunPhase.Draft`, `RequestKind.PickPerk`, `RequestKind.Reroll`, `OpResult.AlreadyPicked`/`NoRerolls`/
+    `NoNewCards`, `DraftOfferEvent`, and `WelcomeMsg` draft fields.
+  - Added `PerkDroppedEvent` (type 76), `PerkDropGoneEvent` (type 77), `PerkPickupRefusedEvent` (type 78),
+    `WelcomeMsg.PerkDrops`, and `DropId` on `PerkPickedEvent`.
+  - Updated `WireGoldenTests.cs` deliberately (6 entries: removed `DraftOfferEvent=6:1bc96527`; added
+    `PerkDropGoneEvent=5:33182ada`, `PerkDroppedEvent=20:4acfde25`, `PerkPickupRefusedEvent=7:d20a6395`; updated
+    `PerkPickedEvent` `8:6f30b431` → `10:04cc61e0` and `Welcome` `489:64f34f53` → `512:8f313aa1`).
+  - `ReplayTests` updated to fell raid enemies deterministically and verify bit-identical `PerkDrops` + `Mail`
+    schedules across Small Island, Large Island, and Daily Seed.
+- **Visuals, HUD toast, smoke & `--perk-drop-shot`**:
+  - `CombatEffects` draws each `PerkDrop` as a glowing rarity-coloured 3D double-pyramid crystal, orbiting halo ring,
+    ground ring, translucent vertical light beacon, `OmniLight3D` (skipped in `--low`/`Cheap`), floating
+    `SizedLabel3D` (`RARE · Postal Sprint` / `TEAM · UNCOMMON · Union Rep`), and pickup sparkle burst.
+  - `Hud` removes `DraftPanel` and renders `PerkToast` (rarity-bordered top-centre toast banner with fade-out, kept
+    clear of world labels and overlays): `"Dana picked up Rare: Postal Sprint"` / `"Team perk: Union Rep — Uncommon
+    (Dana)"` + description, plus refusal notices.
+  - Replaced `SmokeDriver.Draft.cs` with `SmokeDriver.PerkDrop.cs`, updated `SmokeDriver.cs`, `SmokeDriver.Bag.cs`,
+    `SmokeDriver.Playtest.cs`, and `tools/smoke.sh` (verifies glowing pickup, walk-over pickup, toast, tracker,
+    Shift 2 guaranteed first-raid-wave perk drop, and direct Payday → Prep transition).
+  - Added `--perk-drop-shot` (`PerkDropShotDriver.cs` + `Boot.cs`) to capture `perk-drop.png` and `perk-toast.png`.
+- **Files changed**:
+  - Spec: `design/drive/{00,01,05,08,09,10,11,SOURCE}.md`, `PROGRESS.md`
+  - Content: `content/balance.json`, `content/enemies/enemies.json`
+  - Sim & Server: `src/Sim/{SimWorld,SimWorld.Combat,SimWorld.Kits,SimWorld.Perks,SimWorld.Playtest,SimWorld.PostOffice,SimWorld.Requests,SimWorld.Run,SimRequest,SimEvents}.cs`, `src/Sim/Combat/Enemy.cs`, `src/Sim/Content/{ContentDb,Defs}.cs`, `src/Sim/Inventory/InventoryOps.cs`, `src/Sim/Net/{EventCodec,Messages}.cs`, `src/Sim/Players/Player.cs`, `src/Sim/Run/RunState.cs`, `src/Server/ServerRuntime.cs`
+  - Client & App: `src/Client/{ClientRuntime,ClientWorld,EventFeed,HudText,MouseCapture,PerkToast}.cs`, `src/Client/Bot/DeliveryBot.cs`, `src/Client/Meta/{MetaProfile,RankUnlocks}.cs`, `src/Client/Menu/PauseMenuController.cs`, `src/Client/Presentation/{CombatEffects,Palette}.cs`, `src/Client/UI/Hud.cs` (deleted `DraftPanel.cs`), `src/Client/Input/PlayerInputController.cs`, `src/App/{Boot,GameScreen,PerkDropShotDriver,SmokeDriver,SmokeDriver.Bag,SmokeDriver.PerkDrop,SmokeDriver.Playtest}.cs` (deleted `SmokeDriver.Draft.cs`), `tools/smoke.sh`
+  - Tests: added `tests/Sim.Tests/PerkDropTests.cs` (14 tests) and `tests/Net.Tests/PerkDropFlowTests.cs` (2 tests), added legacy save migration test in `tests/Net.Tests/ProfileTests.cs` and validator test in `tests/Sim.Tests/ContentValidatorTests.cs`, deleted `tests/Sim.Tests/DraftTests.cs` and `tests/Net.Tests/DraftFlowTests.cs`, updated `WireGoldenTests.cs`, `CodecTests.cs`, `ReplayTests.cs`, `PlaytestFlowTests.cs`, and `SimSettings` across test files.
+- **Verification**:
+  - `PerformativeMail.sln`: builds with **0 warnings, 0 errors**.
+  - `PerformativeMail.Sim.Tests`: **757 / 757** passed.
+  - `PerformativeMail.Net.Tests`: **383 / 383** passed.
+  - `ContentValidator`: `content OK` (`content hash d3a4b628`).
+  - **Skipped on this host**: Godot runtime (`tools/smoke.sh`, `--perk-drop-shot`) left for the planner.
+
 ## How to build and check
 
 See "Commands" at the bottom (filled in as the tooling lands).
@@ -6321,8 +6407,8 @@ See "Commands" at the bottom (filled in as the tooling lands).
 212. **Host may dismiss Payday early.** Doc 09 §2.9 ("overlay for 20 s") and doc 11 ("long enough to read and buy")
     describe the default Payday duration, not a ban on closing once the report card has been read. `ContinueRunOp`
     now also accepts `RunPhase.Payday` from the host (`OpResult.NotHost` for guests) and runs the existing
-    `EndPayday()` path immediately (Draft when quota met and draft on; next shift's Prep when draft off; Results on a
-    missed quota or final shift). Without a host dismiss, Payday still lasts the full `paydaySeconds` (20 s) clock;
+    `EndPayday()` path immediately (next shift's Prep when the quota is met; Results on a missed quota or
+    Practice's final shift; the Draft step it once led to is gone, choice 216). Without a host dismiss, Payday still lasts the full `paydaySeconds` (20 s) clock;
     dismissing early trades away remaining Payday shop time. Reusing `ContinueRun` keeps the wire format and
     `WireGoldenTests` unchanged (no protocol bump).
 
@@ -6398,6 +6484,74 @@ See "Commands" at the bottom (filled in as the tooling lands).
       conveyor belts in Prep 1 with wallet 0 and no shop visit). Personal items (Backpack, Axe, Fiber ×4) and Bike are
       unchanged.
 
+216. **Perks drop from enemies; end-of-round Draft removed (Evan, 2026-12-06 11:03 PM PT).** Evan asked: *"Is it
+    possible for us to change the perk drops from something you get at end of round to a chance of dropping from
+    enemies. Like risk of rain"* and explicitly picked: *"Drops only, remove the end-of-round draft."*
+    `RunPhase.Draft`, `DraftOfferEvent`, `RequestKind.PickPerk`, `RequestKind.Reroll`, `DraftPanel.cs`, and
+    `SmokeDriver.Draft.cs` are removed completely. `Payday` transitions directly to `Prep` (`shift < 5`, quota met or
+    waived) or `Results` (`Victory` on shift 5 quota met; `QuotaMissed` otherwise).
+    - *Superseded choices*: **66** (Draft dealing/when/ending/card keys/panel; stat sheet, rounding, Grace Period,
+      Union Rep, and exclusion logic still hold), **75** (Draft clickable panel; general `MouseCapture` rules for
+      Shop/Inventory/Esc still hold), **91** (personal rerolls — fully superseded), **101** (Shop keys → Draft grace —
+      fully superseded), **155** (capped carrier fallback deal in Draft — superseded by choice 219), **164** (Draft
+      wording only; host Postal Rank locked at run start still gates perk pools and Rank 4 Lucky Drops), **165**
+      (Draft between Practice shifts — superseded; Practice still runs 2 shifts with no raid and no XP).
+
+217. **Per-enemy perk drop table and deterministic drop-time rolling.** Each `EnemyDef` in `content/enemies/enemies.json`
+    declares `"perkDrop": { "chance": <0..1>, "rarityWeights": [C, U, R] }`, validated by `ContentValidator`:
+    Swarmling 2% (80/18/2), Wall Breaker 3% if killed (75/22/3; 0% on self-destruct), Raider 5% (70/25/5), Archer 6%
+    (65/28/7), Hog Rider 10% (55/35/10), Balloon 12% (50/38/12), Giant 25% (35/45/20), Tank 50% (20/45/35). Mega
+    enemies add `megaPerkChanceBonus` (+35%, capped at 100%) and `megaPerkRarityBonus` (+0/+15/+25); Rare weight also
+    gains `+perkRareWeightPerShift` (+5) per shift beyond shift 1. All chance and rarity math uses integer permille
+    arithmetic on the existing deterministic `"perks"` `RngStream` (no float drift). The perk itself is rolled at drop
+    time so every player sees the same perk and rarity on the ground, filtered by prerequisites (`shiftMin`, `rankMin`
+    against host `PerkPoolRank`, `builtAny`, `blueprintAny`, `vehicleAny`), exclusions, non-duplication of uncollected
+    team perks already on the ground, and eligibility for at least one living, present player (falling back to any
+    present player if all are down when a turret/spike gets a kill).
+
+218. **Bad-luck protection and perk pickup despawn.** Two complementary rules in `content/balance.json` keep expected
+    yield near or above the old Draft's per-player cadence (1 player: ~1.5–2 on shift 2, ~2–2.5 on shift 3, ~2.5–4.5
+    on shifts 4–5; 4 players: ~5.5–6 on shift 2, ~6–7 on shift 3, ~7.5–10 on shifts 4–5):
+    (a) **First-raid-wave guarantee** (`perkFirstRaidWaveGuaranteedPerPlayer: 1`): when a shift's first raid begins,
+    it budgets `N = present players × perkFirstRaidWaveGuaranteedPerPlayer` guaranteed drops (excluding `Away` players);
+    pulse 1 marks its `min(N, spawned)` highest-cost enemies (deterministic tie-break: Mega desc, then `EntityId` asc)
+    with `GuaranteedPerkDrop = true`, and if pulse 1 spawns fewer than N enemies the unspent remainder carries over to
+    pulse 2+ of that same raid (cleared on `EndRaid()` / `ClearCombat()`; fleeing unkilled grants nothing);
+    (b) **Per-kill pity** (`perkPityStartKills: 6`, `perkPityStepChance: 0.10`): a run-scoped dry-kill counter
+    increments on every non-dropping enemy kill and resets to 0 whenever any perk drops; from the 6th dry kill onward,
+    each dry kill adds +10% (100 permille) to the next drop roll, reaching 100% by the 15th dry kill. Perk pickups
+    last `perkDropDespawnSeconds: 300` (5 min, vs 120 s for normal loot) and remain on the ground through Payday so
+    late-raid drops can be grabbed before the next Prep's `ClearCombat()` sweeps them.
+
+219. **Walk-over pickup, strict 5-personal-perk cap, and team perks.** Perk drops use the existing walk-over model
+    (`lootPickupRange` 2.5 m after `LootSettleTicks` 15 ticks / 0.5 s), scanning living present players in range
+    nearest-first (tie-break by `EntityId`). A personal perk goes to the first eligible player; the 5-personal-perk cap
+    (`personalPerkCap`) is strict (superseding choice 155) — a capped, maxed, or excluded player cannot pick up the
+    personal drop, which stays on the ground for eligible teammates while a player-targeted `PerkPickupRefusedEvent`
+    (rate-limited to 3 s per drop/player) shows a clear HUD reason. A team perk applies once to the whole team and can
+    be picked up by anyone, including a player at the 5-personal-perk cap.
+
+220. **Rank 4 reroll unlock replaced by Lucky Drops (+25% perk drop chance) + save migration.** Replaces Rank 4's
+    former `"Second perk reroll"` (`rerollsPerRun`, `rerollSecondRank`) with `perkLuckRank: 4` and
+    `perkLuckBonus: 0.25`: when the host is Postal Rank 4+ (or `--playtest-stamps` / `AllUnlocks` is active, locked at
+    `SetUpRun()` alongside `PerkPoolRank`), enemy base perk drop chances are multiplied by ×1.25 (integer permille).
+    (Trade-off vs doc 01 §5.1 *"Ranks unlock content, never stats"*: per Evan's direction to repurpose the reroll stamp
+    sensibly, this raises perk drop frequency modestly without adding raw player stats.) In `MetaProfile`,
+    `unlocks.rerolls` is replaced by `unlocks.perkDropBonus` (`0` or `25`); `MetaProfile.FromJson` migrates legacy
+    `"rerolls"` cleanly (`>= 2 -> 25`, else `0`) so old save files load without error.
+
+221. **Perk pickup visuals, HUD toast, wire bump (`m5.6`), and `--perk-drop-shot`.** `CombatEffects` renders each
+    `PerkDrop` as a distinct glowing rarity-coloured 3D crystal with orbiting halo, ground ring, vertical light beacon,
+    `OmniLight3D` (off in `--low`), and floating `SizedLabel3D` (`RARE · Postal Sprint` / `TEAM · UNCOMMON · Union Rep`),
+    plus a pickup sparkle burst. On pickup, all clients show a rarity-bordered HUD toast (`PerkToast`, 4.5 s:
+    `"Dana picked up Rare: Postal Sprint"` or `"Team perk: Union Rep — Uncommon (Dana)"` plus description) and an event
+    feed line. `Protocol.Schema` bumps from `m5.5` to `m5.6` (removing `DraftOfferEvent`, `PickPerk`, `Reroll`,
+    `WelcomeMsg` draft fields; adding `PerkDroppedEvent`, `PerkDropGoneEvent`, `PerkPickupRefusedEvent`,
+    `WelcomeMsg.PerkDrops`, and `DropId` on `PerkPickedEvent`). `--perk-drop-shot --shots=DIR` (optional
+    `--playtest-perks=ID`, default `postal_sprint`) spawns and kills a Horned Giant with a guaranteed perk drop ahead of
+    the player on Larch Lane, captures `perk-drop.png`, walks over it to pick it up, captures `perk-toast.png`, checks
+    assertions and glyphs, and exits with `SHOTS OK`.
+
 ## Commands
 
 All from the repo root. `-nodeReuse:false` avoids hangs on stale MSBuild nodes on this machine.
@@ -6420,7 +6574,7 @@ xvfb-run -a -s "-screen 0 1280x720x24" ~/.local/bin/godot --path . --rendering-d
 
 ~/.local/bin/godot --path .                                      # play: host on the test street, in the Lobby (G starts)
 ~/.local/bin/godot --path . -- --seed=7 --name=Ada               # user args go after "--"
-~/.local/bin/godot --path . -- --quick                           # skip Lobby, Prep and the Drafts: straight into shift 1
+~/.local/bin/godot --path . -- --quick                           # skip Lobby and Prep: straight into shift 1
 ~/.local/bin/godot --path . -- --debug-world                     # the showcase: every construct built and running (design choice 119)
 #   F1-F5, F7-F11 station bookmarks · F12 back to the carrier · ` free camera (WASD, Space/Ctrl, Shift) · , . / time 0.25x 1x 4x
 #   god mode, unlimited money/materials/blueprints, the clock stopped; no raid unless --raid
@@ -6437,7 +6591,9 @@ xvfb-run -a -s "-screen 0 1280x720x24" ~/.local/bin/godot --path . --rendering-d
 # in the Lobby U and J step your uniform and cap through the cosmetics your rank and achievements have opened
 # in the Lobby H puts the "How to play" card up or down; in a first run's shift 1, H puts the shown tip away
 # at Results the host's R plays again on the same seed, N on a new seed, G goes back to the Lobby
-# in the Draft: 1-3 take a card, R (or the button) draws new cards of your own, once a run (twice from Postal Rank 4)
+# perks drop from slain enemies as glowing pickups (walk over to collect; Rank 4 unlocks Lucky Drops +25% drop chance)
+# capture glowing perk drop + HUD pickup toast screenshots (perk-drop.png, perk-toast.png, "SHOTS OK"):
+xvfb-run -a -s "-screen 0 1280x720x24" ~/.local/bin/godot --path . --rendering-driver opengl3 -- --perk-drop-shot --shots=/tmp/perk-shots --name=Dana --playtest-perks=postal_sprint
 # in a debug build: F6 reloads content/ (a host alone in the game; the feed says whether it took)
 # in a run: M puts up the map with the way to the house of the mail in your hand; Z / X / V toggle its Mail / Routes / Resources chips; at a depot's or port's console, M edits its route on the map
 
@@ -6462,7 +6618,7 @@ xvfb-run -a -s "-screen 0 1280x720x24" ~/.local/bin/godot --path . --rendering-d
 #   --playtest-materials  20 Logs and 40 Stone in your pockets when a shift's Prep or Delivery starts and when back on your feet
 #   --playtest-stamps     as host, every tier of the Postage Stamps, the whole perk pool and the Large Island are open whatever your Postal Rank
 #                         (--playtest-unlocks says the same)
-#   --playtest-perks=A,B  as host, those perks (content/perks ids) are the first cards of every Draft, whatever the pool
+#   --playtest-perks=A,B  as host, those perks (content/perks ids) drop first from defeated enemies, whatever the pool
 #   --boat-route          with --smoke --world=large --shift=4: the far-town Motor Boat route's smoke on its own (design choice 175)
 #   --playtest-tips       the onboarding tips (doc 09 §6) as on a first run, on any profile and in any shift (the client's own flag)
 #   --event=ID            as host, the run event ID of content/events (festival, lost_parcels, wildfire, fog on a Large Island, …) comes in every shift it may
@@ -6511,14 +6667,8 @@ The smoke plays one whole run inside the real Godot host (about 10 s): it boots 
 clock must stand, and the HUD must say PAUSED; then it resumes), then
 in Delivery the close-up checks below run at 3 ticks per frame; after them the rest of the run is
 fast-forwarded at 30 ticks per frame with the bot delivering, and at every Payday and at Results the
-panel on screen must equal `HudText` of the server's summary / results; in the Draft between the
-shifts the cards on screen must be the server's and read as `HudText.DraftText` says, none greyed,
-inside the view and under the top lines, with the hint naming the keys; the host is turned so
-that a label of the world lies under the cards, and none may be drawn on them; the pointer must
-be free while the cards are open and the view's again once the card is taken (as after every
-panel the smoke opens and shuts); the smoke presses a card's
-key (in the raid run it clicks the card), and in the next Prep the perk must be held on the server and the client, counted on the
-"Perks" plate and named in the feed; in the first Prep the counter serves the host first works
+panel on screen must equal `HudText` of the server's summary / results; Payday transitions straight to
+the next shift's Prep (no Draft); in the first Prep the counter serves the host first works
 the land at a tick a frame: beside a Bush the prompt must read as `HudText.Prompt` says, E held
 must fill the bar and take the three hits in three swings and no fewer than 51 ticks, the Fiber
 must be in the pockets and in the feed, the bush bare on both ends and drawn bare after one
@@ -6563,7 +6713,10 @@ empty, one bag (the host's own) must lie where they fell on the server, in the c
 drawn, the tracker must count it down and there must be no prompt; back on their feet the host
 walks to it, looks at it ("Open your bag  [E]   ·   gone in 00:…"), taps interact, and the panel
 titled "Your bag" must hold everything they carried; stack by stack it goes back, and the emptied
-bag must be gone everywhere with the same items in the pockets as before and no desync. Last, ENet: a second `ClientRuntime` connects to
+bag must be gone everywhere with the same items in the pockets as before and no desync. Next, the
+perk drop check (`SmokeDriver.PerkDrop.cs`): a Horned Giant guaranteed to drop a perk is felled, the
+glowing 3D pickup is drawn and walked over, and the stat grant, sparkle burst, HUD toast, perks
+tracker and event feed are checked. Last, ENet: a second `ClientRuntime` connects to
 the host's own UDP port, joins (both ends, the host's HUD and the host's player views count two
 players), walks a second down the street (the server moves it, its prediction agrees), and leaves;
 next to it a client saying Hello with a wrong protocol hash must get `ProtocolMismatch` and be
@@ -6581,6 +6734,7 @@ cannon at raiders 5–24 m down the street (four shots, four blasts, none left),
 going at raiders who hold their line — until all six pulses are in and nobody of them is left on
 the server, in the client's list or drawn (every raider felled by the host, the tracker counting
 them, the feed saying so); it walks over the loot (coins in the wallet line, cards shown); the
-rest of the shift runs out, Payday's panel says QUOTA MISSED and the hint "playtest: the run goes
-on · shift 3 in …", the Draft follows (the smoke takes the first open card), and the run must
-then be in shift 3's Prep with no Results and no raid left.
+rest of the shift runs out, Payday's panel says QUOTA OFF and the hint "playtest: the run goes
+on · shift 3 in …", and the run transitions straight to shift 3's Prep (no Draft) carrying the
+perk(s) dropped by shift 2's guaranteed first raid wave (glowing pickup seen, walked over, toast
+shown), with no Results and no raid left.

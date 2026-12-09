@@ -17,7 +17,7 @@ namespace PerformativeMail.Sim.Tests
 
         private static SimWorld World(string map, FactoryPreset factory, uint seed = 1)
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = seed, MapId = map, QuickStart = true, Raids = false, Draft = false, Factory = factory });
+            var world = new SimWorld(Db, new SimSettings { Seed = seed, MapId = map, QuickStart = true, Raids = false, Factory = factory });
             world.AddPlayer("host");
             world.Step();
             return world;
@@ -75,7 +75,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void TheRaidFloor_Keeps40RaidersUp_ThroughTheDelivery()
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 1, MapId = LargeIslandGenerator.LargeIsland, QuickStart = true, Raids = false, Draft = false, RaidersAlive = 40 });
+            var world = new SimWorld(Db, new SimSettings { Seed = 1, MapId = LargeIslandGenerator.LargeIsland, QuickStart = true, Raids = false, RaidersAlive = 40 });
             world.AddPlayer("host");
             SimDriver.StepTicks(world, 3 * 30);
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);

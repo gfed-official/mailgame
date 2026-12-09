@@ -28,7 +28,7 @@ namespace PerformativeMail.Sim.Tests
         /// <summary>A run from shift <paramref name="shift"/> with events on (and <paramref name="forced"/>, if any), in its Prep.</summary>
         private (SimWorld World, Player Host) Run(string? forced, int shift = 2, uint seed = 7, bool events = true, byte stamps = 0)
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = seed, Raids = false, Draft = false, RunEvents = events, ForcedEvent = forced });
+            var world = new SimWorld(Db, new SimSettings { Seed = seed, Raids = false, RunEvents = events, ForcedEvent = forced });
             var host = world.AddPlayer("host")!;
             host.MaxHp = host.Hp = 100000f;
             world.SetPlaytest(host, PlaytestFlags.NoQuota, shift);
@@ -105,7 +105,7 @@ namespace PerformativeMail.Sim.Tests
         {
             static List<(uint, int, ushort)> Mail(bool events)
             {
-                var world = new SimWorld(Db, new SimSettings { Seed = 5, Raids = false, Draft = false, RunEvents = events, ForcedEvent = events ? "lost_parcels" : null });
+                var world = new SimWorld(Db, new SimSettings { Seed = 5, Raids = false, RunEvents = events, ForcedEvent = events ? "lost_parcels" : null });
                 var host = world.AddPlayer("host")!;
                 world.SetPlaytest(host, PlaytestFlags.NoQuota, 2);
                 world.Submit(host.Id, SimRequest.StartRun(1));

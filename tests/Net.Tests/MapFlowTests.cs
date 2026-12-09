@@ -30,7 +30,7 @@ namespace PerformativeMail.Net.Tests
         public void TheMapShowsTheWayToTheHouseOfTheMailInTheHand(string mapId, uint seed)
         {
             var hub = new LoopbackHub();
-            var server = new ServerRuntime(Shared.Content, new SimSettings { Seed = seed, MapId = mapId, Raids = false, Draft = false }, hub);
+            var server = new ServerRuntime(Shared.Content, new SimSettings { Seed = seed, MapId = mapId, Raids = false }, hub);
             var client = new ClientRuntime(Shared.Content, hub.CreateClient(), "Ada");
             void Run(int ticks)
             {

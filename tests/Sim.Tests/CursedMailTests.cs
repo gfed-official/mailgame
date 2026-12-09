@@ -27,7 +27,7 @@ namespace PerformativeMail.Sim.Tests
 
         private (SimWorld World, Player Host) InLobby(uint seed = 7)
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = seed, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = seed, Raids = false });
             var host = world.AddPlayer("host")!;
             host.MaxHp = host.Hp = 100000f;
             world.SetPlaytest(host, PlaytestFlags.None, 1);

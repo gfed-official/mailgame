@@ -28,7 +28,7 @@ namespace PerformativeMail.Sim.Tests
 
         private (SimWorld World, Player Host) InPrep(int players = 1)
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var host = world.AddPlayer("host")!;
             for (int i = 1; i < players; i++) world.AddPlayer($"p{i}");
             Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
@@ -323,7 +323,7 @@ namespace PerformativeMail.Sim.Tests
         public void OnTheGeneratedTown_TheBikeStandsByTheCounter_AndRunsTheMainStreetAt8(uint seed)
         {
             // The bike and the counter were made on the test street; the seed's town has its own Post Office.
-            var world = new SimWorld(Db, new SimSettings { Seed = seed, MapId = WorldGenerator.SmallIsland, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = seed, MapId = WorldGenerator.SmallIsland, Raids = false });
             var host = world.AddPlayer("host")!;
             Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             world.Economy.AddLoot(1000);

@@ -41,7 +41,8 @@ namespace PerformativeMail.App
 
         private int _ptStep, _ptFrames, _ptSwings, _ptShots, _ptBlasts, _ptBlastHits, _ptDeaths, _ptProtected;
         private uint _ptDeliveryTick;
-        private bool _ptWasDead, _ptSawEnemyView, _ptSawTracker, _ptBadTracker, _ptSawHammer, _ptSawCannon, _ptSawCards, _ptBadBanner, _ptPicked;
+        private bool _ptWasDead, _ptSawEnemyView, _ptSawTracker, _ptBadTracker, _ptSawHammer, _ptSawCannon, _ptSawCards, _ptBadBanner, _ptSawPerkDrop, _ptSawPerkDropView;
+        private string _ptPerkToast = "";
         private int _ptMostSeen, _ptTagFrames, _lateQuota;
         private readonly List<(float X, float Z)> _ptPath = new List<(float, float)>();
         private int _ptWaypoint;
@@ -168,6 +169,9 @@ namespace PerformativeMail.App
             if (_screen.Camera.WeaponDrawn) _ptSawHammer = true;
             if (_screen.Camera.CannonOut) _ptSawCannon = true;
             if (hud.Loot.Cards.Visible) _ptSawCards = true;
+            if (world.PerkDrops.Count > 0) _ptSawPerkDrop = true;
+            if (_screen.Effects.PerkDropViewCount > 0) _ptSawPerkDropView = true;
+            if (hud.PerkToastText.Length > 0) _ptPerkToast = hud.PerkToastText;
             if (world.Local.Dead && !_ptWasDead)
             {
                 _ptDeaths++;
@@ -338,16 +342,26 @@ namespace PerformativeMail.App
                 }
 
                 case 6:
-                    // What the raiders left is taken on foot: coins in the wallet line, cards over the hotbar.
-                    WalkToLoot(world);
-                    if (world.Loot.Count > 0 && _ptFrames <= LootFrames) break;
-                    if (world.Global.Wallet != server.Economy.Wallet && _ptFrames <= LootFrames + 30) break;
+                    // What the raiders left is taken on foot: coins in the wallet line, cards over the hotbar, and any dropped perks.
                     if (!_ptLootSeen)
                     {
+                        if (world.Loot.Count > 0) WalkToLoot(world);
+                        else if (world.PerkDrops.Count > 0)
+                        {
+                            foreach (var drop in world.PerkDrops.Values) { WalkHostTo(world, drop.X, drop.Z); break; }
+                        }
+                        else StopHost();
+                        if ((world.Loot.Count > 0 || world.PerkDrops.Count > 0) && _ptFrames <= LootFrames) break;
+                        if (world.Global.Wallet != server.Economy.Wallet && _ptFrames <= LootFrames + 30) break;
                         StopHost();
                         Check(server.Economy.Wallet > 0 && player.LootCoins == server.Economy.Wallet, $"the wallet holds {server.Economy.Wallet}, the host took {player.LootCoins} in loot");
                         Check(hud.WalletText == HudText.Wallet(world.Global), $"with the loot taken the HUD shows \"{hud.WalletText}\", expected \"{HudText.Wallet(world.Global)}\"");
                         Check(_ptSawCards, "the loot cards never showed");
+                        Check(_ptSawPerkDrop && _ptSawPerkDropView, $"the shift 2 raid dropped no glowing perk pickup (seen: {_ptSawPerkDrop}, view: {_ptSawPerkDropView})");
+                        Check(world.PerkDrops.Count == 0 && server.PerkDrops.Count == 0, $"perk drops left uncollected: client {world.PerkDrops.Count}, server {server.PerkDrops.Count}");
+                        Check(world.LocalPerks.Count + world.TeamPerks.Count >= 1, $"after collecting raid drops the host holds {world.LocalPerks.Count + world.TeamPerks.Count} perks");
+                        Check(_ptPerkToast.Length > 0, "picking up the raid's perk pickup showed no HUD toast");
+                        Check(hud.PerksText.Length > 0 && hud.PerksText == HudText.PerkTracker(world), $"after raid perk pickup HUD perks row is \"{hud.PerksText}\", expected \"{HudText.PerkTracker(world)}\"");
                         Check(server.Economy.ShiftEarnings < server.Run.Quota, $"the shift's quota of {server.Run.Quota} was met by a fight ({server.Economy.ShiftEarnings})");
                         Shot("playtest-loot");
                         _ptLootSeen = true;
@@ -410,23 +424,10 @@ namespace PerformativeMail.App
 
                 case 8:
                 {
-                    // … and it does: the next shift's Prep, no Results, nothing of the fight left.
+                    // … and it does: straight from Payday to the next shift's Prep (no Draft), no Results, nothing of the fight left.
                     if (world.Global.Phase == RunPhase.Payday)
                     {
                         if (_ptFrames > PlaytestStepFrames) Fail("Payday did not end");
-                        break;
-                    }
-                    if (world.Global.Phase == RunPhase.Draft)
-                    {
-                        // The Draft between the two shifts: a card, with the pointer this time (the full run takes its by key), and on.
-                        if (!_ptPicked && world.ChoosingCard && hud.Draft.Visible)
-                        {
-                            Check(!_screen.Mouse.Wanted, "with the Draft's cards open to the host the mouse is not free for them");
-                            hud.Draft.Click(world.FirstOpenCard);
-                            _ptPicked = hud.Draft.LastRequestId != 0;
-                            Check(_ptPicked, $"a click on card {world.FirstOpenCard + 1} of the Draft did not take it");
-                        }
-                        if (_ptFrames > 2 * PlaytestStepFrames) Fail("the Draft did not end");
                         break;
                     }
                     if (_ptFrames < 2 * PlaytestStepFrames && world.Global.Shift != server.Run.Shift) break;
@@ -441,13 +442,14 @@ namespace PerformativeMail.App
                         $"after the missed quota the HUD phase line is \"{hud.PhaseText}\", expected \"{want} … PREP …\"");
                     Check(server.Run.ShiftsCompleted == 0, $"a missed quota counts as {server.Run.ShiftsCompleted} shifts completed");
                     Check(world.Raid == RaidState.None && world.Enemies.Count == 0 && server.Enemies.Count == 0 && hud.RaidText.Length == 0, $"in the next Prep the raid is {world.Raid}, \"{hud.RaidText}\"");
-                    Check(_ptPicked && world.LocalPerks.Count + world.TeamPerks.Count == 1 && _screen.Mouse.Wanted, $"after the Draft the host holds {world.LocalPerks.Count + world.TeamPerks.Count} perks and the mouse is {(_screen.Mouse.Wanted ? "the view's" : "free")}");
+                    int perksHeld = world.LocalPerks.Count + world.TeamPerks.Count;
+                    Check(perksHeld >= 1 && _screen.Mouse.Wanted, $"into shift {server.Run.Shift} the host holds {perksHeld} perks and the mouse is {(_screen.Mouse.Wanted ? "the view's" : "free")}");
                     Check(client.ContainerDesyncs == 0 && client.BadPackets == 0, $"{client.ContainerDesyncs} desyncs, {client.BadPackets} bad packets");
                     Check(_maxEyeOffset <= 0.001f && _maxAimOffset <= 0.001f, $"the camera strayed {_maxEyeOffset:0.000} m from the eyes and {_maxAimOffset:0.000} from the aim");
                     Check(_missingGlyphs.Length == 0, $"the UI font has no glyph for: {_missingGlyphs}");
                     GD.Print($"[smoke] playtest: run started at shift {RaidPlaytestShift}; raid announced at the shift's start, {server.EnemiesSpawnedTotal} raiders in {waves.Pulses} pulses (most at once {_ptMostSeen}) felled with "
                         + $"{client.LocalCannonShots - _ptShots} packages out of the cannon ({_screen.Effects.BlastsThatHit - _ptBlastHits} hit) and {client.LocalHammerSwings - _ptSwings} swings, down {_ptDeaths} times, protected for {_ptProtected} frames, loot +{HudText.Gold(server.Economy.Wallet)}"
-                        + $"; quota missed and waived, a card of the Draft taken with a click, on to shift {server.Run.Shift}");
+                        + $"; raid dropped {perksHeld} perk(s), picked up on foot (toast \"{_ptPerkToast}\"); quota missed and waived, straight to shift {server.Run.Shift}");
                     Finish();
                     break;
                 }

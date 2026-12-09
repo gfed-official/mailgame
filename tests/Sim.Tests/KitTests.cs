@@ -47,7 +47,7 @@ namespace PerformativeMail.Sim.Tests
 
             // Shift 1: Pipes kit grants both blueprints immediately, allows building pipes and oil_pump,
             // and trying to buy either in the shop returns AlreadyOwned without charging gold.
-            var shift1 = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false, StartingKits = true });
+            var shift1 = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, StartingKits = true });
             var host1 = shift1.AddPlayer("Ada")!;
             shift1.SetRank(host1, pipes.Rank);
             Assert.Equal(OpResult.Ok, SimDriver.Request(shift1, host1, SimRequest.SetKit(0, pipes.Index)));
@@ -74,7 +74,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.Ok, SimDriver.Request(shift1, host1, SimRequest.PlaceConstruct(0, Db.Building("pipe").Index, sx, sz + 1, 0)));
 
             // Shift 3 (when bp_pipes and bp_oil unlock on the counter): still owned, shop charges 0 gold.
-            var shift3 = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false, StartingKits = true });
+            var shift3 = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, StartingKits = true });
             var host3 = shift3.AddPlayer("Ada")!;
             shift3.SetRank(host3, pipes.Rank);
             shift3.SetPlaytest(host3, PlaytestFlags.None, 3);
@@ -89,7 +89,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(2000, shift3.Economy.Wallet);
 
             // Control: without the Pipes kit in shift 3, the team does not own them and the shop charges normally.
-            var land = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false, StartingKits = true });
+            var land = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, StartingKits = true });
             var hostLand = land.AddPlayer("Bo")!;
             land.SetPlaytest(hostLand, PlaytestFlags.None, 3);
             Assert.Equal(OpResult.Ok, SimDriver.Request(land, hostLand, SimRequest.StartRun(0)));
@@ -107,7 +107,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void AKitIsPickedInTheLobby_UpToThePlayersRank()
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 3, Raids = false, Draft = false, StartingKits = true });
+            var world = new SimWorld(Db, new SimSettings { Seed = 3, Raids = false, StartingKits = true });
             var ada = world.AddPlayer("Ada")!;
             Assert.Same(Db.DefaultKit, ada.Kit);
             Assert.Equal(OpResult.RankTooLow, SimDriver.Request(world, ada, SimRequest.SetKit(0, Db.Kit("sea").Index)));
@@ -126,7 +126,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void AsTheRunStarts_EachGetsTheirKit_AndTheTeamTheHosts()
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 3, Raids = false, Draft = false, StartingKits = true });
+            var world = new SimWorld(Db, new SimSettings { Seed = 3, Raids = false, StartingKits = true });
             var ada = world.AddPlayer("Ada")!;
             var bo = world.AddPlayer("Bo")!;
             world.SetRank(bo, 2);
@@ -161,7 +161,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void EveryRunHandsTheKitsOutAnew_AndWithoutKitsNothingIsGiven()
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 3, Raids = false, Draft = false, StartingKits = true, QuickStart = true });
+            var world = new SimWorld(Db, new SimSettings { Seed = 3, Raids = false, StartingKits = true, QuickStart = true });
             var ada = world.AddPlayer("Ada")!;
             world.Step();
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
@@ -172,7 +172,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(1, Count(ada.Inventory, "axe"));
             Assert.Single(world.Vehicles);
 
-            var plain = new SimWorld(Db, new SimSettings { Seed = 3, Raids = false, Draft = false });
+            var plain = new SimWorld(Db, new SimSettings { Seed = 3, Raids = false });
             var bo = plain.AddPlayer("Bo")!;
             Assert.Equal(OpResult.Ok, SimDriver.Request(plain, bo, SimRequest.StartRun(0)));
             Assert.Empty(bo.Inventory.Entries);
@@ -183,9 +183,9 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void LandKitOnFreshRun_GivesEightPlanksAndEightIngots_AndBuildsEightBeltsInPrepOneWithZeroWallet()
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false, StartingKits = true });
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, StartingKits = true });
             var ada = world.AddPlayer("Ada")!;
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.StartRun(0)));
             Assert.Equal((RunPhase.Prep, 1, 0), (world.Run.Phase, world.Run.Shift, world.Economy.Wallet));
 
             // Existing Land kit contents stay intact alongside the new 8 Planks + 8 Iron Ingots in the team stash.
@@ -198,12 +198,12 @@ namespace PerformativeMail.Sim.Tests
             // Take the 8 Planks and 8 Iron Ingots from the team chest into pockets with no shop visit.
             SimDriver.Teleport(ada, world.Map.Chests[0].X, world.Map.Chests[0].Z);
             SimDriver.StepTicks(world, 2);
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.Open(0, chest.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.Open(0, chest.Id)));
             uint plankEntry = chest.Entries.Single(e => e.Stack.Kind == StackKind.Item && Db.Items[e.Stack.DefIndex].Id == "plank").EntryId;
             uint ingotEntry = chest.Entries.Single(e => e.Stack.Kind == StackKind.Item && Db.Items[e.Stack.DefIndex].Id == "iron_ingot").EntryId;
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.QuickMove(0, chest.Id, plankEntry)));
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.QuickMove(0, chest.Id, ingotEntry)));
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.Close(0, chest.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.QuickMove(0, chest.Id, plankEntry)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.QuickMove(0, chest.Id, ingotEntry)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.Close(0, chest.Id)));
             Assert.Equal(8, BuildRules.Have(ada.Hotbar, ada.Inventory, Db.Item("plank"), null, ada.ActiveBackpack));
             Assert.Equal(8, BuildRules.Have(ada.Hotbar, ada.Inventory, Db.Item("iron_ingot"), null, ada.ActiveBackpack));
 
@@ -216,7 +216,7 @@ namespace PerformativeMail.Sim.Tests
                 if (BuildRules.CheckPlacement(world.Map, world.Constructs, belt, tx, tz, 0) != OpResult.Ok) continue;
                 SimDriver.Teleport(ada, BuildRules.TileCentre(tx), BuildRules.TileCentre(tz));
                 SimDriver.StepTicks(world, 2);
-                var result = Request(world, ada, SimRequest.PlaceConstruct(0, belt.Index, tx, tz, 0));
+                var result = SimDriver.Request(world, ada, SimRequest.PlaceConstruct(0, belt.Index, tx, tz, 0));
                 if (placed < 8) Assert.Equal(OpResult.Ok, result);
                 else Assert.Equal(OpResult.MissingMaterials, result);
                 placed++;

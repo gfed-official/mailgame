@@ -32,7 +32,7 @@ namespace PerformativeMail.Sim.Tests
         /// <summary>A depot facing east on x 14–16, rows 21–23, a truck in its bay; Prep of the shift asked for.</summary>
         private (SimWorld World, Player Host, Construct Depot, Vehicle Truck) Setup(int shift = 2, int wallet = 3000)
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var host = world.AddPlayer("host")!;
             if (shift > 1) world.SetPlaytest(host, PlaytestFlags.None, shift);
             Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));

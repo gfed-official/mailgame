@@ -29,7 +29,7 @@ namespace PerformativeMail.Net.Tests
         {
             var hub = new LoopbackHub();
             var content = Shared.Content;
-            var server = new ServerRuntime(content, new SimSettings { MapId = WorldGenerator.SmallIsland, Seed = 7, Raids = false, Draft = false, QuickStart = true, StartingKits = true }, hub);
+            var server = new ServerRuntime(content, new SimSettings { MapId = WorldGenerator.SmallIsland, Seed = 7, Raids = false, QuickStart = true, StartingKits = true }, hub);
             var map = server.World.Map;
             var ada = new ClientRuntime(content, hub.CreateClient(), "Ada");
             void Run(int ticks) { for (int i = 0; i < ticks; i++) { ada.Tick(); server.Tick(); } }
@@ -84,7 +84,7 @@ namespace PerformativeMail.Net.Tests
         {
             var hub = new LoopbackHub();
             var content = Shared.Content;
-            var server = new ServerRuntime(content, new SimSettings { MapId = WorldGenerator.SmallIsland, Seed = 7, Raids = false, Draft = false, QuickStart = true, StartingKits = false }, hub);
+            var server = new ServerRuntime(content, new SimSettings { MapId = WorldGenerator.SmallIsland, Seed = 7, Raids = false, QuickStart = true, StartingKits = false }, hub);
             var map = server.World.Map;
             var ada = new ClientRuntime(content, hub.CreateClient(), "Ada");
             void Run(int ticks) { for (int i = 0; i < ticks; i++) { ada.Tick(); server.Tick(); } }
@@ -115,7 +115,7 @@ namespace PerformativeMail.Net.Tests
         {
             var hub = new LoopbackHub();
             var content = Shared.Content;
-            var server = new ServerRuntime(content, new SimSettings { MapId = WorldGenerator.SmallIsland, Seed = 7, Raids = false, Draft = false, QuickStart = true, StartingKits = false }, hub);
+            var server = new ServerRuntime(content, new SimSettings { MapId = WorldGenerator.SmallIsland, Seed = 7, Raids = false, QuickStart = true, StartingKits = false }, hub);
             var map = server.World.Map;
             var ada = new ClientRuntime(content, hub.CreateClient(), "Ada");
             void Run(int ticks) { for (int i = 0; i < ticks; i++) { ada.Tick(); server.Tick(); } }

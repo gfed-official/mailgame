@@ -31,7 +31,7 @@ namespace PerformativeMail.Sim.Tests
         private static BuildingDef Chest => Db.Building("chest");
 
         private static SimWorld NewWorld(uint seed = 7) =>
-            new SimWorld(Db, new SimSettings { Seed = seed, Raids = false, Draft = false });
+            new SimWorld(Db, new SimSettings { Seed = seed, Raids = false });
 
         /// <summary>One request and the tick that answers it; <see cref="SimWorld.Events"/> holds that tick's events after it.</summary>
         /// <summary>A run in its first Prep, the host one tile west of (22, 15) with Logs in the inventory.</summary>
