@@ -169,7 +169,23 @@ namespace PerformativeMail.Client.InputHandling
                         : key.PhysicalKeycode >= Key.Key1 && key.PhysicalKeycode <= Key.Key9 ? (int)key.PhysicalKeycode - (int)Key.Key1 : -1;
                     // At the shop's counter the numbers are its cards.
                     if (_client.PressShopKey(digit)) return;
-                    // With the filters of a sorter up, a key steps its output's filter on.
+                    // House picker navigation while a sorter / pipe outlet filter panel is open.
+                    if (_client.World?.FilterTarget != null)
+                    {
+                        if (_client.World.HousePicker.Active)
+                        {
+                            if (key.PhysicalKeycode == Key.Backspace) { _client.CloseHousePicker(); return; }
+                            if (key.PhysicalKeycode == Key.Left || key.PhysicalKeycode == Key.Pageup) { _client.StepHousePickerPage(-1); return; }
+                            if (key.PhysicalKeycode == Key.Right || key.PhysicalKeycode == Key.Pagedown) { _client.StepHousePickerPage(1); return; }
+                        }
+                        else if (_client.World.FilterTarget.Def.FiltersAddresses && key.PhysicalKeycode == Key.F)
+                        {
+                            int openSlots = _client.World.FilterSlotsOpen(_client.World.FilterTarget.Def);
+                            int slot = key.CtrlPressed && openSlots > 2 ? 2 : key.ShiftPressed && openSlots > 1 ? 1 : 0;
+                            if (_client.OpenHousePicker(0, slot)) return;
+                        }
+                    }
+                    // With the filters of a sorter up, a key steps its output's filter on (or picks a street/house).
                     if (_client.PressFilterKey(digit)) return;
                     // In Build mode they are the recipes.
                     if (!UiOpen && _build != null && _build.PressKey(digit)) return;
@@ -193,6 +209,12 @@ namespace PerformativeMail.Client.InputHandling
             }
             else if (ev.IsActionPressed(InputActions.Pause))
             {
+                if (_client.World?.HousePicker.Active == true)
+                {
+                    _client.CloseHousePicker();
+                    GetViewport()?.SetInputAsHandled();
+                    return;
+                }
                 var action = SummaryDismissPolicy.ResolveEscape(
                     _client.World,
                     pauseMenuOpen: false,

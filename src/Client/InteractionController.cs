@@ -87,6 +87,8 @@ namespace PerformativeMail.Client
         public ClientVehicle? Vehicle;
         /// <summary>PushBelt: interact is held on it.</summary>
         public bool Pushing;
+        /// <summary>PushBelt: the aimed belt tile has a piece of mail that a tap of interact can pick up.</summary>
+        public bool BeltHasItem;
     }
 
     /// <summary>
@@ -119,7 +121,12 @@ namespace PerformativeMail.Client
         private int _harvestNode = -1;
         /// <summary>A push lasts 0.7 s on the server: one held is asked again this often.</summary>
         public const double PushRepeatSeconds = 0.4;
+        /// <summary>How long interact is held on a belt before pushing starts; releasing sooner is a tap that takes mail off the belt.</summary>
+        public const double BeltPushHoldSeconds = 0.2;
         private double _pushAgain;
+        private bool _beltHeld;
+        private bool _beltPushed;
+        private double _beltHold;
 
         /// <summary>True while Build mode is up: E at a splitter then sets its filters instead of pushing it.</summary>
         public Func<bool>? Building;
@@ -167,6 +174,12 @@ namespace PerformativeMail.Client
                 _hold = 0;
                 _deliverAllDest = -1;
             }
+            if (prompt.Kind != InteractKind.PushBelt)
+            {
+                _beltHeld = false;
+                _beltPushed = false;
+                _beltHold = 0;
+            }
             switch (prompt.Kind)
             {
                 case InteractKind.Deliver:
@@ -203,8 +216,33 @@ namespace PerformativeMail.Client
                 case InteractKind.PushBelt:
                     _pressLatch = 0;
                     _pushAgain = Math.Max(0, _pushAgain - dt);
-                    prompt.Pushing = interactHeld || interactTapped;
-                    if (prompt.Pushing && _pushAgain <= 0 && _client.PushBelt(prompt.Built!.Tx, prompt.Built.Tz) != 0) _pushAgain = PushRepeatSeconds;
+                    if (interactHeld)
+                    {
+                        if (!_beltHeld && pressed)
+                        {
+                            _beltHeld = true;
+                            _beltPushed = false;
+                            _beltHold = 0;
+                        }
+                        if (_beltHeld)
+                        {
+                            _beltHold += dt;
+                            if (_beltHold >= BeltPushHoldSeconds - 1e-6)
+                            {
+                                _beltPushed = true;
+                                prompt.Pushing = true;
+                                if (_pushAgain <= 0 && _client.PushBelt(prompt.Built!.Tx, prompt.Built.Tz) != 0) _pushAgain = PushRepeatSeconds;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        bool wasTap = (_beltHeld && !_beltPushed) || interactTapped;
+                        _beltHeld = false;
+                        _beltPushed = false;
+                        _beltHold = 0;
+                        if (wasTap) _client.PickBeltItem(prompt.Built!.Tx, prompt.Built.Tz);
+                    }
                     break;
 
                 case InteractKind.None:
@@ -256,6 +294,9 @@ namespace PerformativeMail.Client
             _hold = 0;
             _deliverAllDest = -1;
             _harvestNode = -1;
+            _beltHeld = false;
+            _beltPushed = false;
+            _beltHold = 0;
         }
 
         /// <summary>
@@ -524,6 +565,13 @@ namespace PerformativeMail.Client
                     prompt.Kind = ride.Def.Fuelled && ride.Fuel <= 0f && HoldsOilCan(world) ? InteractKind.Refuel : InteractKind.OpenRack;
                     prompt.Vehicle = ride;
                 }
+                return prompt;
+            }
+            if (prompt.Kind == InteractKind.PushBelt && prompt.Built != null)
+            {
+                var seg = world.Belts.SegmentAt(prompt.Built.Tx, prompt.Built.Tz);
+                int tileIdx = seg != null ? world.Belts.IndexInSegment(prompt.Built.Tx, prompt.Built.Tz) : -1;
+                prompt.BeltHasItem = seg != null && tileIdx >= 0 && world.Belts.FindItemOnTile(seg, tileIdx, px, pz, out _);
                 return prompt;
             }
             if (prompt.Kind == InteractKind.Harvest)

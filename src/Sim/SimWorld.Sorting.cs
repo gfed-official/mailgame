@@ -61,23 +61,42 @@ namespace PerformativeMail.Sim
 
         private int TileIndex(Construct built) => built.Tz * Map.Cols + built.Tx;
 
-        /// <summary>A sorter and a pipe outlet filter by street, district or kind of this map and content; a splitter and an inserter by kind only (doc 04 §2.3).</summary>
+        /// <summary>
+        /// A sorter and a pipe outlet filter by an unlocked house/destination, street, district, or kind;
+        /// a splitter and an inserter by kind only (doc 04 §2.3, §2.4). A depot's or port's route console
+        /// accepts any house, street, or district of the map, never a kind (doc 04 §3.2).
+        /// </summary>
         private bool FilterExists(BuildingDef def, MailFilter filter)
         {
             // A depot's stops: a house, a street or a district (doc 04 §3.2), never a kind.
             if (def.HasConsole && filter.Kind == FilterKind.Kind) return false;
-            if (filter.Kind == FilterKind.Address) return def.HasConsole && Map.GetDestination(filter.Value) != null;
+            int shift = Math.Max(1, Run.Shift);
             switch (filter.Kind)
             {
                 case FilterKind.None: return true;
                 case FilterKind.Kind: return filter.Value < Content.MailKinds.Count;
-                case FilterKind.Street: return (def.FiltersAddresses || def.HasConsole) && Map.GetStreet(filter.Value) != null;
+                case FilterKind.Address:
+                    if (!def.FiltersAddresses && !def.HasConsole) return false;
+                    if (Map.GetDestination(filter.Value) is not { } dest) return false;
+                    return def.HasConsole || Map.OpensAt(dest, DistrictsEarly) <= shift;
+                case FilterKind.Street:
+                    if (!def.FiltersAddresses && !def.HasConsole) return false;
+                    if (Map.GetStreet(filter.Value) is not { } street) return false;
+                    return def.HasConsole || IsDistrictUnlocked(street.District, shift);
                 case FilterKind.District:
                     if (!def.FiltersAddresses && !def.HasConsole) return false;
-                    foreach (var d in Map.Districts) if (d.Id == filter.Value) return true;
+                    foreach (var d in Map.Districts)
+                        if (d.Id == filter.Value) return def.HasConsole || WorldMap.DistrictOpensAt(d, DistrictsEarly) <= shift;
                     return false;
                 default: return false;
             }
+        }
+
+        private bool IsDistrictUnlocked(int district, int shift)
+        {
+            foreach (var d in Map.Districts)
+                if (d.Id == district) return WorldMap.DistrictOpensAt(d, DistrictsEarly) <= shift;
+            return true;
         }
 
         public static ConstructConfiguredEvent Configured(Construct built, EntityId by)
@@ -135,7 +154,7 @@ namespace PerformativeMail.Sim
             foreach (var e in Intake.Entries)
             {
                 if (e.Stack.Kind != StackKind.Mail) continue;
-                foreach (var mail in e.Stack.Mail) CountMatch(built, sorter, mail, matches);
+                foreach (var mail in e.Stack.Mail) CountMatch(Map, built, sorter, mail, matches);
             }
             if (built.Def.PipeRole == PipeRole.Outlet) matches[0] = OutletMatches(built);
             foreach (int n in matches) ev.Matches.Add((ushort)Math.Min(ushort.MaxValue, n));
@@ -146,14 +165,14 @@ namespace PerformativeMail.Sim
         /// Where a piece would go by the filters alone, belts or none: a sorter's first output that
         /// catches it, else its overflow; every output of a splitter that catches it.
         /// </summary>
-        private static void CountMatch(Construct built, bool sorter, in Mail.MailItem mail, int[] matches)
+        private static void CountMatch(WorldMap map, Construct built, bool sorter, in Mail.MailItem mail, int[] matches)
         {
             int outputs = built.Def.FilterOutputs;
             for (int o = 0; o < outputs; o++)
             {
                 bool caught = false;
                 for (int k = 0; k < built.Def.FilterSlots; k++)
-                    if (built.Filter(o, k).Matches(mail)) caught = true;
+                    if (built.Filter(o, k).Matches(map, mail)) caught = true;
                 if (!caught) continue;
                 matches[o]++;
                 if (sorter) return;

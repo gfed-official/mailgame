@@ -592,7 +592,7 @@ namespace PerformativeMail.Sim.Content
         public bool OnWater { get; init; }
         /// <summary>What a <see cref="BuildingBehaviour.Boat"/> placement puts on the water.</summary>
         public VehicleDef? Vehicle { get; set; }
-        /// <summary>Its filters may name a street or a district, not only a kind: a sorter's and a pipe outlet's.</summary>
+        /// <summary>Its filters may name a house/destination, a street, or a district, not only a kind: a sorter's and a pipe outlet's.</summary>
         public bool FiltersAddresses => Behaviour == BuildingBehaviour.Sorter || PipeRole == PipeRole.Outlet;
         /// <summary>An inserter: pieces it moves a second (doc 11: 1.25).</summary>
         public float Rate { get; init; }

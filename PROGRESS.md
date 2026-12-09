@@ -4635,6 +4635,26 @@ seed, mode, Postage Stamps) and connections intact.
   - `PerformativeMail.Net.Tests`: **402 / 402** passed.
   - `tools/check-progress.sh`: **OK**.
   - **Skipped on this host**: Godot runtime (`tools/ci.sh`, `tools/smoke.sh`, shots, loadtest) left for the planner.
+### 27. Address Sorter house filters & picking mail off conveyor belts (Gemini 4 Neon, branch gemini-neon/sorter-house-pickup)
+
+Addresses Evan's feedback (*"We can only sort by Lane, not house number, and we can't remove the mail from the conveyor"*):
+
+- **House filters on Address Sorters (and Pipe Outlets)**:
+  - `MailFilter.Matches(WorldMap, in MailItem)` resolves `FilterKind.Address` via `WorldMap.GetDestination(Value)?.Takes(mail.Address)`, matching exact single houses as well as **all units** of an Apartment Complex and **all boxes** of a PO Box Bank.
+  - `SorterNode` now carries the `WorldMap` reference so `SorterNode.PortFor`, `SimWorld.Sorting.CountMatch` (`SorterStatusEvent`), `SimWorld.Pipes.OutletTakes` / `OutletMatches`, and `SimWorld.Inserters.Passes` all honour `FilterKind.Address`. `RoutePlan` and Vehicle Depot / Small Port console behaviour remain unchanged.
+  - `SimWorld.Sorting.FilterExists` enables `FilterKind.Address` for `def.FiltersAddresses` (Address Sorter and Pipe Outlet) and enforces server-side unlock gating (`Map.OpensAt(dest, DistrictsEarly) <= shift` for addresses, plus district unlock checks for streets and districts), refusing locked or nonexistent filters with `OpResult.BadRequest`. Extra Labels (slots 2–3) and Postmaster's Eye continue to work unchanged.
+  - Client picker (`src/Client/FilterHousePicker.cs`, Godot-free) provides a two-level **Street → House** picker (6 entries/page, `[1-6]` or click to choose, `[0]` / `Backspace` / `Esc` / right-click to step back, `[-]` / `[=]` / arrows / wheel to page; automatically skips the street list when only one street is unlocked), reachable via a `"House…"` button on each output card (Shift/Ctrl for slots 2/3) or `[F]`, alongside cycling unlocked houses in `ClientWorld.FilterChoices`. Shared `HudText.AddressFilterLabel` formats houses (`"12 Larch Lane"`), apartments (`"9 Larch Lane (all units)"`), PO Box banks (`"1 Larch Lane (all PO boxes)"`), and docks (`"11 Larch Lane (Dock)"`). Number-range filters remain deferred (no extra wire change).
+- **Taking mail off conveyor belts**:
+  - Added server-authoritative `RequestKind.PickBeltItem` (`SimRequest.PickBeltItem(reqId, tx, tz)`) and `SimWorld.PickBeltItemOp` validating dead, away, phase (`Prep`/`Delivery`), in-bounds belt tile, interact reach, item presence (`BeltNetwork.FindItemOnTile`), hand-carryability (`OpResult.NotAllowed` for Cargo), and pocket space across Hotbar / Inventory / Backpack with merge-first placement (`OpResult.DoesNotFit` leaves the item untouched on the belt).
+  - `BeltNetwork.FindItemOnTile` picks the front-most piece whose visual centre lies on the aimed tile (falling back to body overlap, breaking lane ties by proximity to the carrier), so wrong-address mail jammed at a mailbox on the last belt tile is picked first and unblocks the line behind it.
+  - Replicates via existing `BeltItemRemovedEvent` + `ContainerDeltaEvent` (zero new event types). Bumped `Protocol.Schema` to **`m5.8`** (`"m5.8;Kinds:+pickBeltItem;"`, on top of restart-to-lobby's `m5.7`; `RequestKind.PickBeltItem = 33`, after `RestartRun = 32`).
+  - Client control: tapping `E` (< 0.2 s) on a belt tile sends `ClientRuntime.PickBeltItem(tx, tz)`; holding `E` (≥ 0.2 s) pushes the belt as before (releasing after pushing never triggers a pick). HUD prompt displays `[hold E] Push  ·  ×1.5 while held` with a second `[tap E] Take mail` row whenever mail sits on the aimed belt tile (keeping `SmokeDriver.Belts.cs` `StartsWith("CONVEYOR BELT\n[hold E] Push")` intact). Refusals (`DoesNotFit`, `NotAllowed`) surface in `EventFeed` via `HudText.PickBeltRefused`.
+- **Verification**:
+  - `PerformativeMail.csproj` (Sim + Server + Client + Godot UI/Input/App): builds with **0 warnings, 0 errors**.
+  - `PerformativeMail.Sim.Tests`: **829 / 829** passed (7 new tests across `SorterTests`, `PipeTests`, and `BeltTests`).
+  - `PerformativeMail.Net.Tests`: **401 / 401** passed (4 new tests across `CodecTests`, `SorterFlowTests`, and `BeltFlowTests`; all `WireGoldenTests` green).
+  - `tools/check-progress.sh`: OK.
+  - **Skipped on this host**: Godot runtime / `tools/smoke.sh` left for the planner.
 
 ## How to build and check
 
@@ -5653,10 +5673,11 @@ See "Commands" at the bottom (filled in as the tooling lands).
     the input, offset by one tile"). The sorter is no segment: mail goes into its buffer and out
     onto the heads of the belts its ports face (a port's belt counts as fed, so it starts a
     segment). An output with no filter takes nothing; one whose belt is missing is passed over;
-    a piece with nowhere to go waits at the front of the buffer. Filters are by street, district
-    and kind (doc's number ranges and units wait for a map that has them), one a slot, one slot an
-    output (Extra Labels comes with that perk); the server takes any street or district of the
-    map, the panel offers those open by the shift. The splitter's filter (doc 04 §2.3) is a kind
+    a piece with nowhere to go waits at the front of the buffer. Filters are by house/destination,
+    street, district and kind (single houses and apartment complexes via `FilterKind.Address` added
+    in section 27 / choice 231; number ranges remain deferred), one a slot, one slot an output (Extra
+    Labels comes with that perk); the server and panel both gate sorter/outlet address, street, and
+    district filters to those open by the shift. The splitter's filter (doc 04 §2.3) is a kind
     only; its filtered outputs take what they catch, its unfiltered ones the rest, each in its
     own turn. The panel is up for one carrier at a time per client and asks the server nothing but
     open/close/set; "matches N in the Intake" is the server's count of where the Intake's mail would
@@ -6840,6 +6861,32 @@ See "Commands" at the bottom (filled in as the tooling lands).
       run, and shown disabled with `"Only the host can restart"` for non-hosts. Pressing it opens a confirmation
       subview (`PauseMenuView.ConfirmRestart`) matching `ConfirmLeave`, which automatically closes back to Root
       if the run returns to Lobby or host ownership transfers away.
+
+231. **Single-house filters on Address Sorters and Pipe Outlets (`FilterKind.Address`) + two-level House Picker.**
+    Reuses the existing 16-bit `FilterKind.Address` wire encoding (`0x8000 | destId`, no wire format change for filters)
+    on `BuildingDef.FiltersAddresses` constructs (Address Sorter and Pipe Outlet) while leaving Vehicle Depot and Small
+    Port route console behaviour unchanged. `MailFilter.Matches(WorldMap, in MailItem)` delegates `FilterKind.Address` to
+    `DestinationDef.Takes(mail.Address)` so an Apartment Complex filter catches every unit (`1..Units`) and a PO Box Bank
+    filter catches every box without needing per-unit filter entries; number-range filters remain deferred. Server
+    `FilterExists` enforces unlock gating (`Map.OpensAt(dest, DistrictsEarly) <= shift` for addresses; district unlock for
+    streets/districts) and refuses locked or unknown targets with `OpResult.BadRequest`. On the client, `FilterHousePicker`
+    adds a Godot-free Street → House picker (6 entries/page to fit 720p cleanly, auto-skipping the street list when only
+    one street is unlocked, accessible via `"House…"` on each output card or `[F]`) while preserving single-key `[1-3]`
+    cycling (starting with `FilterKind.Street` and ending with `FilterKind.Kind`) for fast street/kind selection and smoke
+    compatibility.
+
+232. **Taking mail off conveyor belts: tap `E` vs hold `E` and `PickBeltItem` (`m5.8`).**
+    Because belts already use `hold E` for pushing (+50% speed), taking mail off a belt shares `E` via a 0.2 s tap/hold
+    split (`InteractionController.BeltPushHoldSeconds = 0.2`): releasing `E` before 0.2 s (or a sub-frame tap) sends
+    `RequestKind.PickBeltItem(tx, tz)`, while holding ≥ 0.2 s enters push mode and suppresses pick on release; a fresh
+    press is required on the belt so closing a nearby panel with `E` never accidentally picks off a belt behind it.
+    `BeltNetwork.FindItemOnTile` picks the front-most piece whose visual centre (`max(0, pos - length/2)`) sits on the
+    aimed tile (falling back to body overlap, tie-breaking lanes by distance to the carrier) so a wrong-address item jammed
+    at a mailbox on the last belt tile is always taken first and immediately unblocks the lane behind it. Placement follows
+    the `QuickMove`/`TakeAllDistrict` pocket order (merge-first across Hotbar, Inventory, Backpack, then free space),
+    refusing with `OpResult.DoesNotFit` (full pockets) or `OpResult.NotAllowed` (non-carryable Cargo) without mutating the
+    belt, and replicates over the existing `BeltItemRemovedEvent` + `ContainerDeltaEvent`. `Protocol.Schema` bumps to
+    `m5.8` (`"m5.8;Kinds:+pickBeltItem;"`, on top of restart-to-lobby's `m5.7`; request kind 33).
 
 ## Commands
 

@@ -92,6 +92,8 @@ namespace PerformativeMail.Sim
         TakeAllDistrict = 31,
         /// <summary>Host, any non-Lobby phase: end the current run and return everyone to the Lobby.</summary>
         RestartRun = 32,
+        /// <summary>Doc 04 §2.1: take the front-most piece of mail off the belt on tile (<see cref="SimRequest.X"/>, <see cref="SimRequest.Y"/>) into the carrier's pockets.</summary>
+        PickBeltItem = 33,
     }
 
     /// <summary>What a ping says (doc 09 §2.6: a click, or the wheel's "Deliver here", "Build here", "Danger", "Need materials").</summary>
@@ -231,6 +233,9 @@ namespace PerformativeMail.Sim
 
         public static SimRequest PushBelt(uint reqId, int tx, int tz) =>
             new SimRequest { RequestId = reqId, Kind = RequestKind.PushBelt, X = (ushort)tx, Y = (ushort)tz };
+
+        public static SimRequest PickBeltItem(uint reqId, int tx, int tz) =>
+            new SimRequest { RequestId = reqId, Kind = RequestKind.PickBeltItem, X = (ushort)tx, Y = (ushort)tz };
 
         public static SimRequest Ping(uint reqId, float x, float z, PingKind kind) =>
             new SimRequest

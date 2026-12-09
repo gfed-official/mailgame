@@ -920,5 +920,132 @@ namespace PerformativeMail.Sim.Tests
             for (int i = 0; i < lastIdx; i++)
                 Assert.Equal(moving.Items[i].Pos, movingPreview[i]);
         }
+
+        [Fact]
+        public void PickBeltItem_TakesPieceIntoPockets_AndRefusesFullInventoryCargoAndInvalidStates()
+        {
+            var (world, host) = InPrep();
+            Assert.Equal(OpResult.Ok, Line(world, host, 6, Row, 9, Row, 0));
+            world.Step();
+            var seg = world.Belts.SegmentAt(6, Row)!;
+            var to = NumberOne(world);
+            var letter = Letter(world, to);
+            Assert.True(world.PutOnBelt(seg, letter));
+            // Let the letter ride to the open end on tile 9 so its tile is fixed while testing refusals.
+            SimDriver.StepTicks(world, 5 * Tps);
+            Assert.Equal(seg.Length, seg.Items.Single().Pos, 3);
+
+            // Empty tile (tile 6) refused with NotMail; non-belt tile refused with BadRequest.
+            SimDriver.Teleport(host, TileCentre(6), TileCentre(Row) + 1f);
+            SimDriver.StepTicks(world, Player.HistoryLength);
+            Assert.Equal(OpResult.NotMail, SimDriver.Request(world, host, SimRequest.PickBeltItem(0, 6, Row)));
+            Assert.Equal(OpResult.BadRequest, SimDriver.Request(world, host, SimRequest.PickBeltItem(0, 6, Row + 1)));
+
+            // Too far from tile 9 refused with OutOfRange.
+            SimDriver.Teleport(host, TileCentre(20), TileCentre(Row) + 1f);
+            SimDriver.StepTicks(world, Player.HistoryLength);
+            Assert.Equal(OpResult.OutOfRange, SimDriver.Request(world, host, SimRequest.PickBeltItem(0, 9, Row)));
+
+            // Stand beside tile 9: dead, away, and closed phase refused.
+            SimDriver.Teleport(host, TileCentre(9), TileCentre(Row) + 1f);
+            SimDriver.StepTicks(world, Player.HistoryLength);
+            host.Move.Dead = true;
+            host.RespawnTick = world.Tick + 100;
+            Assert.Equal(OpResult.Dead, SimDriver.Request(world, host, SimRequest.PickBeltItem(0, 9, Row)));
+            host.Move.Dead = false;
+            host.RespawnTick = 0;
+            host.AwayUntilTick = world.Tick + 100;
+            Assert.Equal(OpResult.NotAllowed, SimDriver.Request(world, host, SimRequest.PickBeltItem(0, 9, Row)));
+            host.AwayUntilTick = 0;
+            var savedPhase = world.Run.Phase;
+            world.Run.Phase = RunPhase.Payday;
+            Assert.Equal(OpResult.WrongPhase, SimDriver.Request(world, host, SimRequest.PickBeltItem(0, 9, Row)));
+            world.Run.Phase = savedPhase;
+
+            // Fill hotbar, inventory, and active backpack completely with 1x1 full stacks: DoesNotFit leaves item untouched on the belt.
+            foreach (var e in host.Hotbar.Entries.ToList())
+                if (e.X > 0) host.Hotbar.Remove(e.EntryId);
+            foreach (var e in host.Inventory.Entries.ToList()) host.Inventory.Remove(e.EntryId);
+            if (host.ActiveBackpack is { } bp)
+                foreach (var e in bp.Entries.ToList()) bp.Remove(e.EntryId);
+            var filler = Db.Item("stone");
+            while (world.Give(host.Hotbar, ItemStack.OfItem(filler, filler.MaxStack))) { }
+            while (world.Give(host.Inventory, ItemStack.OfItem(filler, filler.MaxStack))) { }
+            if (host.ActiveBackpack is { } bpFill)
+                while (world.Give(bpFill, ItemStack.OfItem(filler, filler.MaxStack))) { }
+            world.Events.Clear();
+            Assert.Equal(OpResult.DoesNotFit, SimDriver.Request(world, host, SimRequest.PickBeltItem(0, 9, Row)));
+            Assert.Single(seg.Items);
+            Assert.DoesNotContain(world.Events, e => e is BeltItemRemovedEvent);
+
+            // Free one hotbar slot and pick: letter moves into pockets and emits BeltItemRemovedEvent.
+            host.Hotbar.Remove(host.Hotbar.Entries.First(e => e.X > 0).EntryId);
+            world.Events.Clear();
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PickBeltItem(0, 9, Row)));
+            Assert.Empty(seg.Items);
+            Assert.Equal(0, world.Belts.ItemCount);
+            Assert.Contains(world.Events.OfType<BeltItemRemovedEvent>(), e => e.MailId == letter.Id);
+            Assert.Contains(host.Hotbar.Entries, e => e.Stack.Kind == StackKind.Mail && e.Stack.Mail.Any(m => m.Id == letter.Id));
+
+            // Cargo cannot be hand-carried: refused with NotAllowed and left on belt.
+            var cargo = new MailItem { Id = _nextMail++, Kind = Db.MailKind("cargo").Index, Address = to.Address, Value = 10, SpawnShift = 1, DeadlineShift = 2 };
+            Assert.True(world.PutOnBelt(seg, cargo));
+            SimDriver.StepTicks(world, 5 * Tps);
+            Assert.Equal(OpResult.NotAllowed, SimDriver.Request(world, host, SimRequest.PickBeltItem(0, 9, Row)));
+            Assert.Single(seg.Items);
+            Assert.Equal(cargo.Id, seg.Items[0].Mail.Id);
+        }
+
+        [Fact]
+        public void PickBeltItem_ClearsJammedWrongAddressPieceAtMailbox_AndUnblocksTheNextCorrectPiece()
+        {
+            var (world, host) = InPrep();
+            // Belt running east into mailbox of house #1 at (12, 12).
+            Assert.Equal(OpResult.Ok, Line(world, host, 8, Row, 11, Row, 0));
+            world.Step();
+            var seg = world.Belts.SegmentAt(8, Row)!;
+            Assert.Equal(BeltEndKind.Mailbox, seg.End);
+            var house1 = NumberOne(world);
+            var wrongHouse = world.Map.Houses.First(d => d.Id != house1.Id);
+
+            // Start Delivery so the mailbox is open.
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(RunPhase.Delivery, world.Run.Phase);
+
+            // Put wrong-address letter in left lane, then another wrong-address in right lane, then correct letter behind wrong in left lane.
+            var wrongLeft = Letter(world, wrongHouse);
+            var wrongRight = Letter(world, wrongHouse);
+            var rightBehind = Letter(world, house1);
+            Assert.True(world.PutOnBelt(seg, wrongLeft));
+            Assert.True(world.PutOnBelt(seg, wrongRight));
+            SimDriver.StepTicks(world, 15);
+            Assert.True(world.PutOnBelt(seg, rightBehind));
+            Assert.Equal(BeltNetwork.LaneLeft, seg.Items.Single(it => it.Mail.Id == wrongLeft.Id).Lane);
+            Assert.Equal(BeltNetwork.LaneLeft, seg.Items.Single(it => it.Mail.Id == rightBehind.Id).Lane);
+
+            // Advance until everything is jammed at the mailbox end: nothing delivered yet.
+            int deliveriesBefore = world.Economy.ShiftDeliveries;
+            SimDriver.StepTicks(world, 6 * Tps);
+            Assert.Equal(deliveriesBefore, world.Economy.ShiftDeliveries);
+            Assert.Equal(3, seg.Items.Count);
+
+            // Stand on the north side of tile 11 (closer to left lane, which is north on an eastbound belt) and pick the jammed wrong letter.
+            SimDriver.Teleport(host, TileCentre(11), TileCentre(Row) - 1.2f);
+            SimDriver.StepTicks(world, Player.HistoryLength);
+            world.Events.Clear();
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PickBeltItem(0, 11, Row)));
+            Assert.Contains(world.Events.OfType<BeltItemRemovedEvent>(), e => e.MailId == wrongLeft.Id);
+            Assert.Contains(host.Hotbar.Entries.Concat(host.Inventory.Entries),
+                e => e.Stack.Kind == StackKind.Mail && e.Stack.Mail.Any(m => m.Id == wrongLeft.Id));
+
+            // Now the left lane is unblocked: the correct letter advances and is delivered automatically!
+            world.Events.Clear();
+            SimDriver.StepTicks(world, 2 * Tps);
+            Assert.Equal(deliveriesBefore + 1, world.Economy.ShiftDeliveries);
+            Assert.Contains(world.Events.OfType<DeliveredEvent>(), e => e.MailId == rightBehind.Id && e.DestId == house1.Id);
+            // Only the untouched wrongRight piece remains jammed on the right lane.
+            Assert.Single(seg.Items);
+            Assert.Equal(wrongRight.Id, seg.Items[0].Mail.Id);
+        }
     }
 }

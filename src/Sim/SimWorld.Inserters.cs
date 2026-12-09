@@ -82,7 +82,7 @@ namespace PerformativeMail.Sim
             return true;
         }
 
-        private static bool Passes(MailFilter filter, in MailItem mail) => filter.IsEmpty || filter.Matches(mail);
+        private bool Passes(MailFilter filter, in MailItem mail) => filter.IsEmpty || filter.Matches(Map, mail);
 
         private InserterTarget TargetOf(Construct c)
         {

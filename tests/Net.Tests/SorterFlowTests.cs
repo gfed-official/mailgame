@@ -189,5 +189,125 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(new MailFilter(FilterKind.Kind, s.Content.MailKinds[0].Index), s.Sim.Constructs.At(14, 22)!.Filter(1, 0));
             Assert.Equal(HudText.FilterName(host.World, built, choices[1]), HudText.FilterRow(host.World, built, 1)[1]);
         }
+
+        [Fact]
+        public void HouseFilterConfiguredViaPicker_SyncsToAllClientsAndLateJoiners()
+        {
+            var (s, host, guest, built) = Built();
+            Assert.NotEqual(0u, host.OpenFilters(built));
+            s.Run(8);
+            var world = host.World!;
+            Assert.Same(built, world.FilterTarget);
+
+            // test_street has one unlocked street: opening the house picker jumps straight into its unlocked houses.
+            Assert.True(host.OpenHousePicker(0));
+            Assert.True(world.HousePicker.Active);
+            Assert.True(world.HousePicker.ShowingHouses);
+            Assert.True(world.HousePicker.SkippedStreetList);
+            var page0 = world.HousePicker.VisibleEntries(world);
+            Assert.Equal(FilterHousePicker.PageSize, page0.Count);
+            Assert.All(page0, e => Assert.False(e.IsStreet));
+            // Shift 1 Business Dock (unlockShift 3) is NOT listed.
+            Assert.DoesNotContain(world.UnlockedAddresses(), d => d.IsDock);
+
+            // Step to page 2 and pick the first house on page 2 (7 Larch Lane).
+            Assert.True(host.StepHousePickerPage(1));
+            Assert.Equal(1, world.HousePicker.Page);
+            var page1 = world.HousePicker.VisibleEntries(world);
+            var chosen = page1[0].Destination!;
+            Assert.True(host.SelectHousePickerEntry(0, out uint reqId));
+            Assert.NotEqual(0u, reqId);
+            Assert.False(world.HousePicker.Active);
+
+            var expected = new MailFilter(FilterKind.Address, chosen.Id);
+            Assert.Equal(expected, world.ShownFilter(built, 0, 0));
+            s.Run(10);
+
+            Assert.Equal(expected, s.Sim.Constructs.At(16, 21)!.Filter(0, 0));
+            Assert.Equal(expected, built.Filter(0, 0));
+            Assert.Equal(expected, guest.World!.Constructs.At(16, 21)!.Filter(0, 0));
+            Assert.Equal(HudText.AddressFilterLabel(chosen), HudText.FilterName(world, built, expected));
+            Assert.Equal(new[] { "[1]  Front", HudText.AddressFilterLabel(chosen) }, HudText.FilterRow(world, built, 0).Take(2));
+
+            // Late joiner sees the exact house filter too.
+            var late = s.Join("late");
+            Assert.Equal(expected, late.World!.Constructs.At(16, 21)!.Filter(0, 0));
+        }
+
+        [Fact]
+        public void HousePicker_MultiStreetAndApartmentLabels_AreUnlockedOnlyAndStepCleanly()
+        {
+            uint seed = Enumerable.Range(1, 30).Select(i => (uint)i)
+                .First(i => WorldGenerator.Generate(Shared.Content, i).Destinations.Any(d => d.IsApartment && d.Address.District == 4));
+            var hub = new LoopbackHub();
+            var server = new ServerRuntime(Shared.Content, new SimSettings { Seed = seed, MapId = WorldGenerator.SmallIsland, Raids = false }, hub);
+            var host = new ClientRuntime(Shared.Content, hub.CreateClient(), "host", PlaytestFlags.None, 4);
+            void Run(int ticks) { for (int i = 0; i < ticks; i++) { host.Tick(); server.Tick(); } }
+            Run(10);
+            Assert.NotEqual(0u, host.PressGo());
+            Run(10);
+            var sim = server.World;
+            var truth = sim.GetPlayer(host.World!.LocalId)!;
+            Assert.True(sim.Grant(Shared.Content.ShopItem("bp_sorting"), truth.Id));
+            var sorterDef = Shared.Content.Building("address_sorter_mk1");
+            var builtSim = sim.Constructs.Add(sorterDef, 16, 21, 0, sorterDef.Hp, 0);
+            var builtClient = host.World.Constructs.Add(sorterDef, 16, 21, 0, sorterDef.Hp, 0);
+            truth.Move.X = builtSim.CentreX;
+            truth.Move.Z = builtSim.CentreZ;
+            Run(6);
+
+            Assert.NotEqual(0u, host.OpenFilters(builtClient));
+            Run(6);
+            var world = host.World;
+            var apt = world.Map.Destinations.First(d => d.IsApartment);
+            var lockedDest = world.Map.Destinations.FirstOrDefault(d => world.Map.OpensAt(d, world.DistrictsEarly) > 4);
+            if (lockedDest != null) Assert.DoesNotContain(lockedDest, world.UnlockedAddresses());
+
+            // Multi-street map opens on the street list first.
+            Assert.True(host.OpenHousePicker(1));
+            Assert.True(world.HousePicker.Active);
+            Assert.False(world.HousePicker.ShowingHouses);
+            Assert.False(world.HousePicker.SkippedStreetList);
+            Assert.Contains("pick a street", HudText.HousePickerTitle(builtClient, world.HousePicker));
+
+            // Find the street containing the apartment complex and step into it.
+            var allStreets = FilterHousePicker.Streets(world, builtClient, 1, 0);
+            int aptStreetIdx = allStreets.FindIndex(st => st.Name == apt.Street.Name);
+            Assert.True(aptStreetIdx >= 0 && allStreets[aptStreetIdx].HasApartment);
+            while (aptStreetIdx >= (world.HousePicker.Page + 1) * FilterHousePicker.PageSize)
+                Assert.True(host.StepHousePickerPage(1));
+            int localStreetIdx = aptStreetIdx - world.HousePicker.Page * FilterHousePicker.PageSize;
+            Assert.True(host.SelectHousePickerEntry(localStreetIdx, out uint streetReq));
+            Assert.Equal(0u, streetReq);
+            Assert.True(world.HousePicker.ShowingHouses);
+            Assert.Equal(apt.Street.Name, world.HousePicker.SelectedStreet);
+
+            // Apartment label says "(all units)" and picker row details its unit range.
+            string aptLabel = HudText.AddressFilterLabel(apt);
+            Assert.Equal($"{apt.Label} (all units)", aptLabel);
+            var houses = FilterHousePicker.HousesOnStreet(world, apt.Street.Name);
+            int aptHouseIdx = houses.FindIndex(d => d.Id == apt.Id);
+            Assert.True(aptHouseIdx >= 0);
+            while (aptHouseIdx >= (world.HousePicker.Page + 1) * FilterHousePicker.PageSize)
+                Assert.True(host.StepHousePickerPage(1));
+            int localHouseIdx = aptHouseIdx - world.HousePicker.Page * FilterHousePicker.PageSize;
+            var entry = world.HousePicker.VisibleEntries(world)[localHouseIdx];
+            var row = HudText.HousePickerRow(entry, localHouseIdx);
+            Assert.Contains("(all units)", row[0]);
+            Assert.Contains($"Units 1-{apt.Units}", row[1]);
+
+            // Back returns to street list, second Back returns to overview.
+            Assert.True(host.CloseHousePicker());
+            Assert.True(world.HousePicker.Active);
+            Assert.False(world.HousePicker.ShowingHouses);
+            Assert.True(host.CloseHousePicker());
+            Assert.False(world.HousePicker.Active);
+
+            // PO Box Bank & Business Dock labels format clearly too.
+            var pobox = world.Map.Destinations.FirstOrDefault(d => d.IsPoBoxBank);
+            if (pobox != null) Assert.Equal($"{pobox.Label} (all PO boxes)", HudText.AddressFilterLabel(pobox));
+            var dock = world.Map.Destinations.FirstOrDefault(d => d.IsDock);
+            if (dock != null) Assert.Equal($"{dock.Label} (Dock)", HudText.AddressFilterLabel(dock));
+        }
     }
 }

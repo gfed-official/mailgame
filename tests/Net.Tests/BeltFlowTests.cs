@@ -784,6 +784,99 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(0, clientWorld.BeltMismatches);
             Assert.Equal(0, guest.World.BeltMismatches);
         }
+
+        [Fact]
+        public void TapInteractAtABelt_PicksMailOffAcrossAllClients_AndUnblocksJammedMailboxLine()
+        {
+            var (session, host) = Built();
+            var guest = session.Join("guest");
+            var sim = session.Sim;
+            var hostWorld = host.World!;
+            var guestWorld = guest.World!;
+            var truth = session.Truth(host);
+
+            // Enter Delivery so the mailbox at (12, 12) accepts mail for house #1.
+            Assert.NotEqual(0u, host.PressGo());
+            Assert.NotEqual(0u, guest.PressGo());
+            session.Run(12);
+            Assert.Equal(RunPhase.Delivery, sim.Run.Phase);
+
+            // Put a wrong-address letter in left lane followed by a correct-address letter in left lane on the mailbox segment (8..11, Row).
+            var seg = sim.Belts.SegmentAt(8, Row)!;
+            var house1 = sim.Map.Destinations.Single(d => d.Address.Number == 1);
+            var wrongHouse = sim.Map.Houses.First(d => d.Id != house1.Id);
+            var wrongLeft = TestMail.Letter(session.Content, wrongHouse.Address, 981001, sim.Run.Shift);
+            var wrongRight = TestMail.Letter(session.Content, wrongHouse.Address, 981002, sim.Run.Shift);
+            var rightBehind = TestMail.Letter(session.Content, house1.Address, 981003, sim.Run.Shift);
+            Assert.True(sim.PutOnBelt(seg, wrongLeft));
+            Assert.True(sim.PutOnBelt(seg, wrongRight));
+            session.Run(15);
+            Assert.True(sim.PutOnBelt(seg, rightBehind));
+            session.Run(6 * 30);
+
+            // All 3 items jammed at mailbox end on server, host, and guest.
+            Assert.Equal(3, seg.Items.Count);
+            Assert.Equal(Layout(sim.Belts), Layout(hostWorld.Belts));
+            Assert.Equal(Layout(sim.Belts), Layout(guestWorld.Belts));
+
+            // Stand north of tile 11 (closest to left lane) and aim at tile 11.
+            truth.Move.X = TileCentre(11);
+            truth.Move.Z = TileCentre(Row) - 1.2f;
+            session.Run(12);
+            var interaction = new InteractionController(host);
+            var feed = new EventFeed();
+            host.RequestCompleted += feed.OnRequest;
+            var tile11 = hostWorld.Constructs.At(11, Row)!;
+            var box = AimBox.Built(hostWorld.Map, tile11);
+            ViewRay.Aim(hostWorld.Local, box.X, box.Y, box.Z, out host.Input.YawRadians, out host.Input.PitchRadians);
+
+            // Prompt shows both hold-E push and tap-E take mail (preserving StartsWith("CONVEYOR BELT\n[hold E] Push")).
+            interaction.Update(1.0 / 30, false, false);
+            Assert.Equal(InteractKind.PushBelt, interaction.Prompt.Kind);
+            Assert.True(interaction.Prompt.BeltHasItem);
+            string promptText = HudText.Prompt(hostWorld, interaction.Prompt, out _);
+            Assert.StartsWith("CONVEYOR BELT\n[hold E] Push", promptText);
+            Assert.Contains("\n[tap E] Take mail", promptText);
+
+            // Short tap of E (2 frames < 0.2s, then release): sends PickBeltItem, NOT PushBelt!
+            interaction.Update(1.0 / 30, true, false, interactTapped: true);
+            interaction.Update(1.0 / 30, true, false, interactTapped: false);
+            Assert.False(interaction.Prompt.Pushing);
+            interaction.Update(1.0 / 30, false, false, interactTapped: false);
+            session.Run(12);
+
+            // Host now holds wrongLeft in pockets; server, host, and guest all agree wrongLeft is off the belt;
+            // and rightBehind has automatically delivered into house #1!
+            Assert.Equal(0, seg.PushTicks);
+            Assert.Contains(hostWorld.Hotbar.Entries.Concat(hostWorld.Inventory.Entries),
+                e => e.Stack.Kind == StackKind.Mail && e.Stack.Mail.Any(m => m.Id == wrongLeft.Id));
+            session.Run(60);
+            Assert.Single(seg.Items);
+            Assert.Equal(wrongRight.Id, seg.Items[0].Mail.Id);
+            Assert.Equal(Layout(sim.Belts), Layout(hostWorld.Belts));
+            Assert.Equal(Layout(sim.Belts), Layout(guestWorld.Belts));
+            Assert.Equal(0, hostWorld.BeltMismatches + guestWorld.BeltMismatches);
+
+            // Fill host pockets (hotbar, inventory, and active backpack) completely with 1x1 full stacks and single-frame tap E on wrongRight:
+            // refused cleanly, feed explains why, item stays on belt everywhere.
+            foreach (var e in truth.Hotbar.Entries.ToList()) if (e.X > 0) truth.Hotbar.Remove(e.EntryId);
+            foreach (var e in truth.Inventory.Entries.ToList()) truth.Inventory.Remove(e.EntryId);
+            if (truth.ActiveBackpack is { } bp)
+                foreach (var e in bp.Entries.ToList()) bp.Remove(e.EntryId);
+            var stone = session.Content.Item("stone");
+            while (sim.Give(truth.Hotbar, ItemStack.OfItem(stone, stone.MaxStack))) { }
+            while (sim.Give(truth.Inventory, ItemStack.OfItem(stone, stone.MaxStack))) { }
+            if (truth.ActiveBackpack is { } bpFill)
+                while (sim.Give(bpFill, ItemStack.OfItem(stone, stone.MaxStack))) { }
+            session.Run(6);
+
+            interaction.Update(1.0 / 30, false, false, interactTapped: true);
+            session.Run(10);
+            Assert.Single(seg.Items);
+            Assert.Equal(Layout(sim.Belts), Layout(hostWorld.Belts));
+            Assert.Equal(Layout(sim.Belts), Layout(guestWorld.Belts));
+            Assert.Contains(feed.Entries, e => e.Text == "No room in your pockets");
+        }
     }
 
     internal static class TestMail
