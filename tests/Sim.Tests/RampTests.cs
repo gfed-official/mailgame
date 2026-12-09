@@ -89,8 +89,8 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal((0, 1, -1), (ramp.IndexOf(x, StreetZ0 - 3), ramp.IndexOf(x, StreetZ0 - 2), ramp.IndexOf(x, StreetZ0 - 1)));
             // Nothing else goes on its second tile.
             Assert.Equal(OpResult.Blocked, Put(world, host, Belt, x, StreetZ0 - 2, 0));
-            // A belt may not stand on the street; an Elevated Belt may.
-            Assert.Equal(OpResult.OnStreet, Put(world, host, Belt, x + 1, StreetZ0, 1));
+            // A ground belt may not cross a street; an Elevated Belt may.
+            Assert.Equal(OpResult.AcrossStreet, Put(world, host, Belt, x + 1, StreetZ0, 1));
             Assert.Equal(OpResult.Ok, Put(world, host, Elevated, x + 1, StreetZ0, 1));
             // Taken down by its second tile, it goes from both, and gives all of it back in Prep.
             int planks = host.Inventory.Entries.Where(e => e.Stack.Kind == StackKind.Item && e.Stack.DefIndex == Db.Item("plank").Index).Sum(e => e.Stack.Count);

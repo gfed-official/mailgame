@@ -23,6 +23,19 @@ namespace PerformativeMail.Sim.World
         DeepWater = 7,
     }
 
+    /// <summary>Orientation of a <see cref="TileType.Street"/> tile derived from contiguous street runs through it.</summary>
+    public enum StreetAxisKind : byte
+    {
+        /// <summary>Not a street tile (or out of bounds).</summary>
+        None = 0,
+        /// <summary>Straight east-west street (rotations 0 and 2 run along it).</summary>
+        EastWest = 1,
+        /// <summary>Straight north-south street (rotations 1 and 3 run along it).</summary>
+        NorthSouth = 2,
+        /// <summary>Intersection, T-junction, corner/bend, or ambiguous street shape (no single axis).</summary>
+        Junction = 3,
+    }
+
     /// <summary>Tile rectangle [x, y, w, h] in tiles.</summary>
     public readonly struct TileRect
     {
@@ -224,6 +237,31 @@ namespace PerformativeMail.Sim.World
         public bool InBounds(int tx, int tz) => tx >= 0 && tz >= 0 && tx < Cols && tz < Rows;
 
         public TileType GetTile(int tx, int tz) => InBounds(tx, tz) ? Tiles[tz * Cols + tx] : TileType.Building;
+
+        /// <summary>Standard width of a street in tiles; a contiguous run strictly longer than this establishes a road axis.</summary>
+        public const int StreetWidth = 2;
+
+        /// <summary>
+        /// Classifies a <see cref="TileType.Street"/> tile from the lengths of the contiguous east-west and north-south
+        /// street runs passing through it: a straight road of width ≤ <see cref="StreetWidth"/> has a run &gt; <see cref="StreetWidth"/>
+        /// along its axis and ≤ <see cref="StreetWidth"/> across it; junctions, corners/bends (both runs &gt; <see cref="StreetWidth"/>)
+        /// and short ambiguous shapes (neither run &gt; <see cref="StreetWidth"/>) return <see cref="StreetAxisKind.Junction"/>.
+        /// </summary>
+        public StreetAxisKind StreetAxis(int tx, int tz)
+        {
+            if (!InBounds(tx, tz) || Tiles[tz * Cols + tx] != TileType.Street) return StreetAxisKind.None;
+            int ew = 1;
+            for (int x = tx - 1; x >= 0 && ew <= StreetWidth && Tiles[tz * Cols + x] == TileType.Street; x--) ew++;
+            for (int x = tx + 1; x < Cols && ew <= StreetWidth && Tiles[tz * Cols + x] == TileType.Street; x++) ew++;
+            int ns = 1;
+            for (int z = tz - 1; z >= 0 && ns <= StreetWidth && Tiles[z * Cols + tx] == TileType.Street; z--) ns++;
+            for (int z = tz + 1; z < Rows && ns <= StreetWidth && Tiles[z * Cols + tx] == TileType.Street; z++) ns++;
+            bool alongEW = ew > StreetWidth;
+            bool alongNS = ns > StreetWidth;
+            if (alongEW && !alongNS) return StreetAxisKind.EastWest;
+            if (alongNS && !alongEW) return StreetAxisKind.NorthSouth;
+            return StreetAxisKind.Junction;
+        }
 
         /// <summary>Out-of-bounds counts as solid so the map edge is a wall.</summary>
         public bool IsSolid(int tx, int tz) => !InBounds(tx, tz) || Tiles[tz * Cols + tx] == TileType.Building;

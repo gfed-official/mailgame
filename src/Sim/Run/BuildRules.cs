@@ -76,16 +76,35 @@ namespace PerformativeMail.Sim.Run
         public static float TileCentre(int t) => (t + 0.5f) * SimConstants.TileSize;
 
         /// <summary>
-        /// Whether the ground of a tile takes a construct, whoever may be standing on it: open
-        /// ground that is no street, with no house, tree, fence or fixture of the map on it and
-        /// nothing built there yet.
+        /// Street placement rule (doc 04 §1.1): <paramref name="onStreet"/> buildings (elevated belts,
+        /// buried pipes) stand on any street tile in any direction; <paramref name="streetAlong"/>
+        /// buildings (ground belts) may stand on a straight street tile only when facing along its axis
+        /// (never across or on a junction/corner, refused with <see cref="OpResult.AcrossStreet"/>);
+        /// everything else is refused with <see cref="OpResult.OnStreet"/>.
         /// </summary>
-        public static OpResult CheckTile(WorldMap map, ConstructField constructs, int tx, int tz, bool onStreet = false)
+        public static OpResult CheckStreet(WorldMap map, int tx, int tz, bool onStreet, bool streetAlong, int rotation)
+        {
+            if (map.GetTile(tx, tz) != TileType.Street) return OpResult.Ok;
+            if (onStreet) return OpResult.Ok;
+            if (!streetAlong) return OpResult.OnStreet;
+            var axis = map.StreetAxis(tx, tz);
+            bool along = axis == StreetAxisKind.EastWest ? (rotation & 1) == 0
+                : axis == StreetAxisKind.NorthSouth && (rotation & 1) == 1;
+            return along ? OpResult.Ok : OpResult.AcrossStreet;
+        }
+
+        /// <summary>
+        /// Whether the ground of a tile takes a construct, whoever may be standing on it: open
+        /// ground that satisfies the street rule, with no house, tree, fence or fixture of the map
+        /// on it and nothing built there yet.
+        /// </summary>
+        public static OpResult CheckTile(WorldMap map, ConstructField constructs, int tx, int tz, bool onStreet = false, bool streetAlong = false, int rotation = 0)
         {
             if (!map.InBounds(tx, tz)) return OpResult.BadRequest;
             // The street stays open: the mail has to get through, and so do the raiders (doc 04 §1.1);
-            // an elevated belt crosses it overhead.
-            if (map.GetTile(tx, tz) == TileType.Street && !onStreet) return OpResult.OnStreet;
+            // an elevated belt or buried pipe crosses it, and a ground belt may run only along it.
+            var street = CheckStreet(map, tx, tz, onStreet, streetAlong, rotation);
+            if (street != OpResult.Ok) return street;
             if (map.IsWater(tx, tz)) return OpResult.NotOnWater;
             if (map.IsNavBlocked(tx, tz) || constructs.Taken(tx, tz) || HoldsFixture(map, tx, tz)) return OpResult.Blocked;
             return OpResult.Ok;
@@ -161,7 +180,8 @@ namespace PerformativeMail.Sim.Run
             if (def.IsPort) return CheckPort(map, constructs, def, tx, tz, rotation);
             if (IsFlatBelt(def) && map.InBounds(tx, tz) && constructs.RuinAt(tx, tz) == null && CanReplaceBelt(def, constructs.At(tx, tz)))
             {
-                if (map.GetTile(tx, tz) == TileType.Street && !def.OnStreet) return OpResult.OnStreet;
+                var street = CheckStreet(map, tx, tz, def.OnStreet, def.StreetAlong, rotation);
+                if (street != OpResult.Ok) return street;
                 if (map.IsWater(tx, tz)) return OpResult.NotOnWater;
                 if (map.IsNavBlocked(tx, tz) || HoldsFixture(map, tx, tz)) return OpResult.Blocked;
                 return OpResult.Ok;
@@ -169,7 +189,7 @@ namespace PerformativeMail.Sim.Run
             for (int i = 0; i < Math.Max(1, def.TileCount); i++)
             {
                 var (x, z) = Construct.TileOf(tx, tz, rotation, i % def.Length, i / def.Length);
-                var verdict = CheckTile(map, constructs, x, z, def.OnStreet);
+                var verdict = CheckTile(map, constructs, x, z, def.OnStreet, def.StreetAlong, rotation);
                 if (verdict != OpResult.Ok) return verdict;
                 // A Business Dock's yard is its unloading zone's way in: belts may run over it, nothing stands on it (design choice 114).
                 if (map.DockAt(x, z) != null && !def.Carries) return OpResult.Blocked;

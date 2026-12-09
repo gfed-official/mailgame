@@ -62,7 +62,7 @@ namespace PerformativeMail.Sim
                 // A tile on along the way it walks, the nearer of the two axes.
                 int sx = MathF.Abs(dx) >= MathF.Abs(dz) ? Math.Sign(dx) : 0, sz = sx == 0 ? Math.Sign(dz) : 0;
                 int tx = built.Tx + sx, tz = built.Tz + sz;
-                if (BuildRules.CheckTile(Map, Constructs, tx, tz, def.OnStreet) == OpResult.Ok && !TileOccupied(tx, tz))
+                if (BuildRules.CheckTile(Map, Constructs, tx, tz, def.OnStreet, def.StreetAlong, built.Rotation) == OpResult.Ok && !TileOccupied(tx, tz))
                 {
                     Shove(e, built, tx, tz);
                     e.PushReadyTick = Tick + PushTicks;

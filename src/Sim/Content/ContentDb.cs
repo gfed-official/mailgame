@@ -1346,10 +1346,11 @@ namespace PerformativeMail.Sim.Content
                             default: ctx.Error($"'{id}': behaviour '{behaviourName}' is not built yet"); continue;
                         }
                         int[] footprint = J.IntArray(ctx, e, "footprint", 2);
-                        bool onStreet = false, onWater = false;
+                        bool onStreet = false, streetAlong = false, onWater = false;
                         if (e.TryGetProperty("placement", out var placement) && placement.ValueKind == JsonValueKind.Object)
                         {
                             onStreet = J.Bool(ctx, placement, "onStreet", false);
+                            streetAlong = J.Bool(ctx, placement, "streetAlong", false);
                             onWater = J.Bool(ctx, placement, "onWater", false);
                         }
                         // Doc 04 §3.3: piers and boats go on the water, and only they.
@@ -1407,6 +1408,7 @@ namespace PerformativeMail.Sim.Content
                             Level = hasParams ? J.Int(ctx, pars, "level", 0) : 0,
                             Ramp = hasParams && J.Bool(ctx, pars, "ramp", false),
                             OnStreet = onStreet,
+                            StreetAlong = streetAlong,
                             OnWater = onWater,
                             Vehicle = boat,
                             RouteStops = hasParams ? J.Int(ctx, pars, "routeStops", 0) : 0,
@@ -1456,6 +1458,8 @@ namespace PerformativeMail.Sim.Content
                         if (def.Ramp && (behaviour != BuildingBehaviour.Belt || def.Length != 2 || def.Rotations != 8 || def.Level != 0)) ctx.Error($"'{id}': a ramp is a belt of footprint [1, 2], 8 rotations and level 0");
                         if (def.Level != 0 && (behaviour != BuildingBehaviour.Belt || def.Level != 1)) ctx.Error($"'{id}': only a belt is raised, by one level");
                         if (def.OnStreet && def.Level != 1 && def.PipeRole != PipeRole.Underground) ctx.Error($"'{id}': only an elevated belt and an underground pipe are built on a street");
+                        if (def.StreetAlong && (behaviour != BuildingBehaviour.Belt || def.Level != 0 || def.Ramp || def.Width != 1 || def.Length != 1 || def.OnStreet))
+                            ctx.Error($"'{id}': placement.streetAlong is only for a 1x1 ground belt (not a ramp, elevated belt or other building)");
                         if (behaviour == BuildingBehaviour.Pipe && (def.PipeRole == PipeRole.None || def.Rotations != 4))
                             ctx.Error($"'{id}': a pipe needs params.role (pipe, junction, inlet, outlet or underground) and 4 rotations");
                         if (behaviour == BuildingBehaviour.Spikes && def.DamagePerSecond <= 0f) ctx.Error($"'{id}': spikes need params.damagePerSecond > 0");

@@ -162,8 +162,10 @@ namespace PerformativeMail.Sim.Players
             s.X += mx * speed * dt;
             s.Z += mz * speed * dt;
             // Doc 04 §2.1: a carrier standing on a belt is carried, at the belt's rated speed the way
-            // it runs (a push speeds the mail, not the ride, so a client predicts it exactly).
-            if (s.Grounded && !s.Dead && BeltUnder(constructs, s.X, s.Z) is { } belt)
+            // it runs (a push speeds the mail, not the ride, so a client predicts it exactly). Ground
+            // belts standing on a street tile do not carry walkers.
+            if (s.Grounded && !s.Dead && BeltUnder(constructs, s.X, s.Z) is { } belt
+                && map.GetTile(belt.Tx, belt.Tz) != TileType.Street)
             {
                 var d = BeltNetwork.Dirs[belt.Rotation & 3];
                 s.X += d.Dx * belt.Def.Speed * dt;
