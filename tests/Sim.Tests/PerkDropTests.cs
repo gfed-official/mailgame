@@ -662,11 +662,11 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.BadRequest, Submit(world, host, new SimRequest { Kind = (RequestKind)10 }));
             Assert.Equal(OpResult.BadRequest, Submit(world, host, new SimRequest { Kind = (RequestKind)20 }));
 
-            // Step through Shifts 1..5 Payday -> Prep directly, then Shift 5 Payday -> Results.
+            // Step through shifts 1..6: every Payday goes straight to the next Prep (Arcade runs are endless, no Draft, no Victory).
             var seen = new List<(int Shift, RunPhase Phase)>();
             RunPhase last = world.Run.Phase;
             int guard = 0;
-            while (world.Run.Phase != RunPhase.Results && guard++ < Tps * 60 * 40)
+            while (world.Run.Shift < 7 && world.Run.Phase != RunPhase.Results && guard++ < Tps * 60 * 50)
             {
                 if (world.Run.Phase == RunPhase.Prep && !host.Ready)
                     world.Submit(host.Id, SimRequest.SetReady(_nextRequest++, true));
@@ -678,18 +678,14 @@ namespace PerformativeMail.Sim.Tests
                 }
             }
 
-            Assert.Equal(RunPhase.Results, world.Run.Phase);
-            // Every Payday on shifts 1..4 transitions immediately to Prep of shift+1.
-            for (int shift = 1; shift <= 4; shift++)
+            Assert.Equal((7, RunPhase.Prep), (world.Run.Shift, world.Run.Phase));
+            Assert.DoesNotContain(seen, s => s.Phase == RunPhase.Results);
+            for (int shift = 1; shift <= 6; shift++)
             {
                 int idx = seen.IndexOf((shift, RunPhase.Payday));
                 Assert.True(idx >= 0 && idx + 1 < seen.Count);
                 Assert.Equal((shift + 1, RunPhase.Prep), seen[idx + 1]);
             }
-            // Shift 5 Payday transitions directly to Results.
-            int lastPayday = seen.IndexOf((5, RunPhase.Payday));
-            Assert.True(lastPayday >= 0);
-            Assert.Equal((5, RunPhase.Results), seen[lastPayday + 1]);
         }
 
         [Fact]
