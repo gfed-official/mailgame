@@ -4740,7 +4740,6 @@ Implements Evan's playtest feedback (2026-12-08): *"the conveyor belts when slop
 - [x] **Client aiming, rendering, ghost & HUD (`ViewRay`, `BuildController`, `HudText`, `ConstructsView`, `ConstructHealthView`)**: Level-accurate `AimBox` heights; belt-family aiming lets ghosts reach empty tiles past a ramp's high end or ahead on a raised belt's deck plane while preserving RMB removal and Q pipette; `HudText.RampNote` shows destination level (`"up to level 2"`, `"down to level 1"`, `"down to level 0"`); `ConstructsView` draws tall multi-level trestle posts and cross-braces for built pieces and ghosts.
 - [x] **Godot-free tests (`Sim.Tests`, `Net.Tests`)**: 2-level and 3-level mail runs up/down into ground belts and mailboxes, contradictory loop non-linking and termination, standing/walking up ramps, standing on level 1/2 without carrying, walking under elevated belts on streets, falling off raised belts with gravity, server/client prediction parity, aiming/pipette/removal, ramp prompt text, and item height rendering.
 - [x] **Smoke & screenshot driver (`SmokeDriver.Belts.cs`, `tools/smoke.sh`, `BeltRampShotDriver.cs`, `Boot.cs`)**: Smoke builds a 2-level ramp line, walks the host up onto the level-2 belt, prints `[smoke] belt ramps: ...`, and is grepped in `tools/smoke.sh`; added `--belt-ramp-shot --shots=DIR` capturing `belt-ramps.png` and `belt-ramps-side.png` (`SHOTS OK`).
-### 21. Belts can be built over bushes (Gemini 4 Neon, branch `gemini-neon/belt-bushes`)
 ### 23. Belts can be built over bushes (Gemini 4 Neon, branch `gemini-neon/belt-bushes`)
 
 Implements Evan's approved feature so conveyor networks and dragged belt lines run cleanly across grassy areas without
@@ -7039,8 +7038,6 @@ See "Commands" at the bottom (filled in as the tooling lands).
     builds a 2-level line across Larch Lane and walks the host up onto level 2 (`[smoke] belt ramps: ...`), and
     `--belt-ramp-shot --shots=DIR` (`BeltRampShotDriver.cs`) builds a 2-level line with live mail and the player
     standing on top, saving `belt-ramps.png` and `belt-ramps-side.png` (`SHOTS OK`).
-223. **Belts can be built over bushes (Evan-approved, amending choice 72).** Dragged belt lines across grass were broken
-225. **Belts can be built over bushes (Evan-approved, amending choice 72).** Dragged belt lines across grass were broken
 227. **Belts can be built over bushes (Evan-approved, amending choice 72).** Dragged belt lines across grass were broken
     up by bushes because `WorldMap.IndexProps` nav-blocked every tile within `prop.Radius + NavRadius` (`0.42 m`) of a
     bush and `BuildRules.CheckTile` refused all nav-blocked tiles. Choices:
