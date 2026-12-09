@@ -4730,6 +4730,16 @@ for heavy and AoE attacks.
   - `PerformativeMail.Client.csproj` and `PerformativeMail.csproj`: **0 warnings, 0 errors**.
   - `ContentValidator`: `content OK` (`content hash 3017ceef`).
   - `tools/check-progress.sh`: exit 0.
+### 20. Multi-level belts and standing on ramps (Gemini 4 Neon, branch gemini-neon/belt-ramps)
+
+Implements Evan's playtest feedback (2026-12-08): *"the conveyor belts when sloped were not able to be stood on, and the conveyor belts ramps could not go infinitely up" … "I just can't make 2 high"*.
+
+- [x] **Spec & docs**: Updated `design/drive/04-automation.md` (§1.1, §2.1), amended design choice **#99**, and recorded design choices **#222–#224**.
+- [ ] **Multi-level belt solver (`ConstructField`, `BeltNetwork`, `ContentDb`)**: Graph-derived per-tile half-levels (up to `MaxLevel = 8`, zero wire changes) so ramps step `±1` level, flat belts / splitters / mergers inherit their feeder's level (default `0`), `belt_mk1_elevated` stands at any level `≥ 1` (default `1`), contradictory height-changing loops do not link and terminate cleanly, and ground endpoints (mailboxes, depots, sorters, inserters, pipe inlets, trucks) remain level `0` only.
+- [ ] **Standing & walking on ramps and raised belts (`PlayerMovement`)**: Shared server + client-prediction floor tracks `terrain + SurfaceHeight + beltElevation` (continuous ramp slope, raised belt deck) with grounded step-up limit `0.75 m`, airborne landing guard (`VelY ≤ 0`, `0.25 m` slack), and step-down ledge detach (`0.50 m`) so walking under elevated belts stays at ground height, walking up/down ramps is smooth, and stepping off a raised belt falls with gravity. Only ground-level (level `0`, non-ramp) belts carry riders; vehicles ignore belt surfaces.
+- [ ] **Client aiming, rendering, ghost & HUD (`ViewRay`, `BuildController`, `HudText`, `ConstructsView`, `ConstructHealthView`)**: Level-accurate `AimBox` heights; belt-family aiming lets ghosts reach empty tiles past a ramp's high end or ahead on a raised belt's deck plane while preserving RMB removal and Q pipette; `HudText.RampNote` shows destination level (`"up to level 2"`, `"down to level 1"`, `"down to level 0"`); `ConstructsView` draws tall multi-level trestle posts and cross-braces for built pieces and ghosts.
+- [ ] **Godot-free tests (`Sim.Tests`, `Net.Tests`)**: 2-level and 3-level mail runs up/down into ground belts and mailboxes, contradictory loop non-linking and termination, standing/walking up ramps, standing on level 1/2 without carrying, walking under elevated belts on streets, falling off raised belts with gravity, server/client prediction parity, aiming/pipette/removal, ramp prompt text, and item height rendering.
+- [ ] **Smoke & screenshot driver (`SmokeDriver.Belts.cs`, `tools/smoke.sh`, `BeltRampShotDriver.cs`, `Boot.cs`)**: Smoke builds a 2-level ramp line, walks the host up onto the level-2 belt, prints `[smoke] belt ramps: ...`, and is grepped in `tools/smoke.sh`; added `--belt-ramp-shot --shots=DIR` capturing `belt-ramps.png` and `belt-ramps-side.png` (`SHOTS OK`).
 
 ## How to build and check
 
@@ -5714,7 +5724,7 @@ See "Commands" at the bottom (filled in as the tooling lands).
     onto it and down off it with no climb. "While held" is a 0.7 s push renewed every 0.4 s by a
     client holding E, so a dropped packet or a let-go key ends it within a second and the server
     keeps no per-player hold state. Splitters and mergers carry and are pushed like belts.
-99. **Ramps and elevated belts.** Doc 04 §2.1 has belts "raised one level (1 m) to cross streets
+99. **Ramps and elevated belts.** Doc 04 §2.1 originally had belts "raised one level (1 m) to cross streets
     and other belts" and "ramps 2 tiles long". A level is 2.2 m here, not 1 m: the point of the
     crossing is a street that stays open, and 1 m would stop every carrier and bike at it; a
     4 m ramp up 2.2 m is steep, as factory belts are. A ramp faces the way the mail goes and
@@ -5724,7 +5734,9 @@ See "Commands" at the bottom (filled in as the tooling lands).
     choice 222: ground belts may also run along a straight street, without carrying walkers); ramps
     stand on the verges. Neither is solid (the posts are walked through, as belts are walked over) and
     neither carries a walker. Crossing another belt needs two constructs on one tile and is
-    left for later.
+    left for later. *(Partially superseded by choices 222 and 223: belts now stack across multiple
+    levels up to `MaxLevel = 8` rather than a single level, and carriers stand and walk on ramps
+    and raised belts while still not being carried by them and still walking freely underneath them.)*
 
 100. **A playtest carrier parked into a raid.** `--raid --playtest-mailbox` parked the carrier at
     a mailbox the raid holds its line beside. Rather than move the mailbox (on the test street
@@ -6936,6 +6948,53 @@ See "Commands" at the bottom (filled in as the tooling lands).
       run, and shown disabled with `"Only the host can restart"` for non-hosts. Pressing it opens a confirmation
       subview (`PauseMenuView.ConfirmRestart`) matching `ConfirmLeave`, which automatically closes back to Root
       if the run returns to Lobby or host ownership transfers away.
+222. **Multi-level belt height solver (supersedes choice 99's single-level cap).** Belt levels are derived
+    deterministically from `ConstructField` (and `WorldMap` ground anchors: Intake outfeed, sorters, inserters, pipe
+    outlets) with zero wire/protocol changes — cached lazily on `ConstructField` keyed by its structural `_layout`
+    counter so `BeltNetwork` and `PlayerMovement` share a single source of truth on both server and client. Each
+    belt-carrying construct has a height delta (`+1` ramp up, `-1` ramp down, `0` flat belt / splitter / merger), a
+    minimum entry level (`0` for ground pieces and ramp up, `1` for `belt_mk1_elevated` and ramp down), and a cap of
+    `BeltNetwork.MaxLevel = 8` (17.6 m, well inside snapshot `i16 ycm` and sane for trestle rendering). Resolution runs
+    Kahn topological propagation over geometrically compatible edges (preferring rear feeders over side feeders, then
+    lowest valid level, so an overhead line ending beside a ground line never hijacks the ground line), breaks stalled
+    cycles that have valid external offers in deterministic `(level, !rear, tileIndex)` order, and solves isolated
+    unsettled cycles via Tarjan SCCs: height-balanced cycles (flat rings, rollercoaster loops) get their consistent
+    minimum valid height, while height-contradictory cycles (e.g. a loop that gains or loses height) fall back to
+    default per-piece levels so at least one edge has `OutLevel != InLevel` and never links. `Accepts` continues to
+    require `OutLevel(from) == InLevel(to)`; mailboxes, depots, pipe inlets, trucks, inserters, and sorters continue to
+    interact with level `0` only. `ContentDb` allows belt `level` in `0..MaxLevel` and `onStreet` for `level >= 1`
+    (ramps stay off-street on verges).
+
+223. **Standing and walking on ramps and raised belts (supersedes choice 99's ground-only walker floor).** In
+    `PlayerMovement.Step`, a carrier's floor checks `terrain + BeltNetwork.SurfaceHeight + beltElevation` at `(x, z)`
+    using the exact same half-level slope model as `BeltNetwork.HeightAt` (continuous across a ramp's two tiles and
+    flat on raised belts, splitters, and mergers). To keep streets and ground walkable underneath overhead belts without
+    teleporting upward, a grounded carrier adopts a belt surface only if it is at most `StepUpHeight = 0.75 m` above
+    their current feet (enough for fast-sprinting entry onto a ramp's low end, far below level 1's 2.56 m or a ramp's
+    1.46 m midpoint), and an airborne carrier lands on a belt surface only while descending (`VelY <= 0`) within
+    `AirStepUp = 0.25 m` above their previous feet (so jumping underneath an overhead belt never snaps up onto it).
+    When grounded and the floor drops more than `StepDownHeight = 0.50 m` (stepping off a raised belt or high ramp
+    edge, vs walking downhill on a ramp or stepping off a 0.36 m ground belt), the carrier detaches (`Grounded = false`,
+    `VelY = 0`) and falls under gravity. Carrying (`BeltUnder`) remains restricted to ground-level (level `0`, non-ramp)
+    belts when the carrier's feet are actually at ground-belt height; ramps and raised belts are stood and walked on
+    without carrying. Vehicles (`StepRide`) are unchanged: they stay on terrain ground and drive underneath elevated
+    belts.
+
+224. **Multi-level belt aiming, rendering, ramp HUD level, smoke and `--belt-ramp-shot`.** `AimBox.Built` accepts an
+    optional `ConstructField` so elevated belts and ramps position their hit boxes at their actual level (deck-height
+    box for raised flat belts, sloped span `[lowY, highY]` for ramps). In `BuildController.Aim`, when a belt-family
+    recipe (`def.Carries`) is selected, the ray may pass through belt-family constructs to place on an empty tile past a
+    ramp's high end or beside a raised belt, and when the builder stands on a raised surface (`feetElevation >= 1.0 m`)
+    the aim plane lifts to foot level so extending a level-1/2+ line forward works naturally; aiming at an occupied belt
+    tile or directly up at a belt deck still targets that construct for RMB removal and Q pipette. `HudText.RampNote`
+    queries `BeltNetwork.PreviewInLevel` and prints `"up to level N"` / `"down to level N"` (and `PreviewInDir` /
+    `ConstructsView` ghost rendering follow the predicted level, including drag lines). `ConstructsView.ElevatedTile`
+    and `RampTile` draw full-height posts to the ground (adding low-end posts for ramps starting at level `≥ 1` and
+    intermediate horizontal cross-braces at each level for tall trestles) and lift splitter/merger housings to their
+    belt level; `ConstructHealthView` lifts damage bars accordingly. `SmokeDriver.Belts.cs` (grepped in `tools/smoke.sh`)
+    builds a 2-level line across Larch Lane and walks the host up onto level 2 (`[smoke] belt ramps: ...`), and
+    `--belt-ramp-shot --shots=DIR` (`BeltRampShotDriver.cs`) builds a 2-level line with live mail and the player
+    standing on top, saving `belt-ramps.png` and `belt-ramps-side.png` (`SHOTS OK`).
 
 231. **Single-house filters on Address Sorters and Pipe Outlets (`FilterKind.Address`) + two-level House Picker.**
     Reuses the existing 16-bit `FilterKind.Address` wire encoding (`0x8000 | destId`, no wire format change for filters)
