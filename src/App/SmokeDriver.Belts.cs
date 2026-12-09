@@ -641,6 +641,12 @@ namespace PerformativeMail.App
                         if (_beltFrames < 8 || MathF.Abs(world.Local.Z - BuildRules.TileCentre(10)) > 0.3f) break;
                         _twoWalking = true;
                     }
+                    // The delivery bot zeroes the walk input every tick: it stands aside while the host walks the ramps.
+                    if (!_botAside)
+                    {
+                        client.TickStarting -= _botTick;
+                        _botAside = true;
+                    }
                     client.Input.MoveX = 0f;
                     client.Input.MoveZ = 1f;
                     client.Input.YawRadians = MathF.PI;
@@ -674,6 +680,11 @@ namespace PerformativeMail.App
                     truth.Move.Y = world.Map.HeightAt(truth.Move.X, truth.Move.Z);
                     truth.Move.VelY = 0f;
                     truth.Move.Grounded = true;
+                    if (_botAside)
+                    {
+                        client.TickStarting += _botTick;
+                        _botAside = false;
+                    }
                     _beltStep = 134;
                     _beltFrames = 0;
                     break;
