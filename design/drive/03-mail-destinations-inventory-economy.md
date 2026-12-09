@@ -75,6 +75,8 @@ Every house has exactly one mailbox (doc). Mailboxes are indestructible; enemies
 4. If rule 1 fails, the insert is rejected (nothing happens, UI shows "Won't fit here").  
 5. If rule 1 passes but rule 2 fails: the item is consumed, misdeliveryPenaltyRatio × value (0.5) is deducted from the team wallet (wallet can go negative to −500 ¢, below which misdeliveries are rejected), the complaint meter increases, and a Misdelivered event is emitted. Automation output into the wrong mailbox is treated identically, which is why sorters matter.
 
+Shift deadlines flip at the end of Payday (when `currentShift` increments), so a piece stays on time through Prep, Delivery, and Payday of its `deadlineShift`. Late deliveries pay `lateValueRatio` (0.5 one shift late, 0 after that) and raise complaint by +2 (`complaintLateDelivery`). Every mail tile in grid containers shows a client-derived countdown timer and late state from the replicated phase clock (chapter 09 §2.5).
+
 ### 2.3 Automated delivery to destinations
 
 A belt end, inserter, pipe outlet, or NPC vehicle "drop" that faces a mailbox pushes items one at a time at the destination's insertRate (baseline 1 item / 0.5 s). Stacks are inserted item by item. A mailbox can be fed by at most one automated feeder at a time (the first placed wins; the second is rejected at build time).

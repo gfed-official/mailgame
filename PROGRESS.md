@@ -4486,6 +4486,63 @@ pointing players to Ramps and Elevated Belts, and ground belts on street tiles d
   - `PerformativeMail.Net.Tests`: **398 / 398** passed.
   - `ContentValidator`: `content OK` (`content hash 45c5ca9a`, 27 buildings).
   - **Skipped on this host**: Godot runtime (`tools/smoke.sh`, `--belt-street-shot`) left for the planner.
+### 20. Per-mail deadline timer on grid tiles and hover tooltips (Gemini 4 Neon, branch `gemini-neon/mail-timer`)
+
+Implements Evan's request (*"a timer on each piece of mail to show when it's late would be good"*): every piece of
+mail now shows how long until it is late, and clearly marks when it is already late, across all grid containers
+(hotbar, inventory, backpack, chests, sorter buffers).
+
+- **Existing shift-granular deadline rule (no sim rule or wire change)**:
+  - `MailItem.DeadlineShift` already exists on every mail item (`SpawnShift + MailKindDef.DeadlineOffsetShifts`: 0
+    for standard mail, +1 for Cargo) and already travels in `ContainerCodec`.
+  - Delivery timeliness in `DeliveryRules` flips at the end of Payday (when `Run.Shift` increments in `EndPayday()`),
+    so late deliveries continue to pay `lateValueRatio` (`50%`) one shift late (`0%` after that) plus `+2` complaint
+    (`complaintLateDelivery`), unchanged.
+  - Because clients derive every timer locally from the already-replicated phase clock (`ClientWorld.Global` +
+    `ClientWorld.PhaseSecondsLeft`), there is **zero per-tick network traffic** and the protocol stays **`m5.6`**
+    (`WireGoldenTests` untouched and byte-identical).
+- **Numbers & pure Sim helper (`src/Sim/Mail/MailDeadline.cs`, `src/Sim/Inventory/ItemStack.cs`)**:
+  - Added `mailWarnSeconds: 60` to `content/balance.json` (validated `> 0` and required by `ContentDb` /
+    `ContentValidator`, with a `60.0` fallback in `MailDeadline` when absent).
+  - `MailDeadline.TryGet(balance, shift, phase, phaseSecondsLeft, deadlineShift, out MailTimer)` computes estimated
+    seconds until `Run.Shift` rolls past `deadlineShift` (current phase remainder + remaining phases of `shift` +
+    full future shifts up to `deadlineShift`, noting future lengths are balance estimates), state (`OnTime`,
+    `Warning` at `<= mailWarnSeconds`, `Late` when `shift > deadlineShift`), and radial fill fraction
+    `Clamp(SecondsLeft / DeliverySeconds(balance, shift), 0, 1)`. Returns `false` in `Lobby`, `Generating`, and
+    `Results`. Kept strictly out of the authoritative Sim step path.
+  - Added `ItemStack.SoonestDeadline` and `ItemStack.LateCount(int currentShift)` without changing `CanStackWith`
+    (mixed-deadline stacks still merge freely).
+- **Client UI (`src/Client/HudText.cs`, `src/Client/UI/GridView.cs`, `src/Client/Presentation/Palette.cs`)**:
+  - `GridView.DrawStack` draws a small `r = 6` radial pie with a dark backdrop at the top-right corner of every mail
+    tile during Prep/Delivery/Payday: green (`#2a8f4c`) on time, amber (`#ffbf47`) in warning, and a full red disc
+    (`#d93829`) with a white `"!"` when late.
+  - Mail tiles without a special Cursed / Priority / Lost band also draw a matching bottom band (`mm:ss` via
+    `HudText.Clock` or `"LATE"` via `DrawTag`/`TagFontSize`); Cursed, Priority, and Lost stacks keep their own bands
+    unchanged and gain only the corner pie.
+  - `GridView._Process` includes shift, phase, and whole-second phase countdown in its redraw token only while mail
+    is present in the shown container (redraws once per second and on shift/phase change; never redraws empty or
+    non-mail grids).
+  - `GridView._GetTooltip` returns `HudText.MailTooltip(world, stack)` (`HudText.Stack` + `HudText.MailDueLine`:
+    `"Due in mm:ss (end of shift N)"`, `"Due in mm:ss - hurry"`, `"LATE: pays 50%"` / `"LATE: pays nothing"`, plus
+    `" (X of Y late)"` on mixed-deadline stacks) and `""` for non-mail items.
+- **Smoke hook (`src/App/SmokeDriver.Inventory.cs`)**:
+  - After the Take-all check while the chest is still open, stages a temporary shift-2 Delivery clock (~25 s left,
+    restored to Lobby immediately afterward) with OnTime, Warning, Late (1-shift & 2-shift), Priority, and mixed-stack
+    mail across pockets and chest, verifies `MailDeadline` (including Cargo's +1 shift), `HudText`, and
+    `GridView._GetTooltip`, and captures `Shot("mail-timers")`.
+- **Tests & Docs**:
+  - Added `tests/Sim.Tests/MailDeadlineTests.cs` (12 tests covering Prep/Delivery/Payday, Cargo/multi-shift, exact
+    `mailWarnSeconds` boundary, fallback, Late across phases, no timer in Lobby/Generating/Results, Fraction clamping,
+    and `ItemStack.SoonestDeadline`/`LateCount` on mixed stacks), validator coverage in
+    `tests/Sim.Tests/ContentValidatorTests.cs`, and `tests/Net.Tests/MailTimerTextTests.cs` (4 tests covering
+    `MailTimerTag`, `MailDueLine`, and `MailTooltip`).
+  - Updated `design/drive/{01,03,09,11}.md` and added design choice **#222**.
+- **Verification**:
+  - `PerformativeMail.sln` (including `PerformativeMail.Client` and Godot `PerformativeMail.csproj`): **0 warnings, 0 errors**.
+  - `ContentValidator`: `content OK` (`content hash 229be018`).
+  - `PerformativeMail.Sim.Tests`: **834 / 834** passed.
+  - `PerformativeMail.Net.Tests`: **401 / 401** passed (including `WireGoldenTests`).
+  - **Skipped on this host**: Godot runtime (`tools/smoke.sh`, `mail-timers` screenshot) left for the planner.
 
 ## How to build and check
 
@@ -6642,6 +6699,19 @@ See "Commands" at the bottom (filled in as the tooling lands).
     comfortable to walk on, `PlayerMovement.Step` skips belt carry when the belt stands on `TileType.Street`
     (belts remain walkable-over; off-street belts still carry). Added `--belt-street-shot`
     (`BeltStreetShotDriver.cs`) and a `SmokeDriver.Belts.cs` street-belt check.
+
+222. **Client-derived per-mail deadline timers (`mailWarnSeconds = 60`, no wire bump).** Every `MailItem` already
+    replicates its shift-granular `DeadlineShift` (`SpawnShift + DeadlineOffsetShifts`), and `DeliveryRules` flips
+    timeliness at `EndPayday()` (`50%` pay one shift late, `0%` after, `+2` complaint — unchanged). Rather than adding
+    per-item tick clocks or wire traffic, `MailDeadline.TryGet` derives seconds remaining client-side from the
+    replicated phase clock plus balance phase durations (`Prep`/`Delivery`/`Payday`, noted as estimates when Rush
+    Hour, Overtime, or early Ready alter a phase), staying on protocol **`m5.6`**. Warning begins at
+    `<= mailWarnSeconds` (`60 s`, `content/balance.json`), and the top-right `r = 6` radial pie fills against a
+    one-Delivery-phase window (`DeliverySeconds(balance, shift)`) in green (`#2a8f4c`), amber (`#ffbf47`), or a full
+    red disc (`#d93829`) with white `"!"` when late. Plain mail tiles also get a matching bottom band (`mm:ss` /
+    `LATE`), while Cursed / Priority / Lost stacks keep their own bands and gain only the corner pie. Mixed-deadline
+    stacks remain stackable (`CanStackWith` unchanged), display their soonest deadline (`ItemStack.SoonestDeadline`),
+    and report partial lateness (`"(X of Y late)"`) in `GridView._GetTooltip`.
 
 ## Commands
 
