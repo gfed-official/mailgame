@@ -6,6 +6,7 @@ using PerformativeMail.Client.Menu;
 using PerformativeMail.Client.Meta;
 using PerformativeMail.Client.Presentation;
 using PerformativeMail.Client.UI;
+using PerformativeMail.Sim;
 using PerformativeMail.Sim.Combat;
 using PerformativeMail.Sim.Run;
 
@@ -70,8 +71,18 @@ namespace PerformativeMail.App
         public override void _EnterTree()
         {
             _session.Client.WorldReplaced += Rebuild;
+            _session.Client.EventReceived += OnClientEvent;
             _session.Client.WorldDrawn = () => _framesDrawn >= DrawnFrames;
             _session.ContentReloaded += OnContentReloaded;
+        }
+
+        private void OnClientEvent(SimEvent ev)
+        {
+            if (ev is PhaseChangedEvent { Phase: RunPhase.Lobby })
+            {
+                _inventoryOpen = false;
+                if (Map != null && Map.Visible) Map.Visible = false;
+            }
         }
 
         // A hot reload (F6): what is drawn from the balance's numbers reads them again.
@@ -360,6 +371,7 @@ namespace PerformativeMail.App
                 PauseController = null;
             }
             if (_session != null) _session.Client.WorldReplaced -= Rebuild;
+            if (_session != null) _session.Client.EventReceived -= OnClientEvent;
             if (_session != null) _session.Client.WorldDrawn = null;
             if (_session != null) _session.ContentReloaded -= OnContentReloaded;
             if (_input != null && _session != null) _session.InputSource = null;

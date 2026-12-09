@@ -133,6 +133,7 @@ namespace PerformativeMail.Client
         private uint _nextSeq = 1;
         private uint _nextRequestId = 1;
         private uint _lastSnapshotTick;
+        private uint _reconcileSkipUntilTick;
         private double _accumulator;
         private double _errorSumSq;
         private long _errorSamples;
@@ -278,6 +279,13 @@ namespace PerformativeMail.Client
         public uint StartRun() => Send(SimRequest.StartRun(0));
         public uint SetReady(bool ready) => Send(SimRequest.SetReady(0, ready));
         public uint ContinueRun() => Send(SimRequest.ContinueRun(0));
+
+        /// <summary>Host, any non-Lobby phase: end the current run and return everyone to the Lobby.</summary>
+        public uint RestartRun()
+        {
+            _afterResults = 0;
+            return Send(SimRequest.RestartRun(0));
+        }
 
         /// <summary>In-flight ContinueRun request id, preventing an accidental double-dismiss across Payday -> Results.</summary>
         private uint _continuePending;
@@ -981,6 +989,7 @@ namespace PerformativeMail.Client
                 IntakeContainerId = m.IntakeContainerId,
                 ChestContainerIds = m.ChestContainerIds.ToArray(),
                 Global = m.Global,
+                PreviousPhase = m.Global.Phase,
                 GlobalTick = m.Tick,
                 ServerTick = m.Tick,
                 RaidTick = m.RaidTick,
@@ -1233,8 +1242,14 @@ namespace PerformativeMail.Client
             foreach (var input in _pendingInputs)
                 PlayerMovement.Step(ref world.Local, input, world.Map, world.LocalSpeedMult, _move, world.Constructs, world.LocalAirJumps, world.LocalBikeMult, world.LocalStat(Stat.VehicleRoadSpeed, 1f), world.RoadClosure.Rect, world.RoadClosure.Mult, world.LocalStat(Stat.BoatSpeed, 1f));
 
-            // Going down or standing up again at the Post Office is the server's word, not a misprediction.
-            if (!hadLocal || wasDead || world.Local.Dead) return;
+            // Going down, standing up again, or returning to the Lobby spawn pad is the server's word, not a misprediction.
+            bool skipError = false;
+            if (_reconcileSkipUntilTick != 0)
+            {
+                skipError = true;
+                if (m.Tick >= _reconcileSkipUntilTick) _reconcileSkipUntilTick = 0;
+            }
+            if (!hadLocal || wasDead || world.Local.Dead || skipError) return;
             double dx = world.Local.X - beforeX, dz = world.Local.Z - beforeZ;
             double errSq = dx * dx + dz * dz;
             _errorSumSq += errSq;
@@ -1322,14 +1337,31 @@ namespace PerformativeMail.Client
                 case PhaseChangedEvent e:
                 {
                     _continuePending = 0;
+                    world.PreviousPhase = world.Global.Phase;
                     var g = world.Global;
                     g.Shift = e.Shift; g.Phase = e.Phase; g.PhaseEndTick = e.PhaseEndTick; g.Quota = e.Quota; g.Outcome = e.Outcome;
+                    if (e.Phase == RunPhase.Lobby)
+                    {
+                        g.ShiftEarnings = 0;
+                        g.Wallet = 0;
+                        g.Complaint = 0;
+                        g.Backlog = 0;
+                        g.Deliveries = 0;
+                        g.Misdeliveries = 0;
+                        g.Raid = RaidState.None;
+                        g.RaidEdgeA = -1;
+                        g.RaidEdgeB = -1;
+                        g.Events = 0;
+                        g.EventStreet = 0;
+                        g.PostOfficeHp = (ushort)world.PostOfficeMaxHp;
+                    }
                     world.Global = g;
                     world.GlobalTick = e.Tick;
                     // Every phase change clears the Ready flags (the snapshots confirm it a moment later).
                     foreach (var p in world.Players.Values) p.Ready = false;
                     if (e.Phase == RunPhase.Lobby)
                     {
+                        world.ResetPostOffice();
                         world.LastSummary = null;
                         world.LocalKills = 0;
                         world.LocalLootCoins = 0;
@@ -1337,6 +1369,35 @@ namespace PerformativeMail.Client
                         world.ClearPerks();
                         world.ClearShop();
                         world.Nodes.Regrow(all: true);
+                        world.RaidTick = 0;
+                        world.Enemies.Clear();
+                        world.Loot.Clear();
+                        world.Bags.Clear();
+                        world.Pings.Clear();
+                        world.ConstructHits.Clear();
+                        world.InserterSwings.Clear();
+                        world.TurretShots.Clear();
+                        world.TurretOperators.Clear();
+                        world.Drivers.Clear();
+                        world.MailForecast = null;
+                        world.MailWaiting.Clear();
+                        world.LastRemoved = null;
+                        world.BannerEvent = null;
+                        world.BannerEventTick = 0;
+                        world.LocalRespawnTick = 0;
+                        world.LocalProtectedUntilTick = 0;
+                        world.HasPark = false;
+                        foreach (var p in world.Players.Values)
+                        {
+                            p.RespawnTick = 0;
+                            p.ClearSamples();
+                        }
+                        if (world.OpenContainerId != 0) DropExternal(world, world.OpenContainerId);
+                        CloseFiltersHere(world);
+                        world.Prediction.Invalidate();
+                        SlingLoaded = 0;
+                        _beltResyncAsked.Clear();
+                        _reconcileSkipUntilTick = Math.Max(_reconcileSkipUntilTick, e.Tick);
                     }
                     if (e.Phase != RunPhase.Results) world.Results = null;
                     break;
@@ -1440,8 +1501,11 @@ namespace PerformativeMail.Client
                     break;
                 case ConstructsClearedEvent:
                     world.ConstructHits.Clear();
+                    world.InserterSwings.Clear();
+                    world.TurretShots.Clear();
                     foreach (var built in world.Constructs.All)
                         if (built.ContainerId != 0) DropExternal(world, built.ContainerId);
+                    CloseFiltersHere(world);
                     world.Belts.Clear();
                     world.Pipes.Clear();
                     world.Constructs.Clear();

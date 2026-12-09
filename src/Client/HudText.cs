@@ -489,6 +489,13 @@ namespace PerformativeMail.Client
             _ => "",
         };
 
+        public static string RestartRefused(OpResult result) => result switch
+        {
+            OpResult.NotHost => "Only the host can restart",
+            OpResult.WrongPhase => "Already in the lobby",
+            _ => "",
+        };
+
         /// <summary>The kits there are and at which rank each opens: "Land · Sea (rank 2) · Pipes (rank 10)".</summary>
         public static string KitsOpen(ContentDb content, int rank)
         {

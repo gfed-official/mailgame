@@ -72,6 +72,8 @@ namespace PerformativeMail.Client
             Id = id; Name = name; Slot = slot;
         }
 
+        internal void ClearSamples() => _count = 0;
+
         public void Push(uint tick, in PlayerSnap snap)
         {
             // Snapshots are unreliable and unordered: keep only ones newer than the newest held.
@@ -385,6 +387,8 @@ namespace PerformativeMail.Client
             }
         }
         private GlobalState _global;
+        /// <summary>The phase immediately before the last <see cref="PhaseChangedEvent"/> (client-local, for feed messaging).</summary>
+        public RunPhase PreviousPhase { get; internal set; }
         /// <summary>The server tick <see cref="Global"/>'s phase clock was last read at.</summary>
         public uint GlobalTick { get; internal set; }
         /// <summary>Estimated current server tick (fractional), advanced locally between snapshots.</summary>
@@ -750,6 +754,8 @@ namespace PerformativeMail.Client
         public int PostOfficeMaxHp => (int)Content.Balance.GetFloat("postOfficeHp");
         private int _postOfficeHeard = -1;
         private double _postOfficeHeardTick;
+
+        internal void ResetPostOffice() => _postOfficeHeard = -1;
 
         /// <summary>A blow on the Post Office (doc 05 §5) left it <paramref name="hp"/>; counted as a construct's is.</summary>
         public void NotePostOfficeHit(int hp)

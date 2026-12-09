@@ -13,6 +13,7 @@ namespace PerformativeMail.Client.Menu
         Settings,
         Invite,
         ConfirmLeave,
+        ConfirmRestart,
     }
 
     /// <summary>
@@ -45,6 +46,33 @@ namespace PerformativeMail.Client.Menu
 
         /// <summary>True during an active run (Prep / Delivery / Payday / Results / Generating).</summary>
         public bool InRun => _client.World != null && _client.World.Global.Phase != RunPhase.Lobby;
+
+        /// <summary>True when this client is the server's authoritative lobby host (<see cref="ClientWorld.IsHost"/>).</summary>
+        public bool IsRunHost => _client.State == ClientState.Joined && _client.World != null && _client.World.IsHost;
+
+        /// <summary>True when the Restart button should be shown (hidden while already in the Lobby).</summary>
+        public bool ShowRestartButton => InRun;
+
+        /// <summary>True when this client can restart the run and return everyone to the Lobby (host only, in a run).</summary>
+        public bool CanRestart => _client.State == ClientState.Joined && InRun && IsRunHost;
+
+        public string RestartButtonLabel => "Restart to Lobby";
+
+        /// <summary>Hint shown to non-hosts when Restart is visible but disabled; empty otherwise.</summary>
+        public string RestartDisabledHint => InRun && _client.State == ClientState.Joined && !IsRunHost ? "Only the host can restart" : "";
+
+        public string RestartConfirmTitle => "Restart to Lobby?";
+
+        public string RestartConfirmBody
+        {
+            get
+            {
+                bool multi = _client.World != null && _client.World.Players.Count > 1;
+                return multi
+                    ? "End the current run and return everyone to the lobby?\nCurrent run progress, perks, builds, and money will be cleared. Lobby settings and player connections are kept."
+                    : "End the current run and return to the lobby?\nCurrent run progress, perks, builds, and money will be cleared. Lobby settings are kept.";
+            }
+        }
 
         public string HeaderTitle => WorldIsPaused ? HudText.PausedTitle : "PAUSE MENU";
 
@@ -82,6 +110,8 @@ namespace PerformativeMail.Client.Menu
         public event Action? StateChanged;
         /// <summary>Raised after <see cref="ConfirmLeave"/> calls <see cref="ClientRuntime.Disconnect"/>.</summary>
         public event Action? LeftSession;
+        /// <summary>Raised after <see cref="ConfirmRestart"/> sends <see cref="ClientRuntime.RestartRun"/>.</summary>
+        public event Action? RestartRequested;
 
         public PauseMenuController(ClientRuntime client, bool isListenHost = false, Func<InviteInfo>? inviteProvider = null)
         {
@@ -89,11 +119,21 @@ namespace PerformativeMail.Client.Menu
             _isListenHost = isListenHost;
             _inviteProvider = inviteProvider ?? (() => new InviteInfo("Not available", null, ""));
             _client.RequestCompleted += OnRequestCompleted;
+            _client.EventReceived += OnEventReceived;
         }
 
         private void OnRequestCompleted(SimRequest request, OpResult _)
         {
             if (request.RequestId == _pauseRequest) _pauseRequest = 0;
+        }
+
+        private void OnEventReceived(SimEvent ev)
+        {
+            if (ev is PhaseChangedEvent e && e.Phase == RunPhase.Lobby && View == PauseMenuView.ConfirmRestart)
+            {
+                View = PauseMenuView.Root;
+                StateChanged?.Invoke();
+            }
         }
 
         public void Open()
@@ -150,6 +190,38 @@ namespace PerformativeMail.Client.Menu
             StateChanged?.Invoke();
         }
 
+        /// <summary>Opens the Restart confirmation view. Only allowed for the host during an active run.</summary>
+        public bool RequestRestart()
+        {
+            if (!IsOpen || !CanRestart) return false;
+            View = PauseMenuView.ConfirmRestart;
+            StateChanged?.Invoke();
+            return true;
+        }
+
+        /// <summary>Cancels Restart: returns to the Pause Menu root without sending a request.</summary>
+        public void CancelRestart()
+        {
+            if (View != PauseMenuView.ConfirmRestart) return;
+            View = PauseMenuView.Root;
+            StateChanged?.Invoke();
+        }
+
+        /// <summary>
+        /// Confirms Restart: closes the menu, unpauses solo if paused, and sends
+        /// <see cref="ClientRuntime.RestartRun"/> to return everyone to the Lobby.
+        /// </summary>
+        public bool ConfirmRestart()
+        {
+            if (View != PauseMenuView.ConfirmRestart || !CanRestart) return false;
+            View = PauseMenuView.Closed;
+            SyncPause();
+            uint reqId = _client.RestartRun();
+            StateChanged?.Invoke();
+            if (reqId != 0) RestartRequested?.Invoke();
+            return reqId != 0;
+        }
+
         /// <summary>Cancels Leave: returns to the Pause Menu root with no disconnect or state change.</summary>
         public void CancelLeave()
         {
@@ -180,6 +252,11 @@ namespace PerformativeMail.Client.Menu
         /// </summary>
         public void SyncPause()
         {
+            if (View == PauseMenuView.ConfirmRestart && !CanRestart)
+            {
+                View = PauseMenuView.Root;
+                StateChanged?.Invoke();
+            }
             var world = _client.World;
             if (_client.State != ClientState.Joined || world == null || _pauseRequest != 0) return;
             if (!IsOpen)
@@ -201,6 +278,7 @@ namespace PerformativeMail.Client.Menu
             if (_disposed) return;
             _disposed = true;
             _client.RequestCompleted -= OnRequestCompleted;
+            _client.EventReceived -= OnEventReceived;
         }
     }
 }

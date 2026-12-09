@@ -19,6 +19,8 @@ namespace PerformativeMail.Client.UI
         private Label _statusText = null!;
 
         private VBoxContainer _rootView = null!;
+        private Button _restartButton = null!;
+        private Label _restartHint = null!;
         private Button _leaveButton = null!;
         private SettingsPanel _settingsView = null!;
 
@@ -32,6 +34,10 @@ namespace PerformativeMail.Client.UI
         private VBoxContainer _leaveView = null!;
         private Label _leaveTitle = null!;
         private Label _leaveBody = null!;
+
+        private VBoxContainer _restartView = null!;
+        private Label _restartTitle = null!;
+        private Label _restartBody = null!;
 
         /// <summary>The centered card panel, kept clear of world labels by <see cref="Hud.KeepClear"/>.</summary>
         public Control Card => _card;
@@ -93,6 +99,15 @@ namespace PerformativeMail.Client.UI
                 _controller.OpenInvite();
             };
             _rootView.AddChild(inviteBtn);
+
+            _restartButton = MenuStyle.MakeButton("RestartButton", _controller.RestartButtonLabel, MenuButtonTone.Secondary, 17, 40f);
+            _restartButton.Pressed += () => _controller.RequestRestart();
+            _rootView.AddChild(_restartButton);
+
+            _restartHint = Hud.MakeLabel("RestartHint", 13, HorizontalAlignment.Center);
+            _restartHint.Modulate = MenuStyle.Muted;
+            _restartHint.Visible = false;
+            _rootView.AddChild(_restartHint);
 
             _leaveButton = MenuStyle.MakeButton("LeaveButton", "Leave Run", MenuButtonTone.Danger, 17, 40f);
             _leaveButton.Pressed += _controller.RequestLeave;
@@ -195,6 +210,38 @@ namespace PerformativeMail.Client.UI
             confirmLeave.Pressed += () => _controller.ConfirmLeave();
             leaveButtons.AddChild(confirmLeave);
 
+            // Restart confirmation subview
+            _restartView = new VBoxContainer { Name = "RestartConfirmView", Visible = false };
+            _restartView.AddThemeConstantOverride("separation", 12);
+            col.AddChild(_restartView);
+
+            _restartTitle = Hud.MakeDisplayLabel("RestartTitle", 22, HorizontalAlignment.Center);
+            _restartTitle.Modulate = Palette.Amber;
+            _restartView.AddChild(_restartTitle);
+
+            var restartWarnBox = MenuStyle.MakeInsetBox("RestartWarningBox", new Color(Palette.Amber, 0.7f));
+            _restartView.AddChild(restartWarnBox);
+
+            _restartBody = Hud.MakeLabel("RestartBody", 15, HorizontalAlignment.Center);
+            _restartBody.Modulate = MenuStyle.Cream;
+            _restartBody.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            _restartBody.CustomMinimumSize = new Vector2(400f, 0f);
+            restartWarnBox.AddChild(_restartBody);
+
+            var restartButtons = new HBoxContainer { Name = "RestartButtons" };
+            restartButtons.AddThemeConstantOverride("separation", 10);
+            _restartView.AddChild(restartButtons);
+
+            var cancelRestart = MenuStyle.MakeButton("CancelRestartButton", "Cancel", MenuButtonTone.Secondary, 16, 40f);
+            cancelRestart.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            cancelRestart.Pressed += _controller.CancelRestart;
+            restartButtons.AddChild(cancelRestart);
+
+            var confirmRestart = MenuStyle.MakeButton("ConfirmRestartButton", "Confirm Restart", MenuButtonTone.Danger, 16, 40f);
+            confirmRestart.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            confirmRestart.Pressed += () => _controller.ConfirmRestart();
+            restartButtons.AddChild(confirmRestart);
+
             _controller.StateChanged += Refresh;
             Refresh();
         }
@@ -224,6 +271,7 @@ namespace PerformativeMail.Client.UI
             _settingsView.Visible = view == PauseMenuView.Settings;
             _inviteView.Visible = view == PauseMenuView.Invite;
             _leaveView.Visible = view == PauseMenuView.ConfirmLeave;
+            _restartView.Visible = view == PauseMenuView.ConfirmRestart;
 
             if (view == PauseMenuView.Settings) _settingsView.RefreshFromTracker();
             if (view == PauseMenuView.Invite)
@@ -254,11 +302,26 @@ namespace PerformativeMail.Client.UI
                     box.BorderColor = new Color(colour, 0.78f);
                 }
             }
+            bool showRestart = _controller.ShowRestartButton;
+            bool canRestart = _controller.CanRestart;
+            _restartButton.Visible = showRestart;
+            _restartButton.Text = _controller.RestartButtonLabel;
+            _restartButton.Disabled = !canRestart;
+            _restartButton.MouseDefaultCursorShape = canRestart ? CursorShape.PointingHand : CursorShape.Arrow;
+            string restartHint = _controller.RestartDisabledHint;
+            _restartButton.TooltipText = restartHint;
+            _restartHint.Text = restartHint;
+            _restartHint.Visible = showRestart && restartHint.Length > 0;
             _leaveButton.Text = _controller.LeaveButtonLabel;
             if (_leaveView.Visible)
             {
                 _leaveTitle.Text = _controller.LeaveConfirmTitle;
                 _leaveBody.Text = _controller.LeaveConfirmBody;
+            }
+            if (_restartView.Visible)
+            {
+                _restartTitle.Text = _controller.RestartConfirmTitle;
+                _restartBody.Text = _controller.RestartConfirmBody;
             }
         }
 
