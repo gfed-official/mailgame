@@ -4732,10 +4732,11 @@ for heavy and AoE attacks.
   - `tools/check-progress.sh`: exit 0.
 ### 20. Multi-level belts and standing on ramps (Gemini 4 Neon, branch gemini-neon/belt-ramps)
 ### 21. Multi-level belts and standing on ramps (Gemini 4 Neon, branch gemini-neon/belt-ramps)
+### 24. Multi-level belts and standing on ramps (Gemini 4 Neon, branch gemini-neon/belt-ramps)
 
 Implements Evan's playtest feedback (2026-12-08): *"the conveyor belts when sloped were not able to be stood on, and the conveyor belts ramps could not go infinitely up" … "I just can't make 2 high"*.
 
-- [x] **Spec & docs**: Updated `design/drive/04-automation.md` (§1.1, §2.1), amended design choice **#99**, and recorded design choices **#223–#225**.
+- [x] **Spec & docs**: Updated `design/drive/04-automation.md` (§1.1, §2.1), amended design choice **#99**, and recorded design choices **#228–#230**.
 - [x] **Multi-level belt solver (`ConstructField`, `BeltNetwork`, `ContentDb`)**: Graph-derived per-tile half-levels (up to `MaxLevel = 8`, zero wire changes) so ramps step `±1` level, flat belts / splitters / mergers inherit their feeder's level (default `0`), `belt_mk1_elevated` stands at any level `≥ 1` (default `1`), contradictory height-changing loops do not link and terminate cleanly, and ground endpoints (mailboxes, depots, sorters, inserters, pipe inlets, trucks) remain level `0` only.
 - [x] **Standing & walking on ramps and raised belts (`PlayerMovement`)**: Shared server + client-prediction floor tracks `terrain + SurfaceHeight + beltElevation` (continuous ramp slope, raised belt deck) with grounded step-up limit `0.75 m`, airborne landing guard (`VelY ≤ 0`, `0.15 m` slack), and step-down ledge detach (`0.50 m`) so walking under elevated belts stays at ground height, walking up/down ramps is smooth, and stepping off a raised belt falls with gravity. Only ground-level (level `0`, non-ramp) belts carry riders; vehicles ignore belt surfaces.
 - [x] **Client aiming, rendering, ghost & HUD (`ViewRay`, `BuildController`, `HudText`, `ConstructsView`, `ConstructHealthView`)**: Level-accurate `AimBox` heights; belt-family aiming lets ghosts reach empty tiles past a ramp's high end or ahead on a raised belt's deck plane while preserving RMB removal and Q pipette; `HudText.RampNote` shows destination level (`"up to level 2"`, `"down to level 1"`, `"down to level 0"`); `ConstructsView` draws tall multi-level trestle posts and cross-braces for built pieces and ghosts.
@@ -5735,7 +5736,7 @@ See "Commands" at the bottom (filled in as the tooling lands).
     choice 222: ground belts may also run along a straight street, without carrying walkers); ramps
     stand on the verges. Neither is solid (the posts are walked through, as belts are walked over) and
     neither carries a walker. Crossing another belt needs two constructs on one tile and is
-    left for later. *(Partially superseded by choices 223 and 224: belts now stack across multiple
+    left for later. *(Partially superseded by choices 228 and 229: belts now stack across multiple
     levels up to `MaxLevel = 8` rather than a single level, and carriers stand and walk on ramps
     and raised belts while still not being carried by them and still walking freely underneath them.)*
 
@@ -6951,6 +6952,7 @@ See "Commands" at the bottom (filled in as the tooling lands).
       if the run returns to Lobby or host ownership transfers away.
 222. **Multi-level belt height solver (supersedes choice 99's single-level cap).** Belt levels are derived
 223. **Multi-level belt height solver (supersedes choice 99's single-level cap).** Belt levels are derived
+228. **Multi-level belt height solver (supersedes choice 99's single-level cap).** Belt levels are derived
     deterministically from `ConstructField` (and `WorldMap` ground anchors: Intake outfeed, sorters, inserters, pipe
     outlets) with zero wire/protocol changes — cached lazily on `ConstructField` keyed by its structural `_layout`
     counter so `BeltNetwork` and `PlayerMovement` share a single source of truth on both server and client. Each
@@ -6967,7 +6969,7 @@ See "Commands" at the bottom (filled in as the tooling lands).
     interact with level `0` only. `ContentDb` allows belt `level` in `0..MaxLevel` and `onStreet` for `level >= 1`
     (ramps stay off-street on verges).
 
-224. **Standing and walking on ramps and raised belts (supersedes choice 99's ground-only walker floor).** In
+229. **Standing and walking on ramps and raised belts (supersedes choice 99's ground-only walker floor).** In
     `PlayerMovement.Step`, a carrier's floor checks `terrain + BeltNetwork.SurfaceHeight + beltElevation` at `(x, z)`
     using the exact same half-level slope model as `BeltNetwork.HeightAt` (continuous across a ramp's two tiles and
     flat on raised belts, splitters, and mergers). To keep streets and ground walkable underneath overhead belts without
@@ -6982,7 +6984,7 @@ See "Commands" at the bottom (filled in as the tooling lands).
     without carrying. Vehicles (`StepRide`) are unchanged: they stay on terrain ground and drive underneath elevated
     belts.
 
-225. **Multi-level belt aiming, rendering, ramp HUD level, smoke and `--belt-ramp-shot`.** `AimBox.Built` accepts an
+230. **Multi-level belt aiming, rendering, ramp HUD level, smoke and `--belt-ramp-shot`.** `AimBox.Built` accepts an
     optional `ConstructField` so elevated belts and ramps position their hit boxes at their actual level (deck-height
     box for raised flat belts, sloped span `[lowY, highY]` for ramps). In `BuildController.Aim`, when a belt-family
     recipe (`def.Carries`) is selected, the ray may pass through belt-family constructs to place on an empty tile past a

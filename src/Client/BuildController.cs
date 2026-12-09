@@ -409,7 +409,7 @@ namespace PerformativeMail.Client
 
             // With a belt-family recipe selected, let the ghost pass through belt-family constructs to reach an
             // empty tile past a ramp's high end or along a raised belt line; looking at an occupied belt tile or
-            // up at a raised belt deck still targets that construct for RMB removal and Q pipette (design choice 225).
+            // up at a raised belt deck still targets that construct for RMB removal and Q pipette (design choice 230).
             if (beltRecipe && nonBeltTarget == null && plane <= MaxAim)
             {
                 int tx = (int)MathF.Floor((ray.X + ray.DirX * plane) / SimConstants.TileSize);

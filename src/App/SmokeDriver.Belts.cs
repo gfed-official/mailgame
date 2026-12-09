@@ -537,7 +537,7 @@ namespace PerformativeMail.App
                 case 130:
                 {
                     if (client.PendingRequestCount > 0 || server.Constructs.At(_splitX, _splitZ) != null) break;
-                    // Multi-level belts & standing on ramps (design choices 223-225): a 2-level crossing over Larch Lane.
+                    // Multi-level belts & standing on ramps (design choices 228-230): a 2-level crossing over Larch Lane.
                     var map = world.Map;
                     var ramp = world.Content.Building("belt_mk1_ramp");
                     _twoX = -1;

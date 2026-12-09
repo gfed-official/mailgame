@@ -150,7 +150,7 @@ namespace PerformativeMail.Sim.Tests
             int x = CrossingColumn(world, 1, 9, 12);
             int x2 = CrossingColumn(world, 1, 9, 12, from: x + 2);
             // A ground belt straight into the back of an elevated one does NOT link (0 != 1);
-            // a flat belt after an elevated belt inherits level 1 and links (design choice 223).
+            // a flat belt after an elevated belt inherits level 1 and links (design choice 228).
             Assert.Equal(OpResult.Ok, Put(world, host, Belt, x, 10, 1));
             Assert.Equal(OpResult.Ok, Put(world, host, Elevated, x, 11, 1));
             Assert.Equal(OpResult.Ok, Put(world, host, Belt, x, 12, 1));

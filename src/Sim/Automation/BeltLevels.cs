@@ -8,7 +8,7 @@ namespace PerformativeMail.Sim.Automation
 {
     /// <summary>
     /// Deterministically computes the height (in half-levels) of every belt-carrying construct in a
-    /// <see cref="ConstructField"/> from construct geometry and ground-level anchors (design choice 223).
+    /// <see cref="ConstructField"/> from construct geometry and ground-level anchors (design choice 228).
     /// Shared by <see cref="BeltNetwork"/> and <see cref="Players.PlayerMovement"/> on server and client alike.
     /// </summary>
     internal static class BeltLevels

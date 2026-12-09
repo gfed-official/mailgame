@@ -687,7 +687,7 @@ namespace PerformativeMail.Client.Presentation
         }
 
         /// <summary>
-        /// An Elevated Belt (doc 04 §2.1, design choice 225): the belt tile <paramref name="level"/> levels up,
+        /// An Elevated Belt (doc 04 §2.1, design choice 230): the belt tile <paramref name="level"/> levels up,
         /// on full-height steel posts with cross-beams at every story, clear of whoever walks underneath.
         /// </summary>
         public static void ElevatedTile(MeshBatch batch, Vector3 at, int inDir, int dir, Material? only, bool worn, float speed = BeltBaseSpeed, int level = 1)
@@ -721,7 +721,7 @@ namespace PerformativeMail.Client.Presentation
         }
 
         /// <summary>
-        /// A Belt Ramp (doc 04 §2.1, design choice 225, two tiles long): the belt as a slope from the back edge
+        /// A Belt Ramp (doc 04 §2.1, design choice 230, two tiles long): the belt as a slope from the back edge
         /// of its first tile to the front edge of its second, rising or falling one level from <paramref name="lowLevel"/>,
         /// with full-height trestle posts down to the ground. <paramref name="at"/> is the first tile's middle.
         /// </summary>
