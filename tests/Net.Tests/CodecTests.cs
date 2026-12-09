@@ -781,5 +781,24 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(123456u, priority.PriorityDue);
             Assert.Equal(0u, state.Entries.Single(e => !e.Stack.Priority).Stack.Mail.Single().DueTick);
         }
+
+        [Fact]
+        public void PickBeltItemAndAddressFilterConfigure_RoundTripOnM58Protocol()
+        {
+            Assert.Equal("m5.8", Protocol.Version);
+
+            var pick = SimRequest.PickBeltItem(77, 14, 22);
+            var w = new NetWriter();
+            RequestMsg.Write(w, pick);
+            var pickBack = RequestMsg.Read(Body(w, MsgType.Request));
+            Assert.Equal((77u, RequestKind.PickBeltItem, (ushort)14, (ushort)22), (pickBack.RequestId, pickBack.Kind, pickBack.X, pickBack.Y));
+
+            var addr = new Sim.Automation.MailFilter(Sim.Automation.FilterKind.Address, 137);
+            var ev = new ConstructConfiguredEvent { X = 16, Y = 21, Player = new EntityId(EntityClass.Player, 2), Filters = { addr.Encode(), 0, 0 } };
+            var ew = new NetWriter();
+            EventsMsg.Write(ew, new System.Collections.Generic.List<SimEvent> { ev });
+            var evBack = (ConstructConfiguredEvent)EventsMsg.Read(Body(ew, MsgType.Events)).Single();
+            Assert.Equal(addr, Sim.Automation.MailFilter.Decode(evBack.Filters[0]));
+        }
     }
 }

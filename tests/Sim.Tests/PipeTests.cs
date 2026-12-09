@@ -315,5 +315,29 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(0, world.Pipes.ItemCount);
             Assert.Equal(1, SimDriver.MailIn(chest));
         }
+
+        [Fact]
+        public void PipeOutlet_HonoursSingleHouseAddressFilter()
+        {
+            var (world, host) = InPrep();
+            var (west, east) = Network(world, host);
+            EmptyIntake(world);
+
+            var houseA = world.Map.Houses[0];
+            var houseB = world.Map.Houses.First(d => d.Id != houseA.Id && d.Address.Street == houseA.Address.Street);
+            // East outlet filters for houseA; West outlet stays default.
+            Assert.Equal(OpResult.Ok, At(world, host, 11, 4,
+                SimRequest.Configure(0, 11, 4, SimRequest.ConfigureSet, 0, 0, new MailFilter(FilterKind.Address, houseA.Id).Encode())));
+
+            var mailA = Mail(world, houseA.Address);
+            var mailB = Mail(world, houseB.Address);
+            Assert.True(world.Give(world.Intake, ItemStack.OfMail(mailA)));
+            Assert.True(world.Give(world.Intake, ItemStack.OfMail(mailB)));
+            SimDriver.StepTicks(world, 6 * Tps);
+
+            Assert.Contains(east.Entries, e => e.Stack.Kind == StackKind.Mail && e.Stack.Mail.Any(m => m.Id == mailA.Id));
+            Assert.DoesNotContain(east.Entries, e => e.Stack.Kind == StackKind.Mail && e.Stack.Mail.Any(m => m.Id == mailB.Id));
+            Assert.Contains(west.Entries, e => e.Stack.Kind == StackKind.Mail && e.Stack.Mail.Any(m => m.Id == mailB.Id));
+        }
     }
 }

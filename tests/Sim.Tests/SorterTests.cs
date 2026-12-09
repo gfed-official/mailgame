@@ -418,5 +418,187 @@ namespace PerformativeMail.Sim.Tests
             world.Step();
             Assert.Equal(2f, world.Belts.SorterThroughputMult, 3);
         }
+
+        [Fact]
+        public void HouseFilter_SendsThatHousesMailToItsOutput_AndOtherMailOnTheSameStreetToOverflow()
+        {
+            var (world, host) = InPrep();
+            Assert.Equal(OpResult.Ok, Buy(world, host));
+            var (built, heads) = Layout(world.Constructs, world.Map, 16, 21, 0);
+            world.Step();
+
+            var houseA = world.Map.Houses[0];
+            var houseB = world.Map.Houses.First(d => d.Id != houseA.Id && d.Address.Street == houseA.Address.Street);
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host,
+                SimRequest.Configure(0, 16, 21, SimRequest.ConfigureSet, 0, 0, new MailFilter(FilterKind.Address, houseA.Id).Encode())));
+            Assert.Equal(new MailFilter(FilterKind.Address, houseA.Id), built.Filter(0, 0));
+
+            var input = world.Belts.SegmentAt(13, 21)!;
+            var front = world.Belts.SegmentByHead(heads[SorterNode.Front])!;
+            var overflow = world.Belts.SegmentByHead(heads[SorterNode.Overflow])!;
+            var mailA = TestContent.Mail("letter", houseA.Address, 710001, world.Run.Shift);
+            var mailB = TestContent.Mail("letter", houseB.Address, 710002, world.Run.Shift);
+            Assert.True(world.PutOnBelt(input, mailA));
+            SimDriver.StepTicks(world, 15);
+            Assert.True(world.PutOnBelt(input, mailB));
+            SimDriver.StepTicks(world, 6 * Tps);
+
+            Assert.Contains(front.Items, it => it.Mail.Id == mailA.Id);
+            Assert.DoesNotContain(front.Items, it => it.Mail.Id == mailB.Id);
+            Assert.Contains(overflow.Items, it => it.Mail.Id == mailB.Id);
+            Assert.DoesNotContain(overflow.Items, it => it.Mail.Id == mailA.Id);
+        }
+
+        [Fact]
+        public void ApartmentAddressFilter_CatchesAllUnitsOfTheComplex_AndCountsThemInSorterStatus()
+        {
+            uint seed = Enumerable.Range(1, 30).Select(s => (uint)s)
+                .First(s => WorldGenerator.Generate(Db, s).Destinations.Any(d => d.IsApartment && d.Address.District == 4));
+            var world = new SimWorld(Db, new SimSettings { Seed = seed, MapId = WorldGenerator.SmallIsland, Raids = false });
+            var host = world.AddPlayer("host")!;
+            world.SetPlaytest(host, PlaytestFlags.None, 4);
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(4, world.Run.Shift);
+            Assert.True(world.Grant(Db.ShopItem("bp_sorting"), host.Id));
+
+            var apt = world.Map.Destinations.First(d => d.IsApartment);
+            var neighbour = world.Map.Houses.First(d => d.Id != apt.Id && d.Address.Street == apt.Address.Street);
+            var (built, heads) = Layout(world.Constructs, world.Map, 16, 21, 0);
+            SimDriver.Teleport(host, built.CentreX, built.CentreZ);
+            SimDriver.StepTicks(world, 2);
+
+            var aptFilter = new MailFilter(FilterKind.Address, apt.Id);
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host,
+                SimRequest.Configure(0, built.Tx, built.Tz, SimRequest.ConfigureSet, SorterNode.Left, 0, aptFilter.Encode())));
+
+            // Every unit of the apartment complex matches the Left output; a neighbour on the same street goes to Overflow.
+            var node = Assert.Single(world.Belts.Sorters);
+            for (byte u = 1; u <= apt.Units; u++)
+            {
+                var unitMail = TestContent.Mail("letter", new AddressId(apt.Address.Key, u), 720000u + u, 4);
+                Assert.Equal(SorterNode.Left, node.PortFor(unitMail));
+            }
+            Assert.Equal(SorterNode.Overflow, node.PortFor(TestContent.Mail("letter", neighbour.Address, 720099, 4)));
+            Assert.Equal(SorterNode.Overflow, node.PortFor(TestContent.Mail("letter", new AddressId(apt.Address.Key, (byte)(apt.Units + 1)), 720100, 4)));
+
+            // Verify SorterStatus match counts count all units in the Intake.
+            foreach (var e in world.Intake.Entries.ToList()) world.Intake.Remove(e.EntryId);
+            Assert.True(world.Give(world.Intake, ItemStack.OfMail(TestContent.Mail("letter", new AddressId(apt.Address.Key, 1), 720201, 4))));
+            Assert.True(world.Give(world.Intake, ItemStack.OfMail(TestContent.Mail("small", new AddressId(apt.Address.Key, (byte)apt.Units), 720202, 4))));
+            Assert.True(world.Give(world.Intake, ItemStack.OfMail(TestContent.Mail("letter", neighbour.Address, 720203, 4))));
+            world.Events.Clear();
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Configure(0, built.Tx, built.Tz, SimRequest.ConfigureOpen)));
+            var status = world.Events.OfType<SorterStatusEvent>().Single();
+            Assert.Equal(new ushort[] { 0, 2, 0, 1 }, status.Matches.ToArray());
+
+            // Also run actual mail items through the sorter belt network.
+            var input = world.Belts.SegmentAt(13, 21)!;
+            var left = world.Belts.SegmentByHead(heads[SorterNode.Left])!;
+            var overflow = world.Belts.SegmentByHead(heads[SorterNode.Overflow])!;
+            Assert.True(world.PutOnBelt(input, TestContent.Mail("letter", new AddressId(apt.Address.Key, 2), 720301, 4)));
+            SimDriver.StepTicks(world, 15);
+            Assert.True(world.PutOnBelt(input, TestContent.Mail("letter", new AddressId(apt.Address.Key, (byte)apt.Units), 720302, 4)));
+            SimDriver.StepTicks(world, 15);
+            Assert.True(world.PutOnBelt(input, TestContent.Mail("letter", neighbour.Address, 720303, 4)));
+            SimDriver.StepTicks(world, 6 * Tps);
+            Assert.Equal(new uint[] { 720301, 720302 }, left.Items.Select(it => it.Mail.Id).OrderBy(x => x).ToArray());
+            Assert.Contains(overflow.Items, it => it.Mail.Id == 720303);
+        }
+
+        [Fact]
+        public void SorterHouseFilter_RefusesLockedAndNonexistentAddresses_AndDepotBehaviourIsUnchanged()
+        {
+            // Small Island shift 1: district 1 unlocked, district 2+ locked.
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, MapId = WorldGenerator.SmallIsland, Raids = false });
+            var host = world.AddPlayer("host")!;
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(1, world.Run.Shift);
+            Assert.True(world.Grant(Db.ShopItem("bp_sorting"), host.Id));
+            Assert.True(world.Grant(Db.ShopItem("bp_truck"), host.Id));
+
+            var unlocked = world.Map.Destinations.First(d => world.Map.OpensAt(d) <= 1);
+            var locked = world.Map.Destinations.First(d => world.Map.OpensAt(d) > 1);
+            var lockedStreet = world.Map.Streets.First(s => s.District == locked.Address.District);
+
+            var sorter = world.Constructs.Add(Sorter, 16, 21, 0, Sorter.Hp, 0);
+            SimDriver.Teleport(host, sorter.CentreX, sorter.CentreZ);
+            SimDriver.StepTicks(world, 2);
+
+            // Unlocked house accepted; locked house, locked street, locked district, and nonexistent address refused with BadRequest.
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host,
+                SimRequest.Configure(0, sorter.Tx, sorter.Tz, SimRequest.ConfigureSet, 0, 0, new MailFilter(FilterKind.Address, unlocked.Id).Encode())));
+            Assert.Equal(OpResult.BadRequest, SimDriver.Request(world, host,
+                SimRequest.Configure(0, sorter.Tx, sorter.Tz, SimRequest.ConfigureSet, 1, 0, new MailFilter(FilterKind.Address, locked.Id).Encode())));
+            Assert.Equal(OpResult.BadRequest, SimDriver.Request(world, host,
+                SimRequest.Configure(0, sorter.Tx, sorter.Tz, SimRequest.ConfigureSet, 1, 0, new MailFilter(FilterKind.Street, lockedStreet.Id).Encode())));
+            Assert.Equal(OpResult.BadRequest, SimDriver.Request(world, host,
+                SimRequest.Configure(0, sorter.Tx, sorter.Tz, SimRequest.ConfigureSet, 1, 0, new MailFilter(FilterKind.District, locked.Address.District).Encode())));
+            Assert.Equal(OpResult.BadRequest, SimDriver.Request(world, host,
+                SimRequest.Configure(0, sorter.Tx, sorter.Tz, SimRequest.ConfigureSet, 1, 0, new MailFilter(FilterKind.Address, 9999).Encode())));
+
+            // Splitter and Inserter still refuse FilterKind.Address.
+            var splitter = world.Constructs.Add(Db.Building("splitter"), 14, 21, 0, 150, 0);
+            Assert.Equal(OpResult.BadRequest, SimDriver.Request(world, host,
+                SimRequest.Configure(0, splitter.Tx, splitter.Tz, SimRequest.ConfigureSet, 0, 0, new MailFilter(FilterKind.Address, unlocked.Id).Encode())));
+
+            // Vehicle Depot behaviour is unchanged: accepts any valid map destination (including shift 2+), refuses Kind and nonexistent.
+            var depotDef = Db.Building("vehicle_depot");
+            var depot = world.Constructs.Add(depotDef, 10, 21, 0, depotDef.Hp, 0);
+            SimDriver.Teleport(host, depot.CentreX, depot.CentreZ);
+            SimDriver.StepTicks(world, 2);
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host,
+                SimRequest.Configure(0, depot.Tx, depot.Tz, SimRequest.ConfigureSet, 0, 0, new MailFilter(FilterKind.Address, locked.Id).Encode())));
+            Assert.Equal(OpResult.BadRequest, SimDriver.Request(world, host,
+                SimRequest.Configure(0, depot.Tx, depot.Tz, SimRequest.ConfigureSet, 1, 0, new MailFilter(FilterKind.Kind, 0).Encode())));
+            Assert.Equal(OpResult.BadRequest, SimDriver.Request(world, host,
+                SimRequest.Configure(0, depot.Tx, depot.Tz, SimRequest.ConfigureSet, 1, 0, new MailFilter(FilterKind.Address, 9999).Encode())));
+        }
+
+        [Fact]
+        public void MailFilterAddress_CodecRoundTrips_AndExtraLabelsSlotsTwoAndThreeMatchAndCountInSorterStatus()
+        {
+            foreach (int id in new[] { 0, 1, 42, 1024, 32767 })
+            {
+                var filter = new MailFilter(FilterKind.Address, id);
+                ushort bits = filter.Encode();
+                Assert.True((bits & 0x8000) != 0);
+                var decoded = MailFilter.Decode(bits);
+                Assert.Equal(filter, decoded);
+            }
+
+            var (world, host) = InPrep();
+            Assert.Equal(OpResult.Ok, Buy(world, host));
+            Assert.Equal(OpResult.Ok, world.GrantPerk(host, Db.Perk("extra_labels")));
+            var (built, _) = Layout(world.Constructs, world.Map, 16, 21, 0);
+            world.Step();
+
+            var house0 = world.Map.Houses[0];
+            var house1 = world.Map.Houses[1];
+            var house2 = world.Map.Houses[2];
+            var house3 = world.Map.Houses[3];
+            // Slot 0 = house0, Slot 1 = house1, Slot 2 = house2 on Front output.
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host,
+                SimRequest.Configure(0, built.Tx, built.Tz, SimRequest.ConfigureSet, 0, 0, new MailFilter(FilterKind.Address, house0.Id).Encode())));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host,
+                SimRequest.Configure(0, built.Tx, built.Tz, SimRequest.ConfigureSet, 0, 1, new MailFilter(FilterKind.Address, house1.Id).Encode())));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host,
+                SimRequest.Configure(0, built.Tx, built.Tz, SimRequest.ConfigureSet, 0, 2, new MailFilter(FilterKind.Address, house2.Id).Encode())));
+
+            var node = Assert.Single(world.Belts.Sorters);
+            Assert.Equal(SorterNode.Front, node.PortFor(TestContent.Mail("letter", house0.Address, 730001, 1)));
+            Assert.Equal(SorterNode.Front, node.PortFor(TestContent.Mail("letter", house1.Address, 730002, 1)));
+            Assert.Equal(SorterNode.Front, node.PortFor(TestContent.Mail("letter", house2.Address, 730003, 1)));
+            Assert.Equal(SorterNode.Overflow, node.PortFor(TestContent.Mail("letter", house3.Address, 730004, 1)));
+
+            foreach (var e in world.Intake.Entries.ToList()) world.Intake.Remove(e.EntryId);
+            Assert.True(world.Give(world.Intake, ItemStack.OfMail(TestContent.Mail("letter", house0.Address, 730101, 1))));
+            Assert.True(world.Give(world.Intake, ItemStack.OfMail(TestContent.Mail("letter", house1.Address, 730102, 1))));
+            Assert.True(world.Give(world.Intake, ItemStack.OfMail(TestContent.Mail("letter", house2.Address, 730103, 1))));
+            Assert.True(world.Give(world.Intake, ItemStack.OfMail(TestContent.Mail("letter", house3.Address, 730104, 1))));
+            world.Events.Clear();
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Configure(0, built.Tx, built.Tz, SimRequest.ConfigureOpen)));
+            var status = world.Events.OfType<SorterStatusEvent>().Single();
+            Assert.Equal(new ushort[] { 3, 0, 0, 1 }, status.Matches.ToArray());
+        }
     }
 }
