@@ -474,5 +474,94 @@ namespace PerformativeMail.Sim.Tests
             // The abandoned run still times out to the Lobby.
             SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Lobby, 61);
         }
+
+        [Fact]
+        public void Payday_HostContinueEndsEarly_IntoDraftOrNextPrep()
+        {
+            // Draft on + quota met -> host ContinueRun ends Payday early into Draft.
+            var withDraft = new SimWorld(TestContent.Db, new SimSettings { Seed = 7, Draft = true, Raids = false });
+            var hostA = withDraft.AddPlayer("host")!;
+            StartDelivery(withDraft, hostA);
+            Assert.Equal(OpResult.Ok, Deliver(withDraft, hostA, withDraft.Run.Quota));
+            SimDriver.RunUntil(withDraft, () => withDraft.Run.Phase == RunPhase.Payday, 241);
+            uint draftPaydayEnd = withDraft.Run.PhaseEndTick;
+            Assert.True(draftPaydayEnd - withDraft.Tick > 10 * Tps);
+
+            Assert.Equal(OpResult.Ok, Request(withDraft, hostA, SimRequest.ContinueRun(0)));
+            Assert.Equal(RunPhase.Draft, withDraft.Run.Phase);
+            Assert.NotEmpty(withDraft.DraftOffer);
+            Assert.True(withDraft.Tick < draftPaydayEnd);
+
+            // Draft off + quota met -> host ContinueRun ends Payday early into next shift's Prep.
+            var noDraft = new SimWorld(TestContent.Db, new SimSettings { Seed = 7, Draft = false, Raids = false });
+            var hostB = noDraft.AddPlayer("host")!;
+            StartDelivery(noDraft, hostB);
+            Assert.Equal(OpResult.Ok, Deliver(noDraft, hostB, noDraft.Run.Quota));
+            SimDriver.RunUntil(noDraft, () => noDraft.Run.Phase == RunPhase.Payday, 241);
+            uint prepPaydayEnd = noDraft.Run.PhaseEndTick;
+
+            Assert.Equal(OpResult.Ok, Request(noDraft, hostB, SimRequest.ContinueRun(0)));
+            Assert.Equal((RunPhase.Prep, 2), (noDraft.Run.Phase, noDraft.Run.Shift));
+            Assert.True(noDraft.Tick < prepPaydayEnd);
+        }
+
+        [Fact]
+        public void Payday_HostContinueEndsEarly_IntoResultsOnMissedQuotaAndLastShift()
+        {
+            // Missed quota -> host ContinueRun ends Payday early into Results (QuotaMissed).
+            var missed = NewWorld(raids: false);
+            var hostA = missed.AddPlayer("host")!;
+            StartDelivery(missed, hostA);
+            SimDriver.RunUntil(missed, () => missed.Run.Phase == RunPhase.Payday, 241);
+            Assert.False(missed.Run.LastSummary!.QuotaMet);
+            uint missedEnd = missed.Run.PhaseEndTick;
+
+            Assert.Equal(OpResult.Ok, Request(missed, hostA, SimRequest.ContinueRun(0)));
+            Assert.Equal((RunPhase.Results, RunOutcome.QuotaMissed), (missed.Run.Phase, missed.Run.Outcome));
+            Assert.NotNull(missed.Run.Results);
+            Assert.True(missed.Tick < missedEnd);
+
+            // Last shift (shift 5, quota met) -> host ContinueRun ends Payday early into Results (Victory).
+            var finalShift = new SimWorld(TestContent.Db, new SimSettings { Seed = 7, Draft = true, Raids = false });
+            var hostB = finalShift.AddPlayer("host")!;
+            finalShift.SetPlaytest(hostB, PlaytestFlags.None, startShift: 5);
+            StartDelivery(finalShift, hostB);
+            Assert.Equal(5, finalShift.Run.Shift);
+            Assert.Equal(OpResult.Ok, Deliver(finalShift, hostB, finalShift.Run.Quota));
+            SimDriver.RunUntil(finalShift, () => finalShift.Run.Phase == RunPhase.Payday, 301);
+            Assert.True(finalShift.Run.LastSummary!.QuotaMet);
+            uint victoryEnd = finalShift.Run.PhaseEndTick;
+
+            Assert.Equal(OpResult.Ok, Request(finalShift, hostB, SimRequest.ContinueRun(0)));
+            Assert.Equal((RunPhase.Results, RunOutcome.Victory), (finalShift.Run.Phase, finalShift.Run.Outcome));
+            Assert.NotNull(finalShift.Run.Results);
+            Assert.True(finalShift.Tick < victoryEnd);
+        }
+
+        [Fact]
+        public void Payday_GuestCannotSkip_AndWithoutDismissFullClockRuns()
+        {
+            var world = NewWorld(raids: false);
+            var host = world.AddPlayer("host")!;
+            var guest = world.AddPlayer("guest")!;
+            StartDelivery(world, host);
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 241);
+            uint paydayEnd = world.Run.PhaseEndTick;
+            uint paydayTicks = (uint)(world.Content.Balance.GetDouble("paydaySeconds") * Tps);
+            Assert.Equal(world.Tick + paydayTicks, paydayEnd);
+
+            // Guest is refused with NotHost and Payday stays active.
+            Assert.Equal(OpResult.NotHost, Request(world, guest, SimRequest.ContinueRun(0)));
+            Assert.Equal(RunPhase.Payday, world.Run.Phase);
+
+            // Without host dismiss, Payday runs the full clock and transitions on PhaseEndTick.
+            while (world.Tick < paydayEnd - 1)
+            {
+                world.Step();
+                Assert.Equal(RunPhase.Payday, world.Run.Phase);
+            }
+            world.Step();
+            Assert.Equal(RunPhase.Results, world.Run.Phase);
+        }
     }
 }

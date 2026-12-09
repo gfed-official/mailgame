@@ -35,7 +35,7 @@ namespace PerformativeMail.Net.Tests
             Run(10);
             ToResults();
             var world = host.World!;
-            Assert.Equal("[R] play again (same seed)   ·   [N] new seed   ·   [G] back to the lobby", HudText.PhaseHint(world));
+            Assert.Equal($"[R] play again (same seed)   ·   [N] new seed   ·   {HudText.SummaryCloseKeys} back to the lobby", HudText.PhaseHint(world));
             Assert.Equal(0u, guest.PlayAgain(false));
             Assert.Equal(1, world.Results!.LastShift);
 
