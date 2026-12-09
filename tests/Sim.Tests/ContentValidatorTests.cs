@@ -260,6 +260,24 @@ namespace PerformativeMail.Sim.Tests
         }
 
         [Fact]
+        public void BadEnemyFuseOrProjectileBalanceKeysAreProblems()
+        {
+            string enemies = File.ReadAllText(Content("enemies/enemies.json"));
+            Assert.Contains("\"blastRadius\": 1.5, \"structureDamage\": 150, \"fuseSeconds\": 0.4", enemies);
+            File.WriteAllText(Content("enemies/enemies.json"), enemies
+                .Replace("\"blastRadius\": 1.5, \"structureDamage\": 150, \"fuseSeconds\": 0.4", "\"blastRadius\": 1.5, \"structureDamage\": 150"));
+            string balance = File.ReadAllText(Content("balance.json"));
+            File.WriteAllText(Content("balance.json"), balance
+                .Replace("\"enemyArrowSpeed\": 24", "\"enemyArrowSpeed\": 0")
+                .Replace("\"enemyBombFallSeconds\": 0.5", "\"enemyBombFallSeconds\": -0.1"));
+            Assert.Equal(Program.ExitInvalid, Run(_dir, "content"));
+            string err = _err.ToString();
+            Assert.Contains("'wall_breaker': a suicide enemy, and only one, has traitParams.blastRadius, traitParams.structureDamage and traitParams.fuseSeconds > 0", err);
+            Assert.Contains("'enemyArrowSpeed' must be > 0", err);
+            Assert.Contains("'enemyBombFallSeconds' must be > 0", err);
+        }
+
+        [Fact]
         public void AWrongCommandIsExitCodeTwo()
         {
             Assert.Equal(Program.ExitUsage, Run(_dir, "no-such-dir"));

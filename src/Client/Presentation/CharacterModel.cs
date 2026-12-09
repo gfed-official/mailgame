@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Godot;
+using PerformativeMail.Sim;
 
 namespace PerformativeMail.Client.Presentation
 {
@@ -73,6 +74,9 @@ namespace PerformativeMail.Client.Presentation
         /// <summary>A white flash over the whole body: it was hit.</summary>
         public void Flash() => _flashLeft = FlashSeconds;
 
+        /// <summary>Follow-through recovery after a tick-synced strike pose.</summary>
+        public const float TelegraphRecoverSeconds = 0.28f;
+
         /// <param name="speed">Metres per second over the ground.</param>
         /// <param name="windup">The striking arm is held up (an enemy about to hit).</param>
         /// <param name="down">Lying on the ground.</param>
@@ -108,13 +112,123 @@ namespace PerformativeMail.Client.Presentation
             Trunk.Position = new Vector3(0f, Mathf.Abs(Mathf.Sin(_stride)) * 0.05f * _amplitude + fall * 0.22f, fall * 0.5f);
             LegL.Visible = LegR.Visible = _down < 0.5f;
 
-            if (_flashLeft > 0f || _flash != null) ApplyFlash(delta);
+            if (_flashLeft > 0f || _flash != null) ApplyFlash(delta, 0f);
         }
 
-        private void ApplyFlash(float delta)
+        /// <summary>
+        /// Drives an enemy's pose directly from its reliable <see cref="EnemyWindupEvent"/> schedule so
+        /// the raise fills the wind-up and the downswing lands on the exact strike tick (progress == 1).
+        /// </summary>
+        /// <param name="windupProgress">0..1 during the wind-up; negative when not winding up.</param>
+        /// <param name="sinceStrikeSeconds">Seconds elapsed since StrikeTick (&gt;= 0 during follow-through recovery, negative otherwise).</param>
+        public void AnimateTelegraph(float delta, float speed, float windupProgress, float sinceStrikeSeconds, EnemyWindupKind kind)
+        {
+            float scale = Mathf.Max(0.2f, Scale.Y);
+            _stride += speed / scale * StridePerMetre * delta;
+            _amplitude = Mathf.MoveToward(_amplitude, Mathf.Clamp(speed / (2.5f * scale), 0f, 1f), delta * 6f);
+            float swing = Mathf.Sin(_stride) * 0.75f * _amplitude;
+            LegL.Rotation = new Vector3(swing, 0f, 0f);
+            LegR.Rotation = new Vector3(-swing, 0f, 0f);
+
+            _raise = 0f;
+            _strike = -1f;
+            float arm = -swing * 0.8f;
+            float struck = arm;
+            float attackLean = 0f;
+            float fuseGlow = 0f;
+            bool striking = false;
+
+            if (windupProgress >= 0f && windupProgress < 1f)
+            {
+                striking = true;
+                switch (kind)
+                {
+                    case EnemyWindupKind.Ranged:
+                        if (windupProgress < 0.88f)
+                        {
+                            float r = Mathf.Ease(windupProgress / 0.88f, 0.55f);
+                            struck = r * RaisedArm;
+                            attackLean = r * 0.08f;
+                        }
+                        else
+                        {
+                            float s = (windupProgress - 0.88f) / 0.12f;
+                            struck = Mathf.Lerp(RaisedArm, 1.05f, s);
+                            attackLean = Mathf.Lerp(0.08f, -0.1f, s);
+                        }
+                        break;
+                    case EnemyWindupKind.Fuse:
+                    {
+                        float r = Mathf.Ease(Mathf.Min(1f, windupProgress / 0.3f), 0.5f);
+                        struck = r * RaisedArm;
+                        attackLean = r * 0.15f;
+                        fuseGlow = 0.25f + 0.75f * (0.5f + 0.5f * Mathf.Sin(windupProgress * Mathf.Tau * (2f + 4f * windupProgress)));
+                        break;
+                    }
+                    case EnemyWindupKind.Bomb:
+                        if (windupProgress < 0.78f)
+                        {
+                            float r = Mathf.Ease(Mathf.Min(1f, windupProgress / 0.4f), 0.5f);
+                            struck = r * RaisedArm;
+                            attackLean = r * 0.12f;
+                        }
+                        else
+                        {
+                            float s = (windupProgress - 0.78f) / 0.22f;
+                            struck = Mathf.Lerp(RaisedArm, 0.6f, s);
+                            attackLean = Mathf.Lerp(0.12f, -0.15f, s);
+                        }
+                        break;
+                    default:
+                        // Melee and Heavy: quick lift, readable cocked hold, explosive snap landing at 1.0.
+                        if (windupProgress < 0.35f)
+                        {
+                            float r = Mathf.Ease(windupProgress / 0.35f, 0.45f);
+                            struck = r * RaisedArm;
+                            attackLean = r * 0.2f;
+                        }
+                        else if (windupProgress < 0.78f)
+                        {
+                            float h = (windupProgress - 0.35f) / 0.43f;
+                            struck = RaisedArm + h * 0.12f;
+                            attackLean = 0.2f + h * 0.06f;
+                        }
+                        else
+                        {
+                            float s = Mathf.Ease((windupProgress - 0.78f) / 0.22f, 2.0f);
+                            struck = Mathf.Lerp(RaisedArm + 0.12f, 0.9f, s);
+                            attackLean = Mathf.Lerp(0.26f, -0.28f, s);
+                        }
+                        break;
+                }
+            }
+            else if (sinceStrikeSeconds >= 0f && sinceStrikeSeconds < TelegraphRecoverSeconds)
+            {
+                striking = true;
+                float impactArm = kind == EnemyWindupKind.Ranged ? 1.05f : kind == EnemyWindupKind.Bomb ? 0.6f : 0.9f;
+                float impactLean = kind == EnemyWindupKind.Ranged ? -0.1f : kind == EnemyWindupKind.Bomb ? -0.15f : -0.28f;
+                float t = Mathf.Clamp((sinceStrikeSeconds - 0.06f) / (TelegraphRecoverSeconds - 0.06f), 0f, 1f);
+                struck = Mathf.Lerp(impactArm, arm, t);
+                attackLean = Mathf.Lerp(impactLean, 0f, t);
+            }
+
+            bool twoHanded = BothArms || kind == EnemyWindupKind.Fuse;
+            ArmR.Rotation = new Vector3(striking ? struck : arm, 0f, 0f);
+            ArmL.Rotation = new Vector3(striking && twoHanded ? struck : -arm, 0f, 0f);
+
+            _down = Mathf.MoveToward(_down, 0f, delta * 3.5f);
+            float lean = _amplitude * -0.12f + attackLean;
+            Trunk.Rotation = new Vector3(lean, 0f, 0f);
+            Trunk.Position = new Vector3(0f, Mathf.Abs(Mathf.Sin(_stride)) * 0.05f * _amplitude, 0f);
+            LegL.Visible = LegR.Visible = true;
+
+            if (_flashLeft > 0f || fuseGlow > 0.01f || _flash != null) ApplyFlash(delta, fuseGlow);
+        }
+
+        private void ApplyFlash(float delta, float fuseGlow)
         {
             _flashLeft = Mathf.Max(0f, _flashLeft - delta);
-            if (_flashLeft <= 0f)
+            if (_flashLeft <= 0f && fuseGlow <= 0.01f)
             {
                 if (_flash == null) return;
                 foreach (var mesh in _meshes) mesh.MaterialOverlay = null;
@@ -130,7 +244,9 @@ namespace PerformativeMail.Client.Presentation
                 };
                 foreach (var mesh in _meshes) mesh.MaterialOverlay = _flash;
             }
-            _flash.AlbedoColor = new Color(1f, 0.96f, 0.9f, 0.85f * _flashLeft / FlashSeconds);
+            _flash.AlbedoColor = _flashLeft > 0f
+                ? new Color(1f, 0.96f, 0.9f, 0.85f * _flashLeft / FlashSeconds)
+                : new Color(1f, 0.42f, 0.12f, 0.72f * fuseGlow);
         }
     }
 
@@ -189,7 +305,8 @@ namespace PerformativeMail.Client.Presentation
         /// <summary>The helmeted dark-red raider of the video, club in hand.</summary>
         public static CharacterModel Raider(bool mega)
         {
-            var m = new CharacterModel { Name = "Raider", Height = 1.9f };
+            // Keep the raised club silhouetted cleanly above the head rather than tucked behind the shoulder.
+            var m = new CharacterModel { Name = "Raider", Height = 1.9f, RaisedArm = 2.05f };
             var tunic = MeshKit.Mat(RaiderRed, 0.85f);
             var skin = MeshKit.Mat(new Color("c99a7c"), 0.75f);
             Humanoid(m, tunic, skin, MeshKit.Mat(new Color("3b2a25"), 0.9f), skin, MeshKit.Mat(new Color("2a1f1c"), 0.8f), shoulder: 0.36f, torsoRadius: 0.3f, limb: 0.1f);

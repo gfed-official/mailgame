@@ -37,15 +37,15 @@ namespace PerformativeMail.Sim
         {
             if (!ChooseTarget(e, dt, out var target, out var built)) return;
             TargetPoint(e, target, built!, out float gx, out float gz, out float dist);
-            if (dist <= e.Def.AttackRange + e.Radius)
+            float reach = e.Def.AttackRange + e.Radius;
+            float triggerReach = target != null ? MathF.Max(e.Radius + 0.3f, reach - MeleeTriggerMargin) : reach;
+            if (dist <= triggerReach)
             {
                 Face(e, gx, gz);
                 if (Tick < e.NextAttackTick) return;
-                e.State = EnemyState.Windup;
-                e.StateEndTick = Tick + _combat.WindupTicks;
                 e.NextAttackTick = Tick + SimConstants.SecondsToTicks(e.Def.AttackRate);
-                e.StrikeTx = built?.Tx ?? (target == null ? PostOfficeStrike : -1);
-                e.StrikeTz = built?.Tz ?? 0;
+                var kind = e.Def.Siege || e.Def.PushesConstructs ? EnemyWindupKind.Heavy : EnemyWindupKind.Melee;
+                StartWindup(e, _combat.WindupTicks, kind, reach, built?.Tx ?? (target == null ? PostOfficeStrike : -1), built?.Tz ?? 0);
                 return;
             }
             if (target == null && built == null) PostOfficeGoal(e.X, e.Z, out gx, out gz);

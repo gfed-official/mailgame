@@ -53,7 +53,7 @@ namespace PerformativeMail.Sim.Tests
         public void TheContentHasTheWallBreakerOfTheDocs()
         {
             Assert.Equal((30f, 20f, 6f, 12, 3), (Breaker.Hp, Breaker.Damage, Breaker.Speed, Breaker.Cost, Breaker.UnlockShift));
-            Assert.Equal((EnemyTraits.Suicide, 1.5f, 150f), (Breaker.Traits, Breaker.BlastRadius, Breaker.StructureDamage));
+            Assert.Equal((EnemyTraits.Suicide, 1.5f, 150f, 0.4f), (Breaker.Traits, Breaker.BlastRadius, Breaker.StructureDamage, Breaker.FuseSeconds));
             Assert.Equal(new[] { EnemyTarget.Wall, EnemyTarget.Gate, EnemyTarget.Belt, EnemyTarget.Player }, Breaker.TargetPriority);
             Assert.Empty(Breaker.Drops);
             Assert.Equal((0.5f, 0f), (Db.Building("wall_stone").WallBreakerResist, Db.Building("wall_wood").WallBreakerResist));

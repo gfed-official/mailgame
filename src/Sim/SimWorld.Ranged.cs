@@ -168,11 +168,8 @@ namespace PerformativeMail.Sim
             if (dist <= reach)
             {
                 if (Tick < e.NextAttackTick) return;
-                e.State = EnemyState.Windup;
-                e.StateEndTick = Tick + _combat.WindupTicks;
                 e.NextAttackTick = Tick + SimConstants.SecondsToTicks(e.Def.AttackRate);
-                e.StrikeTx = built?.Tx ?? -1;
-                e.StrikeTz = built?.Tz ?? 0;
+                StartWindup(e, _combat.WindupTicks, EnemyWindupKind.Ranged, reach, built?.Tx ?? -1, built?.Tz ?? 0);
                 // Cornered or not, after this shot it backs off again.
                 e.BackingSince = 0;
                 return;
@@ -212,37 +209,154 @@ namespace PerformativeMail.Sim
         private static readonly float[] BackOffTurns = { 0f, 0.6f, -0.6f, 1.2f, -1.2f, MathF.PI / 2f, -MathF.PI / 2f };
 
         /// <summary>
-        /// The ranged raider's windup is over: the shot goes at the construct it was for, or at its
-        /// carrier if they are still within its reach — a wall or gate between them takes it.
+        /// The ranged raider's windup is over: looses a simulated arrow flying straight at
+        /// enemyArrowSpeed along the direction to its target at release. Players can sidestep the
+        /// flight or take cover behind a wall.
         /// </summary>
         private void Loose(Enemy e)
         {
-            float reach = e.Def.AttackRange + e.Radius + WindupSlack;
             if (e.StrikeTx >= 0)
             {
                 var built = Constructs.At(e.StrikeTx, e.StrikeTz);
+                int strikeTx = e.StrikeTx, strikeTz = e.StrikeTz;
                 e.StrikeTx = -1;
                 if (built == null) return;
                 float d = Constructs.Distance(built, e.X, e.Z, out float nx, out float nz);
-                if (d > reach + built.Def.Radius) return;
-                Events.Add(new EnemyShotEvent { Kind = EnemyShotKind.Arrow, FromX = e.X, FromZ = e.Z, ToX = nx, ToZ = nz, AtConstruct = true });
-                DamageConstruct(built, e.Damage);
+                float maxRange = e.Def.AttackRange + e.Radius + built.Def.Radius + ConstructWindupSlack;
+                if (d > maxRange) return;
+                Face(e, nx, nz);
+                LaunchArrow(e, nx - e.X, nz - e.Z, d, maxRange, strikeTx, strikeTz, aimedAtConstruct: true);
                 return;
             }
             var target = GetPlayer(e.Target);
             if (target == null || target.Dead) return;
             float dx = target.Move.X - e.X, dz = target.Move.Z - e.Z;
-            if (dx * dx + dz * dz > reach * reach) return;
-            var cover = Constructs.Between(e.X, e.Z, target.Move.X, target.Move.Z);
-            if (cover != null)
+            float dist = MathF.Sqrt(dx * dx + dz * dz);
+            float reach = e.Def.AttackRange + e.Radius;
+            if (dist > reach) return;
+            Face(e, target.Move.X, target.Move.Z);
+            LaunchArrow(e, dx, dz, dist, reach, -1, 0, aimedAtConstruct: false);
+        }
+
+        private void LaunchArrow(Enemy e, float dx, float dz, float targetDist, float maxRange, int targetTx, int targetTz, bool aimedAtConstruct)
+        {
+            float len = MathF.Sqrt(dx * dx + dz * dz);
+            float dirX = len > 1e-4f ? dx / len : -MathF.Sin(e.Yaw);
+            float dirZ = len > 1e-4f ? dz / len : -MathF.Cos(e.Yaw);
+            TraceArrowRay(e.X, e.Z, dirX, dirZ, maxRange, targetTx, targetTz, out float endX, out float endZ, out bool hitConstruct, out float rayDist);
+            bool atConstruct = aimedAtConstruct || (hitConstruct && rayDist <= targetDist + 0.5f);
+            _enemyArrows.Add(new EnemyArrow
             {
-                Constructs.Distance(cover, e.X, e.Z, out float cx, out float cz);
-                Events.Add(new EnemyShotEvent { Kind = EnemyShotKind.Arrow, FromX = e.X, FromZ = e.Z, ToX = cx, ToZ = cz, AtConstruct = true });
-                DamageConstruct(cover, e.Damage);
-                return;
+                X = e.X,
+                Z = e.Z,
+                DirX = dirX,
+                DirZ = dirZ,
+                Damage = e.Damage,
+                MaxRange = maxRange,
+                EnemyKind = e.Def.Index,
+                TargetTx = targetTx,
+                TargetTz = targetTz,
+            });
+            Events.Add(new EnemyShotEvent
+            {
+                Kind = EnemyShotKind.Arrow,
+                FromX = e.X,
+                FromZ = e.Z,
+                ToX = endX,
+                ToZ = endZ,
+                AtConstruct = atConstruct,
+            });
+        }
+
+        private const float ArrowSubStep = 0.25f;
+
+        /// <summary>Traces where an arrow ray stops against static map geometry, walls/gates, or its targeted construct.</summary>
+        private void TraceArrowRay(float x0, float z0, float dirX, float dirZ, float maxRange, int targetTx, int targetTz,
+            out float endX, out float endZ, out bool hitConstruct, out float travelled)
+        {
+            const float tile = SimConstants.TileSize;
+            float x = x0, z = z0;
+            travelled = 0f;
+            hitConstruct = false;
+            while (travelled < maxRange)
+            {
+                float step = MathF.Min(ArrowSubStep, maxRange - travelled);
+                float nx = x + dirX * step, nz = z + dirZ * step;
+                if (Map.IsSolid((int)MathF.Floor(nx / tile), (int)MathF.Floor(nz / tile)))
+                {
+                    endX = x; endZ = z;
+                    return;
+                }
+                x = nx; z = nz;
+                travelled += step;
+                if (HitArrowConstruct(x, z, targetTx, targetTz) != null)
+                {
+                    hitConstruct = true;
+                    endX = x; endZ = z;
+                    return;
+                }
             }
-            Events.Add(new EnemyShotEvent { Kind = EnemyShotKind.Arrow, FromX = e.X, FromZ = e.Z, ToX = target.Move.X, ToZ = target.Move.Z });
-            DamagePlayer(target, e.Damage, e.Def.Index);
+            endX = x; endZ = z;
+        }
+
+        private Construct? HitArrowConstruct(float x, float z, int targetTx, int targetTz)
+        {
+            if (Constructs.All.Count == 0) return null;
+            const float tile = SimConstants.TileSize;
+            float pad = EnemyArrowHitRadius + 0.5f;
+            int minTx = (int)MathF.Floor((x - pad) / tile), maxTx = (int)MathF.Floor((x + pad) / tile);
+            int minTz = (int)MathF.Floor((z - pad) / tile), maxTz = (int)MathF.Floor((z + pad) / tile);
+            for (int tz = minTz; tz <= maxTz; tz++)
+                for (int tx = minTx; tx <= maxTx; tx++)
+                {
+                    var c = Constructs.At(tx, tz);
+                    if (c == null) continue;
+                    bool blocks = c.Def.Joins || (targetTx >= 0 && c.Tx == targetTx && c.Tz == targetTz);
+                    if (!blocks) continue;
+                    if (Constructs.Distance(c, x, z, out _, out _) <= c.Def.Radius + EnemyArrowHitRadius) return c;
+                }
+            return null;
+        }
+
+        private void StepEnemyArrows()
+        {
+            if (_enemyArrows.Count == 0) return;
+            const float tile = SimConstants.TileSize;
+            float playerHitR = _move.Radius + EnemyArrowHitRadius;
+            float playerHitRSq = playerHitR * playerHitR;
+            for (int i = _enemyArrows.Count - 1; i >= 0; i--)
+            {
+                var a = _enemyArrows[i];
+                float left = _combat.ArrowStep;
+                bool done = false;
+                while (left > 0f && !done)
+                {
+                    float step = MathF.Min(left, MathF.Min(ArrowSubStep, MathF.Max(0f, a.MaxRange - a.Travelled)));
+                    if (step <= 1e-5f) { done = true; break; }
+                    left -= step;
+                    float nx = a.X + a.DirX * step, nz = a.Z + a.DirZ * step;
+                    if (Map.IsSolid((int)MathF.Floor(nx / tile), (int)MathF.Floor(nz / tile))) { done = true; break; }
+                    a.X = nx; a.Z = nz;
+                    a.Travelled += step;
+                    if (HitArrowConstruct(nx, nz, a.TargetTx, a.TargetTz) is { } built)
+                    {
+                        DamageConstruct(built, a.Damage);
+                        done = true;
+                        break;
+                    }
+                    foreach (var p in _players)
+                    {
+                        if (p.Dead || p.Away || Protected(p)) continue;
+                        float dx = p.Move.X - nx, dz = p.Move.Z - nz;
+                        if (dx * dx + dz * dz > playerHitRSq) continue;
+                        DamagePlayer(p, a.Damage, a.EnemyKind);
+                        done = true;
+                        break;
+                    }
+                    if (a.Travelled >= a.MaxRange) done = true;
+                }
+                if (done) _enemyArrows.RemoveAt(i);
+            }
         }
     }
 }

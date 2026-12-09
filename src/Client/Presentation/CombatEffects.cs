@@ -103,20 +103,23 @@ namespace PerformativeMail.Client.Presentation
             public bool Stone, Spark = true;
         }
 
-        /// <summary>A Balloon's bomb falling from its basket to where the server says it went off.</summary>
+        /// <summary>A Balloon's bomb falling from its basket to where the server says it will explode.</summary>
         private sealed class Bomb
         {
             public Node3D Node = null!;
+            public Node3D? Ring;
+            public MeshInstance3D? Fill;
             public Vector3 From, To;
-            public float Age, Life;
+            public float Age, Life, TelegraphRadius;
         }
 
         private readonly List<Bomb> _bombs = new List<Bomb>();
-        /// <summary>Seconds a bomb is drawn falling; the server's blast is already done, so it is quick.</summary>
-        private const float BombFallSeconds = 0.4f;
+        private float _bombFallSeconds = 0.5f;
         private float _bombDrop = 6f;
-
-        private const float ArrowSpeed = 32f;
+        private float _balloonBombRadius = 2f;
+        private float _wallBreakerBlastRadius = 1.5f;
+        private float _playerRadius = 0.4f;
+        private float _arrowSpeed = 24f;
         private readonly List<Arrow> _arrows = new List<Arrow>();
         /// <summary>Death bags drawn in the world right now.</summary>
         public int BagViewCount => _bags.Count;
@@ -150,9 +153,17 @@ namespace PerformativeMail.Client.Presentation
             _cannonRange = balance.GetFloat("cannonRange");
             _blastRadius = balance.GetFloat("cannonBlastRadius");
             _hammerRange = balance.GetFloat("hammerRange");
+            _arrowSpeed = balance.GetFloat("enemyArrowSpeed");
+            _bombFallSeconds = balance.GetFloat("enemyBombFallSeconds");
+            _playerRadius = balance.GetFloat("playerRadius");
             _bombDrop = 6f;
+            _balloonBombRadius = 2f;
+            _wallBreakerBlastRadius = 1.5f;
             foreach (var def in _client.World.Content.Enemies)
-                if (def.Airborne) _bombDrop = def.Altitude;
+            {
+                if (def.Airborne) { _bombDrop = def.Altitude; _balloonBombRadius = def.BombRadius; }
+                if (def.Suicide) _wallBreakerBlastRadius = def.BlastRadius;
+            }
         }
 
         public override void _ExitTree()
@@ -182,14 +193,14 @@ namespace PerformativeMail.Client.Presentation
                     break;
                 }
                 case BlastEvent e:
-                    Blast(new Vector3(e.X, 0.7f, e.Z), cannon: true);
+                    Blast(new Vector3(e.X, 0.7f, e.Z), cannon: true, _blastRadius);
                     if (e.Hits > 0) BlastsThatHit++;
                     break;
                 case EnemyShotEvent e when e.Kind == EnemyShotKind.Arrow:
                     Loose(new Vector3(e.FromX, Height(e.FromX, e.FromZ) + 1.45f, e.FromZ), new Vector3(e.ToX, Height(e.ToX, e.ToZ) + (e.AtConstruct ? 0.9f : 1.25f), e.ToZ));
                     break;
                 case EnemyShotEvent e when e.Kind == EnemyShotKind.Blast:
-                    Blast(new Vector3(e.ToX, Height(e.ToX, e.ToZ) + 0.7f, e.ToZ), cannon: false);
+                    Blast(new Vector3(e.ToX, Height(e.ToX, e.ToZ) + 0.7f, e.ToZ), cannon: false, _wallBreakerBlastRadius);
                     WallBreakerBlasts++;
                     if (e.AtConstruct) WallBreakerBlastsAtConstructs++;
                     LastWallBreakerBlast = new Vector3(e.ToX, 0f, e.ToZ);
@@ -225,8 +236,8 @@ namespace PerformativeMail.Client.Presentation
             SyncPerkDrops(world, dt);
             SyncBags(world);
             StepShots(dt);
-            StepArrows(dt);
-            StepBombs(dt);
+            StepArrows(dt, world);
+            StepBombs(dt, world.Paused);
             StepFlashes(dt);
             StepParticles(dt);
             StepCoins(dt);
@@ -256,15 +267,20 @@ namespace PerformativeMail.Client.Presentation
             arrow.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(0.01f, 0.08f, 0.14f)), MeshKit.Mat(new Color("e9dfc8"), 0.7f), new Vector3(0f, 0f, 0.33f)));
             arrow.Position = from;
             AddChild(arrow);
-            _arrows.Add(new Arrow { Node = arrow, From = from, To = to, Life = Mathf.Max(0.12f, from.DistanceTo(to) / ArrowSpeed) });
+            // Match the sim's horizontal speed (enemyArrowSpeed) exactly so flight and impact align.
+            float horiz = new Vector2(to.X - from.X, to.Z - from.Z).Length();
+            _arrows.Add(new Arrow { Node = arrow, From = from, To = to, Life = Mathf.Max(0.02f, horiz / _arrowSpeed) });
             ArrowsDrawn++;
         }
 
-        private void StepArrows(float dt)
+        private void StepArrows(float dt, ClientWorld world)
         {
+            float hitR = _playerRadius + SimWorld.EnemyArrowHitRadius;
+            float hitRSq = hitR * hitR;
             for (int i = _arrows.Count - 1; i >= 0; i--)
             {
                 var a = _arrows[i];
+                if (!a.Stone && world.Paused) continue;
                 a.Age += dt;
                 if (a.Age >= a.Life)
                 {
@@ -276,15 +292,34 @@ namespace PerformativeMail.Client.Presentation
                 // A low arc, pointing along its flight; a Stone's flatter.
                 float t = a.Age / a.Life, rise = a.From.DistanceTo(a.To) * (a.Stone ? 0.02f : 0.06f);
                 var at = a.From.Lerp(a.To, t) + Vector3.Up * (4f * rise * t * (1f - t));
+                if (!a.Stone && a.Age >= 0.03f && ArrowHitPlayer(world, at, hitRSq))
+                {
+                    Spark(at);
+                    a.Node.QueueFree();
+                    _arrows.RemoveAt(i);
+                    continue;
+                }
                 var ahead = a.From.Lerp(a.To, Mathf.Min(1f, t + 0.05f)) + Vector3.Up * (4f * rise * (t + 0.05f) * (1f - t - 0.05f));
                 a.Node.Position = at;
                 if (ahead.DistanceSquaredTo(at) > 1e-6f) a.Node.LookAt(ahead, Vector3.Up);
             }
         }
 
+        private bool ArrowHitPlayer(ClientWorld world, Vector3 at, float hitRSq)
+        {
+            foreach (var p in world.Players.Values)
+            {
+                if (p.Dead || p.Away || p.Protected) continue;
+                if (!_players.TryGetPosition(p.Id, out var feet)) continue;
+                float dx = feet.X - at.X, dz = feet.Z - at.Z;
+                if (dx * dx + dz * dz <= hitRSq) return true;
+            }
+            return false;
+        }
+
         // --- bombs ------------------------------------------------------------------------------
 
-        /// <summary>A round black bomb with a lit fuse, dropped from the basket over <paramref name="ground"/>.</summary>
+        /// <summary>A round black bomb with a lit fuse and ground blast ring, falling for enemyBombFallSeconds.</summary>
         private void Drop(Vector3 ground)
         {
             var bomb = new Node3D { Name = "Bomb" };
@@ -294,26 +329,60 @@ namespace PerformativeMail.Client.Presentation
             var from = ground + Vector3.Up * (_bombDrop - 0.3f);
             bomb.Position = from;
             AddChild(bomb);
-            _bombs.Add(new Bomb { Node = bomb, From = from, To = ground + Vector3.Up * 0.3f, Life = BombFallSeconds });
+
+            float telegraphRadius = _balloonBombRadius + _playerRadius;
+            var ring = new Node3D { Name = "BombTelegraph", Position = ground + Vector3.Up * 0.05f };
+            var rimMat = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
+                AlbedoColor = new Color(1f, 0.24f, 0.12f, 0.9f),
+            };
+            var fillMat = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
+                AlbedoColor = new Color(1f, 0.28f, 0.12f, 0.28f),
+            };
+            var rim = MeshKit.Instance(MeshKit.Torus(0.93f, 1.0f), rimMat, Vector3.Zero);
+            rim.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            rim.Scale = new Vector3(telegraphRadius, 1f, telegraphRadius);
+            var fill = MeshKit.Instance(MeshKit.Cylinder(1f, 1f, 0.015f, 24), fillMat, Vector3.Zero);
+            fill.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            fill.Scale = new Vector3(telegraphRadius * 0.15f, 1f, telegraphRadius * 0.15f);
+            ring.AddChild(rim);
+            ring.AddChild(fill);
+            AddChild(ring);
+
+            _bombs.Add(new Bomb { Node = bomb, Ring = ring, Fill = fill, From = from, To = ground + Vector3.Up * 0.3f, Life = _bombFallSeconds, TelegraphRadius = telegraphRadius });
         }
 
-        private void StepBombs(float dt)
+        private void StepBombs(float dt, bool paused)
         {
+            if (paused) return;
             for (int i = _bombs.Count - 1; i >= 0; i--)
             {
                 var b = _bombs[i];
                 b.Age += dt;
                 if (b.Age >= b.Life)
                 {
-                    Blast(b.To + Vector3.Up * 0.4f, cannon: false);
+                    Blast(b.To + Vector3.Up * 0.4f, cannon: false, _balloonBombRadius);
                     b.Node.QueueFree();
+                    b.Ring?.QueueFree();
                     _bombs.RemoveAt(i);
                     continue;
                 }
-                // Falling, faster and faster.
+                // Falling, faster and faster, as the ground fill expands to the exact hit edge.
                 float t = b.Age / b.Life;
                 b.Node.Position = b.From.Lerp(b.To, t * t);
                 b.Node.Rotation = new Vector3(t * 2f, 0f, t * 1.3f);
+                if (b.Fill != null)
+                {
+                    float r = b.TelegraphRadius * Mathf.Lerp(0.15f, 1f, t);
+                    b.Fill.Scale = new Vector3(r, 1f, r);
+                }
             }
         }
 
@@ -348,8 +417,8 @@ namespace PerformativeMail.Client.Presentation
             }
         }
 
-        /// <summary>A cannon package going off (counted in <see cref="Blasts"/>, its parcel taken out of the air), or a Wall Breaker's keg.</summary>
-        private void Blast(Vector3 at, bool cannon)
+        /// <summary>A cannon package going off (counted in <see cref="Blasts"/>, its parcel taken out of the air), a Wall Breaker's keg, or a Balloon's bomb.</summary>
+        private void Blast(Vector3 at, bool cannon, float radius)
         {
             if (cannon) Blasts++;
             // The package that got there is the one closest to where the server says it went off.
@@ -377,10 +446,10 @@ namespace PerformativeMail.Client.Presentation
             var ball = MeshKit.Instance(MeshKit.Sphere(1f, 20), material, at);
             ball.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             AddChild(ball);
-            var flash = new Flash { Node = ball, Material = material, Life = 0.28f, Radius = _blastRadius };
+            var flash = new Flash { Node = ball, Material = material, Life = 0.28f, Radius = radius };
             if (!WorldView.Cheap)
             {
-                flash.Light = new OmniLight3D { LightColor = Fire, LightEnergy = 7f, OmniRange = _blastRadius * 5f, Position = at + Vector3.Up * 0.5f };
+                flash.Light = new OmniLight3D { LightColor = Fire, LightEnergy = 7f, OmniRange = radius * 5f, Position = at + Vector3.Up * 0.5f };
                 AddChild(flash.Light);
             }
             _flashes.Add(flash);

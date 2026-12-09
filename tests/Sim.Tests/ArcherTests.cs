@@ -57,6 +57,9 @@ namespace PerformativeMail.Sim.Tests
                 arrows += world.Events.OfType<EnemyShotEvent>().Count(s => s.Kind == EnemyShotKind.Arrow && !s.AtConstruct);
                 nearest = MathF.Min(nearest, Distance(e, p));
             }
+            // Let any arrow already in flight at t = 5 s finish crossing the 13 m gap (without firing a new one).
+            e.NextAttackTick = world.Tick + 10 * Tps;
+            for (int i = 0; i < Tps && world.EnemyArrows.Count > 0; i++) world.Step();
             // Its first after the windup, then one each 1.5 s: four in five seconds.
             Assert.InRange(arrows, 3, 4);
             Assert.Equal(p.MaxHp - arrows * 8f, p.Hp);
@@ -132,14 +135,14 @@ namespace PerformativeMail.Sim.Tests
             var turret = world.Constructs.Add(Db.Building("turret"), tx, tz, 0, Db.Building("turret").Hp, 0);
             // A mega lives long enough under its guns to reach it.
             var e = world.SpawnEnemy(Archer, turret.CentreX + 19f, turret.CentreZ, mega: true)!;
-            bool struck = false;
-            for (int i = 0; i < 8 * Tps && !struck && world.Enemies.Contains(e); i++)
+            bool shot = false;
+            for (int i = 0; i < 8 * Tps && turret.Hp == turret.Def.Hp && world.Enemies.Contains(e); i++)
             {
                 world.Events.Clear();
                 world.Step();
-                struck = world.Events.OfType<EnemyShotEvent>().Any(s => s.AtConstruct);
+                shot |= world.Events.OfType<EnemyShotEvent>().Any(s => s.AtConstruct);
             }
-            Assert.True(struck, "the turret was never shot at");
+            Assert.True(shot, "the turret was never shot at");
             Assert.True(turret.Hp < turret.Def.Hp);
             Assert.Equal(p.MaxHp, p.Hp);
         }

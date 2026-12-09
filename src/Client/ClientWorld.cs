@@ -121,6 +121,15 @@ namespace PerformativeMail.Client
         }
     }
 
+    /// <summary>An enemy's active attack wind-up as told by a reliable <see cref="EnemyWindupEvent"/>.</summary>
+    public struct EnemyWindup
+    {
+        public EnemyWindupKind Kind;
+        public uint StartTick;
+        public uint StrikeTick;
+        public float X, Z, Reach;
+    }
+
     /// <summary>An enemy as the client knows it: the newest snapshot's facts plus a few samples to interpolate.</summary>
     public sealed class ClientEnemy
     {
@@ -317,6 +326,8 @@ namespace PerformativeMail.Client
 
         /// <summary>Enemies of the newest enemy list, by the low 16 bits of their id.</summary>
         public Dictionary<ushort, ClientEnemy> Enemies { get; } = new Dictionary<ushort, ClientEnemy>();
+        /// <summary>Active enemy attack wind-ups keyed by the low 16 bits of their id, driven by reliable <see cref="EnemyWindupEvent"/>s.</summary>
+        public Dictionary<ushort, EnemyWindup> EnemyWindups { get; } = new Dictionary<ushort, EnemyWindup>();
         /// <summary>Server tick of the newest enemy-list snapshot applied to <see cref="Enemies"/>.</summary>
         public uint EnemiesTick { get; internal set; }
         /// <summary>Loot bundles on the ground.</summary>
@@ -423,6 +434,7 @@ namespace PerformativeMail.Client
             Loot.Clear();
             PerkDrops.Clear();
             Enemies.Clear();
+            EnemyWindups.Clear();
         }
 
         /// <summary>Seconds until a bag is gone and its mail back in the Intake.</summary>

@@ -56,7 +56,7 @@ Each system chooses one of four strategies:
 | Player movement | S with local prediction | Client predicts from its own inputs; server sends authoritative position + last processed input tick; client reconciles and replays. Others are interpolated. Position quantised to 1 cm, yaw to 0.5°. |  
 | Player animation, held item, stance | S | Small enum fields in the player snapshot. |  
 | Vehicle movement | S with driver prediction | Driving client predicts; server simulates and corrects. Non-drivers interpolate. Server clamps speed to vehicle max × 1.1 to bound cheating. |  
-| Enemies | S (interest-managed) | Position, yaw, anim state, HP as uint8 percent. No prediction. Spawn/despawn/death are E. |  
+| Enemies | S (10 Hz, interest-managed) + E | Position, yaw, anim state, HP as uint8 percent (interpolated 5 ticks / 167 ms back). Spawn/despawn/death and `EnemyWindup` (`m5.9`, carrying `strikeTick`, `windupTicks`, authoritative `(x, z)`, `reach`, and `kind`) are reliable E so attack animations and ground telegraphs land on the exact server strike tick. |  
 | NPC drivers and boats | S (interest-managed) | Same as vehicles without driver prediction. |  
 | Inventories (all containers) | E + R | Every container mutation is an InventoryOp event (place, remove, move, stack, split, sort-result) with a container version counter. Clients only receive events for containers they have open or own (player containers, plus the external container they are viewing). Opening a container triggers a full state send. |  
 | Wallet, complaint meter, quota progress | S (global, low rate 5 Hz) | Tiny global block in every 6th snapshot. |  
@@ -65,7 +65,7 @@ Each system chooses one of four strategies:
 | Sorter/inserter internal buffers | E when viewing | Sent as a container (see inventories) only while a player has the construct's UI open. |  
 | Mail spawn | E | MailSpawned batch event into the Intake container (which follows inventory rules). Mail ids are server-allocated sequentially so clients can pre-render labels. |  
 | Deliveries and misdeliveries | E | Delivered(mailId, destId, paid), Misdelivered(mailId, destId, penalty); drives VFX, sounds, feed, stats. |  
-| Combat hits | E + S | Damage events reliable; HP percent in snapshot. Ranged shots are client-predicted VFX, server-validated hitscan. |  
+| Combat hits | E + S | Damage events reliable; HP percent in snapshot. Player ranged shots are client-predicted VFX, server-validated hitscan. Enemy projectiles (Archer arrows at `enemyArrowSpeed`, Balloon bombs falling for `enemyBombFallSeconds`) are server-simulated and emitted via reliable `EnemyShot` at launch so client flight and impact align with damage. |  
 | Run state (phase, deadline tick, shift) | E + R | PhaseChanged with payload (shop offer, results). Also included in the join state. Host-only `StartRun`, `ContinueRun`, and `RestartRun` (any non-Lobby phase -> returns all connected clients to Lobby, keeping lobby settings). |  
 | Chat, pings, emotes | E | Text chat limited to 200 chars, rate-limited 3/s. Map pings are E with a 1/s rate limit. |
 
@@ -87,6 +87,7 @@ There is no Power grid replication. Constructs always run at full rated speed on
 ### 4.3 Lag compensation
 
 - Melee: server checks the target within an expanded hit volume (+0.3 m) using the target's position at serverTick − attackerRTT/2 (rewind buffer of 250 ms).  
+- Enemy telegraphs vs interpolation delay: enemy bodies interpolate 5 ticks (167 ms) behind `ServerTick` from 10 Hz snapshots, but enemies stop moving upon entering `Windup` (12 ticks = 400 ms). The reliable `EnemyWindup` event schedules each enemy's raise/downswing pose and world-locked ground ring directly on the un-delayed `ServerTick + TickFraction` clock against `strikeTick`, so the enemy finishes stepping into its committed spot during the raise and lands its strike frame on the exact tick server damage arrives without server-side enemy rewind hacks.  
 - Mailbox interact: the 0.4 s hold is timed on the client and confirmed by the server; the server accepts the delivery if the player was within 3 m of the mailbox at any tick during the last 300 ms.  
 - Item moves: optimistic UI; failure reverts within one RTT with a soft "clunk" sound rather than an error dialog.
 

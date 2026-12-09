@@ -535,6 +535,10 @@ namespace PerformativeMail.Sim.Content
                     ctx.Error("'perkLuckRank' must be >= 1");
                 if (db.Balance.Has("perkLuckBonus") && db.Balance.GetDouble("perkLuckBonus") < 0)
                     ctx.Error("'perkLuckBonus' must be >= 0");
+                if (db.Balance.Has("enemyArrowSpeed") && db.Balance.GetDouble("enemyArrowSpeed") <= 0)
+                    ctx.Error("'enemyArrowSpeed' must be > 0");
+                if (db.Balance.Has("enemyBombFallSeconds") && db.Balance.GetDouble("enemyBombFallSeconds") <= 0)
+                    ctx.Error("'enemyBombFallSeconds' must be > 0");
                 if (values.TryGetValue("baseQuota", out var bq) && bq.Length == 0) ctx.Error("'baseQuota' must not be empty");
                 if (values.TryGetValue("baseQuotaGrowthPermille", out var bqg) && bqg.Length == 1 && bqg[0] < 1000)
                     ctx.Error("'baseQuotaGrowthPermille' must be >= 1000");
@@ -602,7 +606,7 @@ namespace PerformativeMail.Sim.Content
                         else priority.Add((EnemyTarget)k);
                     }
                     if (priority.Count == 0) priority.Add(EnemyTarget.Player);
-                    float keepDistance = 0f, blastRadius = 0f, structureDamage = 0f, provokeRange = 0f, provokeSeconds = 0f, altitude = 0f, bombRadius = 0f, pickaxeMult = 1f;
+                    float keepDistance = 0f, blastRadius = 0f, structureDamage = 0f, fuseSeconds = 0f, provokeRange = 0f, provokeSeconds = 0f, altitude = 0f, bombRadius = 0f, pickaxeMult = 1f;
                     if (e.TryGetProperty("traitParams", out var traitParams))
                     {
                         if (traitParams.ValueKind != JsonValueKind.Object) ctx.Error($"'{id}': traitParams must be an object");
@@ -613,6 +617,7 @@ namespace PerformativeMail.Sim.Content
                             keepDistance = (float)J.Num(ctx, traitParams, "keepDistance", 0);
                             blastRadius = (float)J.Num(ctx, traitParams, "blastRadius", 0);
                             structureDamage = (float)J.Num(ctx, traitParams, "structureDamage", 0);
+                            fuseSeconds = (float)J.Num(ctx, traitParams, "fuseSeconds", 0);
                             provokeRange = (float)J.Num(ctx, traitParams, "provokeRange", 0);
                             provokeSeconds = (float)J.Num(ctx, traitParams, "provokeSeconds", 0);
                             altitude = (float)J.Num(ctx, traitParams, "altitude", 0);
@@ -627,6 +632,7 @@ namespace PerformativeMail.Sim.Content
                         KeepDistance = keepDistance,
                         BlastRadius = blastRadius,
                         StructureDamage = structureDamage,
+                        FuseSeconds = fuseSeconds,
                         ProvokeRange = provokeRange,
                         ProvokeSeconds = provokeSeconds,
                         Altitude = altitude,
@@ -664,9 +670,9 @@ namespace PerformativeMail.Sim.Content
                     if (def.Ranged && (def.KeepDistance <= 0 || def.KeepDistance >= def.AttackRange))
                         ctx.Error($"'{def.Id}': a ranged enemy needs traitParams.keepDistance in (0, attackRange)");
                     if (!def.Ranged && def.KeepDistance != 0) ctx.Error($"'{def.Id}': keepDistance is for a ranged enemy");
-                    // Doc 05 §2 Wall Breaker: "150 to walls/gates/belts, 20 otherwise; explodes (r = 1.5 m)".
-                    if (def.Suicide != (def.BlastRadius > 0f) || def.Suicide != (def.StructureDamage > 0f))
-                        ctx.Error($"'{def.Id}': a suicide enemy, and only one, has traitParams.blastRadius and traitParams.structureDamage > 0");
+                    // Doc 05 §2 Wall Breaker: "150 to walls/gates/belts, 20 otherwise; explodes (r = 1.5 m)" after its fuse.
+                    if (def.Suicide != (def.BlastRadius > 0f) || def.Suicide != (def.StructureDamage > 0f) || def.Suicide != (def.FuseSeconds > 0f))
+                        ctx.Error($"'{def.Id}': a suicide enemy, and only one, has traitParams.blastRadius, traitParams.structureDamage and traitParams.fuseSeconds > 0");
                     // Doc 05 §2 Giant: "Ignores players unless attacked by one within 5 m for 3 s".
                     if (def.Siege != (def.ProvokeRange > 0f) || def.Siege != (def.ProvokeSeconds > 0f))
                         ctx.Error($"'{def.Id}': a siege enemy, and only one, has traitParams.provokeRange and traitParams.provokeSeconds > 0");
@@ -1702,7 +1708,7 @@ namespace PerformativeMail.Sim.Content
         }
 
         /// <summary>The traitParams an enemy may have (doc 08 §2.10).</summary>
-        private static readonly string[] TraitParamNames = { "keepDistance", "blastRadius", "structureDamage", "provokeRange", "provokeSeconds", "altitude", "bombRadius", "pickaxeMult" };
+        private static readonly string[] TraitParamNames = { "keepDistance", "blastRadius", "structureDamage", "fuseSeconds", "provokeRange", "provokeSeconds", "altitude", "bombRadius", "pickaxeMult" };
 
         /// <summary>Balance keys the code reads; a missing one is a validation error rather than a runtime crash.</summary>
         public static readonly string[] RequiredBalanceKeys =
@@ -1717,7 +1723,7 @@ namespace PerformativeMail.Sim.Content
             "staminaSeconds", "staminaRegenSeconds", "staminaRecoverFraction",
             "hammerDamage", "hammerCooldownSeconds", "hammerRange", "hammerArcDegrees", "hammerKnockback",
             "cannonDamage", "cannonBlastRadius", "cannonFuseRadius", "cannonCooldownSeconds", "cannonRange", "cannonSpeed",
-            "enemyWindupSeconds", "enemyFleeSeconds", "enemyFleeSpeedMult", "lootDespawnSeconds", "lootPickupRange",
+            "enemyWindupSeconds", "enemyArrowSpeed", "enemyBombFallSeconds", "enemyFleeSeconds", "enemyFleeSpeedMult", "lootDespawnSeconds", "lootPickupRange",
             "deathBagDespawnSeconds", "respawnProtectionSeconds", "respawnYardMetres", "raidStandoffMetres", "enemyLeashMult", "enemyProvokedSeconds",
             "maxAttackersPerCarrier", "attackerWaitMetres", "disconnectGraceSeconds",
             "generatingSeconds", "perkDropDespawnSeconds", "perkRareWeightPerShift", "megaPerkChanceBonus", "megaPerkRarityBonus", "perkPityStartKills", "perkPityStepChance", "perkFirstRaidWaveGuaranteedPerPlayer", "perkLuckRank", "perkLuckBonus", "personalPerkCap", "priorityMailChance", "priorityValueMult", "priorityMailSeconds", "mailWarnSeconds", "doubleRaidSeconds", "doubleRaidWarnSeconds", "stampTierRanks", "practiceSeed", "practiceShifts", "largeIslandRank",
