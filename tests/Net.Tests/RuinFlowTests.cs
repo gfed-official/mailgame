@@ -73,7 +73,7 @@ namespace PerformativeMail.Net.Tests
             var truth = s.Truth(ada);
             var wallDef = s.Content.Building("wall_stone");
             Assert.True(s.Sim.Grant(s.Content.ShopItem("bp_defense"), truth.Id));
-            Assert.True(s.Sim.Give(truth.Inventory, ItemStack.OfItem(s.Content.Item("stone"), 6)));
+            Assert.True(s.Sim.Give(truth.Inventory, ItemStack.OfItem(s.Content.Item("stone"), 5)));
             truth.Move.X = BuildRules.TileCentre(Tx) + 2f;
             truth.Move.Z = BuildRules.TileCentre(Tz);
             s.Run(20);

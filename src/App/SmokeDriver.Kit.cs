@@ -9,9 +9,10 @@ namespace PerformativeMail.App
     /// <summary>
     /// The starting kit in the smoke's first Prep (doc 03 §4.4): the host, at Postal Rank 1, has
     /// the Land kit and no other to pick; as the run starts an Axe and 4 Fiber are in their
-    /// pockets, 10 Logs in the chest by the Post Office and a Bike by the counter, and the feed
-    /// says so. Then the host does what a carrier would before a round: opens the chest and puts
-    /// the Axe and the Fiber in with the Logs, so the pockets are free for the mail.
+    /// pockets, 10 Logs, 8 Planks and 8 Iron Ingots in the chest by the Post Office and a Bike
+    /// by the counter, and the feed says so. Then the host does what a carrier would before a
+    /// round: opens the chest and puts the Axe and the Fiber in with the starting materials, so
+    /// the pockets are free for the mail.
     /// </summary>
     public partial class SmokeDriver
     {
@@ -43,10 +44,11 @@ namespace PerformativeMail.App
                     if (client.PendingRequestCount > 0 || world.Inventory.EntryCount < land.Personal.Count) return true;
                     Check(player.HasBackpack && world.HasBackpack, "the Land kit did not equip a backpack");
                     Check(Count(world.Inventory, "axe") == 1 && Count(world.Inventory, "fiber") == 4, $"the Land kit put {Count(world.Inventory, "axe")} Axe and {Count(world.Inventory, "fiber")} Fiber in the pockets");
-                    Check(Count(server.MapChests[0], "log") == 10, $"the team's kit put {Count(server.MapChests[0], "log")} Logs in the chest by the Post Office");
+                    Check(Count(server.MapChests[0], "log") == 10 && Count(server.MapChests[0], "plank") == 8 && Count(server.MapChests[0], "iron_ingot") == 8,
+                        $"the team's kit put {Count(server.MapChests[0], "log")} Logs, {Count(server.MapChests[0], "plank")} Planks and {Count(server.MapChests[0], "iron_ingot")} Iron Ingots in the chest by the Post Office");
                     Check(server.Vehicles.Count == 1 && world.Vehicles.Count == 1, $"the team's kit parked {server.Vehicles.Count} bikes ({world.Vehicles.Count} seen)");
                     Check(_session.Feed.Entries.Any(e => e.Text == "Your Land kit is in your pockets: Backpack, Axe, Fiber ×4"), "the feed does not say what the kit put in the pockets");
-                    Check(_session.Feed.Entries.Any(e => e.Text == "The team's kit (your Land kit): Log ×10 in the chest by the Post Office   ·   a Bike by the counter"),
+                    Check(_session.Feed.Entries.Any(e => e.Text == "The team's kit (your Land kit): Log ×10, Plank ×8, Iron Ingot ×8 in the chest by the Post Office   ·   a Bike by the counter"),
                         "the feed does not say what the team's kit gave");
                     // The host walks to the chest; the bot, which shuts whatever is open outside Delivery, waits.
                     client.TickStarting -= _botTick;
@@ -88,7 +90,7 @@ namespace PerformativeMail.App
                     // The round starts from the chest: the bot walks from here.
                     client.TickStarting -= _kitTick;
                     client.TickStarting += _botTick;
-                    GD.Print("[smoke] kit: the Land kit's Axe and Fiber ×4 in the pockets, Log ×10 in the chest and a Bike by the counter; the Axe and the Fiber put in the chest");
+                    GD.Print("[smoke] kit: the Land kit's Axe and Fiber ×4 in the pockets, Log ×10, Plank ×8, Iron Ingot ×8 in the chest and a Bike by the counter; the Axe and the Fiber put in the chest");
                     _kitStep = 4;
                     return false;
                 }

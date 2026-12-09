@@ -445,6 +445,18 @@ namespace PerformativeMail.Client
         /// <summary>The run's results while in Results; null otherwise.</summary>
         public RunResults? Results { get; internal set; }
 
+        /// <summary>True while a Payday or Results summary card is shown (not hidden under the Payday shop).</summary>
+        public bool SummaryVisible =>
+            !ShopOpen
+            && ((Global.Phase == RunPhase.Payday && LastSummary != null)
+                || (Global.Phase == RunPhase.Results && Results != null));
+
+        /// <summary>
+        /// True while a Payday or Results summary card that the local player can dismiss is showing (host only).
+        /// Used for cursor/panel capture and Esc / Enter / Space dismiss routing.
+        /// </summary>
+        public bool CanDismissSummary => IsHost && SummaryVisible;
+
         // --- perks (doc 01 §2.5) ----------------------------------------------------------------
 
         /// <summary>The team perks of the run, in the order they were taken.</summary>
@@ -696,11 +708,8 @@ namespace PerformativeMail.Client
             verdict = ShopRules.VehicleCheck(def, same, PresentCount);
             if (verdict != OpResult.Ok) return verdict;
             if (Global.Wallet < ShopPrice(def)) return OpResult.CantAfford;
-            if (def.Kind != ShopKind.Item || def.Item == null || HotbarId == 0) return OpResult.Ok;
-            bool hotbarFirst = ShopRules.HotbarFirst(def.Item);
-            var first = hotbarFirst ? Hotbar : Inventory;
-            var second = hotbarFirst ? Inventory : Hotbar;
-            return ShopRules.Fits(Content, first, second, def.Item, def.Count, ActiveBackpack) ? OpResult.Ok : OpResult.DoesNotFit;
+            if (def.Kind != ShopKind.Item || def.Items.Count == 0 || HotbarId == 0) return OpResult.Ok;
+            return ShopRules.Fits(Content, Hotbar, Inventory, def.Items, ActiveBackpack) ? OpResult.Ok : OpResult.DoesNotFit;
         }
 
         /// <summary>

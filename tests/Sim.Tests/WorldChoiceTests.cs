@@ -84,11 +84,14 @@ namespace PerformativeMail.Sim.Tests
                 Assert.Equal((x, z), (p.Move.X, p.Move.Z));
             }
 
-            // The run plays on it: its mail is addressed to the island's houses, the kit's Logs are in its chest.
+            // The run plays on it: its mail is addressed to the island's houses, the kit's team items are in its chest.
             Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.StartRun(0)));
             Assert.Equal(RunPhase.Prep, world.Run.Phase);
             Assert.Equal(OpResult.WrongPhase, Request(world, ada, SimRequest.SetWorld(0, 0, 3)));
-            Assert.Equal(10, world.MapChests[0].Entries.Where(e => e.Stack.Kind == StackKind.Item).Sum(e => e.Stack.Count));
+            Assert.Equal(26, world.MapChests[0].Entries.Where(e => e.Stack.Kind == StackKind.Item).Sum(e => e.Stack.Count));
+            Assert.Equal(10, BuildRules.Count(world.MapChests[0], Db.Item("log")));
+            Assert.Equal(8, BuildRules.Count(world.MapChests[0], Db.Item("plank")));
+            Assert.Equal(8, BuildRules.Count(world.MapChests[0], Db.Item("iron_ingot")));
             Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.SetReady(0, true)));
             Assert.Equal(OpResult.Ok, Request(world, bo, SimRequest.SetReady(0, true)));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);

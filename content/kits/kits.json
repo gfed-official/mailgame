@@ -1,9 +1,9 @@
 [
   { "id": "land", "name": "Land", "rank": 1, "backpack": true,
     "personal": [ { "item": "axe", "count": 1 }, { "item": "fiber", "count": 4 } ],
-    "team": [ { "item": "log", "count": 10 } ],
+    "team": [ { "item": "log", "count": 10 }, { "item": "plank", "count": 8 }, { "item": "iron_ingot", "count": 8 } ],
     "teamVehicles": [ "bike" ],
-    "description": "The default: a Backpack, an Axe and Fiber for you; a Bike and Logs for the team." },
+    "description": "The default: a Backpack, an Axe and Fiber for you; a Bike, Logs, Planks and Iron Ingots for the team." },
   { "id": "sea", "name": "Sea", "rank": 2, "backpack": true,
     "personal": [ { "item": "axe", "count": 1 }, { "item": "rope", "count": 2 } ],
     "team": [ { "item": "log", "count": 10 } ],

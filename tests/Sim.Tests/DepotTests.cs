@@ -55,7 +55,7 @@ namespace PerformativeMail.Sim.Tests
         {
             Assert.Equal((BuildingBehaviour.Container, 2, 2, 800), (Depot.Behaviour, Depot.Width, Depot.Length, Depot.Hp));
             Assert.Equal(("depot", 16, 10, "any_side"), (Depot.Container!.Id, Depot.Container.Cols, Depot.Container.Rows, Depot.Container.BeltAccess));
-            Assert.Equal(new[] { ("stone", 8), ("iron_ingot", 4) }, Depot.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)));
+            Assert.Equal(new[] { ("stone", 5), ("iron_ingot", 3) }, Depot.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)));
             Assert.Null(Depot.Recipe.Blueprint);
             Assert.Equal(Db.Building("chest").Recipe.Key, Depot.Recipe.Key);
         }

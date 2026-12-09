@@ -50,7 +50,7 @@ Acceptance criteria:
 
 - Same seed and settings produce bit-identical worldHash on Windows and Linux clients.  
 - A solo tester can win shift 1 and fail shift 2 by hand delivery alone; with a bike and quick play, shift 2 is winnable (BalanceSim and one human confirmation).  
-- A 4-player session completes a 5-shift run (no raids yet) in under 32 minutes with quota met each shift using bikes and hand sorting.  
+- A 4-player session completes shifts 1–5 (checkpoint; no raids yet) in under 32 minutes with quota met each shift using bikes and hand sorting.  
 - Join state ≤ 200 KB after 3 shifts; a player joining in Prep of shift 3 sees identical world and containers.  
 - Generation ≤ 3 s on a mid-range laptop; 100 random seeds pass validation without manual intervention (≤ 5% reroll rate).
 
@@ -120,7 +120,7 @@ Acceptance criteria:
 - Every perk and stamp is applied purely through data plus the closed Stat/RuleFlag enums (code review: no perk-specific branches outside rule flag handlers).  
 - 100 Large Island seeds validate (all destinations reachable by walk or ferry lane; ≥ 1 Business Dock).  
 - Same seed + stamps + player count reproduces the mail schedule and perk offers exactly (replay test).  
-- Telemetry shows target outcomes trending toward chapter 11 §12 (solo win \~25%, 4-player \~50%) across an internal playtest of ≥ 40 runs; tuning changes made only in data.
+- Telemetry shows target outcomes trending toward chapter 11 §12 (solo median shifts 5–6, 4-player median shifts 8–10, strong 4-player ceiling shifts 12–18) across an internal playtest of ≥ 40 runs; tuning changes made only in data.
 
 ## M5 — Hardening and release: dedicated server, performance, accessibility, Free Play toggle
 
@@ -138,7 +138,7 @@ Systems:
 Acceptance criteria:
 
 - 8-player, 30-minute run on a dedicated server with 100 ms / 2% loss on all clients: zero desync incidents, per-client bandwidth within budget, server tick p99 ≤ 8 ms.  
-- Client 1080p mid-range: p99 frame time ≤ 20 ms during a shift-5 finale with a 400-tile factory.  
+- Client 1080p mid-range: p99 frame time ≤ 20 ms during a shift-5+ finale with a 400-tile factory.  
 - Crash-free rate ≥ 99.5% of sessions in the final internal test cycle.  
 - All UI flows completable on gamepad; accessibility settings verified by checklist.
 

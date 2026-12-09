@@ -32,7 +32,7 @@ namespace PerformativeMail.Client.Meta
         public string ProfileId = "";
         public string DisplayName = "";
         public int RankXp;
-        public int Runs, Wins, Deliveries, Misdeliveries, BestScore;
+        public int Runs, Wins, BestShift, Deliveries, Misdeliveries, BestScore;
         /// <summary>What the rank has opened; the tracker fills it from the content (doc 08 §3.8).</summary>
         public ProfileUnlocks Unlocks = new ProfileUnlocks();
         /// <summary>Newest first.</summary>
@@ -102,6 +102,7 @@ namespace PerformativeMail.Client.Meta
                 w.WriteStartObject("stats");
                 w.WriteNumber("runs", Runs);
                 w.WriteNumber("wins", Wins);
+                w.WriteNumber("bestShift", BestShift);
                 w.WriteNumber("deliveries", Deliveries);
                 w.WriteNumber("misdeliveries", Misdeliveries);
                 w.WriteNumber("bestScore", BestScore);
@@ -155,10 +156,12 @@ namespace PerformativeMail.Client.Meta
                     profile.Unlocks.StampTiers = Int(unlocks, "stampTiers");
                     profile.Unlocks.Rerolls = Int(unlocks, "rerolls");
                 }
+                bool hasBestShift = false;
                 if (root.TryGetProperty("stats", out var stats) && stats.ValueKind == JsonValueKind.Object)
                 {
                     profile.Runs = Int(stats, "runs");
                     profile.Wins = Int(stats, "wins");
+                    if (stats.TryGetProperty("bestShift", out _)) { hasBestShift = true; profile.BestShift = Int(stats, "bestShift"); }
                     profile.Deliveries = Int(stats, "deliveries");
                     profile.Misdeliveries = Int(stats, "misdeliveries");
                     profile.BestScore = Int(stats, "bestScore");
@@ -168,7 +171,7 @@ namespace PerformativeMail.Client.Meta
                     foreach (var r in runs.EnumerateArray())
                     {
                         if (r.ValueKind != JsonValueKind.Object || profile.RecentRuns.Count >= MaxRecentRuns) continue;
-                        profile.RecentRuns.Add(new RecentRun
+                        var recent = new RecentRun
                         {
                             SeedString = Str(r, "seedString"),
                             ShiftsCompleted = Int(r, "shiftsCompleted"),
@@ -176,7 +179,10 @@ namespace PerformativeMail.Client.Meta
                             Score = Int(r, "score"),
                             Players = Int(r, "players"),
                             Date = Str(r, "date"),
-                        });
+                        };
+                        profile.RecentRuns.Add(recent);
+                        // Safe migration for pre-endless saves lacking stats.bestShift.
+                        if (!hasBestShift && recent.ShiftsCompleted > profile.BestShift) profile.BestShift = recent.ShiftsCompleted;
                     }
                 }
                 Strs(root, "tipsDone", profile.TipsDone);

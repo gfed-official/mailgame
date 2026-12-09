@@ -502,6 +502,15 @@ namespace PerformativeMail.Sim.Content
                 db.Balance = new Balance(values);
                 foreach (string key in RequiredBalanceKeys)
                     if (!values.ContainsKey(key)) ctx.Error($"missing required key '{key}'");
+                if (values.TryGetValue("baseQuota", out var bq) && bq.Length == 0) ctx.Error("'baseQuota' must not be empty");
+                if (values.TryGetValue("baseQuotaGrowthPermille", out var bqg) && bqg.Length == 1 && bqg[0] < 1000)
+                    ctx.Error("'baseQuotaGrowthPermille' must be >= 1000");
+                if (values.TryGetValue("prepSeconds", out var ps) && ps.Length == 0) ctx.Error("'prepSeconds' must not be empty");
+                if (values.TryGetValue("deliverySeconds", out var ds) && ds.Length == 0) ctx.Error("'deliverySeconds' must not be empty");
+                if (values.TryGetValue("xpFullShifts", out var xfs) && xfs.Length == 1 && xfs[0] < 1) ctx.Error("'xpFullShifts' must be >= 1");
+                if (values.TryGetValue("xpMilestoneEvery", out var xme) && xme.Length == 1 && xme[0] < 1) ctx.Error("'xpMilestoneEvery' must be >= 1");
+                if (values.TryGetValue("xpDeliveryCap", out var xdc) && xdc.Length == 1 && xdc[0] < 0) ctx.Error("'xpDeliveryCap' must be >= 0");
+                if (values.TryGetValue("xpMaxBase", out var xmb) && xmb.Length == 1 && xmb[0] < 0) ctx.Error("'xpMaxBase' must be >= 0");
             }
 
             // --- enemies and waves ---------------------------------------------------------------
@@ -730,6 +739,8 @@ namespace PerformativeMail.Sim.Content
                     var def = new WaveDef
                     {
                         BaseBudget = J.NumArray(ctx, root, "baseBudget"),
+                        BudgetGrowthPermille = J.Int(ctx, root, "budgetGrowthPermille", 1000),
+                        BudgetCap = J.Int(ctx, root, "budgetCap", 10000),
                         WaveScalePerExtraPlayer = J.Num(ctx, root, "waveScalePerExtraPlayer"),
                         SoloMult = J.Num(ctx, root, "soloMult", 1),
                         SoloMaxPlayers = J.Int(ctx, root, "soloMaxPlayers", 0),
@@ -742,6 +753,8 @@ namespace PerformativeMail.Sim.Content
                         RaidWindowSeconds = J.Num(ctx, root, "raidWindowSeconds"),
                         MegaChanceBase = J.Num(ctx, root, "megaChanceBase", 0),
                         MegaChancePerShift = J.Num(ctx, root, "megaChancePerShift", 0),
+                        MegaChanceMax = J.Num(ctx, root, "megaChanceMax", 0),
+                        GuaranteedMegaFromShift = J.Int(ctx, root, "guaranteedMegaFromShift", 0),
                         MegaHpMult = megaHp, MegaDamageMult = megaDmg, MegaScale = megaScale, MegaSpeedMult = megaSpeed, MegaLootMult = megaLoot,
                         MegaAuraRadius = auraRadius, MegaAuraSpeedMult = auraSpeed,
                         LostParcelKind = parcelKind, LostParcelValueMult = parcelValueMult, MegaItems = megaItems,
@@ -750,6 +763,10 @@ namespace PerformativeMail.Sim.Content
                         MaxByShift = maxes,
                         LeadsByShift = leadsByShift,
                     };
+                    if (def.BudgetGrowthPermille < 1000) ctx.Error("budgetGrowthPermille must be >= 1000");
+                    if (def.BudgetCap < 0) ctx.Error("budgetCap must be >= 0");
+                    if (def.MegaChanceMax < 0 || def.MegaChanceMax > 1) ctx.Error("megaChanceMax must be in 0..1");
+                    if (def.GuaranteedMegaFromShift < 0) ctx.Error("guaranteedMegaFromShift must be >= 0");
                     if (def.Pulses < 1) ctx.Error("pulses must be >= 1");
                     if (def.PulseIntervalSeconds <= 0) ctx.Error("pulseIntervalSeconds must be > 0");
                     if (def.LeadBudgetRatio != 0 && def.LeadBudgetRatio < 1) ctx.Error("leadBudgetRatio must be 0 (off) or at least 1");
@@ -1083,6 +1100,7 @@ namespace PerformativeMail.Sim.Content
                         string kindName = J.Str(ctx, e, "kind");
                         var kind = ShopKind.Item;
                         ItemDef? item = null;
+                        var grantItems = new List<ShopGrant>();
                         VehicleDef? vehicle = null;
                         var service = ShopService.None;
                         int count = 0;
@@ -1097,11 +1115,40 @@ namespace PerformativeMail.Sim.Content
                                 break;
                             case "item":
                                 if (!hasGrants) break;
-                                string itemId = J.Str(ctx, grants, "item");
-                                count = J.Int(ctx, grants, "count", 1);
-                                if (!db._itemsById.TryGetValue(itemId, out item)) ctx.Error($"'{id}': grants unknown item '{itemId}'");
-                                // One purchase is one stack: it fits a free cell or it does not.
-                                else if (count < 1 || count > item.MaxStack) ctx.Error($"'{id}': count must be in 1..{item.MaxStack} (one stack of '{itemId}')");
+                                if (grants.TryGetProperty("items", out var itemsEl))
+                                {
+                                    if (grants.TryGetProperty("item", out _)) ctx.Error($"'{id}': grants cannot specify both 'item' and 'items'");
+                                    if (itemsEl.ValueKind != JsonValueKind.Array) ctx.Error($"'{id}': 'grants.items' must be an array");
+                                    else
+                                    {
+                                        int entries = 0;
+                                        foreach (var entry in itemsEl.EnumerateArray())
+                                        {
+                                            entries++;
+                                            if (entry.ValueKind != JsonValueKind.Object) { ctx.Error($"'{id}': grants.items entries must be objects"); continue; }
+                                            string packItemId = J.Str(ctx, entry, "item");
+                                            int packCount = J.Int(ctx, entry, "count", 1);
+                                            if (!db._itemsById.TryGetValue(packItemId, out var packItem)) ctx.Error($"'{id}': grants unknown item '{packItemId}'");
+                                            else if (packCount < 1 || packCount > packItem.MaxStack) ctx.Error($"'{id}': count must be in 1..{packItem.MaxStack} (one stack of '{packItemId}')");
+                                            else grantItems.Add(new ShopGrant(packItem, packCount));
+                                        }
+                                        if (entries == 0) ctx.Error($"'{id}': 'grants.items' must not be empty");
+                                        else if (entries == 1 && grantItems.Count == 1)
+                                        {
+                                            item = grantItems[0].Item;
+                                            count = grantItems[0].Count;
+                                        }
+                                    }
+                                }
+                                else
+                                {
+                                    string itemId = J.Str(ctx, grants, "item");
+                                    count = J.Int(ctx, grants, "count", 1);
+                                    if (!db._itemsById.TryGetValue(itemId, out item)) ctx.Error($"'{id}': grants unknown item '{itemId}'");
+                                    // One purchase is one stack: it fits a free cell or it does not.
+                                    else if (count < 1 || count > item.MaxStack) ctx.Error($"'{id}': count must be in 1..{item.MaxStack} (one stack of '{itemId}')");
+                                    else grantItems.Add(new ShopGrant(item, count));
+                                }
                                 break;
                             case "vehicle":
                                 kind = ShopKind.Vehicle;
@@ -1158,6 +1205,7 @@ namespace PerformativeMail.Sim.Content
                             Kind = kind,
                             Price = J.Int(ctx, e, "price"),
                             Item = item,
+                            Items = grantItems.Count > 0 ? grantItems : Array.Empty<ShopGrant>(),
                             Vehicle = vehicle,
                             Service = service,
                             OncePerShift = J.Bool(ctx, e, "oncePerShift", false),
@@ -1177,9 +1225,17 @@ namespace PerformativeMail.Sim.Content
                         if (def.KitOnly && kind != ShopKind.Blueprint) ctx.Error($"'{id}': only a blueprint is given by a kit alone (availability.slot 'kit')");
                         if (def.Rotating && !def.Special) ctx.Error($"'{id}': a rotating entry must be tagged 'special', or it is never on the counter");
                         // Bought and sold straight back must never pay: not at the list price, not as a special.
-                        if (item != null && count >= 1 && item.SellPrice > 0 && db.Balance.Has("shopSpecialDiscount")
-                            && Run.ShopRules.Price(def, def.Special, Run.ShopRules.DiscountPermille(db.Balance)) < item.SellPrice * count)
-                            ctx.Error($"'{id}': costs less than the shop pays for {count} '{item.Id}' ({item.SellPrice * count} gold)");
+                        if (grantItems.Count > 0 && db.Balance.Has("shopSpecialDiscount"))
+                        {
+                            int sellBack = Run.ShopRules.SaleValue(grantItems);
+                            if (sellBack > 0 && Run.ShopRules.Price(def, def.Special, Run.ShopRules.DiscountPermille(db.Balance)) < sellBack)
+                            {
+                                if (grantItems.Count == 1)
+                                    ctx.Error($"'{id}': costs less than the shop pays for {grantItems[0].Count} '{grantItems[0].Item.Id}' ({sellBack} gold)");
+                                else
+                                    ctx.Error($"'{id}': costs less than the shop pays for its items ({sellBack} gold)");
+                            }
+                        }
                         // The wire names a shop entry in one byte.
                         if (list.Count >= byte.MaxValue) { ctx.Error($"'{id}': more than {byte.MaxValue} shop entries"); continue; }
                         if (!AddUnique(ctx, db._shopById, def.Id, def)) continue;
@@ -1593,7 +1649,8 @@ namespace PerformativeMail.Sim.Content
         /// <summary>Balance keys the code reads; a missing one is a validation error rather than a runtime crash.</summary>
         public static readonly string[] RequiredBalanceKeys =
         {
-            "baseQuota", "playerScaleExponent", "deliverySeconds", "walletFloor",
+            "baseQuota", "baseQuotaGrowthPermille", "playerScaleExponent", "prepSeconds", "deliverySeconds", "walletFloor",
+            "xpPerShift", "xpFullShifts", "xpLateShift", "xpMilestoneEvery", "xpMilestoneBonus", "xpPerDelivery", "xpDeliveryCap", "xpMaxBase",
             "complaintMax", "complaintDecayPerSecond", "complaintBacklogIncrement", "complaintBacklogIntervalSeconds",
             "complaintLateDelivery", "walkSpeed", "sprintSpeed", "jumpHeight", "gravity", "playerRadius",
             "weightPointsLight", "weightPointsMedium", "weightPointsHeavy", "weightSpeedPerPoint", "weightSpeedFloor",

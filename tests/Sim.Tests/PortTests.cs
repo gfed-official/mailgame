@@ -81,7 +81,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Same(bp, card.Requires);
             Assert.Equal((3, 4, 1200, true, false), (Port.Width, Port.Length, Port.Hp, Port.IsPort, Port.Solid));
             Assert.Same(bp, Port.Recipe.Blueprint);
-            Assert.Equal(new[] { ("plank", 16), ("stone", 10), ("iron_ingot", 6) }, Port.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)));
+            Assert.Equal(new[] { ("plank", 11), ("stone", 7), ("iron_ingot", 4) }, Port.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)));
         }
 
         [Fact]

@@ -16,9 +16,10 @@ namespace PerformativeMail.Client.UI
     /// </summary>
     public partial class ShopPanel : VBoxContainer
     {
-        /// <summary>How wide the sections may run before the next wraps under them (Tools and Vehicles share a row), px.</summary>
-        private const float FlowWidth = 9 * ShopTile.Width + 8 * TileGap + 24f;
-        private const int TileGap = 6;
+        /// <summary>How wide the sections may run before the next wraps under them (10 supplies, or Tools and Vehicles sharing a row), px.</summary>
+        private const int MaxRowTiles = 10;
+        private const int TileGap = 4;
+        private const float FlowWidth = MaxRowTiles * ShopTile.Width + (MaxRowTiles - 1) * TileGap + 10f;
 
         private ClientRuntime _client = null!;
         private readonly List<ShopTile> _tiles = new List<ShopTile>();
@@ -71,7 +72,7 @@ namespace PerformativeMail.Client.UI
             _title.Modulate = Palette.PostalRed;
             AddChild(_title);
             _flow = new HFlowContainer { Name = "Sections", CustomMinimumSize = new Vector2(FlowWidth, 0f), MouseFilter = MouseFilterEnum.Ignore };
-            _flow.AddThemeConstantOverride("h_separation", 16);
+            _flow.AddThemeConstantOverride("h_separation", 12);
             _flow.AddThemeConstantOverride("v_separation", 6);
             AddChild(_flow);
             for (int k = 0; k < HudText.ShopSectionNames.Length; k++)
@@ -155,7 +156,7 @@ namespace PerformativeMail.Client.UI
                 var (box, _, grid) = _sections[k];
                 box.Visible = sections[k].Count > 0;
                 // One row as long as the flow is wide; a longer section wraps within itself.
-                grid.Columns = System.Math.Max(1, System.Math.Min(sections[k].Count, 9));
+                grid.Columns = System.Math.Max(1, System.Math.Min(sections[k].Count, MaxRowTiles));
                 foreach (int place in sections[k]) grid.AddChild(_tiles[place]);
             }
         }
@@ -178,7 +179,7 @@ namespace PerformativeMail.Client.UI
     /// </summary>
     public partial class ShopTile : Control
     {
-        public const float Width = 80f, Height = 84f;
+        public const float Width = 78f, Height = 84f;
         // A card of the kraft panel (UI polish plan item 11): a darker brown, a muted tan rim.
         private static readonly Color Back = new Color(0.29f, 0.21f, 0.14f, 0.96f);
         private static readonly Color PlainFrame = new Color("8a7350");

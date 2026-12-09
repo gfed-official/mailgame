@@ -556,7 +556,7 @@ namespace PerformativeMail.Net.Tests
             // Both have a card to take: until they have, the mouse is the pointer's and a card takes a click.
             Assert.True(a.ChoosingCard);
             Assert.True(b.ChoosingCard);
-            Assert.Equal("Shift 1 / 5   DRAFT 00:30", HudText.ShiftAndPhase(a));
+            Assert.Equal("Shift 1   DRAFT 00:30", HudText.ShiftAndPhase(a));
             Assert.Equal("You: Long Legs", HudText.Perks(a));
             Assert.Equal("Perks   ·   team 0   ·   yours 1", HudText.PerkTracker(a));
             string text = HudText.DraftText(a);

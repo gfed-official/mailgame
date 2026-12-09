@@ -56,9 +56,9 @@ namespace PerformativeMail.Client.Meta
             {
                 if (ok && !profile.Achievements.Contains(id)) earned.Add(id);
             }
-            bool victory = results.Outcome == RunOutcome.Victory;
-            Add(CosmeticDef.FirstVictory, victory);
-            Add(CosmeticDef.StampedVictory, victory && BitOperations.PopCount(stamps) >= 3);
+            bool milestone5 = results.Outcome == RunOutcome.Victory || results.ShiftsCompleted >= 5;
+            Add(CosmeticDef.FirstVictory, milestone5);
+            Add(CosmeticDef.StampedVictory, milestone5 && BitOperations.PopCount(stamps) >= 3);
             Add(CosmeticDef.Deliveries1000, profile.Deliveries >= 1000);
             Add(CosmeticDef.CleanRun, results.ShiftsCompleted >= 3 && results.Misdeliveries == 0 && results.Deliveries > 0);
             return earned;
@@ -67,8 +67,8 @@ namespace PerformativeMail.Client.Meta
         /// <summary>The achievement's name, for the Results' reveal.</summary>
         public static string AchievementName(string id) => id switch
         {
-            CosmeticDef.FirstVictory => "first Victory",
-            CosmeticDef.StampedVictory => "a Victory with 3 stamps",
+            CosmeticDef.FirstVictory => "completing 5 shifts",
+            CosmeticDef.StampedVictory => "completing 5 shifts with 3 stamps",
             CosmeticDef.Deliveries1000 => "1000 deliveries",
             CosmeticDef.CleanRun => "a run without a misdelivery",
             _ => id,
