@@ -289,7 +289,7 @@ namespace PerformativeMail.Sim
         {
             if (!_vehicles.Contains(v)) return false;
             var rider = GetPlayer(v.Rider);
-            if (rider != null) { rider.Move.Ride = 0; rider.Move.RideSpeed = 0f; }
+            if (rider != null) { rider.Move.Ride = 0; rider.Move.RideSpeed = 0f; rider.Move.Becalmed = false; rider.Move.HeadX = 0f; rider.Move.HeadZ = 0f; }
             foreach (var p in _players)
                 if (p.OpenContainer == v.Cargo.Id) CloseExternal(p, notify: true);
             ReturnMailToIntake(v.Cargo);
@@ -307,7 +307,7 @@ namespace PerformativeMail.Sim
             foreach (var v in _vehicles)
             {
                 var rider = GetPlayer(v.Rider);
-                if (rider != null) { rider.Move.Ride = 0; rider.Move.RideSpeed = 0f; }
+                if (rider != null) { rider.Move.Ride = 0; rider.Move.RideSpeed = 0f; rider.Move.Becalmed = false; rider.Move.HeadX = 0f; rider.Move.HeadZ = 0f; }
                 foreach (var p in _players)
                     if (p.OpenContainer == v.Cargo.Id) CloseExternal(p, notify: true);
                 _containers.Remove(v.Cargo.Id);

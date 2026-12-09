@@ -24,6 +24,8 @@ Play (Host Arcade, Join, Free Play [locked in v1 build]), Profile (rank, unlocks
 | Right | Run rules summary (shifts, players, quota preview for current player count), invite button (Steam) / IP field, visibility toggle. |  
 | Bottom | Ready / Start (host). Start disabled until all ready or host overrides after 10 s. |
 
+Returning from a finished run or a host **Restart to Lobby** lands all connected players back here with the chosen world, seed, mode, and Postage Stamps intact.
+
 ### 2.3 Loading
 
 World generation progress bar with stage names (from chapter 02), a seed string, and a tip. Client verifies worldHash; mismatch shows an error and returns to the menu.
@@ -104,7 +106,7 @@ Run Over banner (stating the cause and shift reached, e.g. "RUN OVER — quota m
 
 ### 2.12 Pause menu (Esc)
 
-Settings, Leave run (with confirmation; explains inventory is dropped after 120 s), Invite. Does not pause in multiplayer; pauses the server in solo.
+Resume, Settings, Invite, **Restart to Lobby** (visible only during a run, hidden in the Lobby; enabled only for the lobby host — non-hosts see it disabled with the hint `"Only the host can restart"`; opens a confirmation dialog before ending the run cleanly and returning all connected players to the Lobby with lobby settings and connections kept), and Leave run / Leave lobby (with confirmation; during a run explains inventory is dropped after 120 s). Does not pause in multiplayer; pauses the server in solo (confirming Restart unpauses cleanly).
 
 ## 3. Interaction flows
 

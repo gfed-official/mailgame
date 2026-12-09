@@ -1432,6 +1432,7 @@ namespace PerformativeMail.Client.UI
             {
                 _walletSeen = true;
                 _shownWallet = wallet;
+                if (between) { _popAmount = 0; _popAge = EarnPopSeconds; }
                 return;
             }
             if (wallet == _shownWallet) return;

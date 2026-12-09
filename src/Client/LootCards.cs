@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using PerformativeMail.Sim;
 using PerformativeMail.Sim.Combat;
+using PerformativeMail.Sim.Run;
 
 namespace PerformativeMail.Client
 {
@@ -74,6 +75,10 @@ namespace PerformativeMail.Client
                     break;
                 case LootGoneEvent e:
                     _owners.Remove(e.LootId);
+                    break;
+                case PhaseChangedEvent e when e.Phase == RunPhase.Lobby:
+                    _owners.Clear();
+                    Clear();
                     break;
                 case LootTakenEvent e:
                 {

@@ -485,5 +485,158 @@ namespace PerformativeMail.Net.Tests
             Assert.Single(s.Server.World.Players);
             Assert.Equal(host.World!.LocalId, s.Server.World.Players[0].Id);
         }
+
+        [Fact]
+        public void PauseMenuRestart_EnabledOnlyForHostInRun_ConfirmSendsRequest_CancelDoesNot()
+        {
+            var s = new LoopSession();
+            var host = s.Join("Ada", account: 701);
+            var guest = s.Join("Bo", account: 702);
+            s.Step(15);
+
+            using var hostMenu = new PauseMenuController(host, isListenHost: true);
+            using var guestMenu = new PauseMenuController(guest, isListenHost: false);
+
+            // In Lobby: Restart is hidden and disabled for everyone.
+            Assert.False(hostMenu.InRun);
+            Assert.False(hostMenu.ShowRestartButton);
+            Assert.False(hostMenu.CanRestart);
+            Assert.Equal("", hostMenu.RestartDisabledHint);
+            Assert.False(guestMenu.ShowRestartButton);
+            Assert.False(guestMenu.CanRestart);
+            Assert.Equal("", guestMenu.RestartDisabledHint);
+
+            hostMenu.Open();
+            Assert.False(hostMenu.RequestRestart());
+            Assert.Equal(PauseMenuView.Root, hostMenu.View);
+            hostMenu.Close();
+
+            // Start run -> Prep -> Delivery.
+            host.PressGo();
+            s.Step(5);
+            host.PressGo();
+            guest.PressGo();
+            s.Step(5);
+            Assert.Equal(RunPhase.Delivery, host.World!.Global.Phase);
+            Assert.Equal(RunPhase.Delivery, guest.World!.Global.Phase);
+
+            // Non-host in run: button visible, disabled, with "Only the host can restart" hint; cannot open confirm.
+            Assert.True(guestMenu.ShowRestartButton);
+            Assert.False(guestMenu.CanRestart);
+            Assert.Equal("Only the host can restart", guestMenu.RestartDisabledHint);
+            guestMenu.Open();
+            Assert.False(guestMenu.RequestRestart());
+            Assert.Equal(PauseMenuView.Root, guestMenu.View);
+            Assert.False(guestMenu.ConfirmRestart());
+            s.Step(5);
+            Assert.Equal(RunPhase.Delivery, s.Server.World.Run.Phase);
+
+            // Host in run: button visible and enabled with no disabled hint.
+            Assert.True(hostMenu.ShowRestartButton);
+            Assert.True(hostMenu.CanRestart);
+            Assert.Equal("", hostMenu.RestartDisabledHint);
+            int restartEvents = 0;
+            hostMenu.RestartRequested += () => restartEvents++;
+
+            // Open -> RequestRestart -> CancelRestart does NOT send anything; run continues.
+            hostMenu.Open();
+            Assert.True(hostMenu.RequestRestart());
+            Assert.Equal(PauseMenuView.ConfirmRestart, hostMenu.View);
+            Assert.Contains("lobby", hostMenu.RestartConfirmBody, StringComparison.OrdinalIgnoreCase);
+            hostMenu.CancelRestart();
+            Assert.Equal(PauseMenuView.Root, hostMenu.View);
+            s.Step(5);
+            Assert.Equal(0, restartEvents);
+            Assert.Equal(RunPhase.Delivery, s.Server.World.Run.Phase);
+
+            // Escape from ConfirmRestart also cancels back to Root without sending.
+            Assert.True(hostMenu.RequestRestart());
+            Assert.Equal(PauseMenuView.ConfirmRestart, hostMenu.View);
+            hostMenu.HandleEscape();
+            Assert.Equal(PauseMenuView.Root, hostMenu.View);
+            Assert.False(hostMenu.ConfirmRestart());
+            s.Step(5);
+            Assert.Equal(0, restartEvents);
+            Assert.Equal(RunPhase.Delivery, s.Server.World.Run.Phase);
+
+            // RequestRestart -> ConfirmRestart closes menu, sends RestartRun, returns both clients to Lobby.
+            Assert.True(hostMenu.RequestRestart());
+            Assert.True(hostMenu.ConfirmRestart());
+            Assert.Equal(PauseMenuView.Closed, hostMenu.View);
+            Assert.Equal(1, restartEvents);
+
+            s.Step(10);
+            Assert.Equal(RunPhase.Lobby, s.Server.World.Run.Phase);
+            Assert.Equal(RunPhase.Lobby, host.World.Global.Phase);
+            Assert.Equal(RunPhase.Lobby, guest.World.Global.Phase);
+            Assert.Equal(ClientState.Joined, host.State);
+            Assert.Equal(ClientState.Joined, guest.State);
+            Assert.False(hostMenu.ShowRestartButton);
+            Assert.False(guestMenu.ShowRestartButton);
+        }
+
+        [Fact]
+        public void PauseMenuRestart_SoloPausedAndHostHandover_WorkCleanly()
+        {
+            // Solo host paused -> confirm restart unpauses server and returns to Lobby.
+            var solo = new LoopSession();
+            var sHost = solo.Join("Ada", account: 801);
+            solo.Step(10);
+            sHost.PressGo();
+            solo.Step(5);
+            sHost.PressGo();
+            solo.Step(5);
+            Assert.Equal(RunPhase.Delivery, sHost.World!.Global.Phase);
+
+            using var soloMenu = new PauseMenuController(sHost, isListenHost: true);
+            soloMenu.Open();
+            solo.Step(5);
+            Assert.True(solo.Server.World.Paused);
+
+            Assert.True(soloMenu.RequestRestart());
+            Assert.True(soloMenu.ConfirmRestart());
+            Assert.Equal(PauseMenuView.Closed, soloMenu.View);
+            for (int i = 0; i < 10; i++) { soloMenu.SyncPause(); solo.Step(1); }
+            Assert.False(solo.Server.World.Paused);
+            Assert.False(sHost.World.Paused);
+            Assert.Equal(RunPhase.Lobby, solo.Server.World.Run.Phase);
+            Assert.Equal(RunPhase.Lobby, sHost.World.Global.Phase);
+
+            // Rapid open + confirm before SetPaused(true) round-trips never gets stuck paused!
+            sHost.StartRun();
+            solo.Step(5);
+            Assert.Equal(RunPhase.Prep, sHost.World.Global.Phase);
+            soloMenu.Open();
+            Assert.True(soloMenu.RequestRestart());
+            Assert.True(soloMenu.ConfirmRestart());
+            for (int i = 0; i < 10; i++) { soloMenu.SyncPause(); solo.Step(1); }
+            Assert.False(solo.Server.World.Paused);
+            Assert.Equal(RunPhase.Lobby, solo.Server.World.Run.Phase);
+
+            // Host handover: guest starts disabled, becomes host when original host disconnects, then restarts.
+            var mp = new LoopSession();
+            var h1 = mp.Join("Ada", account: 811);
+            var h2 = mp.Join("Bo", account: 812);
+            mp.Step(15);
+            h1.PressGo();
+            mp.Step(5);
+            Assert.Equal(RunPhase.Prep, h2.World!.Global.Phase);
+
+            using var gMenu = new PauseMenuController(h2, isListenHost: false);
+            gMenu.Open();
+            Assert.False(gMenu.CanRestart);
+            Assert.Equal("Only the host can restart", gMenu.RestartDisabledHint);
+
+            h1.Disconnect();
+            mp.Step(15);
+            Assert.True(h2.World.IsHost);
+            Assert.True(gMenu.CanRestart);
+            Assert.Equal("", gMenu.RestartDisabledHint);
+            Assert.True(gMenu.RequestRestart());
+            Assert.True(gMenu.ConfirmRestart());
+            mp.Step(10);
+            Assert.Equal(RunPhase.Lobby, mp.Server.World.Run.Phase);
+            Assert.Equal(RunPhase.Lobby, h2.World.Global.Phase);
+        }
     }
 }

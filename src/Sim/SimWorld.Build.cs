@@ -323,6 +323,9 @@ namespace PerformativeMail.Sim
             ClearTurrets();
             ClearBelts();
             ClearPipes();
+            _inserterNext.Clear();
+            _pumpWork.Clear();
+            foreach (var p in _players) p.ViewingFilters = 0;
             if (Constructs.All.Count == 0 && Constructs.Ruins.Count == 0) return;
             foreach (var built in Constructs.All) DropContainer(built);
             Constructs.Clear();

@@ -27,6 +27,7 @@ namespace PerformativeMail.App
             PauseRoot,
             PauseInvite,
             PauseSettings,
+            PauseRestart,
             PauseLeave,
             ConfirmLeave,
             VerifyReturned,
@@ -245,6 +246,25 @@ namespace PerformativeMail.App
                     else if (_frames == SettleFrames + 1)
                     {
                         screen.PauseController!.HandleEscape();
+                        Check(screen.PauseController.CanRestart, "the solo host cannot restart a run from the pause menu");
+                        screen.PauseController.RequestRestart();
+                        Advance(Step.PauseRestart);
+                    }
+                    return;
+                }
+
+                case Step.PauseRestart:
+                {
+                    var screen = _screenOf()!;
+                    if (_frames == SettleFrames)
+                    {
+                        Check(screen.PauseController!.View == PauseMenuView.ConfirmRestart, "Restart confirmation did not open");
+                        CheckGlyphs(screen.PauseMenu!, "pause-menu-restart");
+                        SaveShot("08a-pause-menu-restart");
+                    }
+                    else if (_frames == SettleFrames + 1)
+                    {
+                        screen.PauseController!.CancelRestart();
                         screen.PauseController.RequestLeave();
                         Advance(Step.PauseLeave);
                     }

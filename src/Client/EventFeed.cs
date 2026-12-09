@@ -102,7 +102,7 @@ namespace PerformativeMail.Client
                     break;
                 }
                 case PhaseChangedEvent e:
-                    OnPhase(e);
+                    OnPhase(world, e);
                     // Doc 01 §1.2: Prep is when the shift's district opens.
                     if (e.Phase == RunPhase.Prep)
                     {
@@ -304,6 +304,11 @@ namespace PerformativeMail.Client
                 string why = HudText.HarvestRefused(result);
                 if (why.Length > 0) Add(why, bad: true);
             }
+            if (result != OpResult.Ok && request.Kind == RequestKind.RestartRun)
+            {
+                string why = HudText.RestartRefused(result);
+                if (why.Length > 0) Add(why, bad: true);
+            }
         }
 
         /// <summary>A node is many hits: one player's run of one thing is one line.</summary>
@@ -371,11 +376,19 @@ namespace PerformativeMail.Client
             Revision++;
         }
 
-        private void OnPhase(PhaseChangedEvent e)
+        private void OnPhase(ClientWorld world, PhaseChangedEvent e)
         {
             switch (e.Phase)
             {
-                case RunPhase.Lobby: Add("Back in the lobby"); break;
+                case RunPhase.Lobby:
+                    _rebuilt = (-1, -1);
+                    _pushed = (-1, -1);
+                    _postOfficeNews = double.MinValue;
+                    _drivers.Clear();
+                    Add(world.PreviousPhase != RunPhase.Results && world.PreviousPhase != RunPhase.Lobby
+                        ? "Host restarted the run"
+                        : "Back in the lobby");
+                    break;
                 case RunPhase.Prep: Add($"Shift {e.Shift}: get ready — the quota will be about {HudText.Gold(e.Quota)}"); break;
                 case RunPhase.Delivery: Add($"Shift {e.Shift} has started: deliver {HudText.Gold(e.Quota)} of mail"); break;
                 case RunPhase.Results: Add(e.Outcome == RunOutcome.Victory ? "Practice complete" : "The run is over", bad: e.Outcome != RunOutcome.Victory); break;

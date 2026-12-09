@@ -36,6 +36,15 @@ namespace PerformativeMail.Sim
         /// <summary>The turret range's practice raiders: the one each target has up, and when the next may come.</summary>
         private readonly List<(EntityId Up, uint Next)> _debugTargets = new List<(EntityId, uint)>();
 
+        private void ClearDebugRun()
+        {
+            Showcase = null;
+            _debugMailTick = 0;
+            _debugMailNext = 0;
+            _debugMailKinds.Clear();
+            _debugTargets.Clear();
+        }
+
         /// <summary>At the end of <see cref="SetUpRun"/>: the debug world's showcase, as a carrier would have built it, and its crews hired.</summary>
         private void BuildShowcase()
         {

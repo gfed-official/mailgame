@@ -82,6 +82,13 @@ namespace PerformativeMail.Sim
             if (_waitingSent.Count > 0) Events.Add(Waiting(player));
         }
 
+        private void ClearMailWaiting()
+        {
+            if (_waitingSent.Count == 0) return;
+            _waitingSent.Clear();
+            Events.Add(Waiting(EntityId.None));
+        }
+
         private MailWaitingEvent Waiting(EntityId audience)
         {
             var ev = new MailWaitingEvent { Audience = audience };

@@ -4568,6 +4568,73 @@ Implements Evan's request (*"make the build menu into a proper screen with pictu
   - `PerformativeMail.Net.Tests`: **402 / 402** passed.
   - `tools/check-progress.sh`: OK.
   - **Skipped on this host**: Godot runtime (`tools/smoke.sh`, `--build-menu-shot`) left for the planner.
+### 22. Restart to Lobby from Pause Menu (Gemini 4 Neon, branch gemini-neon/restart-lobby)
+
+Implements Evan's request: *"make a button to restart the game (return to game lobby where you set settings)"*.
+Adds a host-only **Restart to Lobby** action with a confirmation dialog to the Esc (Pause) menu that cleanly ends
+the active run from any non-Lobby phase and returns all connected players to the Lobby with lobby settings (world,
+seed, mode, Postage Stamps) and connections intact.
+
+- **New request & protocol bump (`m5.6` → `m5.7`)**:
+  - Added `RequestKind.RestartRun = 32` (`SimRequest.RestartRun(uint reqId)`), handled in `SimWorld.Requests.cs`
+    by `RestartRunOp(Player)`: returns `OpResult.WrongPhase` in `RunPhase.Lobby`, `OpResult.NotHost` for non-hosts,
+    and calls `ReturnToLobby()` (`OpResult.Ok`) for `Run.Host` in any active phase (`Generating`, `Prep`,
+    `Delivery`, `Payday`, `Results`).
+  - Updated `ApplyPauseRequests()` so a solo-paused host sending `RestartRun` while `Paused == true` executes
+    immediately rather than stalling in the pause queue.
+  - Bumped `Protocol.Schema` in `src/Sim/Net/Messages.cs` with `"m5.7;Kinds:+restartRun;"` and appended
+    `restartRun` to `Kinds:` (`Protocol.Version == "m5.7"`). `WireGoldenTests` remains green with no new event
+    types added.
+- **Hardened `ReturnToLobby()` & Sim cleanup**:
+  - Audited `SimWorld.ReturnToLobby()` for mid-run calls from `Prep`/`Generating`/`Delivery`/`Payday` and fixed
+    state leaks:
+    - Reordered `ClearConstructs()` and `ClearVehicles()` *before* `ClearMail(Intake)` and `Spawner.Reset()` so
+      mail carried on belts or pipes (returned to Intake by `ClearBelts`/`ClearPipes`) no longer leaks into Lobby
+      `Intake` or `Spawner._backlog`.
+    - Unpaused (`SetPaused(false)`), zeroed `_emptyTicks`, closed open external containers (`CloseExternal`),
+      and reset every player's HP, berry healing, respawn/protection timers, Lobby spawn-pad position/facing,
+      `ViewingFilters`, `KitGiven`, `SlingLoaded`, repair progress, weapon cooldowns, delivery/harvest flags, and
+      per-shift/per-run stat counters (also cleared `SlingLoaded`/repair fields in `SetUpRun()`).
+    - Cleared `Becalmed` and vehicle heading in `RemoveVehicle()`/`ClearVehicles()`, `_inserterNext`/`_pumpWork`/
+      `ViewingFilters` in `ClearConstructs()`, `_earlyRaidDone`/`_raidEdgeA`/`_raidEdgeB`/`RaidTick` unconditionally
+      in `ClearCombat()` (moving raid wave/budget counters into `ResetCombatRng()` so `BeginResults()` preserves
+      `RaidPulsesSpawned`), batch/stamp fields in `MailSpawner.Reset()`, `_wildfireNextTick`/`_burning` in
+      `ResetRunEvents()`, and added `ClearDebugRun()`, `ClearFactory()`, `ClearMailWaiting()`, plus resets for
+      `LastForecast`, `LastMailForecast`, `Run.FirstShift`, `_dockNextTick`, `_runConstructsLost`,
+      `_shiftConstructsLost`, `_shiftMisdeliveredAt`, `SetPerkPoolRank()`, and `ResetCombatRng()`.
+- **Client, Pause Menu UI & mid-run Lobby cleanup**:
+  - Added `ClientRuntime.RestartRun()` (clears `_afterResults` and sends `SimRequest.RestartRun`) and
+    `ClientWorld.PreviousPhase` / `ResetPostOffice()` / `ClientPlayer.ClearSamples()`.
+  - Hardened `ClientRuntime` on `PhaseChangedEvent(RunPhase.Lobby)` to clear stale global shift/wallet/raid/event
+    fields, enemies, loot, bags, pings, construct hits, inserter swings, turret shots/operators, drivers, mail
+    forecast/waiting, banner events, respawn/protection ticks, interpolation samples, open external container,
+    active filter target (`CloseFiltersHere`), `SlingLoaded`, `_beltResyncAsked`, and skip one reconciliation
+    error sample across the Lobby spawn-pad teleport (`_reconcileSkipUntilTick`). Also cleared `InserterSwings`,
+    `TurretShots`, and `FilterTarget` on `ConstructsClearedEvent`, cleared `LootCards` on Lobby entry, reset
+    wallet earn-pop state in `Hud.NoteWallet()`, and closed inventory/map overlays in `GameScreen.OnClientEvent`.
+  - `EventFeed` resets per-run feed state on Lobby entry, posts `"Host restarted the run"` when returning from
+    any mid-run phase (vs `"Back in the lobby"` from Results) without adding a new wire event, and formats
+    `RestartRun` refusals via `HudText.RestartRefused`.
+  - `PauseMenuController` and `PauseMenuPanel`: added `PauseMenuView.ConfirmRestart`, `RestartButton` (hidden in
+    `Lobby`; enabled only for `Run.Host` in a run; disabled for non-hosts with hint `"Only the host can restart"`),
+    and `RestartConfirmView` (Cancel / Confirm Restart, auto-exits confirmation if phase returns to Lobby or host
+    changes).
+- **Docs & tests**:
+  - Updated `design/drive/01-run-structure.md`, `06-multiplayer-and-netcode.md`, `09-ui-and-ux.md`, and
+    `PROGRESS.md` (design choice **#222**). No Accepted ADR contradicted.
+  - Added `tests/Sim.Tests/RestartRunTests.cs` (8 tests: Lobby `WrongPhase`, non-host `NotHost`, Prep restart,
+    Delivery restart wiping belts/raid edges/vehicles/bags/loot/HP/sling/away/pause, solo paused host restart,
+    Generating/Payday/Results restart + Practice preservation, host handover, and clean fresh-run comparison),
+    `tests/Net.Tests/RestartRunFlowTests.cs` (3 tests: `m5.7` wire round-trip, loopback host/client mid-run
+    restart + fresh run, and `DedicatedServer` restart + host handover), and 2 Godot-free Pause Menu tests in
+    `tests/Net.Tests/MenuTests.cs`.
+  - `SmokeDriver` left unchanged (Godot cannot run on this host; skipped cleanly).
+- **Verification**:
+  - `PerformativeMail.csproj`: builds with **0 warnings, 0 errors**.
+  - `PerformativeMail.Sim.Tests`: **830 / 830** passed.
+  - `PerformativeMail.Net.Tests`: **402 / 402** passed.
+  - `tools/check-progress.sh`: **OK**.
+  - **Skipped on this host**: Godot runtime (`tools/ci.sh`, `tools/smoke.sh`, shots, loadtest) left for the planner.
 
 ## How to build and check
 
@@ -6751,6 +6818,28 @@ See "Commands" at the bottom (filled in as the tooling lands).
     unaffected; **Tab** (pad **Y**) toggles the catalog while in Build mode, **Esc** (pad **B**) closes only the catalog
     (`EscapeAction.CloseBuildCatalog`), **B** while open exits Build mode, and closing a panel swallows attack/jump
     input so the closing click/press never places a building. Zero sim, wire, or protocol changes.
+224. **Restart to Lobby from the Pause Menu (`RequestKind.RestartRun`, protocol `m5.7`).**
+    - *Separate request kind rather than overloading `ContinueRun`*: `ContinueRun` advances phase-specific gates
+      (`Delivery` with stopped clock → `Payday`, `Payday` → next `Prep` / `Results`, `Results` → `Lobby`), so
+      restarting mid-run uses a dedicated `RequestKind.RestartRun = 32` (`Protocol.Version = "m5.7"`). It is
+      host-only (`OpResult.NotHost` for non-hosts) and valid in any non-Lobby phase (`OpResult.WrongPhase` in
+      `Lobby`), reusing `SimWorld.ReturnToLobby()` so settings (world, seed, mode, Postage Stamps) and all
+      connected players stay intact.
+    - *Solo-pause handling*: `ApplyPauseRequests()` processes `RequestKind.RestartRun` alongside `SetPaused` so a
+      solo host whose `SetPaused(true)` is in flight or active never deadlocks the restart request;
+      `ReturnToLobby()` calls `SetPaused(false)` before `EnterPhase(RunPhase.Lobby, 0)`.
+    - *Cleanup ordering & combat counters*: `ReturnToLobby()` clears constructs and vehicles *before* clearing
+      `Intake` and calling `Spawner.Reset()` so belt/pipe mail returned to Intake during teardown is wiped rather
+      than leaked into Lobby. `ClearCombat()` unconditionally resets raid edges, `RaidTick`, and `_earlyRaidDone`,
+      while per-run raid pulse/budget counters reset in `ResetCombatRng()` (`ReturnToLobby()` / `SetUpRun()`) so
+      end-of-run `BeginResults()` → `ClearCombat()` preserves `RaidPulsesSpawned` for summary/test inspection.
+    - *Feed notice with zero new wire events*: `ClientWorld.PreviousPhase` records the prior phase on
+      `PhaseChangedEvent`; when entering `RunPhase.Lobby` from any phase other than `Results` or `Lobby`,
+      `EventFeed` posts `"Host restarted the run"` (instead of `"Back in the lobby"`).
+    - *Pause menu UX*: The `Restart to Lobby` button is hidden in `Lobby`, enabled only for `Run.Host` during a
+      run, and shown disabled with `"Only the host can restart"` for non-hosts. Pressing it opens a confirmation
+      subview (`PauseMenuView.ConfirmRestart`) matching `ConfirmLeave`, which automatically closes back to Root
+      if the run returns to Lobby or host ownership transfers away.
 
 ## Commands
 
