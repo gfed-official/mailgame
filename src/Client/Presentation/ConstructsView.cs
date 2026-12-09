@@ -1281,6 +1281,132 @@ namespace PerformativeMail.Client.Presentation
         }
 
         /// <summary>
+        /// Draws one building in its normal materials centered around the origin for an off-screen
+        /// catalog thumbnail (doc 09 §2.7), reusing the same mesh builders the world uses plus the
+        /// moving parts (gate leaves, inserter arm, pump walking beam, turret gun head) that live on
+        /// separate nodes in <see cref="RefreshBuilt"/>.
+        /// </summary>
+        public static void DrawPreview(MeshBatch batch, BuildingDef def)
+        {
+            if (def.Ramp)
+            {
+                // RampTile spans 2 tiles along +X with its midpoint at at + (TileSize/2, 0, 0).
+                RampTile(batch, new Vector3(-SimConstants.TileSize * 0.5f, 0f, 0f), dir: 0, up: true, only: null, worn: false);
+                return;
+            }
+            if (def.Level > 0)
+            {
+                ElevatedTile(batch, Vector3.Zero, inDir: 0, dir: 0, only: null, worn: false, def.Speed);
+                return;
+            }
+            if (def.Carries)
+            {
+                BeltTile(batch, Vector3.Zero, inDir: 0, dir: 0, only: null, worn: false, def.Speed);
+                if (def.Behaviour != BuildingBehaviour.Belt)
+                    Housing(batch, Vector3.Zero, dir: 0, splitter: def.Behaviour == BuildingBehaviour.Splitter, only: null);
+                return;
+            }
+
+            int arms = ConstructField.ArmEast | ConstructField.ArmWest;
+            switch (def.Behaviour)
+            {
+                case BuildingBehaviour.Gate:
+                    GateFrame(batch, Vector3.Zero, alongZ: false, def.Height, Mat(LogColour), Mat(RailColour), leaves: false);
+                    GateLeavesInto(batch, Mat(PlankColour), MeshKit.Mat(IronColour, 0.5f, 0.3f));
+                    return;
+                case BuildingBehaviour.Inserter:
+                    InserterBase(batch, Vector3.Zero, facing: 0, only: null, worn: false, def.Reach);
+                    InserterArmInto(batch, def.Reach);
+                    return;
+                case BuildingBehaviour.Pump:
+                {
+                    OilPump(batch, Vector3.Zero, facing: 1, only: null, worn: false);
+                    var old = batch.Frame;
+                    batch.Frame = new Transform3D(new Basis(Vector3.Up, PumpYaw(1)), new Vector3(0f, PumpPivotHeight, 0f));
+                    PumpBeamInto(batch, only: null, worn: false);
+                    batch.Frame = old;
+                    return;
+                }
+                case BuildingBehaviour.Turret:
+                {
+                    TurretBase(batch, Vector3.Zero, facing: 1, only: null, worn: false);
+                    var old = batch.Frame;
+                    batch.Frame = new Transform3D(new Basis(Vector3.Up, PumpYaw(1)), new Vector3(0f, TurretHeadHeight, 0f));
+                    TurretHeadInto(batch, only: null, worn: false);
+                    batch.Frame = old;
+                    return;
+                }
+                case BuildingBehaviour.Boat:
+                    VehiclesView.RowboatHull(batch, Vector3.Zero, yaw: 0.6f, only: null);
+                    return;
+                case BuildingBehaviour.Container when def.Width <= 1:
+                    SceneryView.Chest(batch, Vector3.Zero, Mathf.Pi);
+                    return;
+                case BuildingBehaviour.Container:
+                    Depot(batch, Vector3.Zero, facing: 1, only: null, worn: false);
+                    return;
+                case BuildingBehaviour.VehicleDepot:
+                    VehicleDepot(batch, Vector3.Zero, facing: 1, only: null, worn: false);
+                    return;
+                case BuildingBehaviour.Port:
+                    SmallPort(batch, Vector3.Zero, facing: 1, only: null, worn: false);
+                    return;
+                case BuildingBehaviour.Sorter:
+                    Sorter(batch, Vector3.Zero, facing: 2, only: null, worn: false);
+                    return;
+                case BuildingBehaviour.Pipe:
+                {
+                    int facing = def.PipeRole == PipeRole.Inlet ? 3 : def.PipeRole == PipeRole.Outlet ? 1 : 0;
+                    PipePiece(batch, def.PipeRole, Vector3.Zero, facing, only: null, worn: false);
+                    return;
+                }
+                default:
+                    Draw(batch, def, Vector3.Zero, arms, rotation: 0, only: null, worn: false);
+                    return;
+            }
+        }
+
+        private static void GateLeavesInto(MeshBatch batch, Material plank, Material iron)
+        {
+            float half = SimConstants.TileSize * 0.5f, width = half - GatePost * 2f;
+            const int planks = 4;
+            float w = width / planks;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float hingeX = side * (half - GatePost * 2f);
+                for (int i = 0; i < planks; i++)
+                {
+                    float x = hingeX - side * (w * (i + 0.5f));
+                    float top = LeafHeight - (i % 2) * 0.08f;
+                    batch.Box(new Vector3(x, top * 0.5f + 0.08f, 0f), new Vector3(w - 0.02f, top, 0.07f), plank, 0.02f);
+                }
+                for (int k = 0; k < 2; k++)
+                {
+                    float y = 0.08f + LeafHeight * (k == 0 ? 0.25f : 0.75f);
+                    batch.Box(new Vector3(hingeX - side * width * 0.5f, y, 0.06f), new Vector3(width - 0.04f, 0.14f, 0.05f), plank, 0.02f);
+                    batch.Box(new Vector3(hingeX - side * width * 0.3f, y, -0.05f), new Vector3(width * 0.6f, 0.06f, 0.03f), iron, 0.01f);
+                }
+            }
+        }
+
+        private static void InserterArmInto(MeshBatch batch, int reach)
+        {
+            float len = ArmLength(reach);
+            float y = ArmHeight(reach);
+            var steel = MeshKit.Mat(SorterBody, 0.45f, 0.6f);
+            var orange = MeshKit.Mat(SorterTrim, 0.5f, 0.2f);
+            batch.Box(new Vector3(len * 0.5f - 0.01f, y, 0f), new Vector3(len + 0.03f, 0.14f, 0.16f), orange, 0.03f);
+            if (reach > 1)
+            {
+                var blue = MeshKit.Mat(BeltBlue, 0.55f, 0.2f);
+                for (int band = 1; band <= 2; band++)
+                    batch.Box(new Vector3(len * band / 3f, y, 0f), new Vector3(0.14f, 0.17f, 0.19f), blue, 0.02f);
+                batch.Box(new Vector3(-0.32f, y - 0.02f, 0f), new Vector3(0.3f, 0.26f, 0.34f), MeshKit.Mat(SorterDark, 0.6f, 0.4f), 0.04f);
+            }
+            batch.Box(new Vector3(len, y - 0.12f, 0f), new Vector3(0.12f, 0.32f, 0.3f), steel, 0.03f);
+        }
+
+        /// <summary>
         /// One construct of any kind, in its own colours or all in <paramref name="only"/> (the
         /// ghost's). <paramref name="arms"/> are a wall's, <paramref name="worn"/> under half its HP.
         /// </summary>

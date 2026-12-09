@@ -43,6 +43,14 @@ namespace PerformativeMail.Client.InputHandling
         public Func<bool>? PauseMenuOpen;
         /// <summary>True while inventory, an external container, the shop, or construct filters are open.</summary>
         public Func<bool>? InventoryOrShopOpen;
+        /// <summary>True while the Build catalog screen is open (doc 09 §2.7).</summary>
+        public Func<bool>? BuildCatalogOpen;
+        /// <summary>Raised when B enters Build mode so the screen opens the Build catalog.</summary>
+        public event Action? BuildCatalogOpened;
+        /// <summary>Raised when Tab / pad Y is pressed in Build mode to toggle the Build catalog.</summary>
+        public event Action? BuildCatalogToggled;
+        /// <summary>Raised when Esc or B closes the Build catalog.</summary>
+        public event Action? BuildCatalogClosed;
         /// <summary>Raised on Esc when nothing else (panel/map/build/summary) handles it, or while the Pause Menu is open.</summary>
         public event Action? PauseMenuBack;
         /// <summary>Shared client settings for mouse sensitivity and Invert Y.</summary>
@@ -53,7 +61,7 @@ namespace PerformativeMail.Client.InputHandling
         private BuildController? _build;
         private readonly HotbarAssist _assist = new HotbarAssist();
         private MouseCapture _mouse = null!;
-        private bool _deliverAllQueued, _interactTapped, _attackSwallowed, _placeQueued, _wasPanelOpen;
+        private bool _deliverAllQueued, _interactTapped, _attackSwallowed, _jumpSwallowed, _placeQueued, _wasPanelOpen;
 
         /// <param name="mouse">Whose the mouse is; the screen says when a panel is open, the keys and clicks here do the rest.</param>
         public void Setup(ClientRuntime client, InteractionController interaction, MouseCapture mouse, BuildController? build = null)
@@ -62,6 +70,14 @@ namespace PerformativeMail.Client.InputHandling
             _interaction = interaction;
             _build = build;
             _mouse = mouse;
+        }
+
+        /// <summary>Swallows the current attack/place press (e.g. the click that picked a Build catalog card).</summary>
+        public void SwallowAttack()
+        {
+            _attackSwallowed = true;
+            _jumpSwallowed = true;
+            _placeQueued = false;
         }
 
         /// <summary>Turns the view: yaw wraps, pitch stops short of straight up and down.</summary>
@@ -120,7 +136,7 @@ namespace PerformativeMail.Client.InputHandling
                         _attackSwallowed = true;
                         ApplyMouseMode();
                     }
-                    else if (button.ButtonIndex == MouseButton.Left && Building) _placeQueued = true;
+                    else if (button.ButtonIndex == MouseButton.Left && !UiOpen && Building) _placeQueued = true;
                     // A click can start and end between two frames, where polling never sees it held (the
                     // e36633c playtest's Slingshot at ~10 FPS): the press is the next tick's attack all the same.
                     else if (button.ButtonIndex == MouseButton.Left && !UiOpen && Captured && Suspended?.Invoke() != true) _client.Input.Tapped |= InputButtons.Attack;
@@ -141,7 +157,8 @@ namespace PerformativeMail.Client.InputHandling
                                 pauseMenuOpen: false,
                                 inventoryOrShopOpen: HasInventoryOrShopOpen,
                                 mapOpen: MapOpen?.Invoke() == true,
-                                out _))
+                                out _,
+                                buildCatalogOpen: BuildCatalogOpen?.Invoke() == true))
                         {
                             GetViewport()?.SetInputAsHandled();
                             return;
@@ -166,9 +183,12 @@ namespace PerformativeMail.Client.InputHandling
 
             if (ev.IsActionPressed(InputActions.Inventory))
             {
-                if (_client.World != null && _client.World.OpenContainerId != 0) _client.CloseContainer();
+                if (BuildCatalogOpen?.Invoke() == true) BuildCatalogToggled?.Invoke();
+                else if (_client.World != null && _client.World.OpenContainerId != 0) _client.CloseContainer();
                 else if (_client.World != null && _client.World.ShopOpen) _client.CloseShop();
                 else if (_client.World?.FilterTarget != null) _client.CloseFilters();
+                else if (InventoryOrShopOpen?.Invoke() == true) InventoryToggled?.Invoke();
+                else if (Building) BuildCatalogToggled?.Invoke();
                 else InventoryToggled?.Invoke();
             }
             else if (ev.IsActionPressed(InputActions.Pause))
@@ -178,9 +198,13 @@ namespace PerformativeMail.Client.InputHandling
                     pauseMenuOpen: false,
                     inventoryOrShopOpen: HasInventoryOrShopOpen,
                     mapOpen: MapOpen?.Invoke() == true,
-                    buildActive: Building);
+                    buildActive: Building,
+                    buildCatalogOpen: BuildCatalogOpen?.Invoke() == true);
                 switch (action)
                 {
+                    case EscapeAction.CloseBuildCatalog:
+                        BuildCatalogClosed?.Invoke();
+                        break;
                     case EscapeAction.CloseOverlay:
                         Cancelled?.Invoke();
                         break;
@@ -209,7 +233,18 @@ namespace PerformativeMail.Client.InputHandling
             else if (ev.IsActionPressed(InputActions.Interact)) _interactTapped = true;
             else if (ev.IsActionPressed(InputActions.Jump) && !UiOpen) _client.Input.Tapped |= InputButtons.Jump;
             else if (ev.IsActionPressed(InputActions.Go) && !Paused) _client.PressGo();
-            else if (ev.IsActionPressed(InputActions.Build) && !UiOpen && !Paused && _build != null) _build.Toggle();
+            else if (ev.IsActionPressed(InputActions.Build) && !Paused && _build != null && (!UiOpen || BuildCatalogOpen?.Invoke() == true))
+            {
+                if (BuildCatalogOpen?.Invoke() == true)
+                {
+                    BuildCatalogClosed?.Invoke();
+                    _build.Leave();
+                }
+                else if (_build.Toggle())
+                {
+                    BuildCatalogOpened?.Invoke();
+                }
+            }
             else if (ev.IsActionPressed(InputActions.Rotate) && Building) _build!.Rotate();
             // At Results the host's R plays the run again on the same seed, N on a new one (doc 09 §2.11).
             else if (ev.IsActionPressed(InputActions.Rotate) && _client.World?.Global.Phase == PerformativeMail.Sim.Run.RunPhase.Results) _client.PlayAgain(false);
@@ -253,7 +288,12 @@ namespace PerformativeMail.Client.InputHandling
         {
             bool pauseMenuOpen = PauseMenuOpen?.Invoke() == true;
             bool anyPanelOpen = pauseMenuOpen || UiOpen;
-            if (_wasPanelOpen && !anyPanelOpen) _attackSwallowed = true;
+            if (_wasPanelOpen && !anyPanelOpen)
+            {
+                _attackSwallowed = true;
+                _jumpSwallowed = true;
+                _placeQueued = false;
+            }
             _wasPanelOpen = anyPanelOpen;
             Ping?.Update(delta, !UiOpen && !Paused && Godot.Input.IsActionPressed(InputActions.Ping));
             bool suspended = Suspended?.Invoke() == true;
@@ -277,8 +317,10 @@ namespace PerformativeMail.Client.InputHandling
 
             var buttons = InputButtons.None;
             bool interact = !UiOpen && Godot.Input.IsActionPressed(InputActions.Interact);
+            bool jump = Godot.Input.IsActionPressed(InputActions.Jump);
+            if (!jump) _jumpSwallowed = false;
             if (!UiOpen && Godot.Input.IsActionPressed(InputActions.Sprint)) buttons |= InputButtons.Sprint;
-            if (!UiOpen && Godot.Input.IsActionPressed(InputActions.Jump)) buttons |= InputButtons.Jump;
+            if (!UiOpen && jump && !_jumpSwallowed) buttons |= InputButtons.Jump;
             if (interact) buttons |= InputButtons.Interact;
             // The weapons are in the hands only while the view is the player's: not under a panel, not with the mouse let go.
             bool attack = Godot.Input.IsActionPressed(InputActions.Attack);
@@ -297,7 +339,8 @@ namespace PerformativeMail.Client.InputHandling
             _deliverAllQueued = false;
             _interactTapped = false;
             bool live = !UiOpen && !suspended && (Captured || DisplayServer.GetName() == "headless");
-            _build?.Update(delta, _placeQueued && live, live && Godot.Input.IsActionPressed(InputActions.AltAttack), live && Godot.Input.IsActionPressed(InputActions.Attack));
+            bool placeLive = live && !_attackSwallowed;
+            _build?.Update(delta, _placeQueued && placeLive, live && Godot.Input.IsActionPressed(InputActions.AltAttack), placeLive && Godot.Input.IsActionPressed(InputActions.Attack));
             _placeQueued = false;
         }
 
