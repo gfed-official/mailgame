@@ -4635,7 +4635,7 @@ seed, mode, Postage Stamps) and connections intact.
   - `PerformativeMail.Net.Tests`: **402 / 402** passed.
   - `tools/check-progress.sh`: **OK**.
   - **Skipped on this host**: Godot runtime (`tools/ci.sh`, `tools/smoke.sh`, shots, loadtest) left for the planner.
-### 20. Address Sorter house filters & picking mail off conveyor belts (Gemini 4 Neon, branch gemini-neon/sorter-house-pickup)
+### 27. Address Sorter house filters & picking mail off conveyor belts (Gemini 4 Neon, branch gemini-neon/sorter-house-pickup)
 
 Addresses Evan's feedback (*"We can only sort by Lane, not house number, and we can't remove the mail from the conveyor"*):
 
@@ -4647,7 +4647,7 @@ Addresses Evan's feedback (*"We can only sort by Lane, not house number, and we 
 - **Taking mail off conveyor belts**:
   - Added server-authoritative `RequestKind.PickBeltItem` (`SimRequest.PickBeltItem(reqId, tx, tz)`) and `SimWorld.PickBeltItemOp` validating dead, away, phase (`Prep`/`Delivery`), in-bounds belt tile, interact reach, item presence (`BeltNetwork.FindItemOnTile`), hand-carryability (`OpResult.NotAllowed` for Cargo), and pocket space across Hotbar / Inventory / Backpack with merge-first placement (`OpResult.DoesNotFit` leaves the item untouched on the belt).
   - `BeltNetwork.FindItemOnTile` picks the front-most piece whose visual centre lies on the aimed tile (falling back to body overlap, breaking lane ties by proximity to the carrier), so wrong-address mail jammed at a mailbox on the last belt tile is picked first and unblocks the line behind it.
-  - Replicates via existing `BeltItemRemovedEvent` + `ContainerDeltaEvent` (zero new event types). Bumped `Protocol.Schema` to **`m5.8`** (`"m5.8;Kinds:+pickBeltItem;"`, leaving `m5.7` free for restart-to-lobby).
+  - Replicates via existing `BeltItemRemovedEvent` + `ContainerDeltaEvent` (zero new event types). Bumped `Protocol.Schema` to **`m5.8`** (`"m5.8;Kinds:+pickBeltItem;"`, on top of restart-to-lobby's `m5.7`; `RequestKind.PickBeltItem = 33`, after `RestartRun = 32`).
   - Client control: tapping `E` (< 0.2 s) on a belt tile sends `ClientRuntime.PickBeltItem(tx, tz)`; holding `E` (≥ 0.2 s) pushes the belt as before (releasing after pushing never triggers a pick). HUD prompt displays `[hold E] Push  ·  ×1.5 while held` with a second `[tap E] Take mail` row whenever mail sits on the aimed belt tile (keeping `SmokeDriver.Belts.cs` `StartsWith("CONVEYOR BELT\n[hold E] Push")` intact). Refusals (`DoesNotFit`, `NotAllowed`) surface in `EventFeed` via `HudText.PickBeltRefused`.
 - **Verification**:
   - `PerformativeMail.csproj` (Sim + Server + Client + Godot UI/Input/App): builds with **0 warnings, 0 errors**.
@@ -6862,7 +6862,7 @@ See "Commands" at the bottom (filled in as the tooling lands).
       subview (`PauseMenuView.ConfirmRestart`) matching `ConfirmLeave`, which automatically closes back to Root
       if the run returns to Lobby or host ownership transfers away.
 
-222. **Single-house filters on Address Sorters and Pipe Outlets (`FilterKind.Address`) + two-level House Picker.**
+229. **Single-house filters on Address Sorters and Pipe Outlets (`FilterKind.Address`) + two-level House Picker.**
     Reuses the existing 16-bit `FilterKind.Address` wire encoding (`0x8000 | destId`, no wire format change for filters)
     on `BuildingDef.FiltersAddresses` constructs (Address Sorter and Pipe Outlet) while leaving Vehicle Depot and Small
     Port route console behaviour unchanged. `MailFilter.Matches(WorldMap, in MailItem)` delegates `FilterKind.Address` to
@@ -6875,7 +6875,7 @@ See "Commands" at the bottom (filled in as the tooling lands).
     cycling (starting with `FilterKind.Street` and ending with `FilterKind.Kind`) for fast street/kind selection and smoke
     compatibility.
 
-223. **Taking mail off conveyor belts: tap `E` vs hold `E` and `PickBeltItem` (`m5.8`).**
+230. **Taking mail off conveyor belts: tap `E` vs hold `E` and `PickBeltItem` (`m5.8`).**
     Because belts already use `hold E` for pushing (+50% speed), taking mail off a belt shares `E` via a 0.2 s tap/hold
     split (`InteractionController.BeltPushHoldSeconds = 0.2`): releasing `E` before 0.2 s (or a sub-frame tap) sends
     `RequestKind.PickBeltItem(tx, tz)`, while holding ≥ 0.2 s enters push mode and suppresses pick on release; a fresh
@@ -6886,7 +6886,7 @@ See "Commands" at the bottom (filled in as the tooling lands).
     the `QuickMove`/`TakeAllDistrict` pocket order (merge-first across Hotbar, Inventory, Backpack, then free space),
     refusing with `OpResult.DoesNotFit` (full pockets) or `OpResult.NotAllowed` (non-carryable Cargo) without mutating the
     belt, and replicates over the existing `BeltItemRemovedEvent` + `ContainerDeltaEvent`. `Protocol.Schema` bumps to
-    `m5.8` (`"m5.8;Kinds:+pickBeltItem;"`, intentionally skipping `m5.7` reserved for restart-to-lobby).
+    `m5.8` (`"m5.8;Kinds:+pickBeltItem;"`, on top of restart-to-lobby's `m5.7`; request kind 33).
 
 ## Commands
 
