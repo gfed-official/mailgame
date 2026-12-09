@@ -123,9 +123,10 @@ namespace PerformativeMail.Client
 
         /// <summary>
         /// Something the carriers built: a wall the length of its tile along the way it runs and
-        /// a hand thicker than it is, a chest a little wider than its body.
+        /// a hand thicker than it is, a chest a little wider than its body. When <paramref name="constructs"/>
+        /// is given, raised belts and ramps position their hit box at their derived level (design choice 224).
         /// </summary>
-        public static AimBox Built(WorldMap map, Construct built)
+        public static AimBox Built(WorldMap map, Construct built, ConstructField? constructs = null)
         {
             float ground = map.HeightAt(built.X, built.Z), h = built.Def.Height * 0.5f;
             if (built.Def.HasConsole)
@@ -133,6 +134,30 @@ namespace PerformativeMail.Client
                 // Its Route Console: the pad is driven and walked over.
                 Sim.SimWorld.Console(built, out float kx, out float kz);
                 return new AimBox(kx, map.HeightAt(kx, kz) + 0.75f, kz, 0.4f, 0.75f, 0.4f);
+            }
+            if (built.Def.Carries)
+            {
+                int baseLevel = constructs != null ? constructs.BeltBaseLevel(built) : built.Def.Level;
+                if (built.Def.Ramp)
+                {
+                    var (lx, lz) = built.TileAt(built.Def.Length - 1);
+                    float cx = (built.X + (lx + 0.5f) * SimConstants.TileSize) * 0.5f, cz = (built.Z + (lz + 0.5f) * SimConstants.TileSize) * 0.5f;
+                    float half = built.Def.Length * SimConstants.TileSize * 0.5f - 0.1f, side = built.Def.Radius + 0.15f;
+                    float lowY = ground + baseLevel * Sim.Automation.BeltNetwork.LevelHeight;
+                    float highY = lowY + Sim.Automation.BeltNetwork.LevelHeight + Sim.Automation.BeltNetwork.SurfaceHeight + 0.15f;
+                    float midY = (lowY + highY) * 0.5f;
+                    float halfY = (highY - lowY) * 0.5f + 0.1f;
+                    return (built.Facing & 1) == 0 ? new AimBox(cx, midY, cz, half, halfY, side) : new AimBox(cx, midY, cz, side, halfY, half);
+                }
+                if (baseLevel > 0)
+                {
+                    // Raised flat belt / splitter / merger: deck-height box so the open space beneath stays clear.
+                    float deck = ground + baseLevel * Sim.Automation.BeltNetwork.LevelHeight;
+                    float deckH = built.Def.Behaviour == Sim.Content.BuildingBehaviour.Belt ? Sim.Automation.BeltNetwork.SurfaceHeight + 0.18f : MathF.Max(built.Def.Height, 0.95f);
+                    float halfY = deckH * 0.5f + 0.12f;
+                    float side = built.Def.Radius + 0.15f;
+                    return new AimBox(built.X, deck + deckH * 0.5f, built.Z, side, halfY, side);
+                }
             }
             if (built.Def.Width > 1)
             {

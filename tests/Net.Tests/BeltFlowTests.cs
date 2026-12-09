@@ -221,8 +221,8 @@ namespace PerformativeMail.Net.Tests
             Assert.Same(ramp, world.Constructs.At(x, 15));
             Assert.Equal(session.Sim.Belts.Segments.Select(sg => sg.Head), world.Belts.Segments.Select(sg => sg.Head));
             Assert.Equal(5, world.Belts.Segments.Count);
-            Assert.Equal("   ·   up a level the way it faces", HudText.RampNote(world.Constructs.At(x, 11)!.Def, world.Constructs.At(x, 11)!.Rotation));
-            Assert.Equal("   ·   down a level the way it faces", HudText.RampNote(ramp.Def, ramp.Rotation));
+            Assert.Equal("   ·   up to level 1", HudText.RampNote(world, world.Constructs.At(x, 11)!.Def, x, 11, world.Constructs.At(x, 11)!.Rotation));
+            Assert.Equal("   ·   down to level 0", HudText.RampNote(world, ramp.Def, x, 15, ramp.Rotation));
 
             // Three letters across: the client's mirror has them where the server does, and they are drawn a level up over the street.
             var head = session.Sim.Belts.SegmentAt(x, 10)!;
@@ -321,6 +321,144 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(0f, world.Local.Y, 2);
             Assert.Equal(0f, truth.Move.Y, 2);
             Assert.True(System.MathF.Abs(world.Local.X - truth.Move.X) < 0.05f, $"client X {world.Local.X} vs server X {truth.Move.X}");
+        }
+
+        [Fact]
+        public void MultiLevelBuildAim_ExtendsPastRampHighEnd_ShowsLevelPrompt_KeepsPipetteAndRemove_AndRendersAtLevelTwo()
+        {
+            const double Dt = 1.0 / 30.0;
+            var session = new Session();
+            var host = session.Join("host");
+            Assert.NotEqual(0u, host.PressGo());
+            session.Run(10);
+            var truth = session.Truth(host);
+            Assert.True(session.Sim.Give(truth.Inventory, ItemStack.OfItem(session.Content.Item("plank"), 40)));
+            Assert.True(session.Sim.Give(truth.Inventory, ItemStack.OfItem(session.Content.Item("iron_ingot"), 40)));
+            session.Run(10);
+            var world = host.World!;
+
+            int x = -1;
+            for (int cx = 16; cx < world.Map.Cols - 2 && x < 0; cx++)
+            {
+                bool open = true;
+                for (int z = 10; z <= 18 && open; z++)
+                    if (z < 13 || z > 14) open = BuildRules.CheckTile(world.Map, world.Constructs, cx, z) == OpResult.Ok;
+                if (open) x = cx;
+            }
+            Assert.True(x >= 0, "no open column across Larch Lane");
+            RecipeDef R(string id) => session.Content.Recipes.Single(r => r.Building.Id == id);
+            var rampRecipe = R("belt_mk1_ramp");
+            var elevRecipe = R("belt_mk1_elevated");
+
+            var build = new BuildController(host);
+            Assert.True(build.Toggle());
+
+            // 1. Place Ramp 1 at (x, 11..12) facing South (rot = 1).
+            truth.Move.X = TileCentre(x);
+            truth.Move.Z = TileCentre(10);
+            session.Run(10);
+            build.Select(rampRecipe);
+            build.Rotate(); // rot = 1 (South, up)
+            ViewRay.Aim(world.Local, TileCentre(x), 0f, TileCentre(11), out host.Input.YawRadians, out host.Input.PitchRadians);
+            build.Update(Dt, false, false);
+            Assert.Equal((BuildAim.Place, x, 11, OpResult.Ok), (build.Ghost.Aim, build.Ghost.Tx, build.Ghost.Tz, build.Ghost.State));
+            Assert.Contains("up to level 1", HudText.BuildPrompt(world, build.Ghost, out _));
+            build.Update(Dt, true, false);
+            session.Run(10);
+            var ramp1 = world.Constructs.At(x, 11)!;
+            Assert.Equal("belt_mk1_ramp", ramp1.Def.Id);
+
+            // 2. Standing behind the ramp at (x, 10), aim straight THROUGH Ramp 1's high end at empty tile (x, 13):
+            // with Elevated Belt selected, the ghost must reach (x, 13) instead of being blocked by Ramp 1's AimBox!
+            build.Select(elevRecipe);
+            ViewRay.Aim(world.Local, TileCentre(x), 0f, TileCentre(13), out host.Input.YawRadians, out host.Input.PitchRadians);
+            build.Update(Dt, false, false);
+            Assert.Equal((BuildAim.Place, x, 13, OpResult.Ok), (build.Ghost.Aim, build.Ghost.Tx, build.Ghost.Tz, build.Ghost.State));
+            build.Update(Dt, true, false, placeHeld: true);
+            build.Update(Dt, false, false, placeHeld: false);
+            session.Run(10);
+            Assert.Equal("belt_mk1_elevated", world.Constructs.At(x, 13)?.Def.Id);
+            Assert.NotEqual(0u, host.PlaceConstruct(elevRecipe, x, 14, 1));
+            session.Run(10);
+
+            // 3. Aim at (x, 15) past the level-1 Elevated Belt with Belt Ramp (rot = 1): prompt says "up to level 2"!
+            truth.Move.X = TileCentre(x) + 1.8f;
+            truth.Move.Z = TileCentre(15);
+            session.Run(10);
+            build.Select(rampRecipe);
+            while (build.Rotation != 1) build.Rotate();
+            ViewRay.Aim(world.Local, TileCentre(x), 0f, TileCentre(15), out host.Input.YawRadians, out host.Input.PitchRadians);
+            build.Update(Dt, false, false);
+            Assert.Equal((BuildAim.Place, x, 15, OpResult.Ok), (build.Ghost.Aim, build.Ghost.Tx, build.Ghost.Tz, build.Ghost.State));
+            Assert.Contains("up to level 2", HudText.BuildPrompt(world, build.Ghost, out _));
+            build.Update(Dt, true, false);
+            session.Run(10);
+            Assert.Equal("belt_mk1_ramp", world.Constructs.At(x, 15)?.Def.Id);
+            Assert.Equal(2, world.Constructs.BeltInLevel(x, 15));
+            Assert.Equal(4, world.Constructs.BeltOutLevel(x, 16));
+
+            // 4. Place Level-2 Elevated Belt at (x, 17); verify AimBox is at level-2 deck height and Ramp Down past it says "down to level 1".
+            Assert.NotEqual(0u, host.PlaceConstruct(elevRecipe, x, 17, 1));
+            session.Run(10);
+            var elev2 = world.Constructs.At(x, 17)!;
+            var box2 = AimBox.Built(world.Map, elev2, world.Constructs);
+            Assert.InRange(box2.Y, 2f * BeltNetwork.LevelHeight, 2f * BeltNetwork.LevelHeight + 0.6f);
+
+            truth.Move.X = TileCentre(x) + 1.8f;
+            truth.Move.Z = TileCentre(18);
+            session.Run(10);
+            while (build.Rotation != 5) build.Rotate(); // South, down
+            ViewRay.Aim(world.Local, TileCentre(x), 0f, TileCentre(18), out host.Input.YawRadians, out host.Input.PitchRadians);
+            build.Update(Dt, false, false);
+            Assert.Contains("down to level 1", HudText.BuildPrompt(world, build.Ghost, out _));
+
+            // 5. Standing ON TOP of Level-2 Elevated Belt (y = 4.76), aiming slightly down ahead places at (x, 18) on the deck plane!
+            truth.Move.X = TileCentre(x);
+            truth.Move.Z = TileCentre(17);
+            truth.Move.Y = BeltNetwork.SurfaceHeight + 2f * BeltNetwork.LevelHeight;
+            truth.Move.Grounded = true;
+            session.Run(10);
+            build.Select(elevRecipe);
+            ViewRay.Aim(world.Local, TileCentre(x), world.Local.Y, TileCentre(18), out host.Input.YawRadians, out host.Input.PitchRadians);
+            build.Update(Dt, false, false);
+            Assert.Equal((BuildAim.Place, x, 18, OpResult.Ok), (build.Ghost.Aim, build.Ghost.Tx, build.Ghost.Tz, build.Ghost.State));
+            build.Update(Dt, true, false, placeHeld: true);
+            build.Update(Dt, false, false, placeHeld: false);
+            session.Run(10);
+            Assert.Equal(4, world.Constructs.BeltInLevel(x, 18));
+
+            // 6. Item rendered on Level-2 segment sits at SurfaceHeight + 2 * LevelHeight.
+            var serverSeg2 = session.Sim.Belts.SegmentAt(x, 17)!;
+            var dest = session.Sim.Map.Destinations[0];
+            Assert.True(session.Sim.PutOnBelt(serverSeg2, TestMail.Letter(session.Content, dest.Address, 991234, session.Sim.Run.Shift)));
+            session.Run(15);
+            var clientSeg2 = world.Belts.SegmentAt(x, 17)!;
+            var poses = new BeltItemPose[1];
+            var scratch = new float[1];
+            Assert.Equal(1, BeltItemRender.ComputePoses(world, clientSeg2, 0f, poses, scratch));
+            Assert.Equal(BeltNetwork.SurfaceHeight + 2f * BeltNetwork.LevelHeight, poses[0].Y, 2);
+
+            // 7. Pipette (Q) and RMB hold removal still work on ramps and raised belts!
+            truth.Move.X = TileCentre(x) + 1.8f;
+            truth.Move.Z = TileCentre(16);
+            truth.Move.Y = 0f;
+            truth.Move.Grounded = true;
+            session.Run(10);
+            var ramp2 = world.Constructs.At(x, 15)!;
+            var ramp2Box = AimBox.Built(world.Map, ramp2, world.Constructs);
+            ViewRay.Aim(world.Local, ramp2Box.X, ramp2Box.Y, ramp2Box.Z, out host.Input.YawRadians, out host.Input.PitchRadians);
+            build.Update(Dt, false, false);
+            Assert.Equal(BuildAim.Construct, build.Ghost.Aim);
+            Assert.Same(ramp2, build.Ghost.Target);
+            Assert.True(build.Pipette());
+            Assert.Same(rampRecipe, build.Recipe);
+            Assert.Equal(1, build.Rotation);
+
+            // Hold RMB to remove Ramp 2.
+            for (int i = 0; i < 20; i++) build.Update(Dt, false, true);
+            session.Run(10);
+            Assert.Null(session.Sim.Constructs.At(x, 15));
+            Assert.Null(world.Constructs.At(x, 15));
         }
 
         [Fact]

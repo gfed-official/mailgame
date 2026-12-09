@@ -755,7 +755,7 @@ namespace PerformativeMail.Client
         {
             if (amount <= 0) return;
             PruneConstructHits();
-            ConstructHits.Add(new ConstructHit { Tx = c.Tx, Tz = c.Tz, Def = c.Def, X = c.CentreX, Z = c.CentreZ, Tick = ServerTick, Amount = amount, Broke = broke });
+            ConstructHits.Add(new ConstructHit { Tx = c.Tx, Tz = c.Tz, Def = c.Def, TopOverride = Constructs.TopHeight(c), X = c.CentreX, Z = c.CentreZ, Tick = ServerTick, Amount = amount, Broke = broke });
         }
 
         /// <summary>The Post Office's roof ridge over the ground, near enough: where its numbers and marker stand.</summary>
@@ -1275,8 +1275,10 @@ namespace PerformativeMail.Client
         /// <summary>What was built; null for a blow on the Post Office.</summary>
         public BuildingDef? Def;
         public string Name => Def?.Name ?? "Post Office";
+        /// <summary>Derived top height for multi-level belts (0 = fall back to Def.Height).</summary>
+        public float TopOverride;
         /// <summary>How high its top is over the ground (the numbers and the marker go over it).</summary>
-        public float Top => Def == null ? ClientWorld.PostOfficeTop : Def.Height > 0f ? Def.Height : 1.2f;
+        public float Top => TopOverride > 0f ? TopOverride : Def == null ? ClientWorld.PostOfficeTop : Def.Height > 0f ? Def.Height : 1.2f;
         public float X, Z;
         public double Tick;
         public int Amount;

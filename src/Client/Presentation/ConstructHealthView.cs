@@ -64,6 +64,9 @@ namespace PerformativeMail.Client.Presentation
         /// <summary>A construct's bar stands this high over its ground: over its top.</summary>
         public static float BarHeight(Construct c) => (c.Def.Height > 0f ? c.Def.Height : 1.2f) + 0.45f;
 
+        /// <summary>A construct's bar height accounting for multi-level belts and ramps.</summary>
+        public static float BarHeight(ConstructField constructs, Construct c) => constructs.TopHeight(c) + 0.45f;
+
         public override void _Process(double delta)
         {
             var world = _client?.World;
@@ -130,7 +133,7 @@ namespace PerformativeMail.Client.Presentation
                         Mesh = new QuadMesh { Size = new Vector2(Mathf.Clamp(c.Def.Width * 0.9f, 0.9f, 2.4f), 0.14f) },
                         MaterialOverride = bar.Material,
                         CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                        Position = new Vector3(c.CentreX, world.Map.HeightAt(c.CentreX, c.CentreZ) + BarHeight(c), c.CentreZ),
+                        Position = new Vector3(c.CentreX, world.Map.HeightAt(c.CentreX, c.CentreZ) + BarHeight(world.Constructs, c), c.CentreZ),
                     };
                     AddChild(bar.Node);
                     _bars[c] = bar;
