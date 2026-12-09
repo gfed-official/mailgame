@@ -20,10 +20,10 @@ namespace PerformativeMail.Client.UI
     /// </summary>
     public partial class MapPanel : Control
     {
-        private const int TexelsPerTile = 4;
+        internal const int TexelsPerTile = 4;
         private const float Top = 132f, Side = 60f;
         private static readonly Color Back = new Color(0.07f, 0.1f, 0.14f, 0.92f);
-        private static readonly Color Ink = new Color(0.96f, 0.94f, 0.88f);
+        internal static readonly Color Ink = new Color(0.96f, 0.94f, 0.88f);
         private static readonly Color Route = new Color("ffbf47");
         private static readonly Color Sand = new Color("d9c08a");
         private static readonly Color Shallow = new Color("5fa6b8"), Deep = new Color("2f6a86");
@@ -146,8 +146,8 @@ namespace PerformativeMail.Client.UI
         }
 
         private static readonly Color ChipOn = new Color("ffbf47"), ChipOff = new Color(0.55f, 0.58f, 0.62f);
-        private static readonly Color BeltCol = new Color("e9a23b"), FastCol = new Color("4ea3ff"), RaisedCol = new Color("ffd77a"), PipeCol = new Color("cfd8dc");
-        private static readonly Color CrewCol = new Color("2ec4b6"), CaptainCol = new Color("7fdcff"), MailCol = new Color("ffe066");
+        internal static readonly Color BeltCol = new Color("e9a23b"), FastCol = new Color("4ea3ff"), RaisedCol = new Color("ffd77a"), PipeCol = new Color("cfd8dc");
+        internal static readonly Color CrewCol = new Color("2ec4b6"), CaptainCol = new Color("7fdcff"), MailCol = new Color("ffe066");
 
         /// <summary>The chips (doc 09 §2.6 "Filter chips: Mail, Routes, Resources"): pills with their key, lit while on.</summary>
         private void DrawChips(Font font, Vector2 at)
@@ -424,8 +424,21 @@ namespace PerformativeMail.Client.UI
             _ => new Color("ffffff"),
         };
 
-        /// <summary>The tiles, 4 texels a tile; a district not open by the shift is hatched grey.</summary>
-        private ImageTexture Tiles(WorldMap map, int shift)
+        /// <summary>Returns the cached town texture for <paramref name="map"/> and <paramref name="shift"/>, rebuilding only when either changes.</summary>
+        public ImageTexture EnsureTownTexture(WorldMap map, int shift)
+        {
+            if (_texture == null || _textureMap != map || _textureShift != shift || !GodotObject.IsInstanceValid(_texture))
+            {
+                _texture?.Dispose();
+                _texture = BuildTownTexture(map, shift);
+                _textureMap = map;
+                _textureShift = shift;
+            }
+            return _texture;
+        }
+
+        /// <summary>The tiles, 4 texels a tile; a district not open by the shift is hatched grey. Shared by <see cref="MapPanel"/> and <see cref="MiniMapPanel"/>.</summary>
+        public static ImageTexture BuildTownTexture(WorldMap map, int shift)
         {
             int w = map.Cols * TexelsPerTile, h = map.Rows * TexelsPerTile;
             var bytes = new byte[w * h * 4];
@@ -545,13 +558,7 @@ namespace PerformativeMail.Client.UI
             if (world == null) return;
             var map = world.Map;
             int shift = Math.Max(1, (int)world.Global.Shift);
-            if (_texture == null || _textureMap != map || _textureShift != shift)
-            {
-                _texture?.Dispose();
-                _texture = Tiles(map, shift);
-                _textureMap = map;
-                _textureShift = shift;
-            }
+            var texture = EnsureTownTexture(map, shift);
 
             var area = PanelArea();
             DrawRect(area, Back);
@@ -570,7 +577,7 @@ namespace PerformativeMail.Client.UI
             _origin = origin;
             _scale = scale;
             Vector2 At(float x, float z) => origin + new Vector2(x, z) * scale;
-            DrawTextureRect(_texture, MapRect, false);
+            DrawTextureRect(texture, MapRect, false);
             DrawLayers(world, scale, At);
 
             // House numbers where there is room for them; a ring round the houses of the mail carried.
