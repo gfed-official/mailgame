@@ -19,7 +19,6 @@ namespace PerformativeMail.Sim.Tests
     {
         private const int Tps = 30;
 
-
         private static SimWorld NewWorld(bool raids = true) => new SimWorld(TestContent.Db, new SimSettings { Seed = 7, Raids = raids });
 
         private void StartDelivery(SimWorld world, Player host)
