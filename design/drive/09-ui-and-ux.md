@@ -34,7 +34,7 @@ World generation progress bar with stage names (from chapter 02), a seed string,
 
 ```  
 +------------------------------------------------------------------+  
-| [Shift 3 · best 9]  [Phase: DELIVERY 02:14]       [Quota 640 / 4432] |  
+| [Shift 3 · best 9]  [Phase: DELIVERY 02:14]       [Quota 640 / 3866] |  
 | [Complaint envelope]                              [Wallet \$18.20]  |  
 |                                                                    |  
 |  [Compass strip with district colours, pings, raid direction]      |  
