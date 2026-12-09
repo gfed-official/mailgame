@@ -124,7 +124,7 @@ namespace PerformativeMail.Client
         /// <summary>
         /// Something the carriers built: a wall the length of its tile along the way it runs and
         /// a hand thicker than it is, a chest a little wider than its body. When <paramref name="constructs"/>
-        /// is given, raised belts and ramps position their hit box at their derived level (design choice 224).
+        /// is given, raised belts and ramps position their hit box at their derived level (design choice 225).
         /// </summary>
         public static AimBox Built(WorldMap map, Construct built, ConstructField? constructs = null)
         {

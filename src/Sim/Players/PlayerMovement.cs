@@ -92,7 +92,7 @@ namespace PerformativeMail.Sim.Players
     /// </summary>
     public static class PlayerMovement
     {
-        /// <summary>Highest belt surface above a grounded carrier's current feet they can step onto (design choice 223).</summary>
+        /// <summary>Highest belt surface above a grounded carrier's current feet they can step onto (design choice 224).</summary>
         public const float StepUpHeight = 0.75f;
         /// <summary>Greatest vertical drop a grounded carrier snaps down smoothly (level-0 belt off-step, ramp descent); larger drops detach into freefall.</summary>
         public const float StepDownHeight = 0.50f;
@@ -170,7 +170,7 @@ namespace PerformativeMail.Sim.Players
             s.Z += mz * speed * dt;
             // Doc 04 §2.1: a carrier standing on a ground-level (level 0, non-ramp) belt is carried, at the belt's
             // rated speed the way it runs (a push speeds the mail, not the ride, so a client predicts it exactly;
-            // ground belts on a street tile do not carry walkers; ramps and raised belts are walked on without carrying, design choice 223).
+            // ground belts on a street tile do not carry walkers; ramps and raised belts are walked on without carrying, design choice 224).
             if (s.Grounded && !s.Dead && BeltUnder(constructs, s.X, s.Z) is { } belt
                 && map.GetTile(belt.Tx, belt.Tz) != TileType.Street
                 && s.Y <= map.HeightAt(s.X, s.Z) + BeltNetwork.SurfaceHeight + StepDownHeight)

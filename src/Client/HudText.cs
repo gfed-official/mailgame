@@ -2354,7 +2354,7 @@ namespace PerformativeMail.Client
             return (rotation & 3) == Sim.Automation.BeltNetwork.OutfeedRotation ? "   ·   fed by the Intake" : "   ·   [R] to face away from the Intake: fed by it";
         }
 
-        /// <summary>A Belt Ramp's ghost (doc 04 §2.1, design choice 224): the level it goes up or down to.</summary>
+        /// <summary>A Belt Ramp's ghost (doc 04 §2.1, design choice 225): the level it goes up or down to.</summary>
         public static string RampNote(ClientWorld world, BuildingDef def, int tx, int tz, int rotation)
         {
             if (!def.Ramp) return "";

@@ -335,7 +335,7 @@ namespace PerformativeMail.Sim.Automation
         /// of a carrier's head and a bike's rider, so the street under it stays open).
         /// </summary>
         public const float LevelHeight = 2.2f;
-        /// <summary>Highest belt level allowed (design choice 222: 8 levels = 17.6 m, well inside snapshot i16 ycm).</summary>
+        /// <summary>Highest belt level allowed (design choice 223: 8 levels = 17.6 m, well inside snapshot i16 ycm).</summary>
         public const int MaxLevel = 8;
         private const float Tile = SimConstants.TileSize;
 
@@ -712,7 +712,7 @@ namespace PerformativeMail.Sim.Automation
 
         /// <summary>
         /// The height mail comes onto a belt tile at, in half levels: 0 on the ground, 2 at level 1,
-        /// 4 at level 2, ..., derived from the belt graph (design choice 222).
+        /// 4 at level 2, ..., derived from the belt graph (design choice 223).
         /// </summary>
         public int InLevel(int tile) => _field.BeltInLevel(tile);
 
