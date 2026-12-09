@@ -44,13 +44,13 @@ Enemies are server-only agents: a character body on the server with a behaviour 
 | Wall Breaker | 30 | 150 to walls/gates/belts, 20 otherwise | Suicide | 6 m/s | Wall > gate > belt segment | Runs to the nearest wall or belt in the path to the PO and explodes (r = 1.5 m). |  
 | Hog Rider | 120 | 20 | 1.0 s | 7 m/s | Depot > Vehicle Depot > chest > player | Jumps over walls (1 m). Steals: each hit on a container pulls 1 random item out and drops it as a WorldItem 3 m away. |  
 | Balloon | 90 | 30 AoE r=2 m | 3.0 s | 2.5 m/s | Turret > depot > Vehicle Depot > sorter | Airborne (6 m). Only ranged weapons and turrets can hit it. Drops bombs on turrets and logistics hubs. |  
-| Tank | 900 | 60 | 3.0 s | 2 m/s | PO > depot > any construct | Shift 4–5 only. Pushes constructs it walks into (destroys belts in path). Pickaxe deals 2×. |
+| Tank | 900 | 60 | 3.0 s | 2 m/s | PO > depot > any construct | Shift 4+ only. Pushes constructs it walks into (destroys belts in path). Pickaxe deals 2×. |
 
 Enemies never attack mailboxes or resident houses. Enemies attack any construct blocking their path (walls) even if not their preferred target.
 
 ### 2.1 Mega variants
 
-When an enemy is spawned there is a megaChance (baseline 5%, +2% per shift, ×2 with the Megamail stamp) to spawn as a Mega:
+When an enemy is spawned there is a megaChance (baseline 5%, +2% per shift, capped at 50%, then ×2 with the Megamail stamp) to spawn as a Mega:
 
 - HP ×2.5, damage ×1.5, scale ×1.4, speed ×0.9.  
 - Aura: nearby normal enemies of the same type gain +20% speed within 8 m.  
@@ -75,23 +75,25 @@ Drops are WorldItems with a 2 min despawn.
 
 ### 3.1 Schedule
 
-- Raids occur during the last 90 s of Delivery on shifts 2–5 (and the first 60 s with Double Raids). A warning plays 15 s before the first spawn ("Raid incoming from the east") with the spawn edge(s) marked on the map and compass.  
-- A raid is a sequence of spawn pulses every 15 s (6 pulses in 90 s). Each pulse spends part of the wave budget.
+- Raids occur during the last 90 s of Delivery on every shift from shift 2 onward (and the first 60 s with Double Raids). A warning plays 15 s before the first spawn ("Raid incoming from the east") with the spawn edge(s) marked on the map and compass.  
+- A raid is a sequence of spawn pulses every 15 s (6 pulses in 90 s). Each pulse spends part of the wave budget, subject to the simultaneous alive-enemy cap (`maxAlive = 48`) so late endless shifts never overwhelm tick budgets or readability.
 
 ### 3.2 Budget
 
 ```  
-waveBudget(shift, n) = baseBudget[shift] × waveScale(n) × complaintMult × stampMult × soloMult
+waveBudget(shift, n) = baseBudget(shift) × waveScale(n) × complaintMult × stampMult × soloMult
 
-baseBudget    = [0, 120, 220, 360, 560]        // shift 1 has no raid  
-waveScale(n)  = 1 + 0.35 × (n − 1)              // 8 players: 3.45×  
-complaintMult = 1 + complaint / 100             // max 2×  
+baseBudget(shift):
+  shift 1..5  = [0, 120, 150, 250, 360]          // shift 1 has no raid; tuned live baseline
+  shift N>5   = min(10000, round(baseBudget(N - 1) × 1.15))   // +15%/shift (1150‰), integer rounded
+waveScale(n)  = 1 + 0.35 × (n − 1)               // 8 players: 3.45×  
+complaintMult = 1 + complaint / 100              // max 2×  
 soloMult      = 0.8 if n \<= 2 else 1.0  
 ```
 
 Budget is spent on enemies by cost:
 
-| Enemy | Cost | Unlock shift | Weight by shift 2 / 3 / 4 / 5 |  
+| Enemy | Cost | Unlock shift | Weight by shift 2 / 3 / 4 / 5+ |  
 | :-: | :-: | :-: | :-: |  
 | Barbarian | 10 | 2 | 60 / 40 / 30 / 25 |  
 | Archer | 15 | 2 | 30 / 30 / 25 / 20 |  
@@ -101,7 +103,9 @@ Budget is spent on enemies by cost:
 | Balloon | 30 | 4 | 0 / 0 / 5 / 10 |  
 | Tank | 150 | 4 | 0 / 0 / 1 (max 1) / 10 (max 3) |
 
-Pulse composition: pick weighted enemy types until the pulse budget is spent (pulse budget = waveBudget / 6, with pulse 6 getting +50% "finale"). Spawn edges: 1 edge for pulses 1–3, 2 edges for 4–6 (chosen from edges facing unlocked districts). Shift 5 pulse 6 always includes at least one Mega.
+Shift 6+ reuses shift 5's mature enemy weights and per-wave Tank cap (max 3).
+
+Pulse composition: pick weighted enemy types until the pulse budget is spent or `maxAlive` (48) is reached (pulse budget = waveBudget / 6, with pulse 6 getting +50% "finale"). Spawn edges: 1 edge for pulses 1–3, 2 edges for 4–6 (chosen from edges facing unlocked districts). From shift 5 onward (`guaranteedMegaFromShift = 5`), pulse 6 always includes at least one Mega.
 
 ### 3.3 Targeting the factory
 
@@ -115,12 +119,12 @@ When the shift clock ends, all enemies enter Flee: they run to their spawn edge 
 
 | Construct | Footprint | HP | Cost | Function |  
 | :-: | :-: | :-: | :-: | :-: |  
-| Wooden Wall | 1 tile | 300 | 3 Logs | Blocks ground enemies. Hog Riders jump it. |  
-| Stone Wall | 1 tile | 800 | 4 Stone | As above; Wall Breaker damage reduced 50% |  
-| Gate | 1 tile | 500 | 4 Logs, 1 Iron Ingot | Opens for players and friendly vehicles; enemies treat as wall |  
-| Spike Strip | 1 tile | 150 | 2 Iron Ingot | 15 dmg/s to ground enemies standing on it; does not block |  
-| Turret | 1 tile | 400 | Blueprint; 6 Iron Ingot, 2 Stone | 12 dmg / 0.5 s, 18 m range; always fires at full rate; targets nearest enemy, can hit Balloons. Player-operated: 2× fire rate and manual aim |  
-| Alarm Post | 1 tile | 100 | 2 Logs, 1 Iron Ingot | Extends raid warning by 15 s and marks enemies within 40 m on the map |  
+| Wooden Wall | 1 tile | 300 | 2 Logs | Blocks ground enemies. Hog Riders jump it. |  
+| Stone Wall | 1 tile | 800 | 3 Stone | As above; Wall Breaker damage reduced 50% |  
+| Gate | 1 tile | 500 | 3 Logs, 1 Iron Ingot | Opens for players and friendly vehicles; enemies treat as wall |  
+| Spike Strip | 1 tile | 150 | 1 Iron Ingot | 15 dmg/s to ground enemies standing on it; does not block |  
+| Turret | 1 tile | 400 | Blueprint; 4 Iron Ingot, 1 Stone | 12 dmg / 0.5 s, 18 m range; always fires at full rate; targets nearest enemy, can hit Balloons. Player-operated: 2× fire rate and manual aim |  
+| Alarm Post | 1 tile | 100 | 1 Log, 1 Iron Ingot | Extends raid warning by 15 s and marks enemies within 40 m on the map |  
 | Repair Hammer (tool) | — | — | Shop 100 ¢ | Repairs 50 HP/s to a construct; consumes materials at 25% of build cost per full HP bar |
 
 Turrets and spike strips do not damage players.

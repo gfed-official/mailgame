@@ -82,7 +82,7 @@ namespace PerformativeMail.Sim.Tests
         }
 
         private static readonly uint[] Seeds = { 3, 11, 21, 40 };
-        private static readonly int Shifts = new SimWorld(TestContent.Db, new SimSettings()).ShiftCount;
+        private static readonly int Shifts = TestContent.Db.Waves.BaseBudget.Length;
 
         [Fact]
         public void TheBudgetGrowsByAThirdAtMostIntoShiftThree_ThenFasterWithTheDefences()

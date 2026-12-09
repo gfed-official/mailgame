@@ -9,6 +9,8 @@
     "grants": { "item": "glass", "count": 10 }, "availability": { "fromShift": 1, "slot": "fixed" }, "tags": ["material", "special"] },
   { "id": "iron_ingot_x10", "name": "Iron Ingots ×10", "description": "For teams that skip the mining.", "kind": "item", "price": 350,
     "grants": { "item": "iron_ingot", "count": 10 }, "availability": { "fromShift": 1, "slot": "fixed" }, "tags": ["material", "special"] },
+  { "id": "starter_belt_pack", "name": "Starter Belt Pack", "description": "8 Planks and 8 Iron Ingots: enough to build 8 Conveyor Belts.", "kind": "item", "price": 250,
+    "grants": { "items": [ { "item": "plank", "count": 8 }, { "item": "iron_ingot", "count": 8 } ] }, "availability": { "fromShift": 1, "slot": "fixed" }, "tags": ["material", "special"] },
   { "id": "oil_can_x3", "name": "Oil Cans ×3", "description": "Three full cans.", "kind": "item", "price": 160,
     "grants": { "item": "oil_can", "count": 3 }, "availability": { "fromShift": 2, "slot": "fixed" }, "tags": ["material", "special"] },
   { "id": "first_aid_kit", "name": "First-Aid Kit", "description": "Five Bandages for the price of four.", "kind": "item", "price": 105,

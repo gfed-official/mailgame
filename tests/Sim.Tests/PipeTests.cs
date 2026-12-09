@@ -129,10 +129,10 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal((PipeRole.Inlet, 150), (Inlet.PipeRole, Inlet.Hp));
             Assert.Equal((PipeRole.Outlet, 120, 1), (Outlet.PipeRole, Outlet.Hp, Outlet.FilterOutputs));
             Assert.Equal(new[] { ("iron_ingot", 1), ("glass", 1) }, Pipe.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)));
-            Assert.Equal(new[] { ("iron_ingot", 2), ("glass", 2) }, Under.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)));
-            Assert.Equal(new[] { ("iron_ingot", 2), ("glass", 1) }, Junction.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)));
-            Assert.Equal(new[] { ("iron_ingot", 3), ("glass", 1) }, Inlet.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)));
-            Assert.Equal(new[] { ("iron_ingot", 2) }, Outlet.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)));
+            Assert.Equal(new[] { ("iron_ingot", 1), ("glass", 2) }, Under.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)));
+            Assert.Equal(new[] { ("iron_ingot", 1), ("glass", 1) }, Junction.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)));
+            Assert.Equal(new[] { ("iron_ingot", 2), ("glass", 1) }, Inlet.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)));
+            Assert.Equal(new[] { ("iron_ingot", 1) }, Outlet.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)));
             var bp = Db.ShopItem("bp_pipes");
             Assert.Equal((ShopKind.Blueprint, 700, 3), (bp.Kind, bp.Price, bp.FromShift));
             foreach (var def in new[] { Pipe, Under, Junction, Inlet, Outlet }) Assert.Same(bp, def.Recipe.Blueprint);

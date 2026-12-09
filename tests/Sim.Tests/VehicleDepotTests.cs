@@ -51,7 +51,7 @@ namespace PerformativeMail.Sim.Tests
         public void TheVehicleDepot_IsContent_NineTiles_BehindTheMotorPool_OnTheStorageKey()
         {
             Assert.Equal((BuildingBehaviour.VehicleDepot, 3, 3, 1000), (DepotDef.Behaviour, DepotDef.Width, DepotDef.Length, DepotDef.Hp));
-            Assert.Equal(new[] { ("plank", 12), ("stone", 8), ("iron_ingot", 4) }, DepotDef.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)));
+            Assert.Equal(new[] { ("plank", 8), ("stone", 5), ("iron_ingot", 3) }, DepotDef.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)));
             Assert.Same(Db.ShopItem("bp_truck"), DepotDef.Recipe.Blueprint);
             Assert.Equal(Db.Building("chest").Recipe.Key, DepotDef.Recipe.Key);
             Assert.Equal((6, 150), (DepotDef.RouteStops, DepotDef.HireCost));

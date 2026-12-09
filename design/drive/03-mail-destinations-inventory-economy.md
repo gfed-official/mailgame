@@ -46,7 +46,7 @@ Per shift the PO generates mail totalling spawnValue (chapter 01 §3.2) in batch
 | 2 | 10% | 40% | 30% | 15% | 5% | 0% |  
 | 3 | 10% | 30% | 25% | 20% | 10% | 5% |  
 | 4 | 10% | 25% | 20% | 20% | 15% | 10% |  
-| 5 | 10% | 20% | 20% | 20% | 15% | 15% |
+| 5+ | 10% | 20% | 20% | 20% | 15% | 15% |
 
 Destination selection weights every unlocked address equally, then applies a "streak" rule: 30% of items in a batch share a street with another item in that batch, so sorting by street pays off. Cargo only targets Business Docks; if none is unlocked, Cargo share is redistributed to Large.
 
@@ -166,11 +166,11 @@ Selected per player in the lobby. Contents are placed in the player's inventory 
 
 | Kit | Personal items | Team items (once per run, from host's kit choice) |  
 | :-: | :-: | :-: |  
-| Land (default) | Backpack, Axe, 4 Fiber | Bike, 10 Logs |  
+| Land (default) | Backpack, Axe, 4 Fiber | Bike, 10 Logs, 8 Planks, 8 Iron Ingots |  
 | Sea (Rank 2) | Backpack, Axe, Rope ×2 | Rowboat blueprint, 10 Logs |  
 | Pipes (Rank 10) | Backpack, Pickaxe | 8 Pipe, 1 Pump blueprint, 10 Iron Ingot |
 
-Kits are unchanged from the design baseline. Sea still grants Rope (shop material, not a craft product). The Sea kit's rowboat blueprint unlocks build placement (or the rowboat can be bought from the shop); there is no craft recipe for the boat.
+Per Evan's 2026-12-06 follow-up (design choice 215), the Land kit's team stash includes 8 Planks and 8 Iron Ingots alongside the 10 Logs so a brand-new solo run can place a short 8-tile conveyor belt line in Prep 1 with wallet 0 and no shop visit. Sea and Pipes kits are unchanged: Sea still grants Rope (shop material, not a craft product) and its rowboat blueprint unlocks build placement (or the rowboat can be bought from the shop); there is no craft recipe for the boat.
 
 ### 4.5 Reference economy check
 

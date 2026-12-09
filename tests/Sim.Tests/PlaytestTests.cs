@@ -469,12 +469,13 @@ namespace PerformativeMail.Sim.Tests
             world.SetPlaytest(host, PlaytestFlags.None, 2);
             world.SetPlaytest(guest, PlaytestFlags.None, 4);
             Assert.Equal(4, world.StartShift);
-            world.SetPlaytest(guest, PlaytestFlags.None, 200);
-            Assert.Equal(world.ShiftCount, guest.PlaytestShift);
-            Assert.Equal(world.ShiftCount, world.StartShift);
+            world.SetPlaytest(guest, PlaytestFlags.None, 300);
+            Assert.Equal(ShiftSchedule.MaxShift, guest.PlaytestShift);
+            Assert.Equal(ShiftSchedule.MaxShift, world.StartShift);
             world.SetPlaytest(guest, PlaytestFlags.None, -3);
             Assert.Equal(0, guest.PlaytestShift);
-            world.SetPlaytest(guest, PlaytestFlags.None, 4);
+            world.SetPlaytest(guest, PlaytestFlags.None, 7);
+            Assert.Equal(7, world.StartShift);
 
             world.RemovePlayer(guest.Id);
             Assert.Equal(2, world.StartShift);
@@ -515,7 +516,7 @@ namespace PerformativeMail.Sim.Tests
         // --- nit 13: --no-quota --------------------------------------------------------------------
 
         [Fact]
-        public void NoQuota_AMissedQuotaDoesNotEndTheRun_UntilTheLastShiftIsOver()
+        public void NoQuota_AMissedQuotaDoesNotEndTheRun_AndContinuesPastShiftFive()
         {
             // Without the raids: who answers none loses the Post Office to shift 5's Tank (design choice 141).
             var world = NewWorld(raids: false);
@@ -528,7 +529,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.False(world.ClockStopped);
 
             Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0), keepEvents: true));
-            for (int shift = 1; shift <= world.ShiftCount; shift++)
+            for (int shift = 1; shift <= 6; shift++)
             {
                 Assert.Equal((RunPhase.Prep, shift), (world.Run.Phase, world.Run.Shift));
                 Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true), keepEvents: true));
@@ -537,10 +538,9 @@ namespace PerformativeMail.Sim.Tests
                 Assert.False(world.Run.LastSummary!.QuotaMet);
                 while (world.Run.Phase == RunPhase.Payday) world.Step();
             }
-            // Nothing was earned: the run is over after its last shift, and not as a victory.
-            Assert.Equal((RunPhase.Results, RunOutcome.QuotaMissed), (world.Run.Phase, world.Run.Outcome));
+            // Endless with --no-quota: still running into shift 7 Prep, zero shifts completed.
+            Assert.Equal((RunPhase.Prep, 7), (world.Run.Phase, world.Run.Shift));
             Assert.Equal(0, world.Run.ShiftsCompleted);
-            Assert.Equal(0, world.Run.Results!.ShiftsCompleted);
         }
 
         [Fact]
@@ -561,13 +561,13 @@ namespace PerformativeMail.Sim.Tests
         }
 
         [Fact]
-        public void NoQuota_AMetQuotaStillCounts_AndTheLastOneIsAVictory()
+        public void NoQuota_AMetQuotaStillCounts_AndAdvancesToNextShift()
         {
             var world = new SimWorld(TestContent.Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
             var host = world.AddPlayer("host")!;
-            world.SetPlaytest(host, PlaytestFlags.NoQuota, world.ShiftCount);
+            world.SetPlaytest(host, PlaytestFlags.NoQuota, 5);
             StartDelivery(world, host);
-            Assert.Equal(world.ShiftCount, world.Run.Shift);
+            Assert.Equal(5, world.Run.Shift);
             var home = world.Map.Destinations[0];
             var item = TestContent.Mail("letter", home.Address, 800000, (byte)world.Run.Shift);
             item.Value = (ushort)world.Run.Quota;
@@ -578,7 +578,7 @@ namespace PerformativeMail.Sim.Tests
             while (world.Run.Phase == RunPhase.Delivery) world.Step();
             Assert.True(world.Run.LastSummary!.QuotaMet);
             while (world.Run.Phase == RunPhase.Payday) world.Step();
-            Assert.Equal((RunPhase.Results, RunOutcome.Victory), (world.Run.Phase, world.Run.Outcome));
+            Assert.Equal((RunPhase.Prep, 6), (world.Run.Phase, world.Run.Shift));
             Assert.Equal(1, world.Run.ShiftsCompleted);
         }
 

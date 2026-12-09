@@ -48,7 +48,7 @@ namespace PerformativeMail.Sim.Tests
         public void TheContentHasThePumpOfTheDocs_AndTheMapsHaveSeeps()
         {
             Assert.Equal((1, 1, 400, BuildingBehaviour.Pump, 45f, true), (Pump.Width, Pump.Length, Pump.Hp, Pump.Behaviour, Pump.CycleSeconds, Pump.Solid));
-            Assert.Equal(new[] { ("iron_ingot", 6), ("glass", 2) }, Pump.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)));
+            Assert.Equal(new[] { ("iron_ingot", 4), ("glass", 1) }, Pump.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)));
             Assert.Same(Db.ShopItem("bp_oil"), Pump.Recipe.Blueprint);
             // On the chest's key, after the Small Port: the bar has room for ten keys.
             Assert.Equal(Db.Building("chest").Recipe.Key, Pump.Recipe.Key);

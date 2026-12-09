@@ -12,7 +12,7 @@ namespace PerformativeMail.Client
     {
         /// <summary>How wide the corner's lines are, px; the plate reaches <see cref="PlatePad"/> past them each side.</summary>
         public const float Width = 250f, PlatePad = 10f;
-        public const int PhaseSize = 14, WalletSize = 18, QuotaSize = 12, EarnPopSize = 15;
+        public const int PhaseSize = 14, PhaseMinSize = 10, WalletSize = 18, QuotaSize = 12, EarnPopSize = 15;
         /// <summary>The hint's largest and smallest font size, px: it shrinks to fit its room on the top row.</summary>
         public const int HintSize = 18, HintMinSize = 13;
         /// <summary>The gap between the plate (or the trackers) and the hint's words, px.</summary>
@@ -47,6 +47,14 @@ namespace PerformativeMail.Client
             for (int size = HintSize; size >= HintMinSize; size--)
                 if (wordsWidth(size) <= room) return size;
             return -1;
+        }
+
+        /// <summary>The largest size from <see cref="PhaseSize"/> down to <see cref="PhaseMinSize"/> whose phase line fits <paramref name="room"/>.</summary>
+        public static int PhaseFit(Func<int, float> wordsWidth, float room)
+        {
+            for (int size = PhaseSize; size >= PhaseMinSize; size--)
+                if (wordsWidth(size) <= room) return size;
+            return PhaseMinSize;
         }
     }
 }

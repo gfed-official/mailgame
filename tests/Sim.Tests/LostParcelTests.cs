@@ -125,11 +125,11 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void ARaidsMega_IsAnnouncedWithItsWayIn()
         {
-            // Doc 05 §3.2: the last pulse of the last shift always brings a Mega.
+            // Doc 05 §3.2: from shift 5 onward, pulse 6 always brings a Mega.
             var world = new SimWorld(Db, new SimSettings { Seed = 3, Draft = false });
             var host = world.AddPlayer("host")!;
             host.MaxHp = host.Hp = 100000f;
-            world.SetPlaytest(host, PlaytestFlags.NoTimer | PlaytestFlags.NoQuota | PlaytestFlags.RaidNow, world.ShiftCount);
+            world.SetPlaytest(host, PlaytestFlags.NoTimer | PlaytestFlags.NoQuota | PlaytestFlags.RaidNow, 5);
             Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             SimDriver.Request(world, host, SimRequest.SetReady(0, true));
             int sighted = 0;

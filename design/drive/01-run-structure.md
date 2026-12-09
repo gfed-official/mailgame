@@ -1,6 +1,6 @@
 # 01 — Run Structure (Arcade)
 
-Arcade is the rogue-lite mode: an accelerated, time-boxed version of the core gameplay with a target run length of 20–30 minutes. This chapter defines the run state machine, the shift loop, quota, perks, meta-progression, difficulty modifiers, and end conditions.
+Arcade is the rogue-lite mode: an endless, escalating run where players build automation to outpace a compounding quota until a missed quota or a fallen Post Office ends the session (typically 20–45 minutes depending on factory depth; Practice mode keeps a fixed 2-shift tutorial run). This chapter defines the run state machine, the shift loop, quota, perks, meta-progression, difficulty modifiers, and end conditions.
 
 ## 1. Run state machine
 
@@ -11,13 +11,15 @@ Prep -> Delivery (timer ends or all players Ready)
 Delivery -> Raid (raid window opens, shift >= 2)  
 Delivery -> Payday (shift clock ends, shift 1)  
 Raid -> Payday (shift clock ends)  
-Payday -> Draft (quota met)  
+Payday -> Draft (quota met and eligible perks remain)  
+Payday -> Prep (quota met and perk pool exhausted — Draft skipped)  
 Payday -> RunOver (quota missed)  
 Delivery/Raid -> RunOver (Post Office destroyed)  
-Draft -> Prep (shift \< 5)  
-Draft -> Victory (shift == 5)  
-RunOver / Victory -> Results -> Lobby  
+Draft -> Prep (next shift)  
+RunOver -> Results -> Lobby  
 ```
+
+*(Practice mode is the sole exception: it runs 2 shifts with no raids and transitions `Draft -> Practice Done -> Results -> Lobby` after shift 2, reusing the legacy `Victory` outcome internally.)*
 
 The state machine is server-only. Clients receive the current phase, the phase deadline (server tick), and phase payload (shop offers, draft cards, results) via replicated RunState (see chapter 08).
 
@@ -27,14 +29,14 @@ The state machine is server-only. Clients receive the current phase, the phase d
 | :-: | :-: | :-: | :-: |  
 | Lobby | until host starts | Seed, Postage Stamps, and starting kit chosen. Players join/leave. | Ready up, pick kit, pick cosmetics |  
 | Generating | \< 5 s target | Server generates world from seed, spawns Post Office, players, initial resources. Clients build map from seed and receive deltas. | None (loading screen) |  
-| Prep | 60 s (shift 1), 90 s (shifts 2–5) | New district unlocks. Shop open at PO. Build, rearrange belts, harvest. No mail spawns. Join-in-progress allowed. | Move, build, harvest, shop, sort existing mail |  
-| Delivery | 240 s (shift 1), 270 s (shifts 2–4), 300 s (shift 5) | Mail spawns at PO on a schedule. Deliveries earn money. Clock visible to all. | Everything |  
-| Raid | last 90 s of Delivery, shifts 2–5 | Enemy wave spawns at map edge and advances on constructs. Overlaps Delivery; mail continues to spawn at reduced rate. | Everything |  
+| Prep | 60 s (shift 1), 90 s (shift 2+) | Scheduled district unlocks (while locked districts remain). Shop open at PO. Build, rearrange belts, harvest. No mail spawns. Join-in-progress allowed. | Move, build, harvest, shop, sort existing mail |  
+| Delivery | 240 s (shift 1), 270 s (shifts 2–4), 300 s (shift 5+) | Mail spawns at PO on a schedule. Deliveries earn money. Clock visible to all. | Everything |  
+| Raid | last 90 s of Delivery, shift 2+ | Enemy wave spawns at map edge and advances on constructs. Overlaps Delivery; mail continues to spawn at reduced rate. | Everything |  
 | Payday | 20 s | Quota evaluated. Summary shown. Shop opens for a fixed window. | Shop, move |  
-| Draft | until all pick or 30 s | Perk draft. | Pick a card |  
-| Results | until host continues | Score, Postal Rank XP, unlocks. | View, return to lobby |
+| Draft | until all pick or 30 s | Perk draft (skipped when no eligible perks remain for any player). | Pick a card |  
+| Results | until host continues | Score, shifts completed, new-best check, Postal Rank XP, unlocks. | View, return to lobby |
 
-Total nominal run: Prep 60+90×4 = 420 s, Delivery 240+270×3+300 = 1350 s, Payday 5×20 = 100 s, Draft ≤ 150 s. Approximately 30–34 minutes worst case; typical runs finish faster because Prep and Draft end early when everyone readies.
+Nominal pacing: shifts 1–5 take ~26–31 minutes (Prep 60+90×4 = 420 s, Delivery 240+270×3+300 = 1350 s, Payday 5×20 = 100 s, Draft ≤ 150 s; typically faster when Prep and Draft end early). Each shift beyond shift 5 adds 300 s of Delivery plus up to 90 s Prep, 20 s Payday, and 30 s Draft (~6.5–7.3 min max; ~5.5 min typical). Strong 4-player factories generally run 12–18 shifts before quota overtakes them.
 
 ### Shift clock
 
@@ -46,9 +48,9 @@ Total nominal run: Prep 60+90×4 = 420 s, Delivery 240+270×3+300 = 1350 s, Payd
 
 ### 2.1 Prep
 
-- District unlock: the district scheduled for this shift becomes deliverable. Its houses become valid mail destinations and its road segments are added to the routing graph. Districts already unlocked stay unlocked. Shift 1 unlocks the PO district (8–12 houses); each later shift adds a district so the deliverable house count grows across the run (targets: 10 → 18 → 28 → 38 → 50 on a Small Island seed; Large Island seeds add a second town from shift 3 and end nearer 60–70).  
+- District unlock: the district scheduled for this shift becomes deliverable. Its houses become valid mail destinations and its road segments are added to the routing graph. Districts already unlocked stay unlocked. Shift 1 unlocks the PO district (8–12 houses); shifts 2–5 each add a scheduled district so the deliverable house count grows across the opening shifts (targets: 10 → 18 → 28 → 38 → 50 on a Small Island seed; Large Island seeds add a second town from shift 3 and reach ~60–70). Once every scheduled district on the island is unlocked (shift 5, or shift 4 with Zoning Board), no further districts unlock and all districts remain open for shift 6+.  
 - Shop: the PO shop sells tools, vehicles, building materials (including refined materials), and refills. Inventory is fixed per shift with rotating "special" slots rolled from the run RNG (see chapter 10 for the catalog).  
-- Preview: the map shows the incoming district outline and a "mail forecast" (counts by size class and district) so players can plan sorting.
+- Preview: the map shows the incoming district outline (while locked districts remain) and a "mail forecast" (counts by size class and district) so players can plan sorting. From shift 6 onward, mail mix uses the mature shift-5 share table.
 
 ### 2.2 Delivery
 
@@ -60,7 +62,7 @@ Total nominal run: Prep 60+90×4 = 420 s, Delivery 240+270×3+300 = 1350 s, Payd
 
 ### 2.3 Raid
 
-- Raids occur during the final 90 s of Delivery on shifts 2–5. Shift 1 has no raid so new players learn delivery before defense.  
+- Raids occur during the final 90 s of Delivery on every shift from shift 2 onward. Shift 1 has no raid so new players learn delivery before defense.  
 - Wave composition and budget are defined in chapter 05. Budget scales with shift number, player count, complaint meter, and Postage Stamps.  
 - A raid ends when the shift clock ends: remaining enemies flee (despawn over 5 s, playing a retreat animation). There is no "kill everything" requirement; the raid is a time-boxed pressure event.  
 - Constructs destroyed during a raid leave a "ruin" ghost that can be rebuilt for 50% cost during the next Prep.
@@ -74,23 +76,31 @@ Total nominal run: Prep 60+90×4 = 420 s, Delivery 240+270×3+300 = 1350 s, Payd
 
 ### 2.5 Draft
 
-- The server rolls a shared offer of 3 perk cards per draft using the perks RNG stream. Rarity weights: Common 60 / Uncommon 30 / Rare 10 (tunable; Rare weight +5 per shift).  
+- A Draft is offered after every met quota in endless runs. The server rolls a shared offer of 3 perk cards per draft using the perks RNG stream. Rarity weights: Common 60 / Uncommon 30 / Rare 10 (tunable; Rare weight +5 per shift).  
 - Each player picks one card. Multiple players may pick the same personal perk. A team perk, once picked by anyone, is applied once and greys out for the others (they still pick from the remaining two).  
 - Cards are filtered by prerequisites (e.g. belt perks require a belt to have been built) and by exclusion tags (no two conflicting perks in the same run).  
-- One free reroll per player per run is granted; Postal Rank can unlock a second.
+- One free reroll per player per run is granted; Postal Rank can unlock a second.  
+- Pool exhaustion: because team perks are unique per run and each player can hold at most 5 personal perks (with per-perk `maxStacks`), late shifts in very long runs eventually exhaust every eligible card. If fewer than 3 eligible cards remain, only the remaining eligible cards are offered; once no eligible cards remain for any connected player, Draft is skipped automatically and Payday advances straight into the next shift's Prep.
 
 ## 3. Quota and spawn budget
 
 ### 3.1 Quota formula
 
 ```  
-quota(shift, n) = baseQuota[shift] × playerScale(n) × stampMultiplier
+quota(shift, n) = round(baseQuota(shift) × playerScale(n)) × stampMultiplier  // integer ¢
+
+baseQuota(shift):
+  shift 1..5 = [600, 1100, 1800, 2700, 4000]                                  // tunable, unchanged
+  shift N>5  = round(baseQuota(N - 1) × baseQuotaGrowthPermille / 1000)       // +20%/shift (1200‰), cap 100,000,000
 
 playerScale(n)  = n ^ 0.65                 // sublinear: 1→1.00, 2→1.57, 4→2.46, 8→3.86  
-baseQuota       = [600, 1100, 1800, 2700, 4000]   // tunable, in ¢  
 ```
 
+Both `baseQuota(N)` and `playerScale(n)` are evaluated with deterministic integer arithmetic (half-up rounding; `playerScale` uses a fixed 1..10 millionths lookup table for the baseline 0.65 exponent) so server and clients never drift.
+
 playerScale is intentionally sublinear: an 8-player run should be socially busy, not 8× the volume. Mail volume scales with the same curve so per-player workload drops to about half at 8 players, and the larger group's advantage is parallelism in building rather than raw delivery. stampMultiplier here refers only to stamps that change quota (Skeleton Crew); score multipliers are separate (§6).
+
+Why +20%/shift beyond shift 5: from shift 5 onward, Delivery duration caps at 300 s (5 minutes) while mail value increases linearly (`+10%/shift`). Compounding quota by 1.20× per shift outpaces linear value inflation so required physical throughput climbs ~1.12–1.15× every shift. A strong solo factory typically hits its ceiling around shifts 9–12, and a well-built 4-player factory (multiple sorted belt lines, trucks, NPC drivers, boat/port, perks) is overtaken around shifts 12–18. See chapter 11 §3 for the full shifts 1–20 quota table.
 
 ### 3.2 Spawn budget
 
@@ -132,7 +142,15 @@ Perks are run-scoped modifiers applied to data-driven stat blocks. They never re
 
 ### 5.1 Postal Rank
 
-- Players earn Postal Rank XP at Results: 100 × shiftsCompleted + 50 × victory + 5 × deliveries + stampBonus. XP is per player; the team shares the deliveries count.  
+- Players earn Postal Rank XP at Results (Practice runs award 0 XP):  
+  ```  
+  shiftXp     = 100 × min(shiftsCompleted, 5) + 50 × max(0, shiftsCompleted − 5)  
+  milestoneXp = 50 × floor(shiftsCompleted / 5)                // +50 every 5 completed shifts (replaces Victory bonus)  
+  deliveryXp  = min(2000, 5 × max(1, floor(teamDeliveries / players)))  
+  baseXp      = min(4000, shiftXp + milestoneXp + deliveryXp)  
+  totalXp     = round(baseXp × (1 + 0.10 × activeStamps))  
+  ```  
+- Diminishing shift XP after shift 5, the 5-shift milestone bonus (replacing the old 50 XP Victory bonus), and the delivery/base caps keep progression pacing identical at the shift-5 checkpoint (~2550 XP ≈ 5 ranks) while preventing a single 20-shift endless run from skipping the entire unlock track.  
 - Rank thresholds grow linearly (500 XP per rank, tunable). Ranks unlock content, never stats.
 
 ### 5.2 Unlock tracks
@@ -179,13 +197,12 @@ Multipliers are multiplicative. Score is totalEarned × product(stampMultipliers
 
 | Condition | Result |  
 | :-: | :-: |  
-| Quota met on shift 5 and Draft completed | Victory |  
 | Quota missed at any Payday | Run Over |  
 | Post Office HP reaches 0 | Run Over (immediate) |  
 | All players disconnect | Run ends without Results; server shuts down after 60 s grace |  
 | Host quits | Run ends for everyone (no host migration in v1). Results shown with "Run abandoned". |
 
-Individual player death never ends the run. If every player is dead simultaneously the run continues; respawns proceed as normal.
+Arcade runs are endless: there is no Victory state or fixed final shift. Practice mode keeps a fixed 2-shift completion ("Practice Done"). Individual player death never ends the run. If every player is dead simultaneously the run continues; respawns proceed as normal.
 
 ## 8. Solo and small-group adjustments
 

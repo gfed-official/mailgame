@@ -40,8 +40,7 @@ namespace PerformativeMail.App
             {
                 if (_defenceVisits > 0 || _fortifyVisits == 0 || world.Local.Dead || client.PendingRequestCount > 0) return false;
                 _session.FixedTicksPerFrame = 1;
-                Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("log"), 6)), "no room for six Logs");
-                Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("iron_ingot"), 2)), "no room for two Iron Ingots");
+                GiveRecipe("gate", "alarm_post");
                 // Somewhere with open ground on the far side as well, to walk through to.
                 if (!StandAtBuildSite(accept: (tx, tz) => BuildRules.CheckTile(world.Map, world.Constructs, tx + 1, tz) == OpResult.Ok))
                     Fail("no open ground to put the Gate on");

@@ -95,12 +95,12 @@ namespace PerformativeMail.Sim.Tests
         public void TheContentHasTheGateAndTheAlarmPost_WithoutABlueprint()
         {
             Assert.Equal((500, 2, BuildingBehaviour.Gate, true, true), (Gate.Hp, Gate.Rotations, Gate.Behaviour, Gate.Joins, Gate.Solid));
-            Assert.Equal(new[] { ("log", 4), ("iron_ingot", 1) }, Gate.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)).ToArray());
+            Assert.Equal(new[] { ("log", 3), ("iron_ingot", 1) }, Gate.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)).ToArray());
             Assert.Null(Gate.Recipe.Blueprint);
             Assert.Equal(1, Gate.Recipe.UnlockShift);
 
             Assert.Equal((100, BuildingBehaviour.Alarm, false, true, 15f, 40f), (Alarm.Hp, Alarm.Behaviour, Alarm.Joins, Alarm.Solid, Alarm.WarningBonusSeconds, Alarm.RevealRadius));
-            Assert.Equal(new[] { ("log", 2), ("iron_ingot", 1) }, Alarm.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)).ToArray());
+            Assert.Equal(new[] { ("log", 1), ("iron_ingot", 1) }, Alarm.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)).ToArray());
             Assert.Null(Alarm.Recipe.Blueprint);
 
             // Doc 11 §10: 15 s, +15 per post in range, 45 s at most.
@@ -139,7 +139,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.Ok, PlaceBeside(world, host, Wall, Tx + 1, Tz));
             var gate = world.Constructs.At(Tx, Tz)!;
             Assert.Equal(500, gate.Hp);
-            Assert.Equal((20 - 3 - 4 - 3, 6 - 1), (Units(host, "log"), Units(host, "iron_ingot")));
+            Assert.Equal((20 - 2 - 3 - 2, 6 - 1), (Units(host, "log"), Units(host, "iron_ingot")));
             // It closes the line with the walls on both sides.
             Assert.Equal(ConstructField.ArmEast | ConstructField.ArmWest, world.Constructs.Arms(gate));
 

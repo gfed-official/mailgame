@@ -12,6 +12,8 @@ namespace PerformativeMail.Client.Meta
     {
         public int Xp;
         public int RankBefore, RankAfter;
+        public int BestShiftBefore, BestShiftAfter;
+        public bool NewBestShift => BestShiftAfter > BestShiftBefore;
         /// <summary>What the rise opened, in words (<see cref="RankUnlocks.Revealed"/>); empty without a rank up.</summary>
         public IReadOnlyList<string> Unlocked;
     }
@@ -112,9 +114,11 @@ namespace PerformativeMail.Client.Meta
 
             int perRank = HudText.RankXpPerRank(world.Content);
             int before = Profile.Rank(perRank);
+            int bestShiftBefore = Profile.BestShift;
             Profile.RankXp += xp;
             Profile.Runs++;
             if (results.Outcome == RunOutcome.Victory) Profile.Wins++;
+            if (results.ShiftsCompleted > Profile.BestShift) Profile.BestShift = results.ShiftsCompleted;
             if (results.Score > Profile.BestScore) Profile.BestScore = results.Score;
             Profile.AddRun(new RecentRun
             {
@@ -137,7 +141,11 @@ namespace PerformativeMail.Client.Meta
             Profile.Unlocks = RankUnlocks.For(world.Content, after);
             Profile.Unlocks.Cosmetics.Clear();
             Profile.Unlocks.Cosmetics.AddRange(Looks.Open(world.Content, after, Profile.Achievements));
-            LastGain = new ProfileGain { Xp = xp, RankBefore = before, RankAfter = after, Unlocked = unlocked };
+            LastGain = new ProfileGain
+            {
+                Xp = xp, RankBefore = before, RankAfter = after, Unlocked = unlocked,
+                BestShiftBefore = bestShiftBefore, BestShiftAfter = Profile.BestShift,
+            };
         }
 
         /// <summary>A failed save must not stop the game: the profile stays in memory and the next save tries again.</summary>

@@ -27,7 +27,9 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal((1, 2, 10), (Db.Kit("land").Rank, Db.Kit("sea").Rank, Db.Kit("pipes").Rank));
             var land = Db.Kit("land");
             Assert.Equal(new[] { ("axe", 1), ("fiber", 4) }, land.Personal.Select(s => (s.Item.Id, s.Count)));
-            Assert.Equal(new[] { ("log", 10) }, land.Team.Select(s => (s.Item.Id, s.Count)));
+            Assert.Equal(new[] { ("log", 10), ("plank", 8), ("iron_ingot", 8) }, land.Team.Select(s => (s.Item.Id, s.Count)));
+            Assert.Contains("Planks", land.Description);
+            Assert.Contains("Iron Ingots", land.Description);
             Assert.Equal("bike", Assert.Single(land.TeamVehicles).Id);
             Assert.Equal(new[] { ("axe", 1), ("rope", 2) }, Db.Kit("sea").Personal.Select(s => (s.Item.Id, s.Count)));
             Assert.Equal(new[] { ("pickaxe", 1) }, Db.Kit("pipes").Personal.Select(s => (s.Item.Id, s.Count)));
@@ -134,8 +136,8 @@ namespace PerformativeMail.Sim.Tests
 
             Assert.Equal((1, 4), (Count(ada.Inventory, "axe"), Count(ada.Inventory, "fiber")));
             Assert.Equal((1, 2, 0), (Count(bo.Inventory, "axe"), Count(bo.Inventory, "rope"), Count(bo.Inventory, "fiber")));
-            // Ada is the host: her Land kit gives the team Logs in the chest by the Post Office and a Bike by the counter.
-            Assert.Equal(10, Count(world.MapChests[0], "log"));
+            // Ada is the host: her Land kit gives the team Logs, Planks and Iron Ingots in the chest by the Post Office and a Bike by the counter.
+            Assert.Equal((10, 8, 8), (Count(world.MapChests[0], "log"), Count(world.MapChests[0], "plank"), Count(world.MapChests[0], "iron_ingot")));
             var bike = Assert.Single(world.Vehicles);
             Assert.Equal("bike", bike.Def.Id);
             var given = world.Events.OfType<KitGivenEvent>().ToList();
@@ -147,7 +149,7 @@ namespace PerformativeMail.Sim.Tests
             var cara = world.AddPlayer("Cara")!;
             Assert.Equal(1, Count(cara.Inventory, "axe"));
             Assert.Single(world.Vehicles);
-            Assert.Equal(10, Count(world.MapChests[0], "log"));
+            Assert.Equal((10, 8, 8), (Count(world.MapChests[0], "log"), Count(world.MapChests[0], "plank"), Count(world.MapChests[0], "iron_ingot")));
 
             // Who loses the connection and comes back is not given it again.
             world.Disconnect(cara.Id);
@@ -176,6 +178,55 @@ namespace PerformativeMail.Sim.Tests
             Assert.Empty(bo.Inventory.Entries);
             Assert.Empty(plain.Vehicles);
             Assert.Empty(plain.MapChests[0].Entries);
+        }
+
+        [Fact]
+        public void LandKitOnFreshRun_GivesEightPlanksAndEightIngots_AndBuildsEightBeltsInPrepOneWithZeroWallet()
+        {
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false, StartingKits = true });
+            var ada = world.AddPlayer("Ada")!;
+            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.StartRun(0)));
+            Assert.Equal((RunPhase.Prep, 1, 0), (world.Run.Phase, world.Run.Shift, world.Economy.Wallet));
+
+            // Existing Land kit contents stay intact alongside the new 8 Planks + 8 Iron Ingots in the team stash.
+            Assert.True(ada.HasBackpack);
+            Assert.Equal((1, 4), (Count(ada.Inventory, "axe"), Count(ada.Inventory, "fiber")));
+            Assert.Equal("bike", Assert.Single(world.Vehicles).Def.Id);
+            var chest = world.MapChests[0];
+            Assert.Equal((10, 8, 8), (Count(chest, "log"), Count(chest, "plank"), Count(chest, "iron_ingot")));
+
+            // Take the 8 Planks and 8 Iron Ingots from the team chest into pockets with no shop visit.
+            SimDriver.Teleport(ada, world.Map.Chests[0].X, world.Map.Chests[0].Z);
+            SimDriver.StepTicks(world, 2);
+            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.Open(0, chest.Id)));
+            uint plankEntry = chest.Entries.Single(e => e.Stack.Kind == StackKind.Item && Db.Items[e.Stack.DefIndex].Id == "plank").EntryId;
+            uint ingotEntry = chest.Entries.Single(e => e.Stack.Kind == StackKind.Item && Db.Items[e.Stack.DefIndex].Id == "iron_ingot").EntryId;
+            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.QuickMove(0, chest.Id, plankEntry)));
+            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.QuickMove(0, chest.Id, ingotEntry)));
+            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.Close(0, chest.Id)));
+            Assert.Equal(8, BuildRules.Have(ada.Hotbar, ada.Inventory, Db.Item("plank"), null, ada.ActiveBackpack));
+            Assert.Equal(8, BuildRules.Have(ada.Hotbar, ada.Inventory, Db.Item("iron_ingot"), null, ada.ActiveBackpack));
+
+            // Place 8 belt_mk1 tiles in Prep 1 with wallet 0; left with 0 planks and 0 ingots.
+            var belt = Db.Building("belt_mk1");
+            int placed = 0;
+            for (int tx = 2; tx < world.Map.Cols - 2 && placed < 9; tx++)
+            {
+                int tz = 12;
+                if (BuildRules.CheckPlacement(world.Map, world.Constructs, belt, tx, tz, 0) != OpResult.Ok) continue;
+                SimDriver.Teleport(ada, BuildRules.TileCentre(tx), BuildRules.TileCentre(tz));
+                SimDriver.StepTicks(world, 2);
+                var result = Request(world, ada, SimRequest.PlaceConstruct(0, belt.Index, tx, tz, 0));
+                if (placed < 8) Assert.Equal(OpResult.Ok, result);
+                else Assert.Equal(OpResult.MissingMaterials, result);
+                placed++;
+            }
+            Assert.Equal(9, placed);
+            Assert.Equal(8, world.Constructs.All.Count(c => c.Def == belt));
+            Assert.Equal(0, world.Economy.Wallet);
+            Assert.Equal(0, BuildRules.Have(ada.Hotbar, ada.Inventory, Db.Item("plank"), chest, ada.ActiveBackpack));
+            Assert.Equal(0, BuildRules.Have(ada.Hotbar, ada.Inventory, Db.Item("iron_ingot"), chest, ada.ActiveBackpack));
+            Assert.Equal(10, Count(chest, "log"));
         }
     }
 }

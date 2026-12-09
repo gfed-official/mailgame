@@ -114,7 +114,7 @@ namespace PerformativeMail.Net.Tests
             Assert.EndsWith("[H] how to play", HudText.PhaseHint(world));
             var lines = HudText.HowToPlayLines(world);
             Assert.Equal("HOW TO PLAY", lines[0]);
-            Assert.Contains(lines, l => l.StartsWith("A run is 5 shifts"));
+            Assert.Contains(lines, l => l.StartsWith("A run is endless"));
             Assert.Equal("[H] close", lines[^1]);
             Assert.Contains("[B], then [", HudText.Tip(world, TipTracker.Belt));
         }

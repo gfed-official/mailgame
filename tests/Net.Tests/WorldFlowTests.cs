@@ -86,12 +86,15 @@ namespace PerformativeMail.Net.Tests
             var cara = Join("Cara");
             Assert.Equal(sim.Map.MapHash, cara.World!.Map.MapHash);
 
-            // The run plays there: the Land kit's Logs are in the island's chest, as all of them see it.
+            // The run plays there: the Land kit's team items are in the island's chest, as all of them see it.
             Assert.NotEqual(0u, ada.PressGo());
             Run(10);
             Assert.Equal(RunPhase.Prep, sim.Run.Phase);
             Assert.Equal(0u, ada.CycleWorld());
-            Assert.Equal(10, sim.MapChests[0].Entries.Where(e => e.Stack.Kind == StackKind.Item).Sum(e => e.Stack.Count));
+            Assert.Equal(26, sim.MapChests[0].Entries.Where(e => e.Stack.Kind == StackKind.Item).Sum(e => e.Stack.Count));
+            Assert.Equal(10, BuildRules.Count(sim.MapChests[0], content.Item("log")));
+            Assert.Equal(8, BuildRules.Count(sim.MapChests[0], content.Item("plank")));
+            Assert.Equal(8, BuildRules.Count(sim.MapChests[0], content.Item("iron_ingot")));
             Assert.Single(bo.World.Vehicles.Values);
         }
     }

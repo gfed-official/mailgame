@@ -67,7 +67,7 @@ namespace PerformativeMail.Sim.Tests
         {
             Assert.Equal((2, 8, 120, false, true), (Ramp.Length, Ramp.Rotations, Ramp.Hp, Ramp.Drags, Ramp.Ramp));
             Assert.Equal((1, 4, 80, true, 1, true), (Elevated.Length, Elevated.Rotations, Elevated.Hp, Elevated.Drags, Elevated.Level, Elevated.OnStreet));
-            Assert.Equal(new[] { ("plank", 3), ("iron_ingot", 2) }, Ramp.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)));
+            Assert.Equal(new[] { ("plank", 3), ("iron_ingot", 1) }, Ramp.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)));
             Assert.Equal(new[] { ("plank", 2), ("iron_ingot", 1) }, Elevated.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)));
             Assert.Equal(Belt.Recipe.Key, Ramp.Recipe.Key);
             Assert.Equal(Belt.Recipe.Key, Elevated.Recipe.Key);
