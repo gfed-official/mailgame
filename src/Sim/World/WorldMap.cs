@@ -496,14 +496,14 @@ namespace PerformativeMail.Sim.World
         private bool[] _navBlocked = Array.Empty<bool>();
 
         /// <summary>Indices into <see cref="Props"/> of the solid props a walker standing on this tile can touch.</summary>
-        public int[]? SolidPropsAt(int tx, int tz) => InBounds(tx, tz) ? _tileProps[tz * Cols + tx] : null;
+        public int[]? SolidPropsAt(int tx, int tz) => InBounds(tx, tz) && _tileProps.Length > 0 ? _tileProps[tz * Cols + tx] : null;
 
         /// <summary>
         /// True for a tile a tile path may not use: solid, or with a solid prop close enough that a
         /// walker crossing the tile anywhere could bump into it. Streets are never blocked
         /// (<see cref="Scenery"/> keeps its props back from them).
         /// </summary>
-        public bool IsNavBlocked(int tx, int tz) => !InBounds(tx, tz) || _navBlocked[tz * Cols + tx];
+        public bool IsNavBlocked(int tx, int tz) => !InBounds(tx, tz) || (_navBlocked.Length > 0 ? _navBlocked[tz * Cols + tx] : Tiles[tz * Cols + tx] is TileType.Building or TileType.Water or TileType.DeepWater);
 
         private void IndexProps()
         {

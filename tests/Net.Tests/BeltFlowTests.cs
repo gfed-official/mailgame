@@ -695,6 +695,95 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(pausedBase[0].X, pausedCur[0].X, 5);
             Assert.Equal(pausedBase[0].Z, pausedCur[0].Z, 5);
         }
+
+        [Fact]
+        public void GroundBeltOnStreet_GhostRefusesAcross_AllowsAlong_AndReplicatesWithoutWalkerCarry()
+        {
+            var session = new Session(delay: 1);
+            var host = session.Join("host");
+            var guest = session.Join("guest");
+            var sim = session.Sim;
+            Assert.NotEqual(0u, host.StartRun());
+            session.Run(6);
+
+            var hp = session.Truth(host);
+            sim.Give(hp.Inventory, ItemStack.OfItem(session.Content.Item("plank"), 30));
+            sim.Give(hp.Inventory, ItemStack.OfItem(session.Content.Item("iron_ingot"), 30));
+            sim.Give(hp.Inventory, ItemStack.OfItem(session.Content.Item("log"), 10));
+            var belt = session.Content.Recipes.Single(r => r.Building.Id == "belt_mk1");
+            var wall = session.Content.Recipes.Single(r => r.Building.Id == "wall_wood");
+            var clientWorld = host.World!;
+
+            // Stand beside Larch Lane (z=13, East-West) and test ghost states & prompts.
+            hp.Move.X = TileCentre(12);
+            hp.Move.Z = TileCentre(13);
+            session.Run(6);
+
+            Assert.Equal(OpResult.Ok, clientWorld.PlaceState(belt, 11, 13, 0));
+            Assert.Equal(OpResult.AcrossStreet, clientWorld.PlaceState(belt, 11, 13, 1));
+            Assert.Equal(OpResult.Ok, clientWorld.PlaceState(belt, 11, 13, 2));
+            Assert.Equal(OpResult.AcrossStreet, clientWorld.PlaceState(belt, 11, 13, 3));
+            Assert.Equal(OpResult.OnStreet, clientWorld.PlaceState(wall, 11, 13, 0));
+
+            Assert.Equal("A belt runs along a street, not across it: cross with a Ramp and an Elevated Belt",
+                HudText.PlaceReason(clientWorld, belt, OpResult.AcrossStreet));
+            Assert.Equal("A belt runs along a street, not across it: cross with a Ramp and an Elevated Belt",
+                HudText.BuildRefused(OpResult.AcrossStreet));
+            Assert.Equal("On the street: it stays open for the mail",
+                HudText.PlaceReason(clientWorld, wall, OpResult.OnStreet));
+
+            // Drag preview along Larch Lane is all Ok; across Larch Lane is all AcrossStreet.
+            var line = new List<(int Tx, int Tz, OpResult State)>();
+            Assert.True(clientWorld.LineStates(belt, 10, 13, 13, 13, line, 0));
+            Assert.Equal(4, line.Count);
+            Assert.All(line, t => Assert.Equal(OpResult.Ok, t.State));
+
+            Assert.True(clientWorld.LineStates(belt, 11, 13, 11, 14, line, 1));
+            Assert.Equal(2, line.Count);
+            Assert.All(line, t => Assert.Equal(OpResult.AcrossStreet, t.State));
+            var acrossGhost = new BuildGhost { Aim = BuildAim.Place, Recipe = belt, Tx = 11, Tz = 13, Rotation = 1, State = OpResult.AcrossStreet, Line = line };
+            Assert.Equal("Conveyor Belt   ·   A belt runs along a street, not across it: cross with a Ramp and an Elevated Belt",
+                HudText.BuildPrompt(clientWorld, acrossGhost, out var tone));
+            Assert.Equal(PromptTone.Mismatch, tone);
+
+            // Drag-place 4 ground belts along Larch Lane over the wire: replicates to host and guest.
+            Assert.NotEqual(0u, host.PlaceLine(belt, 10, 13, 13, 13, 0));
+            session.Run(12);
+            Assert.Equal(4, sim.Belts.SegmentAt(10, 13)!.Tiles.Count);
+            Assert.Equal(4, clientWorld.Belts.SegmentAt(10, 13)!.Tiles.Count);
+            Assert.Equal(4, guest.World!.Belts.SegmentAt(10, 13)!.Tiles.Count);
+
+            // Re-orienting an existing street belt across the street is refused on client ghost & server.
+            Assert.Equal(OpResult.AcrossStreet, clientWorld.PlaceState(belt, 11, 13, 1));
+            var turnAcross = new BuildGhost
+            {
+                Aim = BuildAim.Place,
+                Recipe = belt,
+                Tx = 11,
+                Tz = 13,
+                Rotation = 1,
+                State = OpResult.AcrossStreet,
+                Target = clientWorld.Constructs.At(11, 13),
+            };
+            Assert.Equal("Conveyor Belt   ·   A belt runs along a street, not across it: cross with a Ramp and an Elevated Belt",
+                HudText.BuildPrompt(clientWorld, turnAcross, out _));
+
+            // Feed mail onto the street belt: flows identically on server, host, and guest.
+            var to = sim.Map.Destinations.Single(d => d.Address.Number == 1);
+            Assert.True(sim.PutOnBelt(sim.Belts.SegmentAt(10, 13)!, TestMail.Letter(session.Content, to.Address, 985001, sim.Run.Shift)));
+
+            // Host is standing right on the street belt at (12, 13): neither server nor prediction carries them!
+            float startX = hp.Move.X, startZ = hp.Move.Z;
+            session.Run(60);
+            Assert.Equal(startX, hp.Move.X, 3);
+            Assert.Equal(startZ, hp.Move.Z, 3);
+            Assert.Equal(startX, clientWorld.Local.X, 2);
+            Assert.Equal(startZ, clientWorld.Local.Z, 2);
+            Assert.Equal(Layout(sim.Belts), Layout(clientWorld.Belts));
+            Assert.Equal(Layout(sim.Belts), Layout(guest.World.Belts));
+            Assert.Equal(0, clientWorld.BeltMismatches);
+            Assert.Equal(0, guest.World.BeltMismatches);
+        }
     }
 
     internal static class TestMail
