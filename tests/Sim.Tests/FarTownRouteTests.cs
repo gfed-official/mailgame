@@ -84,7 +84,7 @@ namespace PerformativeMail.Sim.Tests
         /// </summary>
         private (SimWorld World, Player Host, Construct Home, Vehicle Boat, Construct? Far, GridContainer? Chest) Setup(uint seed, bool farPort)
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = seed, MapId = LargeIslandGenerator.LargeIsland, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = seed, MapId = LargeIslandGenerator.LargeIsland, Raids = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.NoQuota | PlaytestFlags.NoTimer, 4);
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));

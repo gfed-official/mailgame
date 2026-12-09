@@ -34,7 +34,7 @@ namespace PerformativeMail.Sim.Tests
 
         private Outcome Fight(uint seed, int shift, int players, bool cannon, bool clumsy, int maxSeconds = 420)
         {
-            var world = new SimWorld(TestContent.Db, new SimSettings { Seed = seed, Draft = false });
+            var world = new SimWorld(TestContent.Db, new SimSettings { Seed = seed });
             var team = new List<Player>();
             for (int i = 0; i < players; i++) team.Add(world.AddPlayer("carrier" + i)!);
             var flags = PlaytestFlags.NoTimer | PlaytestFlags.NoQuota | PlaytestFlags.RaidNow | (cannon ? PlaytestFlags.Packages : 0);
@@ -201,7 +201,7 @@ namespace PerformativeMail.Sim.Tests
         public void OnTheGeneratedTown_TheRaidersFindTheirWayToThePostOffice(uint seed)
         {
             // The raid was tuned on the test street; on the seed's town they come in by the main street's east end.
-            var world = new SimWorld(TestContent.Db, new SimSettings { Seed = seed, MapId = WorldGenerator.SmallIsland, Draft = false });
+            var world = new SimWorld(TestContent.Db, new SimSettings { Seed = seed, MapId = WorldGenerator.SmallIsland });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.NoTimer | PlaytestFlags.NoQuota | PlaytestFlags.RaidNow, 2);
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));

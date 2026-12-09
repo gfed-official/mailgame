@@ -33,7 +33,7 @@ namespace PerformativeMail.Sim.Tests
 
         private (SimWorld World, Player Host) InPrep(int shift, uint seed = 7, string map = "test_street")
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = seed, MapId = map, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = seed, MapId = map, Raids = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.NoQuota, shift);
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
@@ -99,7 +99,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.Ok, Buy(world, host, "forecast"));
             Assert.Equal(6, world.Events.OfType<ForecastEvent>().Single().Shift);
 
-            var practice = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
+            var practice = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var ph = practice.AddPlayer("host")!;
             Assert.Equal(OpResult.Ok, Request(practice, ph, SimRequest.SetWorld(0, 0, 0, RunMode.Practice)));
             practice.SetPlaytest(ph, PlaytestFlags.NoQuota, 2);

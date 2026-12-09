@@ -27,7 +27,7 @@ namespace PerformativeMail.Sim.Tests
 
         private (SimWorld World, Player Host) Delivery(string mapId, int shift, PlaytestFlags flags = PlaytestFlags.NoQuota)
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 4, MapId = mapId, Draft = false, RunEvents = true, ForcedEvent = "fog" });
+            var world = new SimWorld(Db, new SimSettings { Seed = 4, MapId = mapId, RunEvents = true, ForcedEvent = "fog" });
             var host = world.AddPlayer("host")!;
             host.MaxHp = host.Hp = 100000f;
             world.SetPlaytest(host, flags, shift);

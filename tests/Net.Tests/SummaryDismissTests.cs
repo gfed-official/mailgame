@@ -25,9 +25,9 @@ namespace PerformativeMail.Net.Tests
             public readonly List<ClientRuntime> Clients = new List<ClientRuntime>();
             private uint _nextMailId = 870000;
 
-            public Harness(bool draft = false, uint seed = 5, int startShift = 0)
+            public Harness(uint seed = 5, int startShift = 0)
             {
-                Server = new ServerRuntime(Shared.Content, new SimSettings { Seed = seed, Raids = false, Draft = draft }, Hub);
+                Server = new ServerRuntime(Shared.Content, new SimSettings { Seed = seed, Raids = false }, Hub);
                 StartShift = startShift;
             }
 
@@ -107,7 +107,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void Results_HostDismissesViaButtonEscEnterSpaceOrGo_AndGuestCannot()
         {
-            var h = new Harness(draft: false, seed: 11);
+            var h = new Harness(seed: 11);
             var host = h.Join("Ada", account: 101);
             var guest = h.Join("Bo", account: 102);
 
@@ -139,7 +139,7 @@ namespace PerformativeMail.Net.Tests
             using var hostPause = new PauseMenuController(host, isListenHost: true);
             using var guestPause = new PauseMenuController(guest, isListenHost: false);
 
-            var guestEsc = SummaryDismissPolicy.HandleEscape(guest, guestPause, inventoryOrShopOpen: false, draftChoosingActive: false, mapOpen: false, buildActive: false, out uint guestEscReq);
+            var guestEsc = SummaryDismissPolicy.HandleEscape(guest, guestPause, inventoryOrShopOpen: false, mapOpen: false, buildActive: false, out uint guestEscReq);
             Assert.Equal(EscapeAction.OpenPauseMenu, guestEsc);
             Assert.Equal(0u, guestEscReq);
             Assert.True(guestPause.IsOpen);
@@ -147,7 +147,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(RunPhase.Results, host.World.Global.Phase);
             guestPause.Close();
 
-            var hostEsc = SummaryDismissPolicy.HandleEscape(host, hostPause, inventoryOrShopOpen: false, draftChoosingActive: false, mapOpen: false, buildActive: false, out uint hostEscReq);
+            var hostEsc = SummaryDismissPolicy.HandleEscape(host, hostPause, inventoryOrShopOpen: false, mapOpen: false, buildActive: false, out uint hostEscReq);
             Assert.Equal(EscapeAction.DismissSummary, hostEsc);
             Assert.NotEqual(0u, hostEscReq);
             Assert.False(hostPause.IsOpen);
@@ -187,16 +187,8 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void Payday_HostDismissEntersRightNextPhase_AndDebouncesDoubleDismiss()
         {
-            // Quota met + Draft on -> Draft.
-            var draftH = new Harness(draft: true);
-            var hostA = draftH.Join("Ada");
-            draftH.ReachPayday(hostA, meetQuota: true);
-            Assert.NotEqual(0u, hostA.PressGo());
-            draftH.Step(5);
-            Assert.Equal(RunPhase.Draft, hostA.World!.Global.Phase);
-
-            // Quota met + Draft off -> next Prep (shift 2).
-            var prepH = new Harness(draft: false);
+            // Quota met -> next Prep (shift 2).
+            var prepH = new Harness();
             var hostB = prepH.Join("Ada");
             prepH.ReachPayday(hostB, meetQuota: true);
             Assert.True(SummaryDismissPolicy.TryHandleSummaryConfirmKey(hostB, pauseMenuOpen: false, inventoryOrShopOpen: false, mapOpen: false, out uint reqB));
@@ -205,7 +197,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal((RunPhase.Prep, (byte)2), (hostB.World!.Global.Phase, hostB.World.Global.Shift));
 
             // Missed quota -> Results; rapid double-dismiss before Results arrives must NOT skip Results!
-            var missedH = new Harness(draft: false);
+            var missedH = new Harness();
             var hostC = missedH.Join("Ada");
             missedH.ReachPayday(hostC, meetQuota: false);
             Assert.NotEqual(0u, hostC.DismissSummary());
@@ -215,7 +207,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal((RunPhase.Results, RunOutcome.QuotaMissed), (hostC.World!.Global.Phase, hostC.World.Global.Outcome));
 
             // Arcade shift 5 (quota met) -> endless: the next Prep (shift 6), never Victory.
-            var lastH = new Harness(draft: false, startShift: 5);
+            var lastH = new Harness(startShift: 5);
             var hostD = lastH.Join("Ada");
             lastH.ReachPayday(hostD, meetQuota: true);
             Assert.NotEqual(0u, hostD.DismissSummary());
@@ -226,7 +218,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void Payday_GuestCannotSkip_AndShopOpenBlocksSummaryDismiss()
         {
-            var h = new Harness(draft: false);
+            var h = new Harness();
             var host = h.Join("Ada", account: 201);
             var guest = h.Join("Bo", account: 202);
             h.ReachPayday(host, meetQuota: true);
@@ -247,7 +239,7 @@ namespace PerformativeMail.Net.Tests
             Assert.False(SummaryDismissPolicy.TryHandleSummaryConfirmKey(host, pauseMenuOpen: false, inventoryOrShopOpen: true, mapOpen: false, out _));
 
             using var hostPause = new PauseMenuController(host, isListenHost: true);
-            var escOnShop = SummaryDismissPolicy.HandleEscape(host, hostPause, inventoryOrShopOpen: true, draftChoosingActive: false, mapOpen: false, buildActive: false, out uint shopEscReq);
+            var escOnShop = SummaryDismissPolicy.HandleEscape(host, hostPause, inventoryOrShopOpen: true, mapOpen: false, buildActive: false, out uint shopEscReq);
             Assert.Equal(EscapeAction.CloseOverlay, escOnShop);
             Assert.Equal(0u, shopEscReq);
             Assert.False(hostPause.IsOpen);
@@ -256,7 +248,7 @@ namespace PerformativeMail.Net.Tests
             // Closing the shop brings the summary back; now Esc dismisses Payday!
             host.CloseShop();
             Assert.True(host.World.CanDismissSummary);
-            var escOnSummary = SummaryDismissPolicy.HandleEscape(host, hostPause, inventoryOrShopOpen: false, draftChoosingActive: false, mapOpen: false, buildActive: false, out uint summaryEscReq);
+            var escOnSummary = SummaryDismissPolicy.HandleEscape(host, hostPause, inventoryOrShopOpen: false, mapOpen: false, buildActive: false, out uint summaryEscReq);
             Assert.Equal(EscapeAction.DismissSummary, escOnSummary);
             Assert.NotEqual(0u, summaryEscReq);
             Assert.False(hostPause.IsOpen);
@@ -267,7 +259,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void SoloHost_EscOnSummaryDoesNotOpenPauseMenu_ReturnsToPauseAfterDismiss_AndCursorIsFree()
         {
-            var h = new Harness(draft: false);
+            var h = new Harness();
             var host = h.Join("Ada");
             using var pause = new PauseMenuController(host, isListenHost: true);
             var mouse = new MouseCapture();
@@ -278,7 +270,7 @@ namespace PerformativeMail.Net.Tests
             h.Step(5);
             host.PressGo(); // Prep -> Delivery
             h.Step(5);
-            mouse.SetPanelOpen(SummaryDismissPolicy.ShouldPanelHoldMouse(host.World, inventoryOrShopOpen: false, draftAside: false, pauseMenuOpen: pause.IsOpen));
+            mouse.SetPanelOpen(SummaryDismissPolicy.ShouldPanelHoldMouse(host.World, inventoryOrShopOpen: false, pauseMenuOpen: pause.IsOpen));
             Assert.True(mouse.Wanted);
 
             // Reach Payday (quota missed -> Results): cursor is visible/clickable (Wanted == false, PanelOpen == true).
@@ -286,12 +278,12 @@ namespace PerformativeMail.Net.Tests
             h.Step(5);
             Assert.Equal(RunPhase.Payday, host.World!.Global.Phase);
 
-            mouse.SetPanelOpen(SummaryDismissPolicy.ShouldPanelHoldMouse(host.World, inventoryOrShopOpen: false, draftAside: false, pauseMenuOpen: pause.IsOpen));
+            mouse.SetPanelOpen(SummaryDismissPolicy.ShouldPanelHoldMouse(host.World, inventoryOrShopOpen: false, pauseMenuOpen: pause.IsOpen));
             Assert.True(mouse.PanelOpen);
             Assert.False(mouse.Wanted);
 
             // Esc on Payday closes Payday without opening PauseMenu or pausing the solo server!
-            var paydayEsc = SummaryDismissPolicy.HandleEscape(host, pause, inventoryOrShopOpen: false, draftChoosingActive: false, mapOpen: false, buildActive: false, out uint paydayReq);
+            var paydayEsc = SummaryDismissPolicy.HandleEscape(host, pause, inventoryOrShopOpen: false, mapOpen: false, buildActive: false, out uint paydayReq);
             Assert.Equal(EscapeAction.DismissSummary, paydayEsc);
             Assert.NotEqual(0u, paydayReq);
             Assert.False(pause.IsOpen);
@@ -302,7 +294,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(RunPhase.Results, host.World.Global.Phase);
 
             // On Results: cursor stays free/clickable (PanelOpen == true, Wanted == false).
-            mouse.SetPanelOpen(SummaryDismissPolicy.ShouldPanelHoldMouse(host.World, inventoryOrShopOpen: false, draftAside: false, pauseMenuOpen: pause.IsOpen));
+            mouse.SetPanelOpen(SummaryDismissPolicy.ShouldPanelHoldMouse(host.World, inventoryOrShopOpen: false, pauseMenuOpen: pause.IsOpen));
             Assert.True(mouse.PanelOpen);
             Assert.False(mouse.Wanted);
 
@@ -312,11 +304,11 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(RunPhase.Lobby, host.World.Global.Phase);
 
             // Back in Lobby: cursor is recaptured and Esc opens the Pause Menu (pausing solo) again!
-            mouse.SetPanelOpen(SummaryDismissPolicy.ShouldPanelHoldMouse(host.World, inventoryOrShopOpen: false, draftAside: false, pauseMenuOpen: pause.IsOpen));
+            mouse.SetPanelOpen(SummaryDismissPolicy.ShouldPanelHoldMouse(host.World, inventoryOrShopOpen: false, pauseMenuOpen: pause.IsOpen));
             Assert.False(mouse.PanelOpen);
             Assert.True(mouse.Wanted);
 
-            var lobbyEsc = SummaryDismissPolicy.HandleEscape(host, pause, inventoryOrShopOpen: false, draftChoosingActive: false, mapOpen: false, buildActive: false, out uint lobbyReq);
+            var lobbyEsc = SummaryDismissPolicy.HandleEscape(host, pause, inventoryOrShopOpen: false, mapOpen: false, buildActive: false, out uint lobbyReq);
             Assert.Equal(EscapeAction.OpenPauseMenu, lobbyEsc);
             Assert.Equal(0u, lobbyReq);
             Assert.True(pause.IsOpen);
@@ -324,7 +316,7 @@ namespace PerformativeMail.Net.Tests
             Assert.True(h.Server.World.Paused);
 
             // When PauseMenu is already open, Esc closes PauseMenu first even if a summary is behind it.
-            var closePauseEsc = SummaryDismissPolicy.HandleEscape(host, pause, inventoryOrShopOpen: false, draftChoosingActive: false, mapOpen: false, buildActive: false, out _);
+            var closePauseEsc = SummaryDismissPolicy.HandleEscape(host, pause, inventoryOrShopOpen: false, mapOpen: false, buildActive: false, out _);
             Assert.Equal(EscapeAction.PauseMenuBack, closePauseEsc);
             Assert.False(pause.IsOpen);
             h.Step(5);
@@ -334,7 +326,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void CursorPolicy_GuestMouseStaysCapturedOnSummaries_HostMouseStaysFreeAfterPaydayShopCloses()
         {
-            var h = new Harness(draft: false);
+            var h = new Harness();
             var host = h.Join("Ada", account: 301);
             var guest = h.Join("Bo", account: 302);
             h.ReachPayday(host, meetQuota: true);
@@ -342,31 +334,31 @@ namespace PerformativeMail.Net.Tests
             var hostMouse = new MouseCapture();
             var guestMouse = new MouseCapture();
 
-            hostMouse.SetPanelOpen(SummaryDismissPolicy.ShouldPanelHoldMouse(host.World, inventoryOrShopOpen: false, draftAside: false, pauseMenuOpen: false));
-            guestMouse.SetPanelOpen(SummaryDismissPolicy.ShouldPanelHoldMouse(guest.World, inventoryOrShopOpen: false, draftAside: false, pauseMenuOpen: false));
+            hostMouse.SetPanelOpen(SummaryDismissPolicy.ShouldPanelHoldMouse(host.World, inventoryOrShopOpen: false, pauseMenuOpen: false));
+            guestMouse.SetPanelOpen(SummaryDismissPolicy.ShouldPanelHoldMouse(guest.World, inventoryOrShopOpen: false, pauseMenuOpen: false));
             Assert.False(hostMouse.Wanted);
             Assert.True(guestMouse.Wanted);
 
             // Host opens and closes Payday shop: summary returns, so host mouse stays free for the summary's close button.
             Assert.True(host.OpenShop());
-            hostMouse.SetPanelOpen(SummaryDismissPolicy.ShouldPanelHoldMouse(host.World, inventoryOrShopOpen: true, draftAside: false, pauseMenuOpen: false));
+            hostMouse.SetPanelOpen(SummaryDismissPolicy.ShouldPanelHoldMouse(host.World, inventoryOrShopOpen: true, pauseMenuOpen: false));
             Assert.False(hostMouse.Wanted);
             host.CloseShop();
-            hostMouse.SetPanelOpen(SummaryDismissPolicy.ShouldPanelHoldMouse(host.World, inventoryOrShopOpen: false, draftAside: false, pauseMenuOpen: false));
+            hostMouse.SetPanelOpen(SummaryDismissPolicy.ShouldPanelHoldMouse(host.World, inventoryOrShopOpen: false, pauseMenuOpen: false));
             Assert.False(hostMouse.Wanted);
 
             // Once Payday is dismissed into Prep, host mouse is recaptured immediately.
             Assert.NotEqual(0u, host.DismissSummary());
             h.Step(5);
             Assert.Equal(RunPhase.Prep, host.World!.Global.Phase);
-            hostMouse.SetPanelOpen(SummaryDismissPolicy.ShouldPanelHoldMouse(host.World, inventoryOrShopOpen: false, draftAside: false, pauseMenuOpen: false));
+            hostMouse.SetPanelOpen(SummaryDismissPolicy.ShouldPanelHoldMouse(host.World, inventoryOrShopOpen: false, pauseMenuOpen: false));
             Assert.True(hostMouse.Wanted);
         }
 
         [Fact]
         public void HudText_NamesCloseControlOnPaydayAndResultsCards_ForHostOnly()
         {
-            var h = new Harness(draft: false);
+            var h = new Harness();
             var host = h.Join("Ada", account: 401);
             var guest = h.Join("Bo", account: 402);
 

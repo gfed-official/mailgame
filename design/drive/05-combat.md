@@ -55,21 +55,30 @@ When an enemy is spawned there is a megaChance (baseline 5%, +2% per shift, capp
 - HP ×2.5, damage ×1.5, scale ×1.4, speed ×0.9.  
 - Aura: nearby normal enemies of the same type gain +20% speed within 8 m.  
 - Guaranteed drop on death: a Lost Parcel (Medium Package with a random unlocked address, value ×3) plus 2 Iron Ingots.  
+- Perk drop bonus: +35% additive perk drop chance (capped at 100%) and rarity weight bonus [+0 Common, +15 Uncommon, +25 Rare].  
 - Announced on the HUD when spawned ("Mega Giant sighted, north").
 
 ### 2.2 Drops
 
-| Enemy | Drop (chance) |  
-| :-: | :-: |  
-| Barbarian | 1 Fiber (50%) |  
-| Archer | 2 Stone (50%) |  
-| Giant | 3 Stone, 1 Iron Ore (100%) |  
-| Wall Breaker | nothing |  
-| Hog Rider | returns 1 stolen item (100%) |  
-| Balloon | 1 Oil Can (30%) |  
-| Tank | 4 Iron Ingot (100%) |
+| Enemy | Material drop (chance) | Perk drop chance | Perk rarity weights (C / U / R) |  
+| :-: | :-: | :-: | :-: |  
+| Swarmling | none | 2% | 80 / 18 / 2 |  
+| Wall Breaker | nothing (0% on self-destruct) | 3% (if killed) | 75 / 22 / 3 |  
+| Barbarian (Raider) | 1 Fiber (50%) | 5% | 70 / 25 / 5 |  
+| Archer | 2 Stone (50%) | 6% | 65 / 28 / 7 |  
+| Hog Rider | returns 1 stolen item (100%) | 10% | 55 / 35 / 10 |  
+| Balloon | 1 Oil Can (30%) | 12% | 50 / 38 / 12 |  
+| Giant | 3 Stone, 1 Iron Ore (100%) | 25% | 35 / 45 / 20 |  
+| Tank | 4 Iron Ingot (100%) | 50% | 20 / 45 / 35 |
 
-Drops are WorldItems with a 2 min despawn.
+Normal material/coin drops are WorldItems with a 2 min (120 s) despawn.
+
+**Perk pickups** drop alongside normal loot on enemy death (never on Wall Breaker self-destruct) and are rolled deterministically on the `perks` RNG stream:
+- Rare weight increases by +5 per shift beyond shift 1; Mega enemies add +35% drop chance and [+0, +15, +25] rarity weights.
+- **First-raid-wave guarantee**: pulse 1 of every shift's raid marks the N highest-cost spawned enemies (tie-break: Mega first, then spawn order) as guaranteed perk drops when killed, where `N = present players × perkFirstRaidWaveGuaranteedPerPlayer` (baseline 1 per present player). If pulse 1 spawns fewer than N enemies, the remainder carries over to the next pulse(s) of that raid.
+- **Pity counter**: each kill without a perk drop increments a run-scoped dry-kill counter (reset to 0 on any perk drop). After 6 dry kills, each further kill adds +10% drop chance (100% by the 15th dry kill).
+- **Rank 4 Lucky Drops**: if the host is Postal Rank 4+ (or `--playtest-stamps`), base enemy perk drop chances are multiplied by ×1.25.
+- **Despawn**: perk pickups last 300 s (5 min) and persist through Payday so late-raid drops can be collected before the next shift's Prep clears combat entities.
 
 ## 3. Waves
 

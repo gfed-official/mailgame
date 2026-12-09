@@ -120,7 +120,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void ARunIsPlayedOnTheTown_MailComesAndIsDelivered()
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 11, MapId = WorldGenerator.SmallIsland, Raids = false, Draft = false, QuickStart = true });
+            var world = new SimWorld(Db, new SimSettings { Seed = 11, MapId = WorldGenerator.SmallIsland, Raids = false, QuickStart = true });
             Assert.Equal(WorldGenerator.SmallIsland, world.Map.Id);
             Assert.Equal(WorldGenerator.Generate(Db, 11).MapHash, world.Map.MapHash);
             var host = world.AddPlayer("host")!;
@@ -147,7 +147,7 @@ namespace PerformativeMail.Sim.Tests
         public void MailGoesOnlyToTheDistrictsOpenByTheShift(int shift)
         {
             // Doc 01 §1.2: district N opens in shift N; until then no mail is addressed to its houses.
-            var world = new SimWorld(Db, new SimSettings { Seed = 5, MapId = WorldGenerator.SmallIsland, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 5, MapId = WorldGenerator.SmallIsland, Raids = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.None, shift);
             world.Submit(host.Id, SimRequest.StartRun(1));

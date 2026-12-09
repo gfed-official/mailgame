@@ -771,6 +771,10 @@ namespace PerformativeMail.Sim.Content
         public int CoinsMin { get; init; }
         public int CoinsMax { get; init; }
         public IReadOnlyList<EnemyDrop> Drops { get; init; } = Array.Empty<EnemyDrop>();
+        /// <summary>Base perk drop chance on death, 0..1000 permille (doc 05 §2.2).</summary>
+        public int PerkDropChancePermille { get; init; }
+        /// <summary>Rarity weights [Common, Uncommon, Rare] when this enemy drops a perk (doc 05 §2.2).</summary>
+        public int[] PerkRarityWeights { get; init; } = { 60, 30, 10 };
         public EnemyTraits Traits { get; init; }
         /// <summary>What it goes for, the first class with one in its aggro range first; a carrier only if none is given.</summary>
         public IReadOnlyList<EnemyTarget> TargetPriority { get; init; } = new[] { EnemyTarget.Player };

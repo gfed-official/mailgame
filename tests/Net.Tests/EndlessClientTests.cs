@@ -68,7 +68,7 @@ namespace PerformativeMail.Net.Tests
         public void HudShiftAndPhase_ShowsEndlessShiftAndBest_AndPracticeDenominator()
         {
             var hub = new LoopbackHub();
-            var server = new ServerRuntime(Content, new SimSettings { Seed = 7, Raids = false, Draft = false }, hub);
+            var server = new ServerRuntime(Content, new SimSettings { Seed = 7, Raids = false }, hub);
             var client = new ClientRuntime(Content, hub.CreateClient(), "Ada", PlaytestFlags.None, startShift: 7);
             void Step(int ticks) { for (int i = 0; i < ticks; i++) { client.Tick(); server.Tick(); } }
 
@@ -88,7 +88,7 @@ namespace PerformativeMail.Net.Tests
 
             // Practice mode still shows the "/ 2" denominator.
             var pHub = new LoopbackHub();
-            var pServer = new ServerRuntime(Content, new SimSettings { Seed = 1, Raids = false, Draft = false }, pHub);
+            var pServer = new ServerRuntime(Content, new SimSettings { Seed = 1, Raids = false }, pHub);
             var pClient = new ClientRuntime(Content, pHub.CreateClient(), "Ada");
             void PStep(int ticks) { for (int i = 0; i < ticks; i++) { pClient.Tick(); pServer.Tick(); } }
             PStep(10);
@@ -103,7 +103,7 @@ namespace PerformativeMail.Net.Tests
         public void ProfileTrackerAndResults_TrackBestShift_ShowNewBest_AndNeverShowArcadeVictory()
         {
             var hub = new LoopbackHub();
-            var server = new ServerRuntime(Content, new SimSettings { Seed = 7, Raids = false, Draft = false }, hub);
+            var server = new ServerRuntime(Content, new SimSettings { Seed = 7, Raids = false }, hub);
             var client = new ClientRuntime(Content, hub.CreateClient(), "Ada", PlaytestFlags.None, startShift: 5);
             var store = new MemoryProfileStore();
             var profile = MetaProfile.Create("Ada");
@@ -196,7 +196,7 @@ namespace PerformativeMail.Net.Tests
         public void TipTracker_StillShowsRaidsTipInShiftOneOfEndlessMode()
         {
             var hub = new LoopbackHub();
-            var server = new ServerRuntime(Content, new SimSettings { Seed = 7, Raids = false, Draft = false }, hub);
+            var server = new ServerRuntime(Content, new SimSettings { Seed = 7, Raids = false }, hub);
             var client = new ClientRuntime(Content, hub.CreateClient(), "Ada");
             var profile = MetaProfile.Create("Ada");
             profile.TipsDone.AddRange(new[] { TipTracker.Intake, TipTracker.Address, TipTracker.Belt });

@@ -36,7 +36,7 @@ namespace PerformativeMail.Sim.Tests
         /// <summary>In Delivery without raids, the host on the street at (30, 28), <paramref name="item"/> held (none: hands).</summary>
         private (SimWorld World, Player Host) Street(string? item = null)
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false, StartingKits = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, StartingKits = false });
             var host = world.AddPlayer("host")!;
             host.MaxHp = host.Hp = 100000f;
             world.SetPlaytest(host, PlaytestFlags.None, 1);
@@ -192,7 +192,7 @@ namespace PerformativeMail.Sim.Tests
         public void AMannedTurret_HitsTheRaiderWhereTheGunnersClientDrewIt()
         {
             const int Tx = 22, Tz = 15;
-            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.None, 3);
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));

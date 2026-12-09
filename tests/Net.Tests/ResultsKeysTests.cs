@@ -14,7 +14,7 @@ namespace PerformativeMail.Net.Tests
         public void TheHostPlaysAgainOnTheSameSeed_OrOnANewOne()
         {
             var hub = new LoopbackHub();
-            var server = new ServerRuntime(Shared.Content, new SimSettings { Seed = 3, Raids = false, Draft = false }, hub);
+            var server = new ServerRuntime(Shared.Content, new SimSettings { Seed = 3, Raids = false }, hub);
             var host = new ClientRuntime(Shared.Content, hub.CreateClient(), "Ada");
             var guest = new ClientRuntime(Shared.Content, hub.CreateClient(), "Bo");
             void Run(int ticks)

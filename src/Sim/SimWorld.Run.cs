@@ -9,7 +9,7 @@ using PerformativeMail.Sim.Run;
 namespace PerformativeMail.Sim
 {
     /// <summary>
-    /// The run state machine (doc 01 §1): Lobby → Generating → Prep → Delivery → Payday → Draft →
+    /// The run state machine (doc 01 §1): Lobby → Generating → Prep → Delivery → Payday →
     /// next shift's Prep, or Results once the quota is missed or the last shift is paid, then back
     /// to the Lobby.
     /// </summary>
@@ -53,9 +53,6 @@ namespace PerformativeMail.Sim
                     break;
                 case RunPhase.Payday:
                     if (Tick >= Run.PhaseEndTick) EndPayday();
-                    break;
-                case RunPhase.Draft:
-                    if (Tick >= Run.PhaseEndTick || DraftSettled()) EndDraft();
                     break;
                 case RunPhase.Results:
                     if (Run.PhaseEndTick != 0 && Tick >= Run.PhaseEndTick) ReturnToLobby();
@@ -282,7 +279,7 @@ namespace PerformativeMail.Sim
             bool met = Run.LastSummary!.QuotaMet;
             if (!met && !QuotaWaived) BeginResults(RunOutcome.QuotaMissed);
             else if (IsLastShift(Run.Shift)) BeginResults(Run.Mode == RunMode.Practice && met ? RunOutcome.Victory : RunOutcome.QuotaMissed);
-            else if (!BeginDraft())
+            else
             {
                 Run.Shift++;
                 BeginShift();

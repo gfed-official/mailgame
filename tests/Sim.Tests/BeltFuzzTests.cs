@@ -69,7 +69,7 @@ namespace PerformativeMail.Sim.Tests
         /// <summary>One random network played out; the pieces that went into depots.</summary>
         private static int Run(int seed)
         {
-            var map = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false }).Map;
+            var map = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false }).Map;
             var serverField = new ConstructField(map);
             var clientField = new ConstructField(map);
             var server = new BeltNetwork(Db, map, serverField);

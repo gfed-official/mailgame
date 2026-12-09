@@ -23,7 +23,7 @@ namespace PerformativeMail.Sim.Tests
 
         private static (SimWorld World, Player Carrier) OnTheStreet(float x = 10f, float z = 29f)
         {
-            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, Draft = false });
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var p = world.AddPlayer("carrier")!;
             p.MaxHp = p.Hp = 10000f;
             SimDriver.Teleport(p, x, z);

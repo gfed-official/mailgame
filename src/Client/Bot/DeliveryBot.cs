@@ -30,8 +30,6 @@ namespace PerformativeMail.Client.Bot
         public int MinPlayersToStart = 1;
         /// <summary>Hit raiders that come within the hammer's reach.</summary>
         public bool Fights = true;
-        /// <summary>Take a card in the Draft (with <see cref="AutoRun"/>); otherwise the Draft's clock chooses.</summary>
-        public bool PicksPerks = true;
 
         public int StacksDelivered { get; private set; }
         public int StacksMisdelivered { get; private set; }
@@ -232,15 +230,6 @@ namespace PerformativeMail.Client.Bot
             }
             if (_goCooldown > 0) { _goCooldown--; return; }
             if (!AutoRun) return;
-            if (world.Global.Phase == RunPhase.Draft)
-            {
-                // Any card will do: the first that is open to this player.
-                int card = PicksPerks ? world.FirstOpenCard : -1;
-                if (card < 0) return;
-                _awaiting = _client.PickPerk(card);
-                _goCooldown = 15;
-                return;
-            }
 
             bool go;
             switch (world.Global.Phase)
