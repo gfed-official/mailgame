@@ -213,13 +213,13 @@ namespace PerformativeMail.Sim.Tests
             Assert.False(Comes(0));
             Assert.True(Comes((byte)(1 << Db.Stamp("postal_audit").Index)));
 
-            // At the last shift's Payday there is no next shift to come to.
-            var (last, lastHost) = Run(null, shift: 5, seed: 3);
-            ToDelivery(last, lastHost);
-            last.Economy.AddComplaint(100);
-            last.Events.Clear();
-            EndPhase(last);
-            Assert.DoesNotContain(last.Events.OfType<RunEventEvent>(), e => e.Event == inspector.Index);
+            // In endless Arcade, shift 5's Payday still schedules the Inspector for shift 6.
+            var (five, fiveHost) = Run(null, shift: 5, seed: 3);
+            ToDelivery(five, fiveHost);
+            five.Economy.AddComplaint(100);
+            five.Events.Clear();
+            EndPhase(five);
+            Assert.Contains(five.Events.OfType<RunEventEvent>(), e => e.Event == inspector.Index && e.Stage == RunEventStage.Coming);
         }
 
         [Fact]

@@ -66,7 +66,7 @@ namespace PerformativeMail.Net.Tests
 
             Assert.True(sim.Give(truth.Inventory, ItemStack.OfItem(content.Item("log"), 1)));
             Run(10);
-            Assert.Equal("WOODEN WALL  ·  100 / 300 HP\n[hold LMB] Mend  ·  Log x0.75 a full bar", HudText.RepairPrompt(a, slot, out tone));
+            Assert.Equal("WOODEN WALL  ·  100 / 300 HP\n[hold LMB] Mend  ·  Log x0.5 a full bar", HudText.RepairPrompt(a, slot, out tone));
             Assert.Equal(PromptTone.Neutral, tone);
             // Doc 09 §3: the HUD's target bar under the crosshair shows a third.
             Assert.Equal(100f / 300f, HudText.RepairTargetHealth(a, slot), 3);

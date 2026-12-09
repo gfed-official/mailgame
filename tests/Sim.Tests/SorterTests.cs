@@ -72,7 +72,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal((BuildingBehaviour.Sorter, 2, 2, 4, 500), (Sorter.Behaviour, Sorter.Width, Sorter.Length, Sorter.Rotations, Sorter.Hp));
             Assert.Equal((2f, 8, 3, 1, 3), (Sorter.Throughput, Sorter.BufferSize, Sorter.FilterSlots, Sorter.FilterSlotsOpen, Sorter.FilterOutputs));
             Assert.True(Sorter.Solid && !Sorter.Carries);
-            Assert.Equal(new[] { ("iron_ingot", 4), ("stone", 6) }, Sorter.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)));
+            Assert.Equal(new[] { ("iron_ingot", 3), ("stone", 4) }, Sorter.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)));
             var bp = Db.ShopItem("bp_sorting");
             Assert.Same(bp, Sorter.Recipe.Blueprint);
             Assert.Equal((ShopKind.Blueprint, 400, 1, true), (bp.Kind, bp.Price, bp.FromShift, bp.OncePerRun));

@@ -43,7 +43,7 @@ namespace PerformativeMail.App
         private uint _ptDeliveryTick;
         private bool _ptWasDead, _ptSawEnemyView, _ptSawTracker, _ptBadTracker, _ptSawHammer, _ptSawCannon, _ptSawCards, _ptBadBanner, _ptSawPerkDrop, _ptSawPerkDropView;
         private string _ptPerkToast = "";
-        private int _ptMostSeen, _ptTagFrames;
+        private int _ptMostSeen, _ptTagFrames, _lateQuota;
         private readonly List<(float X, float Z)> _ptPath = new List<(float, float)>();
         private int _ptWaypoint;
         private float _ptGoalX, _ptGoalZ;
@@ -160,6 +160,11 @@ namespace PerformativeMail.App
             TrackCamera();
             foreach (char c in FontCheck.MissingGlyphs(hud))
                 if (_missingGlyphs.IndexOf(c) < 0) _missingGlyphs += c;
+            if (_session.Playtest == PlaytestFlags.None && _session.StartShift >= 6)
+            {
+                StepLateShiftPlaytest(client, world, server, hud);
+                return;
+            }
             if (_screen.Enemies.ViewCount > 0) _ptSawEnemyView = true;
             if (_screen.Camera.WeaponDrawn) _ptSawHammer = true;
             if (_screen.Camera.CannonOut) _ptSawCannon = true;
@@ -221,9 +226,10 @@ namespace PerformativeMail.App
                     if (_ptFrames < 3) break;
                     if (_ptFrames == 3)
                     {
-                        string want = $"Shift {RaidPlaytestShift} / {HudText.ShiftCount(world)}   PREP";
+                        string want = $"Shift {RaidPlaytestShift}";
                         Check(server.Run.Shift == RaidPlaytestShift && server.Run.RunNumber == 1, $"the run started at shift {server.Run.Shift}");
-                        Check(hud.PhaseText.StartsWith(want, StringComparison.Ordinal), $"in the first Prep the HUD phase line is \"{hud.PhaseText}\", expected \"{want} …\"");
+                        Check(hud.PhaseText.StartsWith(want, StringComparison.Ordinal) && hud.PhaseText.Contains("   PREP", StringComparison.Ordinal) && !hud.PhaseText.Contains(" / ", StringComparison.Ordinal),
+                            $"in the first Prep the HUD phase line is \"{hud.PhaseText}\", expected \"{want} … PREP …\"");
                         Check(world.Global.Quota == QuotaFormula.Quota(world.Content.Balance, RaidPlaytestShift, 1) && hud.QuotaText == HudText.Quota(world.Global),
                             $"in the first Prep the HUD quota line is \"{hud.QuotaText}\" for a quota of {world.Global.Quota}");
                         Check(world.Raid == RaidState.None && hud.RaidText.Length == 0, $"in Prep the raid tracker says \"{hud.RaidText}\"");
@@ -429,10 +435,11 @@ namespace PerformativeMail.App
                     Check(_ruinStep == RuinStep.Done, $"the ruin of shift {RaidPlaytestShift} was not rebuilt in the next Prep ({_ruinStep})");
                     if (StepRepairWall()) break;
                     VerifyPostOffice();
-                    string want = $"Shift {RaidPlaytestShift + 1} / {HudText.ShiftCount(world)}   PREP";
+                    string want = $"Shift {RaidPlaytestShift + 1}";
                     Check(server.Run.Phase == RunPhase.Prep && server.Run.Shift == RaidPlaytestShift + 1 && server.Run.Outcome == RunOutcome.None && server.Run.Results == null,
                         $"after the missed quota the server is in {server.Run.Phase} of shift {server.Run.Shift} ({server.Run.Outcome})");
-                    Check(world.Results == null && hud.PhaseText.StartsWith(want, StringComparison.Ordinal), $"after the missed quota the HUD phase line is \"{hud.PhaseText}\", expected \"{want} …\"");
+                    Check(world.Results == null && hud.PhaseText.StartsWith(want, StringComparison.Ordinal) && hud.PhaseText.Contains("   PREP", StringComparison.Ordinal) && !hud.PhaseText.Contains(" / ", StringComparison.Ordinal),
+                        $"after the missed quota the HUD phase line is \"{hud.PhaseText}\", expected \"{want} … PREP …\"");
                     Check(server.Run.ShiftsCompleted == 0, $"a missed quota counts as {server.Run.ShiftsCompleted} shifts completed");
                     Check(world.Raid == RaidState.None && world.Enemies.Count == 0 && server.Enemies.Count == 0 && hud.RaidText.Length == 0, $"in the next Prep the raid is {world.Raid}, \"{hud.RaidText}\"");
                     int perksHeld = world.LocalPerks.Count + world.TeamPerks.Count;
@@ -446,6 +453,90 @@ namespace PerformativeMail.App
                     Finish();
                     break;
                 }
+            }
+        }
+
+        /// <summary>
+        /// Flag-gated late-shift endless harness check (--smoke --shift=N with N >= 6 and no other playtest flags):
+        /// verifies shift N Prep, Delivery (300 s clock, mail spawn, scheduled raid, no "/ 5" on HUD), Payday and
+        /// Results (RUN OVER) and captures screenshots (late-prep, late-hud, late-payday, late-results).
+        /// </summary>
+        private void StepLateShiftPlaytest(ClientRuntime client, ClientWorld world, SimWorld server, Hud hud)
+        {
+            int wantShift = _session.StartShift;
+            _ptFrames++;
+            _frames++;
+            switch (_ptStep)
+            {
+                case 0:
+                    if (_ptFrames < BootFrames) break;
+                    if (_ptFrames == BootFrames)
+                    {
+                        Check(server.Run.Phase == RunPhase.Lobby && hud.PhaseText == "LOBBY", $"booted into {server.Run.Phase}, HUD \"{hud.PhaseText}\"");
+                        Check(server.StartShift == wantShift, $"server StartShift is {server.StartShift}, expected {wantShift}");
+                    }
+                    Go();
+                    if (world.Global.Phase == RunPhase.Prep) NextPlaytestStep();
+                    else if (_ptFrames > PlaytestStepFrames) Fail("late-shift smoke did not leave Lobby into Prep");
+                    break;
+                case 1:
+                    if (_ptFrames < 3) break;
+                    if (_ptFrames == 3)
+                    {
+                        _lateQuota = world.Global.Quota;
+                        int wantQuota = QuotaFormula.Quota(world.Content.Balance, wantShift, 1);
+                        Check(server.Run.Shift == wantShift && _lateQuota == wantQuota, $"shift {server.Run.Shift} quota {_lateQuota}, expected shift {wantShift} quota {wantQuota}");
+                        Check(hud.PhaseText.StartsWith($"Shift {wantShift}", StringComparison.Ordinal) && hud.PhaseText.Contains("   PREP", StringComparison.Ordinal) && !hud.PhaseText.Contains(" / ", StringComparison.Ordinal),
+                            $"late-shift Prep HUD is \"{hud.PhaseText}\"");
+                        Shot("late-prep");
+                    }
+                    if (!world.LocalReady) Go();
+                    if (world.Global.Phase == RunPhase.Delivery) NextPlaytestStep();
+                    else if (_ptFrames > PlaytestStepFrames) Fail("late-shift smoke did not leave Prep into Delivery");
+                    break;
+                case 2:
+                    if (server.Spawner.MailSpawnedTotal == 0 && _ptFrames < 150) break;
+                    if (_ptFrames < 5) break;
+                    Check(server.Run.Shift == wantShift && server.Spawner.MailSpawnedTotal > 0, $"shift {server.Run.Shift} spawned {server.Spawner.MailSpawnedTotal} mail");
+                    uint wantDur = SimConstants.SecondsToTicks(ShiftSchedule.DeliverySeconds(world.Content.Balance, wantShift));
+                    Check(server.Run.PhaseEndTick - server.Run.PhaseStartTick == wantDur, $"shift {wantShift} delivery duration {server.Run.PhaseEndTick - server.Run.PhaseStartTick} ticks, expected {wantDur}");
+                    Check(server.RaidStartTick > server.Tick, $"shift {wantShift} scheduled no raid");
+                    Check(hud.PhaseText.StartsWith($"Shift {wantShift}", StringComparison.Ordinal) && hud.PhaseText.Contains("   DELIVERY", StringComparison.Ordinal) && !hud.PhaseText.Contains(" / ", StringComparison.Ordinal),
+                        $"late-shift Delivery HUD is \"{hud.PhaseText}\"");
+                    var phaseFont = hud.PhaseLine.GetThemeFont("font");
+                    float phaseW = phaseFont.GetStringSize(hud.PhaseText, HorizontalAlignment.Left, -1, hud.PhaseLine.GetThemeFontSize("font_size")).X;
+                    Check(phaseW <= hud.TopPlate.GetGlobalRect().Size.X - 16f, $"late-shift HUD phase line is {phaseW:0} px, plate is {hud.TopPlate.GetGlobalRect().Size.X:0} px");
+                    Shot("late-hud");
+                    server.Run.PhaseEndTick = server.Tick + 1;
+                    NextPlaytestStep();
+                    break;
+                case 3:
+                    if (world.Global.Phase != RunPhase.Payday)
+                    {
+                        if (_ptFrames > PlaytestStepFrames) Fail($"late-shift smoke stuck in {world.Global.Phase} waiting for Payday");
+                        break;
+                    }
+                    if (_ptFrames < 3) break;
+                    Shot("late-payday");
+                    server.Run.PhaseEndTick = server.Tick + 1;
+                    NextPlaytestStep();
+                    break;
+                case 4:
+                    if (world.Global.Phase != RunPhase.Results || world.Results == null)
+                    {
+                        if (_ptFrames > PlaytestStepFrames) Fail($"late-shift smoke stuck in {world.Global.Phase} waiting for Results");
+                        break;
+                    }
+                    if (_ptFrames < 3) break;
+                    string headline = $"RUN OVER — quota missed on shift {wantShift}";
+                    Check(world.Results.Outcome == RunOutcome.QuotaMissed && hud.PhaseText == "RESULTS   RUN OVER", $"late-shift outcome {world.Results.Outcome}, HUD \"{hud.PhaseText}\"");
+                    Check(hud.Overlay.Visible && hud.OverlayText.Contains(headline, StringComparison.Ordinal) && !hud.OverlayText.Contains("VICTORY", StringComparison.Ordinal),
+                        $"late-shift Results text: \"{hud.OverlayText}\"");
+                    Check(client.ContainerDesyncs == 0 && client.BadPackets == 0 && _missingGlyphs.Length == 0, $"desyncs {client.ContainerDesyncs}, bad {client.BadPackets}, missing glyphs \"{_missingGlyphs}\"");
+                    Shot("late-results");
+                    GD.Print($"[smoke] endless: shift {wantShift} Prep (quota {HudText.Gold(_lateQuota)}), Delivery (300 s, {server.Spawner.MailSpawnedTotal} mail, raid scheduled), Results (RUN OVER)");
+                    Finish();
+                    break;
             }
         }
 

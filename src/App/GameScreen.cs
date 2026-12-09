@@ -221,6 +221,7 @@ namespace PerformativeMail.App
             _input.Settings = session.Settings;
             _input.PauseMenuOpen = () => PauseController?.IsOpen == true;
             _input.PauseMenuBack += () => PauseController?.HandleEscape();
+            _input.InventoryOrShopOpen = () => InventoryOpen(client.World);
             _input.Setup(client, session.Interaction, Mouse, session.Build);
             _input.InventoryToggled += () => _inventoryOpen = !_inventoryOpen;
             _input.MapToggled += Map.Toggle;
@@ -273,7 +274,10 @@ namespace PerformativeMail.App
             Inventory.Visible = open && !Map.Editing;
             if (Inventory.Visible) Inventory.KeepBetween(Hud.HintLineBottom + 6f, Hud.HotbarTop - 6f);
             PauseController?.SyncPause();
-            Mouse.SetPanelOpen(open || PauseController?.IsOpen == true);
+            Mouse.SetPanelOpen(SummaryDismissPolicy.ShouldPanelHoldMouse(
+                world,
+                inventoryOrShopOpen: open,
+                pauseMenuOpen: PauseController?.IsOpen == true));
         }
 
         private void OnLeaveConfirmed() => LeaveRequested?.Invoke();

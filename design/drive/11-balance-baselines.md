@@ -6,11 +6,11 @@ Every number here is a starting point for tuning, stored in content/balance.json
 
 | Key | Value | Rationale |  
 | :-: | :-: | :-: |  
-| prepSeconds | [60, 90, 90, 90, 90] | Shift 1 is short: nothing to build yet |  
-| deliverySeconds | [240, 270, 270, 270, 300] | Shift 5 is longer to make the finale feel bigger |  
-| raidWindowSeconds | 90 | Overlaps the end of Delivery |  
+| prepSeconds | [60, 90, 90, 90, 90] (shift N > 5 uses last entry: 90 s) | Shift 1 is short: Land kit starts with 8 Planks + 8 Iron Ingots for a quick starter belt line; 90 s from shift 2 onward |  
+| deliverySeconds | [240, 270, 270, 270, 300] (shift N > 5 caps at 300 s) | Shift 5+ reaches full 5-minute shifts so late factories run at steady cadence |  
+| raidWindowSeconds | 90 | Overlaps the end of Delivery (shifts 2+) |  
 | paydaySeconds | 20 | Long enough to read the summary, buy, and grab late-raid perk drops |  
-| Nominal run | 25–29 min | Within the doc's 20–30 min target when Prep ends early (Draft removed) |
+| Nominal run | Endless (shifts 1–5: ~25–29 min; ~5.5–7 min per shift beyond 5) | Strong solo runs reach shifts 9–12; strong 4-player runs reach shifts 12–18 (Draft removed) |
 
 ## 2. Player-count scaling
 
@@ -33,13 +33,37 @@ Wave scaling uses a steeper linear curve (1 + 0.35 × (n − 1), 8 players → 3
 
 ## 3. Quota and spawn
 
-| Shift | baseQuota (¢) | Solo spawn value (×1.6) | 4-player quota | 8-player quota |  
-| :-: | :-: | :-: | :-: | :-: |  
-| 1 | 600 | 960 | 1476 | 2316 |  
-| 2 | 1100 | 1760 | 2706 | 4246 |  
-| 3 | 1800 | 2880 | 4428 | 6948 |  
-| 4 | 2700 | 4320 | 6642 | 10422 |  
-| 5 | 4000 | 6400 | 9840 | 15440 |
+Shifts 1–5 use the authored `baseQuota` table `[600, 1100, 1800, 2700, 4000]`. From shift 6 onward, `baseQuota` grows geometrically by `+20%/shift` (`baseQuotaGrowthPermille = 1200`, integer half-up rounding, capped at `100,000,000`):
+
+```  
+baseQuota(N) = round(baseQuota(N - 1) × 1200 / 1000)   // for N > 5
+quota(N, p)  = round(baseQuota(N) × playerScale(p))    // exact integer millionths table for p = 1..10
+```
+
+Because Delivery caps at 300 s from shift 5 while mail value grows linearly (`+10%/shift`), compounding `+20%/shift` makes required physical throughput grow ~1.12–1.15× per shift until the quota overtakes even a fully automated island.
+
+| Shift | baseQuota / 1p (¢) | Solo spawn (×1.6) | 2p quota | 4p quota | 8p quota | Delivery (s) | Wave baseBudget |  
+| :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |  
+| 1 | 600 | 960 | 942 | 1477 | 2318 | 240 | 0 |  
+| 2 | 1100 | 1760 | 1726 | 2709 | 4250 | 270 | 120 |  
+| 3 | 1800 | 2880 | 2825 | 4432 | 6955 | 270 | 150 |  
+| 4 | 2700 | 4320 | 4237 | 6648 | 10432 | 270 | 250 |  
+| 5 | 4000 | 6400 | 6277 | 9849 | 15455 | 300 | 360 |  
+| 6 | 4800 | 7680 | 7532 | 11819 | 18546 | 300 | 414 |  
+| 7 | 5760 | 9216 | 9038 | 14183 | 22255 | 300 | 476 |  
+| 8 | 6912 | 11059 | 10846 | 17019 | 26706 | 300 | 547 |  
+| 9 | 8294 | 13270 | 13015 | 20422 | 32046 | 300 | 629 |  
+| 10 | 9953 | 15925 | 15618 | 24507 | 38456 | 300 | 723 |  
+| 11 | 11944 | 19110 | 18742 | 29410 | 46149 | 300 | 831 |  
+| 12 | 14333 | 22933 | 22491 | 35292 | 55379 | 300 | 956 |  
+| 13 | 17200 | 27520 | 26990 | 42351 | 66456 | 300 | 1099 |  
+| 14 | 20640 | 33024 | 32388 | 50822 | 79748 | 300 | 1264 |  
+| 15 | 24768 | 39629 | 38865 | 60986 | 95697 | 300 | 1454 |  
+| 16 | 29722 | 47555 | 46639 | 73184 | 114838 | 300 | 1672 |  
+| 17 | 35666 | 57066 | 55966 | 87820 | 137804 | 300 | 1923 |  
+| 18 | 42799 | 68478 | 67159 | 105384 | 165364 | 300 | 2211 |  
+| 19 | 51359 | 82174 | 80591 | 126461 | 198438 | 300 | 2543 |  
+| 20 | 61631 | 98610 | 96709 | 151753 | 238126 | 300 | 2924 |
 
 spawnOverhead 1.6 means a team must deliver \~63% of spawned value, correctly and on time, to meet quota. Typical waste sources: undelivered backlog, late mail (50%), misdelivery (−50% and item lost).
 
@@ -76,11 +100,13 @@ BalanceSim simulates a shift with abstract "delivery agents" against the spawn s
 | Case | Expected result |  
 | :-: | :-: |  
 | Solo, hand only, shift 1 | 220 × 4 min ≈ 880 ≥ 600 → pass with margin |  
-| Solo, hand only, shift 2 | 180 × 4.5 ≈ 810 \< 1100 → fail; bike (120 ¢) alone gives 200 × 4.5 = 900, still short; hand + bike + one belt from Intake to the nearest 2 houses ≈ 1150 → marginal pass. This is the intended "you must start building" moment |  
+| Solo, hand only, shift 2 | 180 × 4.5 ≈ 810 \< 1100 → fail; bike (Land kit or 120 ¢) alone gives 200 × 4.5 = 900, still short; hand + bike + one belt from Intake to the nearest 2 houses (8 tiles funded free by the Land kit, with a second 8-tile line available via the 250 ¢ `starter_belt_pack`) ≈ 1150 → marginal pass. This is the intended "you must start building" moment |  
 | Solo, shift 3 | Requires sorter or truck; truck alone ≈ 520 × 4.5 = 2340 ≥ 1800 → pass |  
-| Solo, shift 5 | 4000 over 5 min = 800/min: truck + belt line + NPC driver ≈ 1600/min capacity → pass if the factory survives raids |  
-| 4 players, hand only, shift 1 | 4 × 220 × 4 = 3520 ≥ 1476 → easy (by design; groups should be able to skip early automation and invest in it during shift 1–2) |  
-| 8 players, shift 5 | Quota 15440 over 5 min = 3088/min; requires ≥ 2 belt lines + trucks; feasible with \~4 players building and 4 driving |
+| Solo, shift 5 (checkpoint) | 4000 over 5 min = 800/min: truck + belt line + NPC driver ≈ 1600/min capacity → pass if the factory survives raids (mid-run checkpoint; run continues into shift 6+) |  
+| 4 players, hand only, shift 1 | 4 × 220 × 4 = 3520 ≥ 1477 → easy (by design; groups should be able to skip early automation and invest in it during shift 1–2) |  
+| 8 players, shift 5 (checkpoint) | Quota 15455 over 5 min = 3091/min; requires ≥ 2 belt lines + trucks; feasible with \~4 players building and 4 driving |  
+| Solo, shifts 9–12 (endless ceiling) | Quota 8294–14333 over 5 min = 1659–2867/min (~920–1365/min in shift-1-equivalent value): overtakes a single-player factory with one sorted belt line, truck, and NPC driver |  
+| 4 players, shifts 12–18 (endless ceiling) | Quota 35292–105384 over 5 min = 7058–21077/min (~3360–7800/min shift-1-equivalent): overtakes a mature 4-player factory (multiple Mk2 belt lines, sorters, depots, trucks, NPC drivers, boat/port, perks) |
 
 BalanceSim runs these as regression tests: a content change that makes "solo, shift 1 hand only" fail or "8 players, shift 5 full factory" fail by more than 20% breaks CI.
 
@@ -157,9 +183,20 @@ Blueprint prices (300–700 ¢) are sized so that a solo player can afford bp_so
 
 Constructs always run at full rated speed. There are no wattage, brownout, or generator fuel numbers.
 
-### 9.1 Reference factory (shift 3 target)
+### 9.1 First automation line & reference factory (shift 1–3 targets)
 
-40 belt tiles, 1 Address Sorter, 4 Inserters. Materials: \~20 Plank (shop or harvest→shop), 12 Stone, 40 Iron Ingot (shop bundles and/or harvest ore sold/replaced by shop ingots). Resource placement guarantees enough raw harvestables on a Small Island (resourceMultiplier 3.0) to fund this via shop conversion; the shop's 10-ingot bundle (350 ¢) is the money-for-time alternative. No generators, poles, or power math.
+**First belt line & starting resources (Evan 2026-12-06, design choice 215):**
+With wallet 0 and `belt_mk1` remaining at the min-1 floor (`1 Plank + 1 Iron Ingot` per tile — the 3-tiles-per-recipe idea was not adopted), previously the first belt tiles required buying `plank_x20` (140 ¢) + `iron_ingot_x10` (350 ¢) = **490 ¢** (82% of the 600 ¢ solo shift-1 quota; 336 ¢ unit-equivalent for 8 Planks + 8 Iron Ingots). Two targeted additions fix that early-game wall without changing `belt_mk1`/`belt_mk2`/pipe recipes or individual bundle prices:
+
+- **Land kit team stash:** starts with **8 Planks + 8 Iron Ingots** alongside the existing 10 Logs (in the PO chest, once per run), letting a brand-new solo run place an 8-tile `belt_mk1` line in Prep 1 with wallet 0 and no shop visit.
+- **Starter Belt Pack (`starter_belt_pack`):** shift-1 fixed material special in the shop at **250 ¢** (200 ¢ when rolled on 20% special; repeatable, not `oncePerRun`), granting **8 Planks + 8 Iron Ingots** (enough for 8 `belt_mk1` tiles — 26% cheaper than the 336 ¢ bundle unit rate and 49% cheaper than the 490 ¢ two-bundle outlay).
+
+**Reference factory (shift 3 target)** after the ~33% build cost reduction (Evan 2026-12-05, respecting the 1-per-listed-resource floor on `belt_mk1` = 1 Plank, 1 Iron Ingot):
+
+- **40 belt tiles, 1 Address Sorter, 4 Inserters:** exact recipe total is **44 Plank, 4 Stone, 47 Iron Ingot** (down from 44 Plank, 6 Stone, 52 Iron Ingot; the original doc estimate of "~20 Plank, 12 Stone, 40 Iron" predated the final `belt_mk1` recipe). Because 1-tile belts are already at the 1-unit floor per resource, savings concentrate on machines and infrastructure.
+- **Starter automation cluster (16 belt tiles, 2 Belt Ramps, 2 Splitters, 1 Address Sorter, 4 Inserters, 1 Depot, 1 Vehicle Depot):** **36 Plank, 14 Stone, 33 Iron Ingot** (down from 40 Plank, 22 Stone, 44 Iron Ingot — 24% fewer materials, ~33% cheaper across every multi-unit construct: Sorter 3I/4S, Depot 5S/3I, Vehicle Depot 8P/5S/3I, Turret 4I/1S, Walls 2L or 3S).
+
+Resource placement guarantees enough raw harvestables on a Small Island (resourceMultiplier 3.0) to fund this via shop conversion; `starter_belt_pack` (250 ¢ for 8+8), `iron_ingot_x10` (350 ¢), and `plank_x20` (140 ¢) provide the money-for-time shop paths. No generators, poles, or power math.
 
 ## 10. Combat
 
@@ -175,11 +212,13 @@ Constructs always run at full rated speed. There are no wattage, brownout, or ge
 
 | Key | Value |  
 | :-: | :-: |  
-| baseBudget | [0, 120, 220, 360, 560] |  
+| baseBudget | [0, 120, 150, 250, 360] (shift N > 5: ×1.15/shift, cap 10000) |  
+| maxAlive | 48 simultaneous enemies |  
 | waveScalePerExtraPlayer | 0.35 |  
 | soloMult (≤ 2 players) | 0.8 |  
 | Pulses / interval / finale mult | 6 / 15 s / 1.5 |  
-| megaChanceBase / per shift | 0.05 / +0.02 |  
+| megaChanceBase / per shift / max | 0.05 / +0.02 / 0.50 (×2 with Megamail) |  
+| guaranteedMegaFromShift | 5 (pulse 6 always includes ≥ 1 Mega from shift 5 onward) |  
 | Mega HP / dmg / scale / speed | ×2.5 / ×1.5 / ×1.4 / ×0.9 |  
 | Warning | 15 s (+20 s with Early Warning, +15 s per Alarm Post in range, max 45 s) |  
 | Perk drop despawn | 300 s (persists through Payday, cleared at next Prep) |  
@@ -190,9 +229,9 @@ Constructs always run at full rated speed. There are no wattage, brownout, or ge
 
 ### 10.1 Sanity checks
 
-- Solo shift 2: budget 96 → \~6 Barbarians + 2 Archers over 6 pulses. An axe (25 DPS) kills a Barbarian in 2.4 s. A single Wooden Wall (300 HP) holds 3 Barbarians for 10 s. Expected outcome: a solo player loses 0–2 belt tiles if undefended and nothing if they built 6 walls.  
-- 4 players shift 4: budget 360 × 2.05 = 738 → e.g. 1 Tank, 2 Giants, 3 Hog Riders, 2 Balloons, 8 Barbarians, 6 Archers. Requires at least one Turret or two players on defense.  
-- 8 players shift 5 finale pulse: \~480 budget in one pulse → 3 Tanks capped, plus mixed swarm and ≥ 1 Mega. Intended to be the run's peak moment.
+- Solo shift 2: budget 96 → \~6 Barbarians + 2 Archers over 6 pulses. An axe (25 DPS) kills a Barbarian in 2.4 s. A single Wooden Wall (300 HP) holds 3 Barbarians for 10 s. Expected outcome: a solo player loses 0–2 belt tiles if undefended and nothing if they built 6 walls (now 12 Logs instead of 18).  
+- 4 players shift 4: budget 250 × 2.05 = 513 → e.g. 1 Tank, 1–2 Giants, 2–3 Hog Riders, 1–2 Balloons, mixed Barbarians/Archers. Requires at least one Turret or two players on defense.  
+- 8 players shift 5+ finale pulse: at shift 5, ~311 budget in pulse 6 (scaling up by +15%/shift, e.g. ~626 at shift 10, ~1258 at shift 15, bounded by Tank cap 3 and `maxAlive = 48`) with ≥ 1 guaranteed Mega every shift from shift 5 onward.
 
 Construct HP (chapter 05 §5) is set so that a Giant (20 DPS) destroys a belt tile in 4 s, a Depot in 40 s, and the PO in 150 s of uninterrupted attack; the PO cannot fall to a single shift-3 wave if any player responds.
 
@@ -200,17 +239,23 @@ Construct HP (chapter 05 §5) is set so that a Giant (20 DPS) destroys a belt ti
 
 | Key | Value |  
 | :-: | :-: |  
-| XP per shift completed / victory / delivery | 100 / 50 / 5 (team deliveries ÷ players, min 1 per player) |  
+| XP per completed shift (shifts 1–5 / shift 6+) | 100 (`xpPerShift`, first `xpFullShifts = 5`) / 50 (`xpLateShift`) |  
+| Milestone XP bonus | +50 (`xpMilestoneBonus`) per `xpMilestoneEvery = 5` completed shifts (replaces legacy Victory bonus) |  
+| Delivery XP | 5 × max(1, floor(teamDeliveries ÷ players)), capped at `xpDeliveryCap = 2000` (400 deliveries/player) |  
+| Base XP cap | `xpMaxBase = 4000` (before stamp bonus) |  
 | Stamp XP bonus | +10% per active stamp |  
 | rankXpPerRank | 500 |  
 | Rank 4 Lucky Drops | ×1.25 base enemy perk drop chance (replaces former second Draft reroll) |  
 | Personal perk cap | 5 (strict; capped player leaves personal drops for teammates) |
 
-A 5-shift solo Victory with \~400 deliveries yields \~2550 XP ≈ 5 ranks, so the Sea kit (Rank 2) and Large Island (Rank 3) unlock after the first successful run or two or three failed ones.
+Worked examples (0 stamps):
+- Shift 1 fail (1 delivery): `0 + 0 + 5 = 5 XP`.
+- Shift 5 checkpoint (5 completed shifts, ~400 deliveries/player): `500 + 50 + 2000 = 2550 XP` ≈ 5 ranks — identical to the old 5-shift Victory payout, so Sea kit (Rank 2) and Large Island (Rank 3) keep their exact unlock pacing.
+- Shift 15 deep endless run (15 completed shifts, ~2000 deliveries/player): `500 + 500 + 150 + 2000 = 3150 XP` (~6.3 ranks); even extreme endless runs cap at 4000 base XP (8 ranks) so one long run cannot collapse the entire Postal Rank ladder.
 
 ## 12. Tuning process
 
 1. Every value above is loaded from data; the debug overlay exposes a live editor for balance.json in dev builds.  
 2. tools/BalanceSim runs the viability checks in §4 on every content change (CI).  
 3. Telemetry (opt-in, local file in v1): per run, per shift: earned, quota, deliveries by kind, misdeliveries, constructs built/lost, deaths, perks picked, time in each phase. Used to re-derive the throughput models from real play.  
-4. Target outcomes after tuning: solo win rate \~25% for a Rank 5 player without stamps; 4-player win rate \~50%; median run length 26 min; ≤ 10% of runs end at shift 1.  
+4. Target outcomes after tuning (no stamps, Rank 5 player): median solo run reaches shifts 5–6 (strong solo automation reaches shifts 9–12); median 4-player run reaches shifts 8–10 (strong 4-player factories reach shifts 12–18); ≤ 10% of runs end at shift 1.  

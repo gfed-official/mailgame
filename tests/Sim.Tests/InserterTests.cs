@@ -61,7 +61,7 @@ namespace PerformativeMail.Sim.Tests
         public void TheInserter_IsContent_OnTheSortersKey_NoBlueprint()
         {
             Assert.Equal((BuildingBehaviour.Inserter, 1, 4, 120, 1.25f), (Inserter.Behaviour, Inserter.TileCount, Inserter.Rotations, Inserter.Hp, Inserter.Rate));
-            Assert.Equal(new[] { ("iron_ingot", 2), ("plank", 1) }, Inserter.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)));
+            Assert.Equal(new[] { ("iron_ingot", 1), ("plank", 1) }, Inserter.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)));
             Assert.Null(Inserter.Recipe.Blueprint);
             Assert.Equal(1, Inserter.FilterOutputs);
             // Doc 09 §2.7's "Sorting" category: the sorter and the inserter on one key, the wheel between them.
@@ -178,7 +178,7 @@ namespace PerformativeMail.Sim.Tests
         {
             Assert.Equal((BuildingBehaviour.Inserter, 1, 4, 120, 1.25f, 2), (Long.Behaviour, Long.TileCount, Long.Rotations, Long.Hp, Long.Rate, Long.Reach));
             Assert.Equal(1, Inserter.Reach);
-            Assert.Equal(new[] { ("iron_ingot", 3), ("plank", 1) }, Long.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)));
+            Assert.Equal(new[] { ("iron_ingot", 2), ("plank", 1) }, Long.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)));
             Assert.Same(Db.ShopItem("bp_sorting"), Long.Recipe.Blueprint);
             Assert.Equal(Inserter.Recipe.Key, Long.Recipe.Key);
             Assert.Equal(new[] { "address_sorter_mk1", "inserter", "inserter_long" }, Db.RecipeKeys[Long.Recipe.Key].Select(r => r.Building.Id));

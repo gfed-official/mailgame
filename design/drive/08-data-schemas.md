@@ -162,7 +162,7 @@ Recipes exist only for building placement. They never produce items and never ha
 {  
   "id": "recipe_address_sorter_mk1",  
   "produces": { "building": "address_sorter_mk1" },  
-  "inputs": [ { "item": "iron_ingot", "count": 4 }, { "item": "stone", "count": 6 } ],  
+  "inputs": [ { "item": "iron_ingot", "count": 3 }, { "item": "stone", "count": 4 } ],  
   "blueprint?": "bp_sorting",      // ShopItem id that must be owned by the team  
   "craftSeconds": 0,               // must be 0; placement is instant once materials are paid  
   "unlockShift": 1  
@@ -177,14 +177,16 @@ ContentValidator rejects any RecipeDef whose `produces` is an item, or whose `cr
 {  
   "id": "bp_sorting",  
   "name": "Blueprint: Sorting",  
-  "kind": "blueprint",             // blueprint | item | vehicle | hire | service  
+  "kind": "blueprint",             // blueprint | item | vehicle | hire | service | backpack  
   "price": 400,  
-  "grants": { "blueprint": "bp_sorting" },   // or { "item": "bandage", "count": 2 } | { "vehicle": "mail_truck" }  
-  "availability": { "fromShift": 2, "slot": "fixed" },   // fixed | rotating  
+  "grants": { "blueprint": "bp_sorting" },   // or { "item": "bandage", "count": 3 } | { "items": [ { "item": "plank", "count": 8 }, { "item": "iron_ingot", "count": 8 } ] } | { "vehicle": "mail_truck" }  
+  "availability": { "fromShift": 2, "slot": "fixed" },   // fixed | rotating | kit  
   "oncePerRun": true,  
   "tags": ["automation"]  
 }  
 ```
+
+For `kind: "item"`, `grants` accepts either the single-stack form `{ "item", "count" }` or the multi-stack pack form `{ "items": [ { "item", "count" }, ... ] }` (non-empty; cannot mix `item` and `items`). Purchases are all-or-nothing (`DoesNotFit` if the buyer's pockets cannot hold every stack in the pack), and ContentValidator rejects any unknown item, out-of-range count, or pack priced below the combined sell-back value of its stacks (including after the 20% special discount if tagged `"special"`).
 
 ### 2.9 PerkDef (content/perks/*.json)
 
@@ -240,7 +242,9 @@ Balloon targetPriority is `["turret", "depot", "vehicle_depot", "sorter"]`. Gian
 
 ```  
 {  
-  "baseBudget": [0, 120, 220, 360, 560],  
+  "baseBudget": [0, 120, 150, 250, 360],  
+  "budgetGrowthPermille": 1150,  
+  "budgetCap": 10000,  
   "waveScalePerExtraPlayer": 0.35,  
   "soloMult": 0.8,  
   "soloMaxPlayers": 2,  
@@ -251,6 +255,9 @@ Balloon targetPriority is `["turret", "depot", "vehicle_depot", "sorter"]`. Gian
   "raidWindowSeconds": 90,  
   "megaChanceBase": 0.05,  
   "megaChancePerShift": 0.02,  
+  "megaChanceMax": 0.50,  
+  "guaranteedMegaFromShift": 5,  
+  "maxAlive": 48,  
   "weightsByShift": {  
     "2": { "barbarian": 60, "archer": 30 },  
     "3": { "barbarian": 40, "archer": 30, "giant": 15, "wall_breaker": 10, "hog_rider": 5 }  
@@ -291,7 +298,7 @@ Balloon targetPriority is `["turret", "depot", "vehicle_depot", "sorter"]`. Gian
 
 ### 2.14 Balance (content/balance.json)
 
-Flat key/value file for every tunable not owned by another def: baseQuota, playerScaleExponent (0.65), spawnOverhead (1.6), prepSeconds, deliverySeconds, paydaySeconds, perkDropDespawnSeconds (300), perkRareWeightPerShift (5), megaPerkChanceBonus (0.35), megaPerkRarityBonus ([0, 15, 25]), perkPityStartKills (6), perkPityStepChance (0.10), perkFirstRaidWaveGuaranteedPerPlayer (1), perkLuckRank (4), perkLuckBonus (0.25), personalPerkCap (5), complaintDecayPerSecond, complaintInspectorThreshold, respawnSeconds, deathBagDespawnSeconds, worldItemDespawnSeconds, interestRadius, playerHp, playerRegen, walkSpeed, sprintSpeed, weightSpeedFloor, npcSpeedRatio (0.6), operatedBeltMult (1.5), salvageRatioDelivery (0.5), rankXpPerRank (500), etc. Chapter 11 lists values. There are no power-related balance keys.
+Flat key/value file for every tunable not owned by another def: baseQuota, baseQuotaGrowthPermille (1200), playerScaleExponent (0.65), spawnOverhead (1.6), prepSeconds, deliverySeconds, paydaySeconds, perkDropDespawnSeconds (300), perkRareWeightPerShift (5), megaPerkChanceBonus (0.35), megaPerkRarityBonus ([0, 15, 25]), perkPityStartKills (6), perkPityStepChance (0.10), perkFirstRaidWaveGuaranteedPerPlayer (1), perkLuckRank (4), perkLuckBonus (0.25), personalPerkCap (5), complaintDecayPerSecond, complaintInspectorThreshold, respawnSeconds, deathBagDespawnSeconds, worldItemDespawnSeconds, interestRadius, playerHp, playerRegen, walkSpeed, sprintSpeed, weightSpeedFloor, npcSpeedRatio (0.6), operatedBeltMult (1.5), salvageRatioDelivery (0.5), rankXpPerRank (500), xpPerShift (100), xpFullShifts (5), xpLateShift (50), xpMilestoneEvery (5), xpMilestoneBonus (50), xpPerDelivery (5), xpDeliveryCap (2000), xpMaxBase (4000), etc. Chapter 11 lists values. There are no power-related balance keys.
 
 ### 2.15 Streets (content/streets.json), Unlocks (content/unlocks.json)
 
@@ -324,7 +331,7 @@ Flat key/value file for every tunable not owned by another def: baseQuota, playe
 
 ```  
 {  
-  "phase": "delivery",             // lobby | generating | prep | delivery | raid | payday | results | run_over | victory  
+  "phase": "delivery",             // lobby | generating | prep | delivery | raid | payday | results | run_over | victory (Practice only)  
   "shift": 3,  
   "phaseDeadlineTick": 54000,  
   "playerCountForScaling": 4,  
@@ -430,11 +437,13 @@ There is no `generatorFuel` field.
   "rankXp": 3400,  
   "unlocks": { "kits": ["land", "sea"], "archetypes": ["small_island", "large_island"], "stampTiers": 2, "perkPools": ["base", "sorting"], "perkDropBonus": 25, "cosmetics": ["cap_red"] },  
   "cosmetics": { "uniform": "default", "cap": "cap_red" },  
-  "stats": { "runs": 14, "wins": 3, "deliveries": 2310, "misdeliveries": 88, "bestScore": 21400 },  
-  "recentRuns": [ { "seedString": "PM1-SMALL-7F3A9C21-CM.DR", "shiftsCompleted": 5, "victory": true, "score": 21400, "players": 3, "date": "2026-09-02" } ],  
+  "stats": { "runs": 14, "wins": 0, "bestShift": 9, "deliveries": 2310, "misdeliveries": 88, "bestScore": 21400 },  
+  "recentRuns": [ { "seedString": "PM1-SMALL-7F3A9C21-CM.DR", "shiftsCompleted": 9, "victory": false, "score": 21400, "players": 3, "date": "2026-12-05" } ],  
   "settings": { "sensitivity": 1.0, "invertY": false, "fov": 80 }  
 }  
 ```
+
+Schema compatibility: `stats.wins` and `recentRuns[].victory` remain in the JSON schema for backward compatibility with older saves (`victory` is always `false` for endless Arcade runs). When loading a save written before `stats.bestShift` existed, `bestShift` is initialized to the maximum `shiftsCompleted` across `recentRuns` (or 0 if none).
 
 ### 3.9 JoinState (server → joining client, channel 2, chunked)
 

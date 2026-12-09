@@ -378,7 +378,7 @@ namespace PerformativeMail.Client
                 case RunPhase.Lobby: Add("Back in the lobby"); break;
                 case RunPhase.Prep: Add($"Shift {e.Shift}: get ready — the quota will be about {HudText.Gold(e.Quota)}"); break;
                 case RunPhase.Delivery: Add($"Shift {e.Shift} has started: deliver {HudText.Gold(e.Quota)} of mail"); break;
-                case RunPhase.Results: Add(e.Outcome == RunOutcome.Victory ? "The run is won" : "The run is over", bad: e.Outcome != RunOutcome.Victory); break;
+                case RunPhase.Results: Add(e.Outcome == RunOutcome.Victory ? "Practice complete" : "The run is over", bad: e.Outcome != RunOutcome.Victory); break;
             }
         }
 

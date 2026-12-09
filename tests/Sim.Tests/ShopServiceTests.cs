@@ -92,11 +92,21 @@ namespace PerformativeMail.Sim.Tests
         }
 
         [Fact]
-        public void AtTheLastShiftsPayday_ThereIsNoShiftLeftToForecast()
+        public void AtShiftFivePaydayInEndless_ExtendedForecastForecastsShiftSix_AndPracticeShiftTwoRefuses()
         {
             var (world, host) = InPrep(5);
             IntoPayday(world, host);
-            Assert.Equal(OpResult.WrongPhase, Buy(world, host, "forecast"));
+            Assert.Equal(OpResult.Ok, Buy(world, host, "forecast"));
+            Assert.Equal(6, world.Events.OfType<ForecastEvent>().Single().Shift);
+
+            var practice = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
+            var ph = practice.AddPlayer("host")!;
+            Assert.Equal(OpResult.Ok, Request(practice, ph, SimRequest.SetWorld(0, 0, 0, RunMode.Practice)));
+            practice.SetPlaytest(ph, PlaytestFlags.NoQuota, 2);
+            Assert.Equal(OpResult.Ok, Request(practice, ph, SimRequest.StartRun(0)));
+            practice.Economy.AddLoot(2000);
+            IntoPayday(practice, ph);
+            Assert.Equal(OpResult.WrongPhase, Buy(practice, ph, "forecast"));
         }
 
         [Fact]

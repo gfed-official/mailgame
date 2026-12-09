@@ -279,6 +279,30 @@ namespace PerformativeMail.Client
         public uint SetReady(bool ready) => Send(SimRequest.SetReady(0, ready));
         public uint ContinueRun() => Send(SimRequest.ContinueRun(0));
 
+        /// <summary>In-flight ContinueRun request id, preventing an accidental double-dismiss across Payday -> Results.</summary>
+        private uint _continuePending;
+
+        private uint SendContinue()
+        {
+            uint id = ContinueRun();
+            if (id != 0) _continuePending = id;
+            return id;
+        }
+
+        /// <summary>
+        /// Closes the active Payday or Results summary card (host only). In Payday this ends the summary
+        /// early via <see cref="ContinueRun"/>; in Results it returns the team to the Lobby. Returns the
+        /// request id, or 0 if no dismissable summary is up, the local player is not the host, the world
+        /// is paused, or a continue request is already in flight.
+        /// </summary>
+        public uint DismissSummary()
+        {
+            var world = World;
+            if (State != ClientState.Joined || world == null || !world.HasLocal || world.Paused) return 0;
+            if (!world.CanDismissSummary || _continuePending != 0 || _afterResults != 0) return 0;
+            return SendContinue();
+        }
+
         /// <summary>What the host asked of the Results (doc 09 §2.11), done once back in the Lobby: 1 play again, 2 a new seed.</summary>
         private int _afterResults;
 
@@ -290,9 +314,9 @@ namespace PerformativeMail.Client
         public uint PlayAgain(bool newSeed)
         {
             var world = World;
-            if (world == null || world.Global.Phase != RunPhase.Results || !world.IsHost || _afterResults != 0) return 0;
+            if (world == null || world.Global.Phase != RunPhase.Results || !world.IsHost || world.Paused || _afterResults != 0 || _continuePending != 0) return 0;
             if (newSeed && world.Global.Mode == RunMode.Practice) return 0;
-            uint id = ContinueRun();
+            uint id = SendContinue();
             if (id != 0) _afterResults = newSeed ? 2 : 1;
             return id;
         }
@@ -761,9 +785,9 @@ namespace PerformativeMail.Client
         }
 
         /// <summary>
-        /// The one "go" key: the host starts the run in the Lobby and leaves Results; everyone else
-        /// in the Lobby, and everyone in Prep, toggles Ready. Returns the request id, 0 if the key
-        /// does nothing right now.
+        /// The one "go" key: the host starts the run in the Lobby, closes Payday early and leaves Results;
+        /// everyone else in the Lobby, and everyone in Prep, toggles Ready. Returns the request id, 0 if
+        /// the key does nothing right now.
         /// </summary>
         public uint PressGo()
         {
@@ -774,8 +798,9 @@ namespace PerformativeMail.Client
                 case RunPhase.Lobby: return world.IsHost ? StartRun() : SetReady(!world.LocalReady);
                 case RunPhase.Prep: return SetReady(!world.LocalReady);
                 // A stopped clock never runs out, so the host ends the shift by hand.
-                case RunPhase.Delivery: return world.ClockStopped && world.IsHost ? ContinueRun() : 0;
-                case RunPhase.Results: return world.IsHost ? ContinueRun() : 0;
+                case RunPhase.Delivery: return world.ClockStopped && world.IsHost && !world.Paused && _continuePending == 0 ? SendContinue() : 0;
+                case RunPhase.Payday: return DismissSummary();
+                case RunPhase.Results: return world.IsHost && !world.Paused && _continuePending == 0 && _afterResults == 0 ? SendContinue() : 0;
                 default: return 0;
             }
         }
@@ -1028,6 +1053,7 @@ namespace PerformativeMail.Client
             }
             world.ReplaceMap(map, e.Seed, e.ChestContainerIds);
             _beltResyncAsked.Clear();
+            _continuePending = 0;
             Input.YawRadians = map.PostOffice.SpawnYaw;
             Input.PitchRadians = 0f;
             WorldReplaced?.Invoke();
@@ -1280,6 +1306,7 @@ namespace PerformativeMail.Client
                         // Either way the guess ends here: an accepted move is in the mirrors by now
                         // (its deltas come first), a refused one falls back to what the server has.
                         world.Prediction.Resolve(e.RequestId);
+                        if (request.RequestId == _continuePending) _continuePending = 0;
                         if (request.Kind == RequestKind.CloseContainer && e.Result == OpResult.Ok) DropExternal(world, request.Container);
                         if (request.Kind == RequestKind.Buy && request.Count < _content.ShopItems.Count)
                             world.ShopPending.Remove(_content.ShopItems[request.Count]);
@@ -1294,6 +1321,7 @@ namespace PerformativeMail.Client
                     break;
                 case PhaseChangedEvent e:
                 {
+                    _continuePending = 0;
                     var g = world.Global;
                     g.Shift = e.Shift; g.Phase = e.Phase; g.PhaseEndTick = e.PhaseEndTick; g.Quota = e.Quota; g.Outcome = e.Outcome;
                     world.Global = g;

@@ -124,19 +124,11 @@ namespace PerformativeMail.Sim
 
             if (def.Kind == ShopKind.Item)
             {
-                // One purchase is one stack, and it is bought whole or not at all.
-                var item = def.Item!;
-                bool hotbarFirst = ShopRules.HotbarFirst(item);
-                var first = hotbarFirst ? player.Hotbar : player.Inventory;
-                var second = hotbarFirst ? player.Inventory : player.Hotbar;
-                if (!ShopRules.Fits(Content, first, second, item, def.Count, player.ActiveBackpack)) return OpResult.DoesNotFit;
-                var stack = ItemStack.OfItem(item, def.Count);
-                if (!InventoryOps.AutoPlace(Content, first, stack, _entryIds)
-                    && !InventoryOps.AutoPlace(Content, second, stack, _entryIds)
-                    && player.HasBackpack)
-                    InventoryOps.AutoPlace(Content, player.Backpack, stack, _entryIds);
-                CommitContainer(first.Id);
-                CommitContainer(second.Id);
+                // A purchase is bought whole or not at all (one stack, or every stack of a pack).
+                if (!ShopRules.Fits(Content, player.Hotbar, player.Inventory, def.Items, player.ActiveBackpack)) return OpResult.DoesNotFit;
+                ShopRules.PlaceAll(Content, player.Hotbar, player.Inventory, def.Items, _entryIds, player.ActiveBackpack);
+                CommitContainer(player.Hotbar.Id);
+                CommitContainer(player.Inventory.Id);
                 if (player.HasBackpack) CommitContainer(player.Backpack.Id);
             }
             Economy.Spend(price);

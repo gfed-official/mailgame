@@ -51,7 +51,7 @@ namespace PerformativeMail.Sim
 
         /// <summary>
         /// The shift a run starts at: the latest any player in the game asked for, the first if
-        /// nobody did. Never past the last shift.
+        /// nobody did. Clamped to the mode's maximum (<see cref="RunModes.MaxStartShift"/>).
         /// </summary>
         public int StartShift
         {
@@ -60,7 +60,7 @@ namespace PerformativeMail.Sim
                 int shift = Map.Debug?.StartShift ?? 1;
                 foreach (var p in _players)
                     if (!p.Away) shift = Math.Max(shift, p.PlaytestShift);
-                return Math.Min(shift, ShiftCount);
+                return Math.Min(shift, RunModes.MaxStartShift(Content, Run.Mode));
             }
         }
 
@@ -73,7 +73,7 @@ namespace PerformativeMail.Sim
         {
             player.Playtest = flags & PlaytestMask.All;
             if (Run.Phase == RunPhase.Lobby) SetPerkPoolRank();
-            player.PlaytestShift = (byte)Math.Clamp(startShift, 0, ShiftCount);
+            player.PlaytestShift = (byte)Math.Clamp(startShift, 0, ShiftSchedule.MaxShift);
             player.PlaytestWallet = Math.Clamp(startWallet, 0, PlaytestMask.MaxWallet);
             // Asked for in a run under way, the money is there at once.
             if (Run.Phase != RunPhase.Lobby && Run.Phase != RunPhase.Results) Economy.TopUp(player.PlaytestWallet);
@@ -203,8 +203,8 @@ namespace PerformativeMail.Sim
                     Kind = kind.Index,
                     Address = dest.MailAddress,
                     Value = (ushort)kind.BaseValue,
-                    SpawnShift = (byte)Run.Shift,
-                    DeadlineShift = (byte)(Run.Shift + kind.DeadlineOffsetShifts),
+                    SpawnShift = (byte)Math.Clamp(Run.Shift, 0, byte.MaxValue),
+                    DeadlineShift = (byte)Math.Clamp(Run.Shift + kind.DeadlineOffsetShifts, 0, byte.MaxValue),
                 };
                 var stack = ItemStack.OfMail(item);
                 if (!Give(p.Hotbar, stack) && !Give(p.Inventory, stack) && !(p.HasBackpack && Give(p.Backpack, stack))) break;
@@ -261,8 +261,8 @@ namespace PerformativeMail.Sim
                     Kind = kind.Index,
                     Address = dest.MailAddress,
                     Value = (ushort)kind.BaseValue,
-                    SpawnShift = (byte)Run.Shift,
-                    DeadlineShift = (byte)(Run.Shift + kind.DeadlineOffsetShifts),
+                    SpawnShift = (byte)Math.Clamp(Run.Shift, 0, byte.MaxValue),
+                    DeadlineShift = (byte)Math.Clamp(Run.Shift + kind.DeadlineOffsetShifts, 0, byte.MaxValue),
                 };
                 var stack = ItemStack.OfMail(item);
                 if (!Give(p.Hotbar, stack) && !Give(p.Inventory, stack) && !(p.HasBackpack && Give(p.Backpack, stack))) break;

@@ -419,9 +419,17 @@ namespace PerformativeMail.Sim.Content
         public List<ShopItemDef> TeamBlueprints { get; } = new List<ShopItemDef>();
     }
 
+    /// <summary>One stack a <see cref="ShopKind.Item"/> entry puts into the buyer's pockets.</summary>
+    public readonly struct ShopGrant
+    {
+        public readonly ItemDef Item;
+        public readonly int Count;
+        public ShopGrant(ItemDef item, int count) { Item = item; Count = count; }
+    }
+
     /// <summary>
     /// Something the Post Office shop sells (doc 08 §2.8, doc 10 §3): a blueprint the team owns
-    /// from then on, or a stack of an item into the buyer's pockets.
+    /// from then on, or one or more stacks of items into the buyer's pockets.
     /// </summary>
     public sealed class ShopItemDef
     {
@@ -431,8 +439,10 @@ namespace PerformativeMail.Sim.Content
         public string Description { get; init; } = "";
         public ShopKind Kind { get; init; }
         public int Price { get; init; }
-        /// <summary>What an <see cref="ShopKind.Item"/> entry puts into the pockets, as one stack.</summary>
+        /// <summary>What a single-stack <see cref="ShopKind.Item"/> entry puts into the pockets; null for multi-stack packs or other kinds.</summary>
         public ItemDef? Item { get; init; }
+        /// <summary>Every stack a <see cref="ShopKind.Item"/> entry puts into the pockets (one for single-item entries, two or more for a pack).</summary>
+        public IReadOnlyList<ShopGrant> Items { get; init; } = Array.Empty<ShopGrant>();
         /// <summary>What a <see cref="ShopKind.Vehicle"/> entry parks by the counter.</summary>
         public VehicleDef? Vehicle { get; init; }
         /// <summary>What a <see cref="ShopKind.Service"/> entry does; <see cref="Count"/> is its amount (the PO repair's HP).</summary>
@@ -824,6 +834,10 @@ namespace PerformativeMail.Sim.Content
 
         /// <summary>Per shift, 1-based; 0 = no raid that shift.</summary>
         public double[] BaseBudget { get; init; } = Array.Empty<double>();
+        /// <summary>Per-shift budget growth beyond <see cref="BaseBudget"/> in permille (e.g. 1150 = +15%/shift).</summary>
+        public int BudgetGrowthPermille { get; init; } = 1000;
+        /// <summary>Upper cap on scaled baseBudget for late endless shifts.</summary>
+        public int BudgetCap { get; init; } = 10000;
         public double WaveScalePerExtraPlayer { get; init; }
         public double SoloMult { get; init; } = 1;
         public int SoloMaxPlayers { get; init; }
@@ -841,6 +855,10 @@ namespace PerformativeMail.Sim.Content
         public double RaidWindowSeconds { get; init; }
         public double MegaChanceBase { get; init; }
         public double MegaChancePerShift { get; init; }
+        /// <summary>Pre-stamp cap on per-enemy mega spawn chance (0 = uncapped).</summary>
+        public double MegaChanceMax { get; init; }
+        /// <summary>First shift whose finale pulse (pulse 6) guarantees at least one Mega (0 = none).</summary>
+        public int GuaranteedMegaFromShift { get; init; }
         public float MegaHpMult { get; init; } = 1;
         public float MegaDamageMult { get; init; } = 1;
         public float MegaScale { get; init; } = 1;
@@ -860,8 +878,7 @@ namespace PerformativeMail.Sim.Content
         public IReadOnlyDictionary<int, IReadOnlyList<KeyValuePair<EnemyDef, int>>> WeightsByShift { get; init; }
             = new Dictionary<int, IReadOnlyList<KeyValuePair<EnemyDef, int>>>();
 
-        public double BudgetFor(int shift) =>
-            BaseBudget.Length == 0 ? 0 : BaseBudget[Math.Clamp(shift - 1, 0, BaseBudget.Length - 1)];
+        public double BudgetFor(int shift) => Run.ShiftSchedule.WaveBudget(this, shift);
 
         /// <summary>shift → (enemy, most of them a raid of that shift sends); an enemy not listed has no cap.</summary>
         public IReadOnlyDictionary<int, IReadOnlyDictionary<EnemyDef, int>> MaxByShift { get; init; }

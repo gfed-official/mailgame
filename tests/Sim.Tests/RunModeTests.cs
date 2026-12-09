@@ -82,13 +82,14 @@ namespace PerformativeMail.Sim.Tests
         }
 
         [Fact]
-        public void ANormalRun_HasTheBalancesFiveShifts()
+        public void ANormalRun_IsEndless()
         {
             var world = NewWorld();
             var host = world.AddPlayer("host")!;
             Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
             PlayShift(world, host, () => { });
-            Assert.Equal(5, world.ShiftCount);
+            Assert.Equal(RunModes.Endless, world.ShiftCount);
+            Assert.True(world.IsEndless);
             Assert.Equal((RunPhase.Prep, 2), (world.Run.Phase, world.Run.Shift));
         }
 
@@ -129,7 +130,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(a.Settings.Seed, b.Settings.Seed);
             Assert.Equal(a.Map.MapHash, b.Map.MapHash);
             Assert.NotEqual(RunModes.DailySeed(day), RunModes.DailySeed((ushort)(day + 1)));
-            Assert.Equal(5, a.ShiftCount);
+            Assert.Equal(RunModes.Endless, a.ShiftCount);
 
             // A new seed is a run of the host's own again: the day's stamps come off.
             Assert.Equal(OpResult.Ok, Request(a, ah, SimRequest.SetWorld(0, 1, 77)));

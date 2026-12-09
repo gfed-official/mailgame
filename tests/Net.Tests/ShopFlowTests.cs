@@ -241,7 +241,8 @@ namespace PerformativeMail.Net.Tests
             var with = a.ShopShelf.Select(d => d.Id).ToList();
             Assert.Equal(without, with.Take(without.Count));
             Assert.Equal("first_aid_kit", with[^1]);
-            Assert.Equal(9, with.IndexOf("repair_hammer")); // the [0] key
+            Assert.Equal(5, with.IndexOf("starter_belt_pack"));
+            Assert.Equal(10, with.IndexOf("repair_hammer")); // fixed key, unaffected by rotating specials
         }
 
         [Fact]
@@ -810,7 +811,61 @@ namespace PerformativeMail.Net.Tests
         [InlineData("Axe", "Ax")]
         [InlineData("First-Aid Kit", "FA")]
         [InlineData("Iron Ingots", "II")]
+        [InlineData("Starter Belt Pack", "SB")]
         [InlineData("X", "X")]
         public void ATileWithoutAnIcon_HasALetterMark(string name, string mark) => Assert.Equal(mark, HudText.Monogram(name));
+
+        [Fact]
+        public void StarterBeltPack_ShowsInSuppliesSection_BuysOverLoopback_AndRefusesWhenOnlyOneSlotFree()
+        {
+            var s = new Session(Shared.Content);
+            var ada = s.Join("Ada");
+            var bo = s.Join("Bo");
+            var feed = new EventFeed();
+            ada.EventReceived += e => feed.OnEvent(ada.World!, e);
+            s.ToPrep();
+            ClientWorld a = ada.World!, b = bo.World!;
+            var pack = s.Item("starter_belt_pack");
+
+            Assert.Contains(pack, a.ShopShelf);
+            Assert.Equal(HudText.ShopSection.Supplies, HudText.ShopSectionOf(pack));
+            Assert.Equal("Starter Belt Pack", HudText.ShopTileName(pack));
+            Assert.Equal("", HudText.ShopCountBadge(pack));
+            Assert.Contains("8 Planks", HudText.ShopTooltip(a, pack));
+            Assert.Contains("8 Iron Ingots", HudText.ShopTooltip(a, pack));
+            Assert.Contains("8 Conveyor Belts", HudText.ShopTooltip(a, pack));
+
+            s.Sim.Economy.AddLoot(500);
+            s.ToTheCounter(ada);
+            Assert.True(ada.OpenShop());
+            s.Run(5);
+            int price = a.ShopPrice(pack);
+            Assert.True(price == 250 || price == 200);
+            Assert.Equal(OpResult.Ok, a.ShopState(pack));
+            Assert.NotEqual(0u, ada.Buy(pack));
+            s.Run(10);
+
+            Assert.Equal(500 - price, a.Global.Wallet);
+            Assert.Equal(500 - price, s.Sim.Economy.Wallet);
+            Assert.Equal(8, Units(a.Inventory, s.Content, "plank"));
+            Assert.Equal(8, Units(a.Inventory, s.Content, "iron_ingot"));
+            Assert.Contains($"You bought Starter Belt Pack  -{HudText.Gold(price)}", feed.Entries.Select(e => e.Text));
+
+            // Client-side ShopState enforces all-or-nothing DoesNotFit when only 1 pocket cell is free.
+            var boTruth = s.Truth(bo);
+            var glass = s.Content.Item("glass");
+            int invCells = boTruth.Inventory.Cols * boTruth.Inventory.Rows;
+            for (int i = 0; i < invCells - 1; i++)
+                Assert.True(s.Sim.Give(boTruth.Inventory, ItemStack.OfItem(glass, glass.MaxStack)));
+            while (s.Sim.Give(boTruth.Hotbar, ItemStack.OfItem(glass, glass.MaxStack))) { }
+            s.ToTheCounter(bo, 1.0f);
+            Assert.True(bo.OpenShop());
+            s.Run(10);
+            Assert.Equal(invCells - 1, b.Inventory.EntryCount);
+            Assert.Equal(OpResult.Ok, b.ShopState(s.Item("plank_x20")));
+            Assert.Equal(OpResult.DoesNotFit, b.ShopState(pack));
+            Assert.Equal("No room in your pockets", HudText.ShopNote(b, pack));
+            Assert.Equal(0u, bo.Buy(pack));
+        }
     }
 }

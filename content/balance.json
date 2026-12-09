@@ -1,5 +1,6 @@
 {
   "baseQuota": [600, 1100, 1800, 2700, 4000],
+  "baseQuotaGrowthPermille": 1200,
   "playerScaleExponent": 0.65,
   "prepSeconds": [60, 90, 90, 90, 90],
   "deliverySeconds": [240, 270, 270, 270, 300],
@@ -31,9 +32,14 @@
   "disconnectGraceSeconds": 120,
 
   "xpPerShift": 100,
-  "xpVictory": 50,
+  "xpFullShifts": 5,
+  "xpLateShift": 50,
+  "xpMilestoneEvery": 5,
+  "xpMilestoneBonus": 50,
   "stampXpBonus": 0.1,
   "xpPerDelivery": 5,
+  "xpDeliveryCap": 2000,
+  "xpMaxBase": 4000,
   "rankXpPerRank": 500,
 
   "walletFloor": -500,

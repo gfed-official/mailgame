@@ -4183,7 +4183,152 @@ determinism (`ReplayTests` and 32 golden map hashes), and existing CLI smoke/sho
 - **Skipped on this host**: Godot runtime (`tools/smoke.sh`, `--debug-world --shots`, `--belt-shots`) not executed here
   per host constraints; left for the planner on the GPU machine (`omarchy`).
 
-### 17. Perk drops replace the Draft (Gemini 4 Neon, branch gemini-neon/perk-drops)
+### 17. Summaries: dismissable round/run summary (Gemini 4 Neon, branch gemini-neon/summary-dismiss)
+
+#### Root cause (confirmed)
+
+1. **Display-only cards & captured cursor**: `Hud._overlay` had `MouseFilter = Ignore` and only rendered labels / stamp /
+   XP bar (no clickable buttons), and `GameScreen._Process` omitted the summary card from `Mouse.SetPanelOpen(...)`, so
+   the cursor remained captured and nothing on the card could be clicked.
+2. **Incomplete dismiss keys & unskippable Payday**: Results could only be closed by the host pressing `[G]` (or `[R]` /
+   `[N]` to play again), discovered only on the top hint line — `Esc`, `Enter`, and `Space` did not dismiss. Payday could
+   not be skipped at all (`SimWorld.ContinueRunOp` rejected `RunPhase.Payday` with `OpResult.WrongPhase` and
+   `ClientRuntime.PressGo` returned `0`, forcing the full 20 s timer).
+3. **Batch 3 `Esc` regression**: In batch 3 `Esc` (`InputActions.Pause`) replaced "Esc frees the mouse" with opening the
+   Pause Menu (`PauseMenuController.HandleEscape()`). Because the summary overlay was not `UiOpen`, pressing `Esc` on a
+   Payday or Results summary opened the Pause Menu on top of the card; in solo play that also froze the server
+   (`world.Paused = true`), which froze Payday's 20 s clock and made `PlayerInputController` ignore `[G]`.
+
+#### What changed
+
+- **Sim (`dc2b991`)**: Extended existing `ContinueRunOp` (`src/Sim/SimWorld.Run.cs`) to also accept `RunPhase.Payday` for
+  the host (returning `OpResult.NotHost` for guests, leaving the 20 s default timer untouched when nobody dismisses) and
+  transition via the existing `EndPayday()` path (`Draft` when quota met + draft on; next shift's `Prep` when draft off;
+  `Results` on missed quota or final shift). Zero wire-format or protocol changes (`WireGoldenTests` and `ReplayTests`
+  unchanged).
+- **Godot-free client logic & HUD strings (`b80e6c0`)**:
+  - `src/Client/ClientWorld.cs`: `SummaryVisible` (`!ShopOpen` during Payday/Results with payload) and
+    `CanDismissSummary` (`IsHost && SummaryVisible`).
+  - `src/Client/ClientRuntime.cs`: `DismissSummary()`, extended `PressGo()` for Payday, and `_continuePending` debounce so
+    rapid double-dismiss on a missed-quota/final Payday cannot accidentally skip straight through Results to Lobby.
+  - `src/Client/SummaryDismissPolicy.cs`: Godot-free panel/cursor policy (`ShouldPanelHoldMouse`,
+    `IsDismissableSummaryActive`) and input router (`ResolveEscape`, `HandleEscape`, `TryHandleSummaryConfirmKey`) so a
+    host-dismissable summary holds the cursor visible/clickable, `Esc` closes overlays/map/build first, then dismisses the
+    summary without opening `PauseMenu` (returning `Esc` to Pause once the summary is gone; guests keep `Esc` -> Pause as
+    usual), and `Enter`/`Space` dismiss instead of chat/jump.
+  - `src/Client/HudText.cs`: `SummaryCloseKeys` (`[Esc/Enter/Space/G]`), `SummaryCloseButton`, `SummaryPlayAgainButton`,
+    `SummaryNewSeedButton`, `SummaryFooter`, and updated `PhaseHint` on Payday (host continue keys placed before
+    `[C] shop`) and Results.
+- **Godot UI, input & smoke (`49fa4d1`)**:
+  - `src/Client/UI/Hud.cs`: styled action row on `_overlay` matching `MenuStyle` / `UiTheme` (Fredoka + Nunito): Payday
+    shows primary `Continue` (plus secondary `Shop [C]` when a shift follows and shop serves); Results shows secondary
+    `Play again (same seed)` (or `Practise again`), secondary `New seed` (omitted in practice), and primary
+    `Back to lobby`; muted key/waiting footer underneath (guests get only the waiting caption, no fake close button);
+    `_overlay.MouseFilter` switches to `Stop` while `CanDismissSummary` is true; rebuilds if host role/mode changes.
+  - `src/App/GameScreen.cs` & `src/Client/Input/PlayerInputController.cs`: wired `SummaryDismissPolicy` for
+    `Mouse.SetPanelOpen`, `Esc`, and `Enter` / `KpEnter` / `Space`; generalized attack-swallow on panel close so clicking
+    a summary button never triggers a stray hammer swing on the next frame.
+  - `src/App/SmokeDriver.cs` & `src/App/SmokeDriver.Shop.cs`: updated Results hint assertion to `SummaryCloseKeys`, added
+    `OverlayCloseButtonText` and `Mouse.PanelOpen` checks on Payday and Results, and updated `StepPaydayShop` step 5 so
+    closing the Payday shop expects the mouse to remain free while the Payday summary card is back on screen.
+
+#### Design choices added
+
+- **Choice 212**: Host early dismiss of Payday via `ContinueRun` -> `EndPayday()` (20 s default clock preserved; skipping
+  trades away remaining Payday shop time; no protocol bump).
+- **Choice 213**: Host-dismissable Payday and Results summaries act as clickable panels (`Mouse.SetPanelOpen(true)`), with
+  `Esc` / `Enter` / `Space` / `G` closing them (and `Esc` not opening the Pause Menu while they are active); guests keep
+  normal `Esc` -> Pause Menu and receive no fake close button.
+
+#### Tests added & counts
+
+- **`PerformativeMail.Sim.Tests`**: **750 / 750** passed (**+3** from 747; 0 failed, 0 skipped):
+  - `RunLoopTests.Payday_HostContinueEndsEarly_IntoDraftOrNextPrep`
+  - `RunLoopTests.Payday_HostContinueEndsEarly_IntoResultsOnMissedQuotaAndLastShift`
+  - `RunLoopTests.Payday_GuestCannotSkip_AndWithoutDismissFullClockRuns`
+  - (All 3 watched failing with `WrongPhase` before the `SimWorld.Run.cs` fix; `ReplayTests` unchanged.)
+- **`PerformativeMail.Net.Tests`**: **386 / 386** passed (**+6** from 380; 0 failed, 0 skipped):
+  - `SummaryDismissTests` (6 tests): Results dismiss (button / Go / Esc / Enter / Space / Play again / New seed / Practice
+    / guest refusal), Payday early dismiss across all 4 outcomes + double-dismiss debounce, Payday guest refusal + Shop
+    overlay priority, solo host Esc-vs-PauseMenu & cursor capture policy (verifying `Go` is never blocked by a pause from
+    Esc-on-summary), guest vs host cursor policy after Payday shop closes, and `HudText` hint/button/footer labels.
+  - `ResultsKeysTests`, `MenuTests` (71/71), `MouseCaptureTests` (4/4), and `WireGoldenTests` (2/2) all green.
+
+#### What was skipped and why
+
+- **Out of scope by brief**: accessibility, localisation, gamepad summary navigation, telemetry, and protocol bumps.
+- **Deferred to omarchy GPU machine (planner instruction)**: Godot headless smoke (`tools/smoke.sh` / `tools/ci.sh`),
+  rendered `--smoke --shots=DIR` (`payday1..N.png`, `results.png`, `playtest-payday.png`), and loadtest.
+
+### 18. Endless runs and cheaper builds (Gemini 4 Neon, branch `gemini-neon/endless` from `24679e2`, 2026-12-05)
+
+Owner decision (Evan, 2026-12-05 10:38 PM PT): *"we need to rethink some balancing, it is a little hard to get to the point of automation in a 5 run game. Maybe the game should not have a run limit, and make it cheaper to build things."* Implemented as (1) endless Arcade runs (ending only on missed quota, Post Office HP 0, all players disconnecting, or host quitting; Practice keeps its fixed 2-shift tutorial run ending in `PRACTICE DONE`), and (2) ~33% cheaper build recipe costs across `content/recipes/recipes.json` (× ~0.67, min 1 per listed resource, preserving tier order; shop consumables/tools/vehicles/blueprints/services and `postOfficeRepairLogs` unchanged). See design choice **214** (superseding choices **25, 33, 36, 53, 59, 66, 133, 148, 174, 176, 177**).
+
+#### Spec & code commits
+
+- `75dc4cd` — `Spec: endless runs, builds ~33% cheaper (Evan 2026-12-05)`: updated `design/drive/` (`00-readme.md`, `01-run-structure.md`, `03-mail-destinations-inventory-economy.md`, `04-automation.md`, `05-combat.md`, `08-data-schemas.md`, `09-ui-and-ux.md`, `10-content-tables.md`, `11-balance-baselines.md`, `12-milestones.md`, `SOURCE.md`) and recorded design choice 214 in `PROGRESS.md`.
+- `a6c459a` — `Sim: endless shift schedule, formulas, and mode rules (47760 LOC)`: added `src/Sim/Run/ShiftSchedule.cs` (pure integer arithmetic for unbounded shift N: quota, clocks, wave budget, mega chance/finale, mail mix fallback, endless XP); updated `RunModes.ShiftCount` (`0` = endless for Arcade Normal/Daily, `2` for Practice) plus `IsEndless` / `IsLastShift` / `MaxStartShift`; extended `content/balance.json`, `content/waves/waves.json`, `Defs.cs`, `ContentDb.cs` validation, `MailSpawner.cs` (shift 6+ falls back to shift 5 mix instead of spawning 0 mail), `ShopRules.ServiceCheck`, `SimWorld.Run/Combat/RunEvents/Playtest`; added `tests/Sim.Tests/EndlessRunTests.cs`.
+- `ad94cd8` — `Content: cut build recipe costs by ~33% (47760 LOC)`: scaled all 27 build recipes in `content/recipes/recipes.json` and updated recipe assertions across `tests/Sim.Tests/`.
+- `2ab8118` — `Client/App: endless HUD, BestShift profile, and late-shift smoke (47885 LOC)`: added `MetaProfile.BestShift` (`stats.bestShift`, safely migrated from `max(recentRuns[].shiftsCompleted)` on pre-endless saves while keeping `stats.wins`/`recentRuns[].victory` compatible), `ProfileGain.NewBestShift`, updated `HudText.ShiftAndPhase` (`Shift 7   DELIVERY 04:59` / `Shift 7 · best 9   DELIVERY 04:59`, no `/ 5` in Arcade; Practice keeps `/ 2`), `TopCorner.PhaseFit` + 5-line `Hud.cs` width fit, `HudText.ResultsHeadline` / `ShiftsLine` (`RUN OVER — quota missed on shift N`, `Shifts completed N (NEW BEST!)`, no Arcade `VICTORY`), `Looks.Earned` (5 completed shifts unlocks `first_victory` / `stamped_victory`), `TipTracker` shift-1 raids tip fix, `SmokeDriver` / `DebugWorldDriver` updates, and flag-gated late-shift harness (`--smoke --shift=N` for `N >= 6`, shooting `late-prep`, `late-hud`, `late-payday`, `late-results`); added `tests/Net.Tests/EndlessClientTests.cs`.
+
+#### Endless formulas & shifts 1–20 checkpoints
+
+- **Quota (`ShiftSchedule.Quota`, pure integer math):** shifts 1–5 unchanged `[600, 1100, 1800, 2700, 4000]`; for `N > 5`, `baseQuota(N) = round(baseQuota(N-1) × 1200 / 1000)` (+20%/shift, cap `100,000,000`), multiplied by fixed integer millionths of `n^0.65`. Delivery caps at `300 s` (shift 5+) while mail value inflates `+10%/shift`, so required physical throughput climbs ~1.12–1.15×/shift: strong solo factories hit their ceiling around shifts 9–12, strong 4-player factories around shifts 12–18.
+  - Solo / 4p / 8p / wave baseBudget checkpoints: S1 `600 / 1477 / 2318 / 0`, S5 `4000 / 9849 / 15455 / 360`, S6 `4800 / 11819 / 18546 / 414`, S10 `9953 / 24507 / 38456 / 723`, S12 `14333 / 35292 / 55379 / 956`, S15 `24768 / 60986 / 95697 / 1454`, S18 `42799 / 105384 / 165364 / 2211`, S20 `61631 / 151753 / 238126 / 2924`.
+- **Raids (`content/waves/waves.json`):** shifts 1–5 unchanged `[0, 120, 150, 250, 360]`; for `N > 5`, `+15%/shift` (`budgetGrowthPermille = 1150`) capped at `budgetCap = 10000`, `maxAlive = 48`, shift 5 weights/Tank cap (3)/leads reused for shift 6+, `megaChance` capped at `0.50` (×2 with Megamail), pulse 6 guarantees ≥ 1 Mega from shift 5+.
+- **Postal Rank XP (`content/balance.json`):** `100 × min(shifts, 5) + 50 × max(0, shifts − 5) + 50 × floor(shifts / 5) + min(2000, 5 × max(1, floor(teamDeliveries / players)))`, base capped at `4000` before `+10%/stamp` (Practice = 0). Shift 5 checkpoint (~400 deliveries) yields `2550 XP` (identical to prior pacing).
+
+#### Build recipe cost reduction (~33% target, min 1 per listed resource)
+
+| Building | Before | After | Δ value |
+|---|---|---|---|
+| Wooden Wall (`wall_wood`) | 3 Log (36¢) | 2 Log (24¢) | -33% |
+| Chest (`chest`) | 4 Log (48¢) | 3 Log (36¢) | -25% |
+| Stone Wall (`wall_stone`) | 4 Stone (32¢) | 3 Stone (24¢) | -25% |
+| Spike Strip (`spike_strip`) | 2 Iron Ingot (80¢) | 1 Iron Ingot (40¢) | -50% |
+| Gate (`gate`) | 4 Log, 1 Iron Ingot (88¢) | 3 Log, 1 Iron Ingot (76¢) | -14% |
+| Alarm Post (`alarm_post`) | 2 Log, 1 Iron Ingot (64¢) | 1 Log, 1 Iron Ingot (52¢) | -19% |
+| Conveyor Belt (`belt_mk1`) | 1 Plank, 1 Iron Ingot (48¢) | 1 Plank, 1 Iron Ingot (48¢) | 0% (min-1 floor) |
+| Splitter (`splitter`) | 2 Iron Ingot, 1 Plank (88¢) | 1 Iron Ingot, 1 Plank (48¢) | -45% |
+| Merger (`merger`) | 2 Iron Ingot, 1 Plank (88¢) | 1 Iron Ingot, 1 Plank (48¢) | -45% |
+| Fast Belt (`belt_mk2`) | 1 Plank, 2 Iron Ingot (88¢) | 1 Plank, 2 Iron Ingot (88¢) | 0% (tier > mk1) |
+| Belt Ramp (`belt_mk1_ramp`) | 3 Plank, 2 Iron Ingot (104¢) | 3 Plank, 1 Iron Ingot (64¢) | -38% |
+| Elevated Belt (`belt_mk1_elevated`) | 2 Plank, 1 Iron Ingot (56¢) | 2 Plank, 1 Iron Ingot (56¢) | 0% (tier > mk1) |
+| Address Sorter (`address_sorter_mk1`) | 4 Iron Ingot, 6 Stone (208¢) | 3 Iron Ingot, 4 Stone (152¢) | -27% |
+| Inserter (`inserter`) | 2 Iron Ingot, 1 Plank (88¢) | 1 Iron Ingot, 1 Plank (48¢) | -45% |
+| Long Inserter (`inserter_long`) | 3 Iron Ingot, 1 Plank (128¢) | 2 Iron Ingot, 1 Plank (88¢) | -31% |
+| Depot (`depot`) | 8 Stone, 4 Iron Ingot (224¢) | 5 Stone, 3 Iron Ingot (160¢) | -29% |
+| Vehicle Depot (`vehicle_depot`) | 12 Plank, 8 Stone, 4 Iron Ingot (320¢) | 8 Plank, 5 Stone, 3 Iron Ingot (224¢) | -30% |
+| Pneumatic Pipe (`pipe`) | 1 Iron Ingot, 1 Glass (70¢) | 1 Iron Ingot, 1 Glass (70¢) | 0% (min-1 floor) |
+| Buried Pipe (`pipe_underground`) | 2 Iron Ingot, 2 Glass (140¢) | 1 Iron Ingot, 2 Glass (100¢) | -29% |
+| Pipe Junction (`pipe_junction`) | 2 Iron Ingot, 1 Glass (110¢) | 1 Iron Ingot, 1 Glass (70¢) | -36% |
+| Pipe Inlet (`pipe_inlet`) | 3 Iron Ingot, 1 Glass (150¢) | 2 Iron Ingot, 1 Glass (110¢) | -27% |
+| Pipe Outlet (`pipe_outlet`) | 2 Iron Ingot (80¢) | 1 Iron Ingot (40¢) | -50% |
+| Pier (`pier`) | 6 Log (72¢) | 4 Log (48¢) | -33% |
+| Rowboat (`rowboat_build`) | 8 Log, 2 Rope (126¢) | 5 Log, 1 Rope (75¢) | -40% |
+| Small Port (`small_port`) | 16 Plank, 10 Stone, 6 Iron Ingot (448¢) | 11 Plank, 7 Stone, 4 Iron Ingot (304¢) | -32% |
+| Oil Pump (`oil_pump`) | 6 Iron Ingot, 2 Glass (300¢) | 4 Iron Ingot, 1 Glass (190¢) | -37% |
+| Turret (`turret`) | 6 Iron Ingot, 2 Stone (256¢) | 4 Iron Ingot, 1 Stone (168¢) | -34% |
+
+Total across all 27 recipes: **172 → 120 units (−30.2%)**, **3540¢ → 2451¢ (−30.8%)** (~33.4% reduction excluding the 4 min-1 / tier-ordered 1-tile belt/pipe recipes). Not cut (by rule): shop consumables/tools/vehicles/blueprints/materials bundles, `npcHireCost` (150¢ service), `postOfficeRepairLogs` (30). Note: if Evan later wants 1-tile belts cheaper still, the two levers are either removing `iron_ingot` from `belt_mk1` or discounting shop `iron_ingot_x10` / `plank_x20` bundles.
+
+#### Verification, wire & save compatibility
+
+- **Tests:** `Sim.Tests` **806 / 806** (+59), `Net.Tests` **311 / 311** (+6), `ContentValidator` **OK** (`17d37c62`), `PerformativeMail.sln` build **0 errors**.
+- **LOC** (`tokei $(git ls-files 'src/*.cs')`): **47,624 → 47,885 (+261)**.
+- **Wire / ADRs:** Zero wire changes (`Protocol.Schema` & `WireGoldenTests` untouched; `RunOutcome.Victory` retained as legacy/Practice-only; `MaxShift = 250` keeps all `byte` shift fields safe). No Accepted ADR contradicted.
+- **Saves:** Backward-compatible (`stats.bestShift` added and auto-migrated from `recentRuns` on older saves; `stats.wins` & `recentRuns[].victory` preserved).
+- **Skipped on this host (for GPU machine):** Godot smokes, screenshots, and loadtest were not run on this CPU-paused host; see planner verification commands.
+
+#### Follow-up: Starter Belt Pack & Land kit belt materials (Evan 2026-12-06, design choice 215)
+
+Owner follow-up (Evan, 2026-12-06, *"do it"*): to eliminate the 490 ¢ early-belt barrier (`plank_x20` 140 ¢ + `iron_ingot_x10` 350 ¢ = 82% of solo shift-1 quota) without lowering `belt_mk1`/`belt_mk2`/pipe recipe costs or altering individual bundle prices, added two approved items:
+- **Shop pack (`starter_belt_pack`):** shift-1 `fixed` material special ("Starter Belt Pack", `tags: ["material", "special"]`, `oncePerRun: false`) priced at **250 ¢** (200 ¢ on 20% special; cheaper than the 336 ¢ unit-equivalent rate and 490 ¢ two-bundle buy), granting **8 Plank + 8 Iron Ingot** (builds 8 `belt_mk1` tiles) via backward-compatible `grants.items` support on `ShopKind.Item` (`ShopGrant`, `ShopItemDef.Items`, atomic all-or-nothing `ShopRules.Fits`/`PlaceAll` across Inventory → Hotbar → Backpack, combined sell-back validation in `ContentDb`). `ShopPanel` adjusted to 10-tile rows (`Width = 78`, `TileGap = 4`, `h_separation = 12`) so 9–10 Supplies tiles stay on one row and Tools + Vehicles share one row at 720p.
+- **Land starter kit (`content/kits/kits.json`):** added **8 Plank + 8 Iron Ingot** to Land's `team` stash alongside the existing 10 Logs (with Backpack, Axe, 4 Fiber personal and Bike team unchanged) so a fresh solo run can place an 8-tile belt line in Prep 1 with wallet 0 and no shop visit. Updated Land kit description and `SmokeDriver.Kit.cs` assertions.
+- **Explicitly not done:** the unapproved "one recipe places 3 belt tiles" idea was not implemented; `belt_mk1`, `belt_mk2`, pipe recipes, `plank_x20` (140 ¢), and `iron_ingot_x10` (350 ¢) are unchanged.
+- **Commits & tests:** `6e4f938` (`RunLoopTests` merge fixup), `735ec8e` (`Sim/Client: multi-stack shop grants for item packs`), `fc04183` (`EndlessRunTests` merge fixup), `c966be2` (`Content/Tests: Starter Belt Pack (250c) and Land kit 8+8 belt materials`), plus docs commit. Added Godot-free tests in `KitTests`, `ShopTests`, and `ShopFlowTests` covering Land kit Prep-1 8-belt placement with wallet 0, 250 ¢ vs 336 ¢/490 ¢ pricing, repeat Payday purchase, special discount, atomic `DoesNotFit`/overflow to Hotbar & Backpack, and validator rejection of unknown items / sell-back loops inside `grants.items`. `Sim.Tests` **836 / 836**, `Net.Tests` **400 / 400**, `ContentValidator` **OK** (`35ce8a74`, 29 shop entries), `PerformativeMail.csproj` builds with **0 warnings, 0 errors**, zero wire/protocol changes (`WireGoldenTests` untouched).
+
+### 19. Perk drops replace the Draft (Gemini 4 Neon, branch gemini-neon/perk-drops)
 
 Implements Evan's recorded decision (2026-12-06 11:03 PM PT): *"Drops only, remove the end-of-round draft."*
 Perks now drop from slain enemies as Risk-of-Rain-style glowing 3D world pickups rolled deterministically on the
@@ -4192,7 +4337,7 @@ smoke drivers, and tests).
 
 - **Decision & spec updates** (`8dd2916`): Updated `design/drive/00-readme.md`, `01-run-structure.md`,
   `05-combat.md`, `08-data-schemas.md`, `09-ui-and-ux.md`, `10-content-tables.md`, `11-balance-baselines.md`, and
-  `SOURCE.md`. Added design choices **#212–#217** and explicitly marked superseded choices **#66, #75, #91, #101,
+  `SOURCE.md`. Added design choices **#216–#221** and explicitly marked superseded choices **#66, #75, #91, #101,
   #155, #164, #165**. No Accepted ADR contradicted.
 - **Per-enemy perk drop table** (`content/enemies/enemies.json`, validated by `ContentValidator`):
 
@@ -6259,7 +6404,87 @@ See "Commands" at the bottom (filled in as the tooling lands).
     publishes them plus `SHA256SUMS.txt` to a GitHub Release (`--prerelease` on hyphenated tags); `workflow_dispatch`
     uploads artifacts only.
 
-212. **Perks drop from enemies; end-of-round Draft removed (Evan, 2026-12-06 11:03 PM PT).** Evan asked: *"Is it
+212. **Host may dismiss Payday early.** Doc 09 §2.9 ("overlay for 20 s") and doc 11 ("long enough to read and buy")
+    describe the default Payday duration, not a ban on closing once the report card has been read. `ContinueRunOp`
+    now also accepts `RunPhase.Payday` from the host (`OpResult.NotHost` for guests) and runs the existing
+    `EndPayday()` path immediately (next shift's Prep when the quota is met; Results on a missed quota or
+    Practice's final shift; the Draft step it once led to is gone, choice 216). Without a host dismiss, Payday still lasts the full `paydaySeconds` (20 s) clock;
+    dismissing early trades away remaining Payday shop time. Reusing `ContinueRun` keeps the wire format and
+    `WireGoldenTests` unchanged (no protocol bump).
+
+213. **Summary cards as clickable panels with Esc / Enter / Space dismiss.** While a Payday or Results summary card
+    that the local player can dismiss is showing (`ClientWorld.CanDismissSummary`: host only, not hidden under the
+    Payday shop), it is treated as a clickable panel (`MouseCapture.SetPanelOpen(true)` -> cursor visible and buttons
+    clickable). On that card, `Esc` closes any open inventory/shop/map/build overlay first, and otherwise dismisses
+    the summary without opening the Pause Menu (and without pausing solo play); once the summary is gone, `Esc`
+    opens the Pause Menu again. `Enter` and `Space` dismiss instead of chat / jump while the summary is active, and
+    `[G]` remains supported. Results shows visible buttons for "Play again (same seed)" / "Practise again", "New
+    seed" (omitted in practice), and primary "Back to lobby"; Payday shows primary "Continue" (plus "Shop [C]" when a
+    shift follows). Guests do not receive a working close button and keep normal `Esc` -> Pause Menu behaviour.
+
+214. **Owner decision (Evan, 2026-12-05): endless Arcade runs and ~33% cheaper build costs.** Evan's words: *"we need
+    to rethink some balancing, it is a little hard to get to the point of automation in a 5 run game. Maybe the game
+    should not have a run limit, and make it cheaper to build things."* He explicitly chose (1) endless Arcade runs
+    ending only on missed quota, Post Office destruction, all players disconnecting (60 s grace), or host quitting
+    (removing the 5-shift limit and shift-5 Victory; Practice keeps its fixed 2-shift run ending in "Practice Done" via
+    the legacy `RunOutcome.Victory` wire value so the wire stays compatible), and (2) cutting build recipe costs by
+    ~33% (× ~0.67, rounded sensibly, never below 1 of any listed resource, keeping relative tier ordering; shop prices
+    for consumables, tools, vehicles, blueprints, services, and `postOfficeRepairLogs` unchanged).
+    - **Superseded design choices:** 25 (run ends in Victory after shift 5 — Arcade only; Practice keeps Victory),
+      33 & 36 (Score & XP with `xpVictory = 50` and uncapped delivery XP — replaced by diminishing shift XP + 5-shift
+      milestones + delivery/base XP caps), 53 (raids on shifts 2–5 only — extended to shift 2+), 59 (`--shift=N`
+      clamped to 5 and `--no-quota` stopping after shift 5 — now unbounded up to wire byte safety cap `MaxShift = 250`),
+      66 ("Draft after every Payday except the last" — Draft runs after every met quota in endless mode, skipped
+      cleanly if the perk pool is exhausted), 133 & 148 (HUD/Results showing `Shift X / 5` and `VICTORY` — Arcade now
+      omits `/ 5`, shows `best` shift when > 0, and has no Victory), 174 (`first_victory` / `stamped_victory` cosmetic
+      achievements — now unlock on completing 5 shifts in a run, keeping IDs for save compatibility), 176 & 177
+      (Extended Forecast / free forecast suppressed at shift 5's Payday — now active for every shift in endless runs).
+    - **Shift N > 5 formulas (all integer-deterministic in `ShiftSchedule`):**
+      - `baseQuota(N)`: shifts 1–5 unchanged `[600, 1100, 1800, 2700, 4000]`; for N > 5,
+        `round(baseQuota(N-1) × 1200 / 1000)` (+20%/shift, cap 100,000,000), scaled by exact integer millionths table
+        for `n ^ 0.65`. Solo factories hit their ceiling around shifts 9–12; strong 4-player factories around shifts 12–18.
+      - Clocks: `prepSeconds` = 60 (shift 1), 90 (shift 2+); `deliverySeconds` = 240 (shift 1), 270 (shifts 2–4),
+        capped at 300 (shift 5+).
+      - Mail mix & districts: shift 6+ reuses shift 5's mature mail mix; no further districts unlock once all island
+        districts are open.
+      - Raids: `baseBudget` shifts 1–5 unchanged `[0, 120, 150, 250, 360]`; for N > 5,
+        `min(10000, round(baseBudget(N-1) × 1150 / 1000))` (+15%/shift), `maxAlive = 48`, shift 5's weights/caps/leads
+        reused for shift 6+, `megaChance` capped at 50% (×2 with Megamail), pulse 6 guarantees ≥ 1 Mega from shift 5+.
+      - Postal Rank XP: `100 × min(shiftsCompleted, 5) + 50 × max(0, shiftsCompleted − 5) + 50 × floor(shiftsCompleted / 5)
+        + min(2000, 5 × max(1, floor(teamDeliveries / players)))`, base capped at 4000 before `+10%/stamp` (Practice = 0).
+      - Profile: `MetaProfile` gains `stats.bestShift` (migrated on load from `max(recentRuns[].shiftsCompleted)` if
+        absent); `stats.wins` and `recentRuns[].victory` (`false` in Arcade) stay for backward save compatibility.
+      - Wire: unchanged (`Protocol.Schema` & `WireGoldenTests` untouched; `RunOutcome.Victory` reserved for Practice).
+
+215. **Owner decision (Evan, 2026-12-06): Starter Belt Pack (250 ¢) and Land kit 8+8 belt materials.** Because `belt_mk1`
+    stays at its min-1 floor (`1 Plank + 1 Iron Ingot`), starting with wallet 0 and no planks/ingots previously forced a
+    490 ¢ outlay (`plank_x20` 140 ¢ + `iron_ingot_x10` 350 ¢ = 82% of solo shift-1 quota) before laying the first belt.
+    Evan approved two targeted additions (and explicitly not "one recipe places 3 belt tiles", leaving all belt/pipe
+    recipes and `plank_x20`/`iron_ingot_x10` prices untouched):
+    - **Multi-stack shop schema (`grants.items`):** `ShopKind.Item` now accepts either `{ "item", "count" }` (every
+      existing entry loads identically, `Item` + `Count` + single-element `Items`) or `{ "items": [ { "item", "count" }, ... ] }`
+      (`ShopGrant`, `ShopItemDef.Items`; `Item = null`, `Count = 0` when >1 stack so single-item count badges and smoke
+      heal/payday single-item pickers stay clean). `ContentDb` validates every entry in `grants.items` (non-empty, cannot
+      combine `item` and `items`, known item, `1..MaxStack`) and rejects any pack priced below the combined sell-back
+      value of all its stacks after the 20% special discount (`96 ¢` for 8 Plank + 8 Iron Ingot vs 200 ¢ special price).
+      Zero wire/protocol changes: shop catalog is content-only (`ShopBoughtEvent` / `ShopOfferEvent` carry `def.Index`).
+    - **`starter_belt_pack` (`content/shop/shop.json`):** fixed shift-1 material special (`fromShift: 1`, `slot: "fixed"`,
+      `tags: ["material", "special"]`), priced at **250 ¢** (200 ¢ on 20% special, beating both the 336 ¢ bundle
+      unit-equivalent rate and 490 ¢ two-bundle outlay), granting **8 Plank + 8 Iron Ingot** (8 `belt_mk1` tiles).
+      **`oncePerRun: false`** (repeatable): matches all other material bundles and lets a team buy a second starter belt
+      line or rebuild after a raid without breaking late-game pricing. **Atomic `DoesNotFit` policy:** matches existing
+      all-or-nothing shop rules — `ShopRules.Fits` simulates multi-stack placement on cloned containers (`Inventory →
+      Hotbar → Backpack` for materials via `HotbarFirst`, same overflow rules as single-item buys) so a buyer with only
+      one free cell gets `OpResult.DoesNotFit` with 0 gold spent and 0 items granted. `ShopPanel` widens its row cap from
+      9 to 10 (`ShopTile.Width = 78`, `TileGap = 4`, `h_separation = 12`) so Supplies fits on 1 row even with `first_aid_kit`
+      on special and Tools + Vehicles share a row within 1280×720.
+    - **Land kit team stash (`content/kits/kits.json`):** added `plank ×8` and `iron_ingot ×8` to Land's **`team`** stash
+      alongside `log ×10` (placed once per run in the PO chest, matching `log ×10` in Land/Sea and `iron_ingot ×10` in
+      Pipes, avoiding 8× material duplication in 8-player co-op while letting a solo player pull them out and lay 8
+      conveyor belts in Prep 1 with wallet 0 and no shop visit). Personal items (Backpack, Axe, Fiber ×4) and Bike are
+      unchanged.
+
+216. **Perks drop from enemies; end-of-round Draft removed (Evan, 2026-12-06 11:03 PM PT).** Evan asked: *"Is it
     possible for us to change the perk drops from something you get at end of round to a chance of dropping from
     enemies. Like risk of rain"* and explicitly picked: *"Drops only, remove the end-of-round draft."*
     `RunPhase.Draft`, `DraftOfferEvent`, `RequestKind.PickPerk`, `RequestKind.Reroll`, `DraftPanel.cs`, and
@@ -6268,11 +6493,11 @@ See "Commands" at the bottom (filled in as the tooling lands).
     - *Superseded choices*: **66** (Draft dealing/when/ending/card keys/panel; stat sheet, rounding, Grace Period,
       Union Rep, and exclusion logic still hold), **75** (Draft clickable panel; general `MouseCapture` rules for
       Shop/Inventory/Esc still hold), **91** (personal rerolls — fully superseded), **101** (Shop keys → Draft grace —
-      fully superseded), **155** (capped carrier fallback deal in Draft — superseded by choice 215), **164** (Draft
+      fully superseded), **155** (capped carrier fallback deal in Draft — superseded by choice 219), **164** (Draft
       wording only; host Postal Rank locked at run start still gates perk pools and Rank 4 Lucky Drops), **165**
       (Draft between Practice shifts — superseded; Practice still runs 2 shifts with no raid and no XP).
 
-213. **Per-enemy perk drop table and deterministic drop-time rolling.** Each `EnemyDef` in `content/enemies/enemies.json`
+217. **Per-enemy perk drop table and deterministic drop-time rolling.** Each `EnemyDef` in `content/enemies/enemies.json`
     declares `"perkDrop": { "chance": <0..1>, "rarityWeights": [C, U, R] }`, validated by `ContentValidator`:
     Swarmling 2% (80/18/2), Wall Breaker 3% if killed (75/22/3; 0% on self-destruct), Raider 5% (70/25/5), Archer 6%
     (65/28/7), Hog Rider 10% (55/35/10), Balloon 12% (50/38/12), Giant 25% (35/45/20), Tank 50% (20/45/35). Mega
@@ -6284,7 +6509,7 @@ See "Commands" at the bottom (filled in as the tooling lands).
     team perks already on the ground, and eligibility for at least one living, present player (falling back to any
     present player if all are down when a turret/spike gets a kill).
 
-214. **Bad-luck protection and perk pickup despawn.** Two complementary rules in `content/balance.json` keep expected
+218. **Bad-luck protection and perk pickup despawn.** Two complementary rules in `content/balance.json` keep expected
     yield near or above the old Draft's per-player cadence (1 player: ~1.5–2 on shift 2, ~2–2.5 on shift 3, ~2.5–4.5
     on shifts 4–5; 4 players: ~5.5–6 on shift 2, ~6–7 on shift 3, ~7.5–10 on shifts 4–5):
     (a) **First-raid-wave guarantee** (`perkFirstRaidWaveGuaranteedPerPlayer: 1`): when a shift's first raid begins,
@@ -6298,7 +6523,7 @@ See "Commands" at the bottom (filled in as the tooling lands).
     last `perkDropDespawnSeconds: 300` (5 min, vs 120 s for normal loot) and remain on the ground through Payday so
     late-raid drops can be grabbed before the next Prep's `ClearCombat()` sweeps them.
 
-215. **Walk-over pickup, strict 5-personal-perk cap, and team perks.** Perk drops use the existing walk-over model
+219. **Walk-over pickup, strict 5-personal-perk cap, and team perks.** Perk drops use the existing walk-over model
     (`lootPickupRange` 2.5 m after `LootSettleTicks` 15 ticks / 0.5 s), scanning living present players in range
     nearest-first (tie-break by `EntityId`). A personal perk goes to the first eligible player; the 5-personal-perk cap
     (`personalPerkCap`) is strict (superseding choice 155) — a capped, maxed, or excluded player cannot pick up the
@@ -6306,7 +6531,7 @@ See "Commands" at the bottom (filled in as the tooling lands).
     (rate-limited to 3 s per drop/player) shows a clear HUD reason. A team perk applies once to the whole team and can
     be picked up by anyone, including a player at the 5-personal-perk cap.
 
-216. **Rank 4 reroll unlock replaced by Lucky Drops (+25% perk drop chance) + save migration.** Replaces Rank 4's
+220. **Rank 4 reroll unlock replaced by Lucky Drops (+25% perk drop chance) + save migration.** Replaces Rank 4's
     former `"Second perk reroll"` (`rerollsPerRun`, `rerollSecondRank`) with `perkLuckRank: 4` and
     `perkLuckBonus: 0.25`: when the host is Postal Rank 4+ (or `--playtest-stamps` / `AllUnlocks` is active, locked at
     `SetUpRun()` alongside `PerkPoolRank`), enemy base perk drop chances are multiplied by ×1.25 (integer permille).
@@ -6315,7 +6540,7 @@ See "Commands" at the bottom (filled in as the tooling lands).
     `unlocks.rerolls` is replaced by `unlocks.perkDropBonus` (`0` or `25`); `MetaProfile.FromJson` migrates legacy
     `"rerolls"` cleanly (`>= 2 -> 25`, else `0`) so old save files load without error.
 
-217. **Perk pickup visuals, HUD toast, wire bump (`m5.6`), and `--perk-drop-shot`.** `CombatEffects` renders each
+221. **Perk pickup visuals, HUD toast, wire bump (`m5.6`), and `--perk-drop-shot`.** `CombatEffects` renders each
     `PerkDrop` as a distinct glowing rarity-coloured 3D crystal with orbiting halo, ground ring, vertical light beacon,
     `OmniLight3D` (off in `--low`), and floating `SizedLabel3D` (`RARE · Postal Sprint` / `TEAM · UNCOMMON · Union Rep`),
     plus a pickup sparkle burst. On pickup, all clients show a rarity-bordered HUD toast (`PerkToast`, 4.5 s:
@@ -6385,7 +6610,7 @@ xvfb-run -a -s "-screen 0 1280x720x24" ~/.local/bin/godot --path . --rendering-d
 # playtest flags: off by default, for a host and a --join guest alike, in force while that player is in the game
 #   --playtest-no-timer   the Delivery clock stands ("(stopped)" on the HUD); the host's G ends the shift
 #   --playtest-mailbox    start, and start every shift, at a mailbox of your own with three letters for it
-#   --shift=N             the run starts at shift N (1-5), with its quota and its raid
+#   --shift=N             the run starts at shift N (1-250 in endless Arcade, 1-2 in Practice), with its quota and its raid
 #   --no-quota            a missed quota does not end the run; the next shift comes
 #   --raid                every shift's raid is announced as the shift starts and comes 5 s later
 #   --playtest-package    four Small Packages for the mail cannon (RMB) when a shift starts and when back on your feet

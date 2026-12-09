@@ -91,7 +91,25 @@ namespace PerformativeMail.Sim.Tests
                 world.Step();
                 heard ??= world.Events.OfType<MailForecastEvent>().FirstOrDefault();
             }
+            // In endless Arcade, shift 5's Payday forecasts shift 6; Practice's shift 2 Payday sends none.
             Assert.Equal(RunPhase.Payday, world.Run.Phase);
+            Assert.Equal(6, (int?)heard?.Shift);
+
+            var practice = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
+            var ph = practice.AddPlayer("host")!;
+            Assert.Equal(OpResult.Ok, Request(practice, ph, SimRequest.SetWorld(0, 0, 0, RunMode.Practice)));
+            practice.SetPlaytest(ph, PlaytestFlags.NoQuota, 2);
+            Assert.Equal(OpResult.Ok, Request(practice, ph, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, Request(practice, ph, SimRequest.SetReady(0, true)));
+            practice.Run.PhaseEndTick = practice.Tick + 1;
+            heard = null;
+            for (int i = 0; i < 5 * Tps && practice.Run.Phase != RunPhase.Payday; i++)
+            {
+                practice.Events.Clear();
+                practice.Step();
+                heard ??= practice.Events.OfType<MailForecastEvent>().FirstOrDefault();
+            }
+            Assert.Equal(RunPhase.Payday, practice.Run.Phase);
             Assert.Null(heard);
         }
     }
