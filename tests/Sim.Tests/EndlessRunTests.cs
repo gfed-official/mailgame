@@ -65,7 +65,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void QuotaCurve_KeepsEarlyShifts_LowersShiftFiveByTwentyPercent_AndGrowsSixteenPercentBeyondFive()
         {
-            // Evan 2026-12-09 (design choice 224): shifts 1-2 unchanged, shift 5 is 20% lower (+/-1%) than
+            // Evan 2026-12-09 (design choice 225): shifts 1-2 unchanged, shift 5 is 20% lower (+/-1%) than
             // the original 4000 c baseline (3200 c), and endless growth compounds by +16%/shift (1160 permille).
             Assert.Equal(600, QuotaFormula.Quota(Db.Balance, 1, 1));
             Assert.Equal(1100, QuotaFormula.Quota(Db.Balance, 2, 1));

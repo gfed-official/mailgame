@@ -4782,8 +4782,9 @@ and no map hash changes.
   - `tests/Net.Tests/BeltBushFlowTests.cs`:
     `ClientAndServerAgreeOnBushBelts_GhostAimMapLayersAndLateJoiner_WithNoNewNetworkState`.
 ### 24. Slower quota curve (Gemini 4 Neon, branch gemini-neon/quota-curve)
+### 25. Slower quota curve (Gemini 4 Neon, branch gemini-neon/quota-curve)
 
-Owner request (Evan, 2026-12-09): *"The game needs to scale a little slower in terms of quota."* Implemented as a data-only change in `content/balance.json` (zero `src/` code changes; zero wire changes; Practice's 2-shift curve and raid wave budgets untouched). See design choice **224** (tuning the quota parameters of design choice **214** without rewriting §18 history).
+Owner request (Evan, 2026-12-09): *"The game needs to scale a little slower in terms of quota."* Implemented as a data-only change in `content/balance.json` (zero `src/` code changes; zero wire changes; Practice's 2-shift curve and raid wave budgets untouched). See design choice **225** (tuning the quota parameters of design choice **214** without rewriting §18 history).
 
 - **Data keys changed (`content/balance.json`):**
   - `baseQuota`: `[600, 1100, 1800, 2700, 4000]` → `[600, 1100, 1570, 2240, 3200]` (shifts 1–2 unchanged; shift 5 = exactly −20%; shifts 3–4 geometrically interpolated between 1100 and 3200, rounded to 10 ¢).
@@ -7162,7 +7163,7 @@ See "Commands" at the bottom (filled in as the tooling lands).
     they never trail behind 5-tick movement interpolation) scaled to exact player-centre `Reach` for `Heavy` (Giant,
     Tank), `Fuse` (Wall Breaker, paired with a pulsing fiery-orange overlay flash), and `Bomb` (Balloon hoist and fall).
 
-224. **Slower quota curve (Evan 2026-12-09).** Evan's words: *"The game needs to scale a little slower in terms of
+225. **Slower quota curve (Evan 2026-12-09).** Evan's words: *"The game needs to scale a little slower in terms of
     quota."* Pure data change in `content/balance.json` (no code changes in `src/`), tuning the quota parameters of
     design choice **214** while leaving shifts 1–2 (and Practice's 2-shift run) and raid wave budgets untouched:
     - `baseQuota`: `[600, 1100, 1800, 2700, 4000]` → `[600, 1100, 1570, 2240, 3200]` — shifts 1–2 stay `600 / 1100`,
