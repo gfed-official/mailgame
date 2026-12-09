@@ -19,20 +19,10 @@ namespace PerformativeMail.Sim.Tests
     /// </summary>
     public class DockTests
     {
-        private uint _nextRequest = 1;
         private uint _nextMail = 1;
         private const int Tps = SimConstants.TickRate;
 
         private static ContentDb Db => TestContent.Db;
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
 
         /// <summary>A solo run at the start of a shift's Delivery.</summary>
         private (SimWorld World, Player Host, DestinationDef Dock) InDelivery(int shift = 3)
@@ -40,8 +30,8 @@ namespace PerformativeMail.Sim.Tests
             var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.None, shift);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
             for (int i = 0; i < 10 * Tps && world.Run.Phase != RunPhase.Delivery; i++) world.Step();
             Assert.Equal((RunPhase.Delivery, shift), (world.Run.Phase, world.Run.Shift));
             return (world, host, world.Map.Destinations.Single(d => d.IsDock));
@@ -116,7 +106,7 @@ namespace PerformativeMail.Sim.Tests
 
             // At the wheel and rolling through the zone: not yet.
             SimDriver.Teleport(host, truck.X, truck.Z);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Mount(0, truck.Id.Value)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Mount(0, truck.Id.Value)));
             for (int i = 0; i < 2 * Tps; i++)
             {
                 world.QueueInput(host.Id, new PlayerInput { Seq = host.LastQueuedSeq + 1, MoveX = PlayerInput.QuantizeAxis(1f) });
@@ -149,7 +139,7 @@ namespace PerformativeMail.Sim.Tests
             SimDriver.Teleport(host, BuildRules.TileCentre(tx - 2), BuildRules.TileCentre(tz));
             SimDriver.StepTicks(world, 12);
             // From the west, facing east into the zone's tile.
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Db.Building("belt_mk1").Index, tx - 1, tz, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Db.Building("belt_mk1").Index, tx - 1, tz, 0)));
             world.Step();
             int before = world.Economy.ShiftDeliveries;
             Assert.True(world.PutOnBelt(world.Belts.SegmentAt(tx - 1, tz)!, TestContent.Mail("cargo", dock.Address, _nextMail++, 3)));
@@ -167,7 +157,7 @@ namespace PerformativeMail.Sim.Tests
             SimDriver.Teleport(host, dock.MailboxX - 1f, dock.MailboxZ - 1f);
             SimDriver.StepTicks(world, 12);
             var entry = host.Hotbar.Entries.Single(e => e.Stack.Kind == StackKind.Mail);
-            Assert.Equal(OpResult.WontFitHere, Request(world, host, SimRequest.Deliver(0, host.Hotbar.Id, entry.EntryId, dock.Id)));
+            Assert.Equal(OpResult.WontFitHere, SimDriver.Request(world, host, SimRequest.Deliver(0, host.Hotbar.Id, entry.EntryId, dock.Id)));
         }
     }
 }

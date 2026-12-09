@@ -16,27 +16,17 @@ namespace PerformativeMail.Sim.Tests
     /// </summary>
     public class ShopServiceTests
     {
-        private uint _nextRequest = 1;
         private const int Tps = SimConstants.TickRate;
         private static ContentDb Db => TestContent.Db;
 
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
-
-        private OpResult Buy(SimWorld world, Player p, string id) => Request(world, p, SimRequest.Buy(0, Db.ShopItem(id).Index));
+        private OpResult Buy(SimWorld world, Player p, string id) => SimDriver.Request(world, p, SimRequest.Buy(0, Db.ShopItem(id).Index));
 
         private (SimWorld World, Player Host) InPrep(int shift, uint seed = 7, string map = "test_street")
         {
             var world = new SimWorld(Db, new SimSettings { Seed = seed, MapId = map, Raids = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.NoQuota, shift);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             for (int i = 0; i < 60 * Tps && world.Run.Phase != RunPhase.Prep; i++) world.Step();
             Assert.Equal((RunPhase.Prep, shift), (world.Run.Phase, world.Run.Shift));
             world.Economy.AddLoot(2000);
@@ -47,7 +37,7 @@ namespace PerformativeMail.Sim.Tests
 
         private void IntoPayday(SimWorld world, Player host)
         {
-            foreach (var p in world.Players.ToList()) Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.SetReady(0, true)));
+            foreach (var p in world.Players.ToList()) Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.SetReady(0, true)));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
             world.Run.PhaseEndTick = world.Tick + 1;
             for (int i = 0; i < 5 * Tps && world.Run.Phase != RunPhase.Payday; i++) world.Step();
@@ -101,9 +91,9 @@ namespace PerformativeMail.Sim.Tests
 
             var practice = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var ph = practice.AddPlayer("host")!;
-            Assert.Equal(OpResult.Ok, Request(practice, ph, SimRequest.SetWorld(0, 0, 0, RunMode.Practice)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(practice, ph, SimRequest.SetWorld(0, 0, 0, RunMode.Practice)));
             practice.SetPlaytest(ph, PlaytestFlags.NoQuota, 2);
-            Assert.Equal(OpResult.Ok, Request(practice, ph, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(practice, ph, SimRequest.StartRun(0)));
             practice.Economy.AddLoot(2000);
             IntoPayday(practice, ph);
             Assert.Equal(OpResult.WrongPhase, Buy(practice, ph, "forecast"));
@@ -118,7 +108,7 @@ namespace PerformativeMail.Sim.Tests
             var (world, host) = InPrep(2);
             float max = world.PostOfficeMaxHp;
             Assert.Equal(OpResult.FullHealth, Buy(world, host, "po_repair"));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
             world.DamagePostOffice(2500f);
             Assert.Equal(max - 2500f, world.PostOfficeHp);
             world.Run.PhaseEndTick = world.Tick + 1;

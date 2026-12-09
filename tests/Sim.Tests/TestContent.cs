@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using PerformativeMail.Sim.Content;
 using PerformativeMail.Sim.Core;
 using PerformativeMail.Sim.Inventory;
@@ -36,12 +37,13 @@ namespace PerformativeMail.Sim.Tests
 
     public static class SimDriver
     {
-        /// <summary>Method names no test file may declare for itself, with what to call instead (SharedHelperTests).</summary>
-        public static readonly IReadOnlyDictionary<string, string> NoLocalCopies = new Dictionary<string, string>
+        /// <summary>Method names no test file may declare for itself, with what to call instead and the tests/ path prefix where that is reachable (SharedHelperTests).</summary>
+        public static readonly IReadOnlyDictionary<string, (string Use, string Under)> NoLocalCopies = new Dictionary<string, (string, string)>
         {
-            [nameof(RunUntil)] = "SimDriver.RunUntil",
-            [nameof(MailIn)] = "SimDriver.MailIn",
-            ["Centre"] = "BuildRules.TileCentre",
+            [nameof(RunUntil)] = ("SimDriver.RunUntil", "Sim.Tests/"),
+            [nameof(MailIn)] = ("SimDriver.MailIn", "Sim.Tests/"),
+            [nameof(Request)] = ("SimDriver.Request", "Sim.Tests/"),
+            ["Centre"] = ("BuildRules.TileCentre", ""),
         };
 
         /// <summary>Puts a player somewhere without walking (tests only).</summary>
@@ -104,6 +106,18 @@ namespace PerformativeMail.Sim.Tests
                 each?.Invoke();
             }
             Assert.True(done(), $"still in {world.Run.Phase} of shift {world.Run.Shift} after {maxSeconds} s");
+        }
+
+        private static uint _nextRequest;
+
+        /// <summary>Submits a request and steps once; returns the server's answer to it. world.Events is cleared first unless <paramref name="keepEvents"/>.</summary>
+        public static OpResult Request(SimWorld world, Player p, SimRequest request, bool keepEvents = false)
+        {
+            if (!keepEvents) world.Events.Clear();
+            request.RequestId = Interlocked.Increment(ref _nextRequest);
+            world.Submit(p.Id, request);
+            world.Step();
+            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
         }
 
         public static int MailIn(GridContainer c) => c.Entries.Where(e => e.Stack.Kind == StackKind.Mail).Sum(e => e.Stack.Mail.Count);

@@ -21,25 +21,14 @@ namespace PerformativeMail.Sim.Tests
     {
         private const int Tps = SimConstants.TickRate;
         private static ContentDb Db => TestContent.Db;
-        private uint _nextRequest = 1;
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
-
         private (SimWorld World, Player Host) InDelivery(uint seed = 7)
         {
             var world = new SimWorld(Db, new SimSettings { Seed = seed, Raids = false });
             var host = world.AddPlayer("host")!;
             host.MaxHp = host.Hp = 100000f;
             world.SetPlaytest(host, PlaytestFlags.None, 1);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
             return (world, host);
         }
@@ -109,16 +98,16 @@ namespace PerformativeMail.Sim.Tests
             var e = Fell(world, host, "giant", mega: true, x: 40f, z: 28f);
             var bag = world.Bags.Single();
             SimDriver.Teleport(host, bag.X + 1f, bag.Z);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Open(0, bag.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Open(0, bag.Id)));
             uint entry = bag.Container.Entries.Single().EntryId;
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.QuickMove(0, bag.Id, entry)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.QuickMove(0, bag.Id, entry)));
             var held = host.Hotbar.Entries.Concat(host.Inventory.Entries).Single(x => x.Stack.Kind == StackKind.Mail);
             var parcel = held.Stack.Mail.Single();
             var dest = world.Map.Destinations.Single(d => d.Address == parcel.Address);
             SimDriver.Teleport(host, dest.MailboxX, dest.MailboxZ);
             SimDriver.StepTicks(world, 15);
             uint from = host.Hotbar.Get(held.EntryId) != null ? host.Hotbar.Id : host.Inventory.Id;
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Deliver(0, from, held.EntryId, dest.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Deliver(0, from, held.EntryId, dest.Id)));
             Assert.True(world.Events.OfType<DeliveredEvent>().Single().Paid >= parcel.Value);
         }
 
@@ -141,8 +130,8 @@ namespace PerformativeMail.Sim.Tests
             var host = world.AddPlayer("host")!;
             host.MaxHp = host.Hp = 100000f;
             world.SetPlaytest(host, PlaytestFlags.NoTimer | PlaytestFlags.NoQuota | PlaytestFlags.RaidNow, 5);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
-            Request(world, host, SimRequest.SetReady(0, true));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
+            SimDriver.Request(world, host, SimRequest.SetReady(0, true));
             int sighted = 0;
             for (int t = 0; t < 120 * Tps && world.RaidPulsesSpawned < Db.Waves.Pulses && world.Run.Phase == RunPhase.Delivery; t++)
             {

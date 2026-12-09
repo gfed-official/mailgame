@@ -18,7 +18,7 @@ namespace PerformativeMail.Sim.Tests
             string tests = TestsDir();
             string kit = Path.Combine(tests, "Sim.Tests", "TestContent.cs");
             string names = string.Join("|", SimDriver.NoLocalCopies.Keys);
-            var declaration = new Regex($@"\bstatic\s+(?:[\w<>\[\]?.]+\s+)+({names})\s*\(");
+            var declaration = new Regex($@"^\s*(?:(?:public|private|protected|internal|static|async|override|virtual|new)\s+)*(?!(?:return|await|throw|new|else|yield)\b)\w[\w<>\[\]?.]*\s+({names})\s*\(");
             var clones = new List<string>();
             foreach (string file in Directory.GetFiles(tests, "*.cs", SearchOption.AllDirectories).Where(f => f != kit).OrderBy(f => f))
             {
@@ -29,7 +29,10 @@ namespace PerformativeMail.Sim.Tests
                     var m = declaration.Match(lines[i]);
                     if (!m.Success) continue;
                     string name = m.Groups[1].Value;
-                    clones.Add($"tests/{Path.GetRelativePath(tests, file).Replace('\\', '/')}:{i + 1} declares {name}; use {SimDriver.NoLocalCopies[name]} instead of a local copy");
+                    string rel = Path.GetRelativePath(tests, file).Replace('\\', '/');
+                    var (use, under) = SimDriver.NoLocalCopies[name];
+                    if (!rel.StartsWith(under)) continue;
+                    clones.Add($"tests/{rel}:{i + 1} declares {name}; use {use} instead of a local copy");
                 }
             }
             Assert.True(clones.Count == 0, string.Join("\n", clones));

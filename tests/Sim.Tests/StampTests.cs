@@ -22,17 +22,6 @@ namespace PerformativeMail.Sim.Tests
     {
         private const int Tps = SimConstants.TickRate;
         private static ContentDb Db => TestContent.Db;
-        private uint _nextRequest = 1;
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
-
         private static byte Mask(params string[] ids) => (byte)ids.Aggregate(0, (m, id) => m | 1 << Db.Stamp(id).Index);
 
         /// <summary>A world with these stamps on, into the Delivery of shift 1 (or just its Prep).</summary>
@@ -43,8 +32,8 @@ namespace PerformativeMail.Sim.Tests
             host.MaxHp = host.Hp = 100000f;
             world.SetPlaytest(host, PlaytestFlags.NoQuota, 1);
             world.SetStamps(Mask(stamps));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
-            if (delivery) Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
+            if (delivery) Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
             return (world, host);
         }
 
@@ -66,18 +55,18 @@ namespace PerformativeMail.Sim.Tests
             var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var host = world.AddPlayer("host")!;
             Assert.Equal(1, world.StampTierOpen(host));
-            Assert.Equal(OpResult.ShopLocked, Request(world, host, SimRequest.SetStamps(0, Mask("double_raids"))));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetStamps(0, Mask("rush_hour", "heavy_load"))));
+            Assert.Equal(OpResult.ShopLocked, SimDriver.Request(world, host, SimRequest.SetStamps(0, Mask("double_raids"))));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetStamps(0, Mask("rush_hour", "heavy_load"))));
             host.Rank = 6;
             Assert.Equal(2, world.StampTierOpen(host));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetStamps(0, Mask("double_raids", "no_roads"))));
-            Assert.Equal(OpResult.ShopLocked, Request(world, host, SimRequest.SetStamps(0, Mask("megamail"))));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetStamps(0, Mask("double_raids", "no_roads"))));
+            Assert.Equal(OpResult.ShopLocked, SimDriver.Request(world, host, SimRequest.SetStamps(0, Mask("megamail"))));
             host.Rank = 1;
             // One put on already may be taken off at any rank.
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetStamps(0, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetStamps(0, 0)));
             world.SetPlaytest(host, PlaytestFlags.AllUnlocks, 1);
             Assert.Equal(3, world.StampTierOpen(host));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetStamps(0, 0xFF)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetStamps(0, 0xFF)));
         }
 
         [Fact]
@@ -158,7 +147,7 @@ namespace PerformativeMail.Sim.Tests
         {
             var (world, _) = Run(true, false, "double_raids");
             // Shift 1 has no raid of its own: Double Raids then adds nothing.
-            Assert.Equal(OpResult.Ok, Request(world, world.Players.First(), SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, world.Players.First(), SimRequest.SetReady(0, true)));
             var states = new List<(RaidState, uint)>();
             void Watch(int seconds)
             {
@@ -177,8 +166,8 @@ namespace PerformativeMail.Sim.Tests
                 host.MaxHp = host.Hp = 100000f;
                 world.SetPlaytest(host, PlaytestFlags.NoQuota, 2);
                 world.SetStamps(Mask("double_raids"));
-                Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
-                Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+                Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
+                Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
                 states.Clear();
             }
             uint start = world.Tick;

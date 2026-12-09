@@ -29,19 +29,9 @@ namespace PerformativeMail.Sim.Tests
         private static readonly uint[] Seeds = { 3, 11, 21, 40 };
 
         private readonly ITestOutputHelper _output;
-        private uint _nextRequest = 1;
-
         public BalanceSanityTests(ITestOutputHelper output) => _output = output;
 
         private static ContentDb Db => TestContent.Db;
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
 
         /// <returns>The belt tiles lost, how many raiders came, and how near the nearest came to the line, m.</returns>
         private (int Lost, int Raiders, float Nearest) ShiftTwo(uint seed, bool walls)
@@ -49,8 +39,8 @@ namespace PerformativeMail.Sim.Tests
             var world = new SimWorld(Db, new SimSettings { Seed = seed, StartingKits = false });
             var p = world.AddPlayer("carrier")!;
             world.SetPlaytest(p, PlaytestFlags.NoTimer | PlaytestFlags.NoQuota | PlaytestFlags.RaidNow, 2);
-            Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.StartRun(0)));
-            Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.StartRun(0), keepEvents: true));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.SetReady(0, true), keepEvents: true));
             Assert.Equal((RunPhase.Delivery, 2), (world.Run.Phase, world.Run.Shift));
 
             var map = world.Map;

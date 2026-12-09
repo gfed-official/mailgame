@@ -21,27 +21,18 @@ namespace PerformativeMail.Sim.Tests
         private const int Tps = 30;
         private const int Grace = 120 * Tps;
 
-        private uint _nextRequest = 1;
         private uint _nextMailId = 900000;
 
         private static ContentDb Db => TestContent.Db;
 
         private static SimWorld NewWorld() => new SimWorld(Db, new SimSettings { Seed = 7 });
 
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
-
         private void StartDelivery(SimWorld world, Player host)
         {
-            if (world.Run.Phase == RunPhase.Lobby) Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            if (world.Run.Phase == RunPhase.Lobby) Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0), keepEvents: true));
             Assert.Equal(RunPhase.Prep, world.Run.Phase);
             foreach (var p in world.Players)
-                if (!p.Away) Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.SetReady(0, true)));
+                if (!p.Away) Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.SetReady(0, true), keepEvents: true));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
         }
 
@@ -55,7 +46,7 @@ namespace PerformativeMail.Sim.Tests
             SimDriver.Teleport(p, home.MailboxX, home.MailboxZ);
             SimDriver.StepTicks(world, 15);
             var entry = p.Hotbar.Entries.Single(e => e.Stack.Kind == StackKind.Mail);
-            Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.Deliver(0, p.Hotbar.Id, entry.EntryId, home.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.Deliver(0, p.Hotbar.Id, entry.EntryId, home.Id), keepEvents: true));
         }
 
         private uint GiveLetter(SimWorld world, Player p)
@@ -103,7 +94,7 @@ namespace PerformativeMail.Sim.Tests
             var po = world.Map.PostOffice;
             SimDriver.Teleport(b, po.IntakeX, po.IntakeZ + 1.5f);
             SimDriver.StepTicks(world, 2);
-            Assert.Equal(OpResult.Ok, Request(world, b, SimRequest.Open(0, world.Intake.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, b, SimRequest.Open(0, world.Intake.Id), keepEvents: true));
             Assert.Equal(world.Intake.Id, b.OpenContainer);
             world.Events.Clear();
 
@@ -384,9 +375,9 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(c.Away);
             Assert.Equal(QuotaFormula.Quota(Db.Balance, 2, 2), world.Run.Quota);
 
-            Assert.Equal(OpResult.Ok, Request(world, a, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, a, SimRequest.SetReady(0, true), keepEvents: true));
             Assert.Equal(RunPhase.Prep, world.Run.Phase);
-            Assert.Equal(OpResult.Ok, Request(world, b, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, b, SimRequest.SetReady(0, true), keepEvents: true));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
             Assert.Equal(2, world.Run.PlayerCount);
             Assert.Equal(QuotaFormula.Quota(Db.Balance, 2, 2), world.Run.Quota);
@@ -476,7 +467,7 @@ namespace PerformativeMail.Sim.Tests
             var world = NewWorld();
             var a = world.AddPlayer("a")!;
             StartDelivery(world, a);
-            Assert.Equal(OpResult.Ok, Request(world, a, SimRequest.SetPaused(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, a, SimRequest.SetPaused(0, true), keepEvents: true));
             Assert.True(world.Paused);
             world.Disconnect(a.Id);
             Assert.False(world.Paused);
@@ -489,7 +480,7 @@ namespace PerformativeMail.Sim.Tests
             var guest = world2.AddPlayer("guest")!;
             StartDelivery(world2, host);
             world2.Disconnect(guest.Id);
-            Assert.Equal(OpResult.NotSolo, Request(world2, host, SimRequest.SetPaused(0, true)));
+            Assert.Equal(OpResult.NotSolo, SimDriver.Request(world2, host, SimRequest.SetPaused(0, true), keepEvents: true));
         }
 
         [Fact]
@@ -523,7 +514,7 @@ namespace PerformativeMail.Sim.Tests
 
             // The host goes back to the Lobby; nobody there is away.
             world.Disconnect(b.Id);
-            Assert.Equal(OpResult.Ok, Request(world, a, SimRequest.ContinueRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, a, SimRequest.ContinueRun(0), keepEvents: true));
             Assert.Equal(RunPhase.Lobby, world.Run.Phase);
             Assert.Same(a, Assert.Single(world.Players));
         }

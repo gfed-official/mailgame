@@ -13,24 +13,15 @@ namespace PerformativeMail.Sim.Tests
     {
         private const int Tps = 30;
 
-        private uint _nextRequest = 1;
         private uint _nextMailId = 500000;
 
         private static SimWorld NewWorld(uint seed = 7, bool raids = true) => new SimWorld(TestContent.Db, new SimSettings { Seed = seed, Raids = raids });
 
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
-
         private void StartDelivery(SimWorld world, Player host)
         {
-            if (world.Run.Phase == RunPhase.Lobby) Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            if (world.Run.Phase == RunPhase.Lobby) Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0), keepEvents: true));
             Assert.Equal(RunPhase.Prep, world.Run.Phase);
-            foreach (var p in world.Players) Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.SetReady(0, true)));
+            foreach (var p in world.Players) Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.SetReady(0, true), keepEvents: true));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
         }
 
@@ -46,7 +37,7 @@ namespace PerformativeMail.Sim.Tests
             SimDriver.Teleport(p, target.MailboxX, target.MailboxZ);
             SimDriver.StepTicks(world, 15); // past the minimum time between two inserts
             var entry = p.Hotbar.Entries.Single();
-            var result = Request(world, p, SimRequest.Deliver(0, p.Hotbar.Id, entry.EntryId, target.Id));
+            var result = SimDriver.Request(world, p, SimRequest.Deliver(0, p.Hotbar.Id, entry.EntryId, target.Id), keepEvents: true);
             if (result != OpResult.Ok) p.Hotbar.Remove(entry.EntryId);
             return result;
         }
@@ -64,11 +55,11 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(host.Id, world.GetGlobalState().Host);
             Assert.Equal(0, world.Intake.EntryCount);
 
-            Assert.Equal(OpResult.NotHost, Request(world, guest, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.NotHost, SimDriver.Request(world, guest, SimRequest.StartRun(0), keepEvents: true));
             Assert.Equal(RunPhase.Lobby, world.Run.Phase);
 
             world.Events.Clear();
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0), keepEvents: true));
             Assert.Equal(RunPhase.Prep, world.Run.Phase);
             Assert.Equal(1, world.Run.Shift);
             Assert.Equal(1, world.Run.RunNumber);
@@ -76,7 +67,7 @@ namespace PerformativeMail.Sim.Tests
             var changed = world.Events.OfType<PhaseChangedEvent>().Single();
             Assert.Equal((RunPhase.Prep, world.Run.PhaseEndTick), (changed.Phase, changed.PhaseEndTick));
 
-            Assert.Equal(OpResult.WrongPhase, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.WrongPhase, SimDriver.Request(world, host, SimRequest.StartRun(0), keepEvents: true));
         }
 
         [Fact]
@@ -84,7 +75,7 @@ namespace PerformativeMail.Sim.Tests
         {
             var world = NewWorld();
             var host = world.AddPlayer("host")!;
-            Request(world, host, SimRequest.StartRun(0));
+            SimDriver.Request(world, host, SimRequest.StartRun(0), keepEvents: true);
             uint end = world.Run.PhaseEndTick;
             SimDriver.RunUntil(world, () => world.Tick == end - 1, 61);
             Assert.Equal(RunPhase.Prep, world.Run.Phase);
@@ -102,23 +93,23 @@ namespace PerformativeMail.Sim.Tests
             var world = NewWorld();
             var a = world.AddPlayer("a")!;
             var b = world.AddPlayer("b")!;
-            Request(world, a, SimRequest.StartRun(0));
+            SimDriver.Request(world, a, SimRequest.StartRun(0), keepEvents: true);
 
-            Assert.Equal(OpResult.Ok, Request(world, a, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, a, SimRequest.SetReady(0, true), keepEvents: true));
             SimDriver.StepTicks(world, 30);
             Assert.Equal(RunPhase.Prep, world.Run.Phase);
             Assert.True(a.Ready);
 
             // Un-readying counts: both must be ready at the same time.
-            Assert.Equal(OpResult.Ok, Request(world, a, SimRequest.SetReady(0, false)));
-            Assert.Equal(OpResult.Ok, Request(world, b, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, a, SimRequest.SetReady(0, false), keepEvents: true));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, b, SimRequest.SetReady(0, true), keepEvents: true));
             Assert.Equal(RunPhase.Prep, world.Run.Phase);
-            Assert.Equal(OpResult.Ok, Request(world, a, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, a, SimRequest.SetReady(0, true), keepEvents: true));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
             Assert.False(a.Ready);
             Assert.False(b.Ready);
 
-            Assert.Equal(OpResult.WrongPhase, Request(world, a, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.WrongPhase, SimDriver.Request(world, a, SimRequest.SetReady(0, true), keepEvents: true));
         }
 
         [Fact]
@@ -127,7 +118,7 @@ namespace PerformativeMail.Sim.Tests
             var world = NewWorld();
             var p = world.AddPlayer("a")!;
             Assert.Equal(OpResult.WrongPhase, Deliver(world, p, 100));
-            Request(world, p, SimRequest.StartRun(0));
+            SimDriver.Request(world, p, SimRequest.StartRun(0), keepEvents: true);
             Assert.Equal(OpResult.WrongPhase, Deliver(world, p, 100));
             StartDelivery(world, p);
             Assert.Equal(OpResult.Ok, Deliver(world, p, 100));
@@ -237,13 +228,13 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(0u, world.Run.PhaseEndTick);
             SimDriver.StepTicks(world, 120 * Tps);
             Assert.Equal(RunPhase.Results, world.Run.Phase);
-            Assert.Equal(OpResult.NotHost, Request(world, guest, SimRequest.ContinueRun(0)));
+            Assert.Equal(OpResult.NotHost, SimDriver.Request(world, guest, SimRequest.ContinueRun(0), keepEvents: true));
 
             // Mail left over from the run is gone once the Lobby is back.
             Assert.True(world.Intake.EntryCount > 0);
             var leftover = TestContent.Mail("letter", world.Map.Destinations[0].Address, 999999);
             Assert.True(world.Give(guest.Inventory, ItemStack.OfMail(leftover)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.ContinueRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.ContinueRun(0), keepEvents: true));
             Assert.Equal(RunPhase.Lobby, world.Run.Phase);
             Assert.Equal(RunOutcome.None, world.Run.Outcome);
             Assert.Null(world.Run.Results);
@@ -299,7 +290,7 @@ namespace PerformativeMail.Sim.Tests
         {
             var world = NewWorld();
             var a = world.AddPlayer("a")!;
-            Request(world, a, SimRequest.StartRun(0));
+            SimDriver.Request(world, a, SimRequest.StartRun(0), keepEvents: true);
             Assert.Equal(600, world.Run.Quota);
             Assert.True(world.AcceptsPlayers);
             world.AddPlayer("b");
@@ -316,7 +307,7 @@ namespace PerformativeMail.Sim.Tests
             var world = NewWorld();
             var p = world.AddPlayer("a")!;
             Assert.True(world.AcceptsPlayers);
-            Request(world, p, SimRequest.StartRun(0));
+            SimDriver.Request(world, p, SimRequest.StartRun(0), keepEvents: true);
             Assert.True(world.AcceptsPlayers);
             StartDelivery(world, p);
             Assert.False(world.AcceptsPlayers);
@@ -339,8 +330,8 @@ namespace PerformativeMail.Sim.Tests
             var d = world.AddPlayer("d")!; // takes a's free slot but is the newest
             world.RemovePlayer(b.Id);
             Assert.Equal(c.Id, world.Run.Host);
-            Assert.Equal(OpResult.NotHost, Request(world, d, SimRequest.StartRun(0)));
-            Assert.Equal(OpResult.Ok, Request(world, c, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.NotHost, SimDriver.Request(world, d, SimRequest.StartRun(0), keepEvents: true));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, c, SimRequest.StartRun(0), keepEvents: true));
             world.RemovePlayer(c.Id);
             world.RemovePlayer(d.Id);
             Assert.True(world.Run.Host.IsNone);
@@ -387,7 +378,7 @@ namespace PerformativeMail.Sim.Tests
             var first = FirstMinute();
             Assert.NotEmpty(first);
             SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Results, 300);
-            Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.ContinueRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.ContinueRun(0), keepEvents: true));
             Assert.Equal(first, FirstMinute());
         }
 
@@ -415,7 +406,7 @@ namespace PerformativeMail.Sim.Tests
             SimDriver.StepTicks(world, 5 * Tps);
 
             world.Events.Clear();
-            Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.SetPaused(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.SetPaused(0, true), keepEvents: true));
             Assert.True(world.Paused);
             var ev = Assert.Single(world.Events.OfType<PausedChangedEvent>());
             Assert.Equal((true, world.Tick), (ev.Paused, ev.Tick));
@@ -436,7 +427,7 @@ namespace PerformativeMail.Sim.Tests
             world.Step();
             Assert.DoesNotContain(world.Events.OfType<RequestResultEvent>(), e => e.RequestId == 9001);
 
-            Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.SetPaused(0, false)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.SetPaused(0, false), keepEvents: true));
             Assert.False(world.Paused);
             Assert.Equal(tick + 1, world.Tick);
             Assert.Contains(world.Events.OfType<RequestResultEvent>(), e => e.RequestId == 9001);
@@ -450,16 +441,16 @@ namespace PerformativeMail.Sim.Tests
             var world = NewWorld();
             var host = world.AddPlayer("host")!;
             var guest = world.AddPlayer("guest")!;
-            Assert.Equal(OpResult.NotSolo, Request(world, host, SimRequest.SetPaused(0, true)));
-            Assert.Equal(OpResult.NotHost, Request(world, guest, SimRequest.SetPaused(0, true)));
+            Assert.Equal(OpResult.NotSolo, SimDriver.Request(world, host, SimRequest.SetPaused(0, true), keepEvents: true));
+            Assert.Equal(OpResult.NotHost, SimDriver.Request(world, guest, SimRequest.SetPaused(0, true), keepEvents: true));
             Assert.False(world.Paused);
 
             world.RemovePlayer(guest.Id);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetPaused(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetPaused(0, true), keepEvents: true));
             Assert.True(world.Paused);
             // Pausing twice is harmless and says nothing new.
             world.Events.Clear();
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetPaused(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetPaused(0, true), keepEvents: true));
             Assert.Empty(world.Events.OfType<PausedChangedEvent>());
 
             uint tick = world.Tick;
@@ -476,7 +467,7 @@ namespace PerformativeMail.Sim.Tests
             var world = NewWorld();
             var p = world.AddPlayer("a")!;
             StartDelivery(world, p);
-            Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.SetPaused(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.SetPaused(0, true), keepEvents: true));
             world.RemovePlayer(p.Id);
             Assert.False(world.Paused);
             // The abandoned run still times out to the Lobby.
@@ -494,7 +485,7 @@ namespace PerformativeMail.Sim.Tests
             SimDriver.RunUntil(noDraft, () => noDraft.Run.Phase == RunPhase.Payday, 241);
             uint prepPaydayEnd = noDraft.Run.PhaseEndTick;
 
-            Assert.Equal(OpResult.Ok, Request(noDraft, hostB, SimRequest.ContinueRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(noDraft, hostB, SimRequest.ContinueRun(0), keepEvents: true));
             Assert.Equal((RunPhase.Prep, 2), (noDraft.Run.Phase, noDraft.Run.Shift));
             Assert.True(noDraft.Tick < prepPaydayEnd);
         }
@@ -510,7 +501,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.False(missed.Run.LastSummary!.QuotaMet);
             uint missedEnd = missed.Run.PhaseEndTick;
 
-            Assert.Equal(OpResult.Ok, Request(missed, hostA, SimRequest.ContinueRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(missed, hostA, SimRequest.ContinueRun(0), keepEvents: true));
             Assert.Equal((RunPhase.Results, RunOutcome.QuotaMissed), (missed.Run.Phase, missed.Run.Outcome));
             Assert.NotNull(missed.Run.Results);
             Assert.True(missed.Tick < missedEnd);
@@ -518,7 +509,7 @@ namespace PerformativeMail.Sim.Tests
             // Last shift (Practice's shift 2, quota met; Arcade runs are endless) -> host ContinueRun ends Payday early into Results (Victory).
             var finalShift = new SimWorld(TestContent.Db, new SimSettings { Seed = 7, Raids = false });
             var hostB = finalShift.AddPlayer("host")!;
-            Assert.Equal(OpResult.Ok, Request(finalShift, hostB, SimRequest.SetWorld(0, 0, 0, RunMode.Practice)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(finalShift, hostB, SimRequest.SetWorld(0, 0, 0, RunMode.Practice), keepEvents: true));
             finalShift.SetPlaytest(hostB, PlaytestFlags.None, startShift: 2);
             StartDelivery(finalShift, hostB);
             Assert.Equal(2, finalShift.Run.Shift);
@@ -527,7 +518,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(finalShift.Run.LastSummary!.QuotaMet);
             uint victoryEnd = finalShift.Run.PhaseEndTick;
 
-            Assert.Equal(OpResult.Ok, Request(finalShift, hostB, SimRequest.ContinueRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(finalShift, hostB, SimRequest.ContinueRun(0), keepEvents: true));
             Assert.Equal((RunPhase.Results, RunOutcome.Victory), (finalShift.Run.Phase, finalShift.Run.Outcome));
             Assert.NotNull(finalShift.Run.Results);
             Assert.True(finalShift.Tick < victoryEnd);
@@ -546,7 +537,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(world.Tick + paydayTicks, paydayEnd);
 
             // Guest is refused with NotHost and Payday stays active.
-            Assert.Equal(OpResult.NotHost, Request(world, guest, SimRequest.ContinueRun(0)));
+            Assert.Equal(OpResult.NotHost, SimDriver.Request(world, guest, SimRequest.ContinueRun(0), keepEvents: true));
             Assert.Equal(RunPhase.Payday, world.Run.Phase);
 
             // Without host dismiss, Payday runs the full clock and transitions on PhaseEndTick.

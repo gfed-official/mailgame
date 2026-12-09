@@ -27,17 +27,7 @@ namespace PerformativeMail.Sim.Tests
         private static BuildingDef DepotDef => Db.Building("vehicle_depot");
         private static VehicleDef Truck => Db.Vehicle("mail_truck");
 
-        private uint _nextRequest = 1;
         private uint _nextMail = 993000;
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
 
         /// <summary>A depot facing east on x 14–16, rows 21–23, a truck in its bay; Prep of the shift asked for.</summary>
         private (SimWorld World, Player Host, Construct Depot, Vehicle Truck) Setup(int shift = 2, int wallet = 3000)
@@ -45,7 +35,7 @@ namespace PerformativeMail.Sim.Tests
             var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var host = world.AddPlayer("host")!;
             if (shift > 1) world.SetPlaytest(host, PlaytestFlags.None, shift);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             Assert.Equal((RunPhase.Prep, shift), (world.Run.Phase, world.Run.Shift));
             world.Economy.AddLoot(wallet);
             Assert.True(world.Grant(Db.ShopItem("bp_truck"), host.Id));
@@ -54,17 +44,17 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("iron_ingot"), 4)));
             SimDriver.Teleport(host, BuildRules.TileCentre(15), BuildRules.TileCentre(24));
             SimDriver.StepTicks(world, 12);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, DepotDef.Index, Bx, Bz, East)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, DepotDef.Index, Bx, Bz, East)));
             var depot = world.Constructs.At(Bx, Bz)!;
             SimWorld.Bay(depot, out float bx, out float bz, out float heading);
             var truck = world.AddVehicleAt(Truck, bx, bz, heading);
             return (world, host, depot, truck);
         }
 
-        private OpResult Hire(SimWorld world, Player p) => Request(world, p, SimRequest.Configure(0, 15, 22, SimRequest.ConfigureHire));
+        private OpResult Hire(SimWorld world, Player p) => SimDriver.Request(world, p, SimRequest.Configure(0, 15, 22, SimRequest.ConfigureHire));
 
         private OpResult SetStop(SimWorld world, Player p, int stop, MailFilter f) =>
-            Request(world, p, SimRequest.Configure(0, 15, 22, SimRequest.ConfigureSet, stop, 0, f.Encode()));
+            SimDriver.Request(world, p, SimRequest.Configure(0, 15, 22, SimRequest.ConfigureSet, stop, 0, f.Encode()));
 
         private void Load(SimWorld world, Vehicle truck, DestinationDef dest, int letters)
         {
@@ -74,7 +64,7 @@ namespace PerformativeMail.Sim.Tests
 
         private void ToDelivery(SimWorld world, Player host)
         {
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
             SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Delivery, 5);
         }
 
@@ -168,7 +158,7 @@ namespace PerformativeMail.Sim.Tests
             // Beside it, the carrier gets in: in that tick the driver moves over and the carrier drives.
             SimDriver.Teleport(host, truck.X, truck.Z + 1.5f);
             SimDriver.StepTicks(world, 12);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Mount(0, truck.Id.Value)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Mount(0, truck.Id.Value)));
             Assert.Equal((DriverState.Passenger, false, host.Id), (d.State, truck.NpcDriving, truck.Rider));
             Assert.Contains(world.Events, e => e is DriverEvent de && de.State == DriverState.Passenger && de.Player == host.Id);
             // Full speed: faster than the driver goes.

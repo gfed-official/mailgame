@@ -22,17 +22,6 @@ namespace PerformativeMail.Sim.Tests
     {
         private static ContentDb Db => TestContent.Db;
         private static EnemyDef Barbarian => Db.Enemy("barbarian");
-        private uint _nextRequest = 1;
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
-
         /// <summary>In Delivery without raids, the host on the street at (30, 28), <paramref name="item"/> held (none: hands).</summary>
         private (SimWorld World, Player Host) Street(string? item = null)
         {
@@ -40,8 +29,8 @@ namespace PerformativeMail.Sim.Tests
             var host = world.AddPlayer("host")!;
             host.MaxHp = host.Hp = 100000f;
             world.SetPlaytest(host, PlaytestFlags.None, 1);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
             if (item != null)
             {
                 var def = Db.Item(item);
@@ -195,17 +184,17 @@ namespace PerformativeMail.Sim.Tests
             var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.None, 3);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             Assert.True(world.Grant(Db.ShopItem("bp_turret"), host.Id));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("iron_ingot"), 6)));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("stone"), 2)));
             SimDriver.Teleport(host, BuildRules.TileCentre(Tx), BuildRules.TileCentre(Tz) + 2.6f);
             SimDriver.StepTicks(world, 12);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Db.Building("turret").Index, Tx, Tz, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Db.Building("turret").Index, Tx, Tz, 0)));
             var turret = world.Constructs.At(Tx, Tz)!;
             SimDriver.Teleport(host, turret.CentreX + 2f, turret.CentreZ);
             SimDriver.StepTicks(world, Player.HistoryLength);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.OperateTurret(0, Tx, Tz, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.OperateTurret(0, Tx, Tz, true)));
 
             // A raider 10 m east of the gun crossing its line northwards, 0.6 m a tick: on it five ticks ago, 3 m off it now.
             var e = Still(world, turret.CentreX + 10f, turret.CentreZ);

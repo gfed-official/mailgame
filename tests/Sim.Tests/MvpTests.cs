@@ -16,16 +16,6 @@ namespace PerformativeMail.Sim.Tests
     public class MvpTests
     {
         private static ContentDb Db => TestContent.Db;
-        private uint _nextRequest = 1;
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
-
         [Fact]
         public void Payday_NamesWhoDealtTheMostDamage_AndWhoBuiltTheMost_AndCountsTheConstructsLost_ResultsAddThemUp()
         {
@@ -34,15 +24,15 @@ namespace PerformativeMail.Sim.Tests
             var bo = world.AddPlayer("bo")!;
             ada.MaxHp = ada.Hp = bo.MaxHp = bo.Hp = 100000f;
             world.SetPlaytest(ada, PlaytestFlags.Materials | PlaytestFlags.NoQuota, 1);
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.StartRun(0), keepEvents: true));
             // Ada builds two walls in Prep, Bo none.
             var wall = Db.Building("wall_wood");
             foreach (int tx in new[] { 22, 25 })
             {
                 SimDriver.Teleport(ada, BuildRules.TileCentre(tx - 1), BuildRules.TileCentre(15));
-                Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.PlaceConstruct(0, wall.Index, tx, 15, 0)));
+                Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.PlaceConstruct(0, wall.Index, tx, 15, 0), keepEvents: true));
             }
-            foreach (var p in world.Players) Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.SetReady(0, true)));
+            foreach (var p in world.Players) Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.SetReady(0, true), keepEvents: true));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
             // Bo hurts a giant more than Ada and fells it; a wall breaks.
             var giant = world.SpawnEnemy(Db.Enemy("giant"), 60f, 28f)!;
@@ -60,7 +50,7 @@ namespace PerformativeMail.Sim.Tests
             world.Run.PhaseEndTick = world.Tick + 1;
             world.Step();
             Assert.Equal((2, 0, 0), (world.Run.Shift, ada.ShiftBuilt, bo.ShiftDamage));
-            foreach (var p in world.Players) Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.SetReady(0, true)));
+            foreach (var p in world.Players) Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.SetReady(0, true), keepEvents: true));
             world.Run.PhaseEndTick = world.Tick + 1;
             world.Step();
             Assert.True(world.Run.LastSummary!.MvpDamage.IsNone);
@@ -75,8 +65,8 @@ namespace PerformativeMail.Sim.Tests
             var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var ada = world.AddPlayer("ada")!;
             world.SetPlaytest(ada, PlaytestFlags.NoQuota, 1);
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.StartRun(0)));
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.StartRun(0), keepEvents: true));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.SetReady(0, true), keepEvents: true));
             var d = world.Map.Destinations;
             uint id = 970000;
             foreach (var at in new[] { d[2], d[1], d[1] })
@@ -85,7 +75,7 @@ namespace PerformativeMail.Sim.Tests
                 SimDriver.Teleport(ada, at.MailboxX, at.MailboxZ);
                 SimDriver.StepTicks(world, 15);
                 var entry = ada.Hotbar.Entries.First(e => e.Stack.Kind == StackKind.Mail);
-                Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.Deliver(0, ada.Hotbar.Id, entry.EntryId, at.Id)));
+                Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.Deliver(0, ada.Hotbar.Id, entry.EntryId, at.Id), keepEvents: true));
             }
             world.Run.PhaseEndTick = world.Tick + 1;
             world.Step();
@@ -97,7 +87,7 @@ namespace PerformativeMail.Sim.Tests
             // The next shift counts afresh.
             world.Run.PhaseEndTick = world.Tick + 1;
             world.Step();
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.SetReady(0, true), keepEvents: true));
             world.Run.PhaseEndTick = world.Tick + 1;
             world.Step();
             Assert.Empty(world.Run.LastSummary!.MisdeliveredAt);
@@ -110,11 +100,11 @@ namespace PerformativeMail.Sim.Tests
             var ada = world.AddPlayer("ada")!;
             ada.MaxHp = ada.Hp = 100000f;
             world.SetPlaytest(ada, PlaytestFlags.Materials, 5);
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.StartRun(0), keepEvents: true));
             var wall = Db.Building("wall_wood");
             SimDriver.Teleport(ada, BuildRules.TileCentre(21), BuildRules.TileCentre(15));
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.PlaceConstruct(0, wall.Index, 22, 15, 0)));
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.PlaceConstruct(0, wall.Index, 22, 15, 0), keepEvents: true));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.SetReady(0, true), keepEvents: true));
             world.DamageEnemy(world.SpawnEnemy(Db.Enemy("barbarian"), 60f, 28f)!, 1e6f, ada);
             world.DamageConstruct(world.Constructs.All.First(c => c.Def == wall), 1e6f);
             world.Run.PhaseEndTick = world.Tick + 1;

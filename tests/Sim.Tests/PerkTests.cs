@@ -21,7 +21,6 @@ namespace PerformativeMail.Sim.Tests
         private const int Tps = 30;
         private const float East = -MathF.PI / 2f;
 
-        private uint _nextRequest = 1;
         private uint _nextMailId = 900000;
 
         private static ContentDb Db => TestContent.Db;
@@ -29,24 +28,16 @@ namespace PerformativeMail.Sim.Tests
         private static SimWorld NewWorld(uint seed = 7, bool raids = true, ContentDb? content = null) =>
             new SimWorld(content ?? Db, new SimSettings { Seed = seed, Raids = raids });
 
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
-
         /// <summary>Starts the run; perks are given from here on, a run begins without any.</summary>
         private void StartRun(SimWorld world, Player host)
         {
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0), keepEvents: true));
             Assert.Equal(RunPhase.Prep, world.Run.Phase);
         }
 
         private void ReadyUp(SimWorld world)
         {
-            foreach (var p in world.Players) Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.SetReady(0, true)));
+            foreach (var p in world.Players) Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.SetReady(0, true), keepEvents: true));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
         }
 
@@ -72,7 +63,7 @@ namespace PerformativeMail.Sim.Tests
             SimDriver.Teleport(p, target.MailboxX, target.MailboxZ);
             SimDriver.StepTicks(world, wait);
             var entry = p.Hotbar.Entries.Single();
-            var result = Request(world, p, SimRequest.Deliver(0, p.Hotbar.Id, entry.EntryId, target.Id));
+            var result = SimDriver.Request(world, p, SimRequest.Deliver(0, p.Hotbar.Id, entry.EntryId, target.Id), keepEvents: true);
             if (result != OpResult.Ok) p.Hotbar.Remove(entry.EntryId);
             return result;
         }
@@ -336,7 +327,7 @@ namespace PerformativeMail.Sim.Tests
             SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Results, 262);
             Assert.Single(p.Perks);
             Assert.Single(world.TeamPerks);
-            Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.ContinueRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.ContinueRun(0), keepEvents: true));
             Assert.Equal(RunPhase.Lobby, world.Run.Phase);
             Assert.Empty(p.Perks);
             Assert.Empty(world.TeamPerks);
@@ -713,7 +704,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(world.Give(p.Inventory, ItemStack.OfItem(Db.Item("plank"), 20)));
             SimDriver.Teleport(p, PerformativeMail.Sim.Run.BuildRules.TileCentre(9), PerformativeMail.Sim.Run.BuildRules.TileCentre(11));
             SimDriver.StepTicks(world, Player.HistoryLength);
-            Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.PlaceConstruct(0, Db.Building("chest").Index, 10, 12, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.PlaceConstruct(0, Db.Building("chest").Index, 10, 12, 0), keepEvents: true));
             var chest = world.GetContainer(world.Constructs.At(10, 12)!.ContainerId)!;
             Assert.Equal((8, 6), (chest.Cols, chest.Rows));
         }

@@ -24,21 +24,10 @@ namespace PerformativeMail.Sim.Tests
         /// <summary>Open ground south of the street, between the mailboxes of numbers 4 and 6.</summary>
         private const int Tx = 22, Tz = 15;
 
-        private uint _nextRequest = 1;
-
         private static ContentDb Db => TestContent.Db;
         private static BuildingDef Gate => Db.Building("gate");
         private static BuildingDef Alarm => Db.Building("alarm_post");
         private static BuildingDef Wall => Db.Building("wall_wood");
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
 
         /// <summary>A run of a shift in its Prep, Logs and Iron Ingots in the host's pockets.</summary>
         private (SimWorld World, Player Host) InPrep(int shift = 1, bool raids = false)
@@ -46,7 +35,7 @@ namespace PerformativeMail.Sim.Tests
             var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = raids });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.None, shift);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             Assert.Equal((RunPhase.Prep, shift), (world.Run.Phase, world.Run.Shift));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("log"), 20)));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("iron_ingot"), 6)));
@@ -63,8 +52,8 @@ namespace PerformativeMail.Sim.Tests
                 SimDriver.Teleport(p, TileCentre(tx) + dx, TileCentre(tz) + dz);
                 SimDriver.StepTicks(world, 15);
                 return def == null
-                    ? Request(world, p, SimRequest.RemoveConstruct(0, tx, tz))
-                    : Request(world, p, SimRequest.PlaceConstruct(0, def.Index, tx, tz, rotation));
+                    ? SimDriver.Request(world, p, SimRequest.RemoveConstruct(0, tx, tz))
+                    : SimDriver.Request(world, p, SimRequest.PlaceConstruct(0, def.Index, tx, tz, rotation));
             }
             throw new InvalidOperationException($"nowhere to stand beside ({tx}, {tz})");
         }
@@ -195,7 +184,7 @@ namespace PerformativeMail.Sim.Tests
             // One in range, built in Prep: the shift's raid is scheduled with it.
             Assert.Equal(OpResult.Ok, PlaceBeside(world, host, Alarm, near[0].Tx, near[0].Tz));
             Assert.Equal(30.0, world.RaidWarningSeconds());
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
             uint start = world.RaidStartTick;
             Assert.NotEqual(0u, start);
@@ -232,7 +221,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.False(RaidRules.Revealed(world.Constructs, post.X + 40.5f, post.Z));
             // It stands in the way like a chest does: a tile path keeps off it.
             Assert.True(world.Constructs.Blocks(Tx, Tz));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.RemoveConstruct(0, Tx, Tz)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.RemoveConstruct(0, Tx, Tz)));
             Assert.False(RaidRules.Revealed(world.Constructs, post.X, post.Z));
         }
     }

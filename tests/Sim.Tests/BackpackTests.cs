@@ -15,17 +15,7 @@ namespace PerformativeMail.Sim.Tests
     public class BackpackTests
     {
         private static ContentDb Db => TestContent.Db;
-        private uint _nextRequest = 1;
         private uint _nextMailId = 950000;
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
 
         private static void ToTheCounter(SimWorld world, Player p)
         {
@@ -64,17 +54,17 @@ namespace PerformativeMail.Sim.Tests
             var cy = world.AddPlayer("Cy")!;
             world.SetRank(bo, 2);
             world.SetRank(cy, 10);
-            Assert.Equal(OpResult.Ok, Request(world, bo, SimRequest.SetKit(0, Db.Kit("sea").Index)));
-            Assert.Equal(OpResult.Ok, Request(world, cy, SimRequest.SetKit(0, Db.Kit("pipes").Index)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, bo, SimRequest.SetKit(0, Db.Kit("sea").Index)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, cy, SimRequest.SetKit(0, Db.Kit("pipes").Index)));
 
             // Before the run starts nobody has a backpack yet; direct ops on the backpack container are refused.
             Assert.False(ada.HasBackpack);
             Assert.True(world.Give(ada.Inventory, ItemStack.OfItem(Db.Item("fiber"), 2)));
             var fiber = ada.Inventory.Entries.Single();
-            Assert.Equal(OpResult.NotOpen, Request(world, ada, SimRequest.Move(0, ada.Inventory.Id, fiber.EntryId, ada.Backpack.Id, 0, 0)));
-            Assert.Equal(OpResult.NotOpen, Request(world, ada, SimRequest.Sort(0, ada.Backpack.Id, SortKey.Address)));
+            Assert.Equal(OpResult.NotOpen, SimDriver.Request(world, ada, SimRequest.Move(0, ada.Inventory.Id, fiber.EntryId, ada.Backpack.Id, 0, 0)));
+            Assert.Equal(OpResult.NotOpen, SimDriver.Request(world, ada, SimRequest.Sort(0, ada.Backpack.Id, SortKey.Address)));
 
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.StartRun(0)));
             Assert.True(ada.HasBackpack);
             Assert.True(bo.HasBackpack);
             Assert.True(cy.HasBackpack);
@@ -86,9 +76,9 @@ namespace PerformativeMail.Sim.Tests
             // Without starting kits, players start without a backpack and cannot touch it.
             var noKits = new SimWorld(Db, new SimSettings { Seed = 3, Raids = false, StartingKits = false });
             var eve = noKits.AddPlayer("Eve")!;
-            Assert.Equal(OpResult.Ok, Request(noKits, eve, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(noKits, eve, SimRequest.StartRun(0)));
             Assert.False(eve.HasBackpack);
-            Assert.Equal(OpResult.NotOpen, Request(noKits, eve, SimRequest.Sort(0, eve.Backpack.Id, SortKey.Size)));
+            Assert.Equal(OpResult.NotOpen, SimDriver.Request(noKits, eve, SimRequest.Sort(0, eve.Backpack.Id, SortKey.Size)));
         }
 
         [Fact]
@@ -97,7 +87,7 @@ namespace PerformativeMail.Sim.Tests
             var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, StartingKits = false });
             var ada = world.AddPlayer("Ada")!;
             var bo = world.AddPlayer("Bo")!;
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.StartRun(0)));
             world.Economy.AddLoot(500);
             ToTheCounter(world, ada);
             ToTheCounter(world, bo);
@@ -109,24 +99,24 @@ namespace PerformativeMail.Sim.Tests
             Assert.False(ada.Inventory.FindFreeSpot(1, 1, out _, out _));
 
             var backpack = Db.ShopItem("backpack");
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.Buy(0, backpack.Index)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.Buy(0, backpack.Index)));
             Assert.True(ada.HasBackpack);
             Assert.Equal(500 - 150, world.Economy.Wallet);
             Assert.Contains(world.Events.OfType<BackpackChangedEvent>(), e => e.Player == ada.Id && e.Equipped);
 
             // Buying a second backpack for Ada is refused and spends nothing.
-            Assert.Equal(OpResult.AlreadyOwned, Request(world, ada, SimRequest.Buy(0, backpack.Index)));
+            Assert.Equal(OpResult.AlreadyOwned, SimDriver.Request(world, ada, SimRequest.Buy(0, backpack.Index)));
             Assert.Equal(500 - 150, world.Economy.Wallet);
 
             // Buying a backpack is personal, so Bo can still buy one for himself.
             Assert.False(bo.HasBackpack);
-            Assert.Equal(OpResult.Ok, Request(world, bo, SimRequest.Buy(0, backpack.Index)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, bo, SimRequest.Buy(0, backpack.Index)));
             Assert.True(bo.HasBackpack);
             Assert.Equal(500 - 300, world.Economy.Wallet);
 
             // Now Ada can buy an item even though Hotbar and Inventory are still full: it lands in Backpack.
             var bandage = Db.ShopItem("bandage_x3");
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.Buy(0, bandage.Index)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.Buy(0, bandage.Index)));
             Assert.Equal(3, CountItem(ada.Backpack, "bandage"));
         }
 
@@ -135,7 +125,7 @@ namespace PerformativeMail.Sim.Tests
         {
             var world = new SimWorld(Db, new SimSettings { Seed = 5, Raids = false, StartingKits = true });
             var ada = world.AddPlayer("Ada")!;
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.StartRun(0)));
             Assert.True(ada.HasBackpack);
 
             // Base: 2 Inventory rows + 2 Backpack rows = 4 carried inventory rows.
@@ -163,8 +153,8 @@ namespace PerformativeMail.Sim.Tests
 
             // Row 3 of Inventory (above divider) and row 1 of Backpack (below divider) are both independently usable.
             var invFiber = ada.Inventory.Entries.Single(e => e.Stack.Kind == StackKind.Item && Db.Items[e.Stack.DefIndex].Id == "fiber");
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.Move(0, ada.Inventory.Id, invFiber.EntryId, ada.Inventory.Id, 0, 3)));
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.Move(0, ada.Backpack.Id, bpEntry.EntryId, ada.Backpack.Id, 7, 1)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.Move(0, ada.Inventory.Id, invFiber.EntryId, ada.Inventory.Id, 0, 3)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.Move(0, ada.Backpack.Id, bpEntry.EntryId, ada.Backpack.Id, 7, 1)));
         }
 
         [Fact]
@@ -186,7 +176,7 @@ namespace PerformativeMail.Sim.Tests
             var pkgEntry = ada.Backpack.Entries.Single();
             SimDriver.Teleport(ada, home.MailboxX, home.MailboxZ);
             SimDriver.StepTicks(world, 2);
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.Deliver(0, ada.Backpack.Id, pkgEntry.EntryId, home.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.Deliver(0, ada.Backpack.Id, pkgEntry.EntryId, home.Id)));
             Assert.Empty(ada.Backpack.Entries);
             Assert.Equal(lightSpeed, ada.SpeedMult);
 
@@ -198,14 +188,14 @@ namespace PerformativeMail.Sim.Tests
             var chestFiber = chest.Entries.Single();
             SimDriver.Teleport(ada, world.Map.Chests[0].X, world.Map.Chests[0].Z);
             SimDriver.StepTicks(world, 2);
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.Open(0, chest.Id)));
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.QuickMove(0, chest.Id, chestFiber.EntryId)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.Open(0, chest.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.QuickMove(0, chest.Id, chestFiber.EntryId)));
             Assert.Equal(5, CountItem(ada.Backpack, "fiber"));
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.Close(0, chest.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.Close(0, chest.Id)));
 
             // Sort works on Backpack.
             Assert.True(world.Give(ada.Backpack, ItemStack.OfItem(Db.Item("log"), 2)));
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.Sort(0, ada.Backpack.Id, SortKey.Size)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.Sort(0, ada.Backpack.Id, SortKey.Size)));
 
             // Mail cannon ammo counts Small Packages in Backpack.
             Assert.False(world.HasAmmo(ada));
@@ -318,7 +308,7 @@ namespace PerformativeMail.Sim.Tests
             var world = new SimWorld(Db, new SimSettings { Seed = 17, Raids = false, StartingKits = true });
             var ada = world.AddPlayer("Ada", account: 0xA1)!;
             var bo = world.AddPlayer("Bo", account: 0xB2)!;
-            Assert.Equal(OpResult.Ok, Request(world, ada, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, ada, SimRequest.StartRun(0)));
             Assert.True(ada.HasBackpack && bo.HasBackpack);
 
             Assert.True(world.Give(ada.Backpack, ItemStack.OfItem(Db.Item("stone"), 6)));

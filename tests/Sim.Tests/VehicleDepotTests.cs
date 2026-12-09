@@ -26,24 +26,14 @@ namespace PerformativeMail.Sim.Tests
         private static BuildingDef DepotDef => Db.Building("vehicle_depot");
         private static VehicleDef Truck => Db.Vehicle("mail_truck");
 
-        private uint _nextRequest = 1;
         private uint _nextMail = 991000;
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
 
         private (SimWorld World, Player Host) InPrep(bool blueprint = true, int players = 1)
         {
             var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var host = world.AddPlayer("host")!;
             for (int i = 1; i < players; i++) world.AddPlayer($"guest{i}");
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             if (blueprint) Assert.True(world.Grant(Db.ShopItem("bp_truck"), host.Id));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("plank"), 30)));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("stone"), 20)));
@@ -55,7 +45,7 @@ namespace PerformativeMail.Sim.Tests
         }
 
         private OpResult Place(SimWorld world, Player p, BuildingDef def, int tx, int tz, int rotation) =>
-            Request(world, p, SimRequest.PlaceConstruct(0, def.Index, tx, tz, rotation));
+            SimDriver.Request(world, p, SimRequest.PlaceConstruct(0, def.Index, tx, tz, rotation));
 
         [Fact]
         public void TheVehicleDepot_IsContent_NineTiles_BehindTheMotorPool_OnTheStorageKey()
@@ -104,7 +94,7 @@ namespace PerformativeMail.Sim.Tests
             var truck = world.AddVehicleAt(Truck, bx - 0.6f, bz + 0.5f, 0.4f, host.Id);
             SimDriver.Teleport(host, truck.X + 1.2f, truck.Z);
             SimDriver.StepTicks(world, 12);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Mount(0, truck.Id.Value)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Mount(0, truck.Id.Value)));
             world.QueueInput(host.Id, new PlayerInput { Seq = host.LastQueuedSeq + 1, Buttons = InputButtons.Jump });
             world.Step();
             Assert.False(truck.Ridden);
@@ -160,8 +150,8 @@ namespace PerformativeMail.Sim.Tests
             var house = world.Map.Destinations[2];
             var other = world.Map.Destinations[5];
             int street = house.Address.Street, district = house.Address.District;
-            OpResult Set(int stop, MailFilter f) => Request(world, host, SimRequest.Configure(0, 15, 22, SimRequest.ConfigureSet, stop, 0, f.Encode()));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Configure(0, 15, 22, SimRequest.ConfigureOpen)));
+            OpResult Set(int stop, MailFilter f) => SimDriver.Request(world, host, SimRequest.Configure(0, 15, 22, SimRequest.ConfigureSet, stop, 0, f.Encode()));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Configure(0, 15, 22, SimRequest.ConfigureOpen)));
             Assert.Equal(OpResult.Ok, Set(0, new MailFilter(FilterKind.Address, house.Id)));
             Assert.Equal(OpResult.Ok, Set(1, new MailFilter(FilterKind.Street, street)));
             Assert.Equal(OpResult.Ok, Set(5, new MailFilter(FilterKind.District, district)));

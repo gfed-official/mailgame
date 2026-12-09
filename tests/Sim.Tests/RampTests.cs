@@ -23,7 +23,6 @@ namespace PerformativeMail.Sim.Tests
         /// <summary>Larch Lane is rows 13 and 14 of the test street.</summary>
         private const int StreetZ0 = 13, StreetZ1 = 14;
 
-        private uint _nextRequest = 1;
         private uint _nextMail = 995000;
 
         private static ContentDb Db => TestContent.Db;
@@ -31,20 +30,11 @@ namespace PerformativeMail.Sim.Tests
         private static BuildingDef Elevated => Db.Building("belt_mk1_elevated");
         private static BuildingDef Belt => Db.Building("belt_mk1");
 
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
-
         private (SimWorld World, Player Host) InPrep()
         {
             var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var host = world.AddPlayer("host")!;
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             Assert.Equal(RunPhase.Prep, world.Run.Phase);
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("plank"), 40)));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("iron_ingot"), 40)));
@@ -55,7 +45,7 @@ namespace PerformativeMail.Sim.Tests
         private OpResult Put(SimWorld world, Player p, BuildingDef def, int tx, int tz, int rotation)
         {
             SimDriver.Teleport(p, TileCentre(tx) + 1.6f, TileCentre(tz));
-            return Request(world, p, SimRequest.PlaceConstruct(0, def.Index, tx, tz, rotation));
+            return SimDriver.Request(world, p, SimRequest.PlaceConstruct(0, def.Index, tx, tz, rotation));
         }
 
         /// <summary>A column whose verges on both sides of Larch Lane are open for the crossing's eight tiles.</summary>
@@ -105,7 +95,7 @@ namespace PerformativeMail.Sim.Tests
             // Taken down by its second tile, it goes from both, and gives all of it back in Prep.
             int planks = host.Inventory.Entries.Where(e => e.Stack.Kind == StackKind.Item && e.Stack.DefIndex == Db.Item("plank").Index).Sum(e => e.Stack.Count);
             SimDriver.Teleport(host, TileCentre(x) + 1.6f, TileCentre(StreetZ0 - 2));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.RemoveConstruct(0, x, StreetZ0 - 2)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.RemoveConstruct(0, x, StreetZ0 - 2)));
             Assert.Null(world.Constructs.At(x, StreetZ0 - 3));
             Assert.Null(world.Constructs.At(x, StreetZ0 - 2));
             Assert.Equal(planks + 3, host.Inventory.Entries.Where(e => e.Stack.Kind == StackKind.Item && e.Stack.DefIndex == Db.Item("plank").Index).Sum(e => e.Stack.Count));

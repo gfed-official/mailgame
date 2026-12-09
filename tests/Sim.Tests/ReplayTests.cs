@@ -21,16 +21,6 @@ namespace PerformativeMail.Sim.Tests
         private static ContentDb Db => TestContent.Db;
         private static readonly DateTime Today = new DateTime(2026, 11, 27, 9, 30, 0, DateTimeKind.Utc);
         private const int Tps = 30;
-        private uint _nextRequest = 1;
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
-
         private static int Choice(string mapId) => SimWorld.WorldChoices.ToList().IndexOf(mapId);
 
         private static byte Mask(params string[] ids) => (byte)ids.Aggregate(0, (m, id) => m | 1 << Db.Stamp(id).Index);
@@ -63,10 +53,10 @@ namespace PerformativeMail.Sim.Tests
                 carriers.Add(p);
             }
             var host = carriers[0];
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetWorld(0, Choice(mapId), seed, mode)));
-            if (mode == RunMode.Normal) Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetStamps(0, stamps)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetWorld(0, Choice(mapId), seed, mode), keepEvents: true));
+            if (mode == RunMode.Normal) Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetStamps(0, stamps), keepEvents: true));
             var record = new Record { MapHash = world.Map.MapHash, Seed = world.Settings.Seed };
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0), keepEvents: true));
 
             var seen = new HashSet<uint>();
             for (int tick = 0; tick < 40 * 60 * Tps; tick++)
@@ -75,7 +65,7 @@ namespace PerformativeMail.Sim.Tests
                 if (run.Phase == RunPhase.Results || run.Shift > shifts) break;
                 if (run.Phase == RunPhase.Prep)
                     foreach (var p in carriers)
-                        if (!p.Ready) Request(world, p, SimRequest.SetReady(0, true));
+                        if (!p.Ready) SimDriver.Request(world, p, SimRequest.SetReady(0, true), keepEvents: true);
                 world.Events.Clear();
                 world.Step();
                 // Fell raid enemies deterministically on the tick they appear so perk drop rolls are exercised every shift.

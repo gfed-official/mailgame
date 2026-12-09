@@ -23,16 +23,7 @@ namespace PerformativeMail.Sim.Tests
         private const int Tps = SimConstants.TickRate;
         private static ContentDb Db => TestContent.Db;
         private static StampDef Cursed => Db.Stamp("cursed_mail");
-        private uint _nextRequest = 1, _nextMailId = 900000;
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
+        private uint _nextMailId = 900000;
 
         private (SimWorld World, Player Host) InLobby(uint seed = 7)
         {
@@ -47,9 +38,9 @@ namespace PerformativeMail.Sim.Tests
         private (SimWorld World, Player Host) InDelivery(bool cursed, uint seed = 7)
         {
             var (world, host) = InLobby(seed);
-            if (cursed) Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetStamps(0, 1 << Cursed.Index)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            if (cursed) Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetStamps(0, 1 << Cursed.Index)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
             return (world, host);
         }
@@ -71,13 +62,13 @@ namespace PerformativeMail.Sim.Tests
         {
             var (world, host) = InLobby();
             var guest = world.AddPlayer("guest")!;
-            Assert.Equal(OpResult.NotHost, Request(world, guest, SimRequest.SetStamps(0, 1)));
-            Assert.Equal(OpResult.BadRequest, Request(world, host, SimRequest.SetStamps(0, 1 << Db.Stamps.Count)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetStamps(0, 1)));
+            Assert.Equal(OpResult.NotHost, SimDriver.Request(world, guest, SimRequest.SetStamps(0, 1)));
+            Assert.Equal(OpResult.BadRequest, SimDriver.Request(world, host, SimRequest.SetStamps(0, 1 << Db.Stamps.Count)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetStamps(0, 1)));
             Assert.Equal((byte)1, world.GetGlobalState().Stamps);
             Assert.Same(Cursed, world.CursedStamp());
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
-            Assert.Equal(OpResult.WrongPhase, Request(world, host, SimRequest.SetStamps(0, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.WrongPhase, SimDriver.Request(world, host, SimRequest.SetStamps(0, 0)));
             Assert.Equal((byte)1, world.Stamps);
         }
 
@@ -142,7 +133,7 @@ namespace PerformativeMail.Sim.Tests
             SimDriver.Teleport(host, other.MailboxX, other.MailboxZ);
             SimDriver.StepTicks(world, 15);
             Assert.Empty(world.Enemies);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Deliver(0, host.Hotbar.Id, entry.Id, other.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Deliver(0, host.Hotbar.Id, entry.Id, other.Id)));
             Assert.Single(world.Events.OfType<MisdeliveredEvent>());
             var raid = world.Events.OfType<CursedRaidEvent>().Single();
             Assert.Equal(((ushort)other.Id, host.Id, (byte)5), (raid.DestId, raid.Player, raid.Raiders));
@@ -164,7 +155,7 @@ namespace PerformativeMail.Sim.Tests
             var value = host.Hotbar.Get(entry.Id)!.Stack.Mail[0].Value;
             SimDriver.Teleport(host, home.MailboxX, home.MailboxZ);
             SimDriver.StepTicks(world, 15);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Deliver(0, host.Hotbar.Id, entry.Id, home.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Deliver(0, host.Hotbar.Id, entry.Id, home.Id)));
             Assert.True(world.Events.OfType<DeliveredEvent>().Single().Paid >= value);
             Assert.Empty(world.Enemies);
 
@@ -173,7 +164,7 @@ namespace PerformativeMail.Sim.Tests
             var e2 = host.Hotbar.Entries.Single(e => e.Stack.Kind == StackKind.Mail);
             SimDriver.Teleport(host, other.MailboxX, other.MailboxZ);
             SimDriver.StepTicks(world, 15);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Deliver(0, host.Hotbar.Id, e2.EntryId, other.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Deliver(0, host.Hotbar.Id, e2.EntryId, other.Id)));
             Assert.Single(world.Events.OfType<MisdeliveredEvent>());
             Assert.Empty(world.Enemies);
             Assert.Equal(0, world.MiniRaids);
@@ -192,7 +183,7 @@ namespace PerformativeMail.Sim.Tests
                 var entry = host.Hotbar.Entries.Single(e => e.Stack.Kind == StackKind.Mail);
                 SimDriver.Teleport(host, home.MailboxX, home.MailboxZ);
                 SimDriver.StepTicks(world, 15);
-                Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Deliver(0, host.Hotbar.Id, entry.EntryId, home.Id)));
+                Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Deliver(0, host.Hotbar.Id, entry.EntryId, home.Id)));
                 world.DamagePostOffice(100000f);
                 var r = world.Run.Results!;
                 xp = r.Players.Single().Xp;

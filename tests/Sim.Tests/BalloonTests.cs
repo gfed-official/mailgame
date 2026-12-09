@@ -54,15 +54,6 @@ namespace PerformativeMail.Sim.Tests
             return e;
         }
 
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextMailId++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
-
         private static void StepUntil(SimWorld world, Func<bool> done, int ticks)
         {
             for (int i = 0; i < ticks && !done(); i++) world.Step();
@@ -193,7 +184,7 @@ namespace PerformativeMail.Sim.Tests
             var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.None, 3);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("log"), 6)));
             const int tx = 22, tz = 15;
             SimDriver.Teleport(host, BuildRules.TileCentre(tx) - 2.6f, BuildRules.TileCentre(tz));
@@ -201,10 +192,10 @@ namespace PerformativeMail.Sim.Tests
             var wall = Db.Building("wall_wood");
             // A raider on the tile is in the way; a balloon over it is not.
             var raider = world.SpawnEnemy(Db.Enemy("barbarian"), BuildRules.TileCentre(tx), BuildRules.TileCentre(tz))!;
-            Assert.Equal(OpResult.Occupied, Request(world, host, SimRequest.PlaceConstruct(0, wall.Index, tx, tz, 0)));
+            Assert.Equal(OpResult.Occupied, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, wall.Index, tx, tz, 0)));
             world.DamageEnemy(raider, 9999f, null);
             var e = world.SpawnEnemy(Balloon, BuildRules.TileCentre(tx), BuildRules.TileCentre(tz))!;
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, wall.Index, tx, tz, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, wall.Index, tx, tz, 0)));
             Assert.NotNull(world.Constructs.At(tx, tz));
             Assert.NotNull(world.GetEnemy(e.Id));
         }

@@ -19,7 +19,6 @@ namespace PerformativeMail.Sim.Tests
     /// </summary>
     public class BoatTests
     {
-        private uint _nextRequest = 1;
         private const int South = 1;
 
         private static ContentDb Db => TestContent.Db;
@@ -27,23 +26,14 @@ namespace PerformativeMail.Sim.Tests
         private static BuildingDef Pier => Db.Building("pier");
         private static BuildingDef RowboatBuild => Db.Building("rowboat_build");
 
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
-
         private (SimWorld World, Player Host) InPrep(int shift = 1, string kit = "land")
         {
             var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false, StartingKits = kit != "land" });
             var host = world.AddPlayer("host")!;
             world.SetRank(host, 10);
-            if (kit != "land") Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetKit(0, Db.Kit(kit).Index)));
+            if (kit != "land") Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetKit(0, Db.Kit(kit).Index)));
             if (shift > 1) world.SetPlaytest(host, PlaytestFlags.None, shift);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             world.Economy.AddLoot(3000);
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("log"), 10)));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("log"), 10)));
@@ -54,7 +44,7 @@ namespace PerformativeMail.Sim.Tests
         }
 
         private OpResult Place(SimWorld world, Player p, BuildingDef def, int tx, int tz, int rotation) =>
-            Request(world, p, SimRequest.PlaceConstruct(0, def.Index, tx, tz, rotation));
+            SimDriver.Request(world, p, SimRequest.PlaceConstruct(0, def.Index, tx, tz, rotation));
 
         private static void Move(SimWorld world, Player p, float moveX, float moveZ, int ticks, bool jump = false)
         {
@@ -138,7 +128,7 @@ namespace PerformativeMail.Sim.Tests
             // From the shore beside it.
             SimDriver.Teleport(host, boat.X, 51.4f);
             SimDriver.StepTicks(world, 12);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Mount(0, boat.Id.Value)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Mount(0, boat.Id.Value)));
             Assert.True(host.Move.Riding);
             // East along the basin: 3 m/s once it is under way.
             Move(world, host, 1f, 0f, 60);
@@ -158,7 +148,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.Ok, Place(world, host, Pier, 3, 26, South));
             var boat = world.AddVehicleAt(Rowboat, BuildRules.TileCentre(10), BuildRules.TileCentre(32), 0f, host.Id);
             SimDriver.Teleport(host, boat.X, boat.Z);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Mount(0, boat.Id.Value)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Mount(0, boat.Id.Value)));
             // Out in the deep: the key does nothing.
             Move(world, host, 0f, 0f, 2, jump: true);
             Assert.True(host.Move.Riding);
@@ -182,12 +172,12 @@ namespace PerformativeMail.Sim.Tests
             var (world, host) = InPrep(shift: 2);
             SimDriver.Teleport(host, world.Map.PostOffice.ShopX, world.Map.PostOffice.ShopZ + 1.2f);
             SimDriver.StepTicks(world, 12);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Buy(0, Db.ShopItem("rowboat").Index)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Buy(0, Db.ShopItem("rowboat").Index)));
             var boat = world.Vehicles.Single(v => v.Def == Rowboat);
             int tx = (int)MathF.Floor(boat.X / 2f), tz = (int)MathF.Floor(boat.Z / 2f);
             Assert.True(world.Map.IsWater(tx, tz) && world.Map.IsWater(tx, tz - 1));
             Assert.Equal(27, tz);
-            Assert.Equal(OpResult.BadRequest, Request(world, host, SimRequest.Buy(0, Db.ShopItem("bp_rowboat").Index)));
+            Assert.Equal(OpResult.BadRequest, SimDriver.Request(world, host, SimRequest.Buy(0, Db.ShopItem("bp_rowboat").Index)));
         }
         [Fact]
         public void GoneDownInABoatOnOpenWater_TheBagWashesUpOnTheShore_AndTheBoatStaysAfloat()
@@ -195,7 +185,7 @@ namespace PerformativeMail.Sim.Tests
             var (world, host) = InPrep(kit: "sea");
             var boat = world.AddVehicleAt(Rowboat, BuildRules.TileCentre(10), BuildRules.TileCentre(32), 0f, host.Id);
             SimDriver.Teleport(host, boat.X, boat.Z);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Mount(0, boat.Id.Value)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Mount(0, boat.Id.Value)));
             world.DamagePlayer(host, 1000f);
             Assert.True(host.Dead);
             var bag = world.Bags.Single();

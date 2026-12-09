@@ -26,8 +26,6 @@ namespace PerformativeMail.Sim.Tests
         private static BuildingDef Sorter => Db.Building("address_sorter_mk1");
         private static BuildingDef Belt => Db.Building("belt_mk1");
 
-        private uint _nextRequest = 1;
-
         private sealed class Sink : IBeltSink
         {
             public readonly List<uint> Taken = new List<uint>();
@@ -266,20 +264,11 @@ namespace PerformativeMail.Sim.Tests
 
         // --- on the server ------------------------------------------------------------------------
 
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
-
         private (SimWorld World, Player Host) InPrep()
         {
             var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var host = world.AddPlayer("host")!;
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             world.Economy.AddLoot(1000);
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("iron_ingot"), 20)));
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Db.Item("stone"), 20)));
@@ -294,7 +283,7 @@ namespace PerformativeMail.Sim.Tests
             float x = p.Move.X, z = p.Move.Z;
             SimDriver.Teleport(p, po.ShopX + 1.0f, po.ShopZ);
             SimDriver.StepTicks(world, 2);
-            var result = Request(world, p, SimRequest.Buy(0, Db.ShopItem("bp_sorting").Index));
+            var result = SimDriver.Request(world, p, SimRequest.Buy(0, Db.ShopItem("bp_sorting").Index));
             SimDriver.Teleport(p, x, z);
             SimDriver.StepTicks(world, 15);
             return result;
@@ -304,38 +293,38 @@ namespace PerformativeMail.Sim.Tests
         public void OnTheServer_TheSorterIsBuiltOnFourOpenTiles_Configured_AndSaysWhatItDoes()
         {
             var (world, host) = InPrep();
-            Assert.Equal(OpResult.NeedsBlueprint, Request(world, host, SimRequest.PlaceConstruct(0, Sorter.Index, 16, 21, 0)));
+            Assert.Equal(OpResult.NeedsBlueprint, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Sorter.Index, 16, 21, 0)));
             Assert.Equal(OpResult.Ok, Buy(world, host));
             // (20, 21) is open, (20, 22)… is not: a sorter needs all four.
-            Assert.Equal(OpResult.Blocked, Request(world, host, SimRequest.PlaceConstruct(0, Sorter.Index, 19, 21, 0)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Sorter.Index, 16, 21, 0)));
+            Assert.Equal(OpResult.Blocked, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Sorter.Index, 19, 21, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Sorter.Index, 16, 21, 0)));
             var built = world.Constructs.At(17, 22)!;
             Assert.Equal((Sorter, 16, 21), (built.Def, built.Tx, built.Tz));
-            Assert.Equal(OpResult.Blocked, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 17, 21, 0)));
+            Assert.Equal(OpResult.Blocked, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 17, 21, 0)));
             // Nobody walks through it.
             Assert.True(world.Constructs.Blocks(17, 22));
 
             var street = world.Map.Streets[0];
             var filter = new MailFilter(FilterKind.Street, street.Id);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Configure(0, 17, 22, SimRequest.ConfigureSet, 1, 0, filter.Encode())));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Configure(0, 17, 22, SimRequest.ConfigureSet, 1, 0, filter.Encode())));
             var configured = world.Events.OfType<ConstructConfiguredEvent>().Single();
             Assert.Equal(((byte)16, (byte)21, host.Id), (configured.X, configured.Y, configured.Player));
             // Three outputs of three slots each (doc 10 §4.2 Extra Labels opens the second and third).
             Assert.Equal(new ushort[] { 0, filter.Encode(), 0, 0, 0, 0, 0, 0, 0 }, configured.Filters);
             Assert.Equal(filter, built.Filter(1, 0));
             // Out of range of the outputs, the slots, the map, or a filter a sorter does not have.
-            Assert.Equal(OpResult.BadRequest, Request(world, host, SimRequest.Configure(0, 16, 21, SimRequest.ConfigureSet, 3, 0, filter.Encode())));
-            Assert.Equal(OpResult.NotAllowed, Request(world, host, SimRequest.Configure(0, 16, 21, SimRequest.ConfigureSet, 0, 1, filter.Encode())));
-            Assert.Equal(OpResult.BadRequest, Request(world, host, SimRequest.Configure(0, 16, 21, SimRequest.ConfigureSet, 0, 3, filter.Encode())));
-            Assert.Equal(OpResult.BadRequest, Request(world, host, SimRequest.Configure(0, 16, 21, SimRequest.ConfigureSet, 0, 0, new MailFilter(FilterKind.Street, 250).Encode())));
-            Assert.Equal(OpResult.BadRequest, Request(world, host, SimRequest.Configure(0, 16, 21, SimRequest.ConfigureSet, 0, 0, 0x0900)));
+            Assert.Equal(OpResult.BadRequest, SimDriver.Request(world, host, SimRequest.Configure(0, 16, 21, SimRequest.ConfigureSet, 3, 0, filter.Encode())));
+            Assert.Equal(OpResult.NotAllowed, SimDriver.Request(world, host, SimRequest.Configure(0, 16, 21, SimRequest.ConfigureSet, 0, 1, filter.Encode())));
+            Assert.Equal(OpResult.BadRequest, SimDriver.Request(world, host, SimRequest.Configure(0, 16, 21, SimRequest.ConfigureSet, 0, 3, filter.Encode())));
+            Assert.Equal(OpResult.BadRequest, SimDriver.Request(world, host, SimRequest.Configure(0, 16, 21, SimRequest.ConfigureSet, 0, 0, new MailFilter(FilterKind.Street, 250).Encode())));
+            Assert.Equal(OpResult.BadRequest, SimDriver.Request(world, host, SimRequest.Configure(0, 16, 21, SimRequest.ConfigureSet, 0, 0, 0x0900)));
             // Nor anything at a belt.
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 15, 21, 0)));
-            Assert.Equal(OpResult.BadRequest, Request(world, host, SimRequest.Configure(0, 15, 21, SimRequest.ConfigureOpen)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Belt.Index, 15, 21, 0)));
+            Assert.Equal(OpResult.BadRequest, SimDriver.Request(world, host, SimRequest.Configure(0, 15, 21, SimRequest.ConfigureOpen)));
 
             // Open, the status comes: what is in the Intake each output would take.
             var intakeMail = world.Intake.Entries.Where(e => e.Stack.Kind == StackKind.Mail).SelectMany(e => e.Stack.Mail).ToList();
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Configure(0, 16, 21, SimRequest.ConfigureOpen)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Configure(0, 16, 21, SimRequest.ConfigureOpen)));
             var status = world.Events.OfType<SorterStatusEvent>().Single();
             Assert.Equal(host.Id, status.Audience);
             Assert.Equal(4, status.Matches.Count);
@@ -352,9 +341,9 @@ namespace PerformativeMail.Sim.Tests
             // A splitter filters by kind, and by nothing else.
             SimDriver.Teleport(host, BuildRules.TileCentre(15), BuildRules.TileCentre(23));
             SimDriver.StepTicks(world, 2);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Db.Building("splitter").Index, 14, 22, 0)));
-            Assert.Equal(OpResult.BadRequest, Request(world, host, SimRequest.Configure(0, 14, 22, SimRequest.ConfigureSet, 0, 0, filter.Encode())));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Configure(0, 14, 22, SimRequest.ConfigureSet, 0, 0, new MailFilter(FilterKind.Kind, 0).Encode())));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Db.Building("splitter").Index, 14, 22, 0)));
+            Assert.Equal(OpResult.BadRequest, SimDriver.Request(world, host, SimRequest.Configure(0, 14, 22, SimRequest.ConfigureSet, 0, 0, filter.Encode())));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Configure(0, 14, 22, SimRequest.ConfigureSet, 0, 0, new MailFilter(FilterKind.Kind, 0).Encode())));
         }
 
         [Fact]
@@ -362,10 +351,10 @@ namespace PerformativeMail.Sim.Tests
         {
             var (world, host) = InPrep();
             Assert.Equal(OpResult.Ok, Buy(world, host));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Sorter.Index, 16, 21, 0)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceLine(0, Belt.Index, 13, 21, 15, 21, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Sorter.Index, 16, 21, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceLine(0, Belt.Index, 13, 21, 15, 21, 0)));
             // Out of the overflow, two belts west.
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceLine(0, Belt.Index, 15, 22, 14, 22, 2)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceLine(0, Belt.Index, 15, 22, 14, 22, 2)));
             world.Step();
             var node = Assert.Single(world.Belts.Sorters);
             Assert.NotNull(node.Outs[SorterNode.Overflow]);
@@ -388,7 +377,7 @@ namespace PerformativeMail.Sim.Tests
             // Taken down, the sorter gives back a part of its materials and its buffer goes back into the Intake.
             int intakeBefore = world.Intake.Entries.Where(e => e.Stack.Kind == StackKind.Mail).Sum(e => e.Stack.Mail.Count);
             int buffered = node.Buffer.Count;
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.RemoveConstruct(0, 17, 22)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.RemoveConstruct(0, 17, 22)));
             world.Step();
             Assert.Null(world.Constructs.At(16, 21));
             int intakeAfter = world.Intake.Entries.Where(e => e.Stack.Kind == StackKind.Mail).Sum(e => e.Stack.Mail.Count);
@@ -402,7 +391,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.False(world.PrerequisitesMet(Db.Perk("extra_labels")));
             Assert.Equal(OpResult.Ok, Buy(world, host));
             Assert.True(world.PrerequisitesMet(Db.Perk("extra_labels")));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, Sorter.Index, 16, 21, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, Sorter.Index, 16, 21, 0)));
             var built = world.Constructs.At(16, 21)!;
             Assert.Equal(1, world.FilterSlotsOpen(Sorter));
             Assert.Equal(OpResult.Ok, world.GrantPerk(host, Db.Perk("extra_labels")));
@@ -411,16 +400,16 @@ namespace PerformativeMail.Sim.Tests
             var larch = world.Map.Destinations[0].Address;
             var elsewhere = new AddressId(larch.District, street.Id + 1, 5);
             // Out of the overflow too, so that "no filter" has somewhere to go.
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceLine(0, Belt.Index, 15, 22, 14, 22, 2)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceLine(0, Belt.Index, 18, 21, 19, 21, 0)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Configure(0, 16, 21, SimRequest.ConfigureSet, 0, 0, new MailFilter(FilterKind.Street, street.Id).Encode())));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceLine(0, Belt.Index, 15, 22, 14, 22, 2)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceLine(0, Belt.Index, 18, 21, 19, 21, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Configure(0, 16, 21, SimRequest.ConfigureSet, 0, 0, new MailFilter(FilterKind.Street, street.Id).Encode())));
             world.Step();
             var node = Assert.Single(world.Belts.Sorters);
             int first = node.PortFor(TestContent.Mail("letter", larch, 2, 1));
             Assert.NotEqual(SorterNode.Overflow, first);
             Assert.Equal(SorterNode.Overflow, node.PortFor(TestContent.Mail("letter", elsewhere, 1, 1)));
             // The third label of the same output catches the district: the other street's mail goes out by it too.
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Configure(0, 16, 21, SimRequest.ConfigureSet, 0, 2, new MailFilter(FilterKind.District, larch.District).Encode())));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Configure(0, 16, 21, SimRequest.ConfigureSet, 0, 2, new MailFilter(FilterKind.District, larch.District).Encode())));
             world.Step();
             Assert.Equal(first, node.PortFor(TestContent.Mail("letter", elsewhere, 1, 1)));
             // Postmaster's Eye: twice the pieces a second; its slots are all the sorter has already.

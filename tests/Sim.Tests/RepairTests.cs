@@ -22,24 +22,13 @@ namespace PerformativeMail.Sim.Tests
         private static ContentDb Db => TestContent.Db;
         private static ItemDef Hammer => Db.Item("repair_hammer");
         private static ItemDef Log => Db.Item("log");
-        private uint _nextRequest = 1;
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
-
         private (SimWorld World, Player Host) InPrep()
         {
             var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var host = world.AddPlayer("host")!;
             host.MaxHp = host.Hp = 100000f;
             world.SetPlaytest(host, PlaytestFlags.None, 1);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             Assert.Equal(RunPhase.Prep, world.Run.Phase);
             return (world, host);
         }
@@ -168,7 +157,7 @@ namespace PerformativeMail.Sim.Tests
         public void ThePostOffice_IsMendedFromBesideItsWall_ForLogs()
         {
             var (world, host) = InPrep();
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
             HoldHammer(world, host);
             Assert.True(world.Give(host.Inventory, ItemStack.OfItem(Log, 1)));

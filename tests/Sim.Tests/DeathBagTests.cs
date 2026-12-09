@@ -16,20 +16,11 @@ namespace PerformativeMail.Sim.Tests
     {
         private const int Tps = 30;
 
-        private uint _nextRequest = 1;
         private uint _nextMailId = 800000;
 
         private static ContentDb Db => TestContent.Db;
 
         private static SimWorld NewWorld() => new SimWorld(Db, new SimSettings { Seed = 7 });
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
 
         private static Player PlayerOnTheStreet(SimWorld world, float x = 50f, float z = 28f)
         {
@@ -79,7 +70,7 @@ namespace PerformativeMail.Sim.Tests
             var letter = p.Hotbar.Entries.Single();
             var package = p.Inventory.Entries.Single(e => e.Stack.Kind == StackKind.Mail);
             var stone = p.Inventory.Entries.Single(e => e.Stack.Kind == StackKind.Item);
-            Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.Move(0, p.Inventory.Id, stone.EntryId, p.Inventory.Id, 5, 1)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.Move(0, p.Inventory.Id, stone.EntryId, p.Inventory.Id, 5, 1), keepEvents: true));
             Assert.Equal((1, 0), (letter.X, letter.Y)); // cell 0 of the hotbar is the hammer's
             Assert.Equal((0, 0, 2, 2), (package.X, package.Y, package.W, package.H));
             Assert.True(p.SpeedMult < 1f);
@@ -144,25 +135,25 @@ namespace PerformativeMail.Sim.Tests
             uint stone = bag.Container.Entries.Single(e => e.Stack.Kind == StackKind.Item).EntryId;
 
             // Not from ten metres away, and not by the one who lies there.
-            Assert.Equal(OpResult.OutOfRange, Request(world, friend, SimRequest.Open(0, bag.Id)));
-            Assert.Equal(OpResult.Dead, Request(world, fallen, SimRequest.Open(0, bag.Id)));
+            Assert.Equal(OpResult.OutOfRange, SimDriver.Request(world, friend, SimRequest.Open(0, bag.Id), keepEvents: true));
+            Assert.Equal(OpResult.Dead, SimDriver.Request(world, fallen, SimRequest.Open(0, bag.Id), keepEvents: true));
 
             SimDriver.Teleport(friend, 51.5f, 28f);
-            Assert.Equal(OpResult.Ok, Request(world, friend, SimRequest.Open(0, bag.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, friend, SimRequest.Open(0, bag.Id), keepEvents: true));
             Assert.Equal(bag.Id, friend.OpenContainer);
             var state = world.Events.OfType<ContainerStateEvent>().Last(e => e.Audience == friend.Id).State;
             Assert.Equal((bag.Id, 2), (state.ContainerId, state.Entries.Count));
 
-            Assert.Equal(OpResult.Ok, Request(world, friend, SimRequest.QuickMove(0, bag.Id, letter)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, friend, SimRequest.QuickMove(0, bag.Id, letter), keepEvents: true));
             Assert.Equal(letterId, friend.Hotbar.Entries.Single().Stack.Mail.Single().Id);
             Assert.Single(world.Bags);
             Assert.Empty(world.Events.OfType<BagGoneEvent>());
             // Things can be put back in as well.
-            Assert.Equal(OpResult.Ok, Request(world, friend, SimRequest.QuickMove(0, friend.Hotbar.Id, letter)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, friend, SimRequest.QuickMove(0, friend.Hotbar.Id, letter), keepEvents: true));
             Assert.Equal(2, bag.Container.EntryCount);
-            Assert.Equal(OpResult.Ok, Request(world, friend, SimRequest.QuickMove(0, bag.Id, letter)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, friend, SimRequest.QuickMove(0, bag.Id, letter), keepEvents: true));
 
-            Assert.Equal(OpResult.Ok, Request(world, friend, SimRequest.QuickMove(0, bag.Id, stone)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, friend, SimRequest.QuickMove(0, bag.Id, stone), keepEvents: true));
             Assert.Equal(3, Stones(friend.Hotbar) + Stones(friend.Inventory));
             Assert.Empty(world.Bags);
             Assert.Null(world.GetContainer(bag.Id));
@@ -170,7 +161,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Contains(world.Events.OfType<ContainerClosedEvent>(), e => e.Audience == friend.Id && e.ContainerId == bag.Id);
             var gone = Assert.Single(world.Events.OfType<BagGoneEvent>());
             Assert.Equal((bag.Id, false, (ushort)0), (gone.ContainerId, gone.Returned, gone.Mail));
-            Assert.Equal(OpResult.UnknownContainer, Request(world, friend, SimRequest.Open(0, bag.Id)));
+            Assert.Equal(OpResult.UnknownContainer, SimDriver.Request(world, friend, SimRequest.Open(0, bag.Id), keepEvents: true));
             Assert.False(InIntake(world, letterId));
             SimDriver.StepTicks(world, 31 * Tps);
             Assert.Single(world.Events.OfType<BagGoneEvent>());
@@ -186,7 +177,7 @@ namespace PerformativeMail.Sim.Tests
             GiveStone(world, p);
             world.DamagePlayer(p, 1000f);
             var bag = world.Bags.Single();
-            Assert.Equal(OpResult.Ok, Request(world, friend, SimRequest.Open(0, bag.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, friend, SimRequest.Open(0, bag.Id), keepEvents: true));
 
             while (world.Tick < bag.DespawnTick - 1) world.Step();
             Assert.Single(world.Bags);
@@ -251,7 +242,7 @@ namespace PerformativeMail.Sim.Tests
         {
             var world = NewWorld();
             var p = world.AddPlayer("carrier")!;
-            Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.StartRun(0), keepEvents: true));
             Assert.Equal(RunPhase.Prep, world.Run.Phase);
             SimDriver.Teleport(p, 50f, 28f);
             uint letterId = GiveLetter(world, p);
@@ -259,7 +250,7 @@ namespace PerformativeMail.Sim.Tests
             world.DamagePlayer(p, 1000f);
             uint bag = world.Bags.Single().Id;
 
-            Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.SetReady(0, true), keepEvents: true));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
             Assert.Empty(world.Bags);
             Assert.Null(world.GetContainer(bag));

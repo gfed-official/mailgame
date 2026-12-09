@@ -17,7 +17,6 @@ namespace PerformativeMail.Sim.Tests
         /// <summary>Looking along +X, down the street to the east.</summary>
         private const float East = -MathF.PI / 2f;
 
-        private uint _nextRequest = 1;
         private uint _nextMailId = 700000;
 
         private static ContentDb Db => TestContent.Db;
@@ -25,19 +24,11 @@ namespace PerformativeMail.Sim.Tests
         private static SimWorld NewWorld(uint seed = 7, bool raids = true) =>
             new SimWorld(Db, new SimSettings { Seed = seed, Raids = raids });
 
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
-
         private void StartDelivery(SimWorld world, Player host)
         {
-            if (world.Run.Phase == RunPhase.Lobby) Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            if (world.Run.Phase == RunPhase.Lobby) Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0), keepEvents: true));
             Assert.Equal(RunPhase.Prep, world.Run.Phase);
-            foreach (var p in world.Players) Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.SetReady(0, true)));
+            foreach (var p in world.Players) Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.SetReady(0, true), keepEvents: true));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
         }
 
@@ -51,7 +42,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(world.Give(p.Hotbar, ItemStack.OfMail(item)));
             SimDriver.Teleport(p, home.MailboxX, home.MailboxZ);
             SimDriver.StepTicks(world, 15);
-            Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.Deliver(0, p.Hotbar.Id, p.Hotbar.Entries.Single().EntryId, home.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.Deliver(0, p.Hotbar.Id, p.Hotbar.Entries.Single().EntryId, home.Id), keepEvents: true));
             SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 241);
             SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 21);
             StartDelivery(world, p);
@@ -541,7 +532,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(x, p.Move.X);
             Assert.True(p.Move.Grounded);
             Assert.Empty(world.Events.OfType<AttackEvent>());
-            Assert.Equal(OpResult.Dead, Request(world, p, SimRequest.Open(0, world.Intake.Id)));
+            Assert.Equal(OpResult.Dead, SimDriver.Request(world, p, SimRequest.Open(0, world.Intake.Id), keepEvents: true));
             world.DamagePlayer(p, 50f);
             Assert.Single(world.Events.OfType<PlayerDiedEvent>());
 
@@ -569,7 +560,7 @@ namespace PerformativeMail.Sim.Tests
             var po = world.Map.PostOffice;
             SimDriver.Teleport(p, po.IntakeX, po.IntakeZ + 1.5f);
             SimDriver.StepTicks(world, 2);
-            Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.Open(0, world.Intake.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.Open(0, world.Intake.Id), keepEvents: true));
             Assert.Equal(world.Intake.Id, p.OpenContainer);
             world.DamagePlayer(p, 1000f);
             Assert.Equal(0u, p.OpenContainer);
@@ -814,9 +805,9 @@ namespace PerformativeMail.Sim.Tests
 
             // The bag lies where they fell, in the yard: they open it and take it all back.
             Assert.True(SimDriver.WalkTo(world, p, bag.X, bag.Z, 1.2f));
-            Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.Open(0, bag.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.Open(0, bag.Id), keepEvents: true));
             foreach (uint entry in bag.Container.Entries.Select(e => e.EntryId).ToList())
-                Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.QuickMove(0, bag.Id, entry)));
+                Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.QuickMove(0, bag.Id, entry), keepEvents: true));
             Assert.Empty(world.Bags);
             Assert.Equal(1, p.Hotbar.Entries.Count(e => e.Stack.Kind == StackKind.Mail));
             ushort stone = Db.Item("stone").Index;
@@ -831,9 +822,9 @@ namespace PerformativeMail.Sim.Tests
         {
             var world = NewWorld();
             var p = world.AddPlayer("carrier")!;
-            Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.StartRun(0), keepEvents: true));
             world.DamagePlayer(p, 1000f);
-            Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.SetReady(0, true), keepEvents: true));
             Assert.False(p.Dead);
             Assert.False(world.Protected(p));
             Assert.Equal(0u, world.Events.OfType<PlayerRespawnedEvent>().Single().ProtectedUntilTick);
@@ -903,7 +894,7 @@ namespace PerformativeMail.Sim.Tests
             });
             SimDriver.Teleport(other, po.IntakeX, po.IntakeZ + 1.5f);
             SimDriver.StepTicks(world, 5 * Tps);
-            Assert.Equal(OpResult.Ok, Request(world, other, SimRequest.Open(0, world.Intake.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, other, SimRequest.Open(0, world.Intake.Id), keepEvents: true));
             Assert.Equal((p.MaxHp, other.MaxHp), (p.Hp, other.Hp));
         }
 
@@ -1135,7 +1126,7 @@ namespace PerformativeMail.Sim.Tests
         {
             var world = NewWorld();
             var p = world.AddPlayer("carrier")!;
-            Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.StartRun(0), keepEvents: true));
             SimDriver.Teleport(p, 30f, 28f);
             var e = world.SpawnEnemy(Db.Enemy("giant"), 70f, 28f)!;
             world.SpawnEnemy(Db.Enemy("barbarian"), 72f, 28f);
@@ -1145,7 +1136,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(p.Dead);
 
             // The fallen can still say they are ready.
-            Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.SetReady(0, true), keepEvents: true));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
             Assert.Empty(world.Enemies);
             Assert.Empty(world.Loot);

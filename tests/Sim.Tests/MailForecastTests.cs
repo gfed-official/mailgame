@@ -18,18 +18,8 @@ namespace PerformativeMail.Sim.Tests
     /// </summary>
     public class MailForecastTests
     {
-        private uint _nextRequest = 1;
         private const int Tps = SimConstants.TickRate;
         private static ContentDb Db => TestContent.Db;
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
 
         [Fact]
         public void EveryPrep_EverybodyHearsTheShiftsMailByKindAndDistrict_AsTheStreetForecastReckonsIt()
@@ -37,7 +27,7 @@ namespace PerformativeMail.Sim.Tests
             var world = new SimWorld(Db, new SimSettings { Seed = 5, MapId = WorldGenerator.SmallIsland, Raids = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.NoQuota, 3);
-            world.Submit(host.Id, SimRequest.StartRun(_nextRequest++));
+            world.Submit(host.Id, SimRequest.StartRun(0));
             MailForecastEvent? heard = null;
             for (int i = 0; i < 60 * Tps && world.Run.Phase != RunPhase.Prep; i++)
             {
@@ -66,8 +56,8 @@ namespace PerformativeMail.Sim.Tests
             var world = new SimWorld(Db, new SimSettings { Seed = 5, Raids = false });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.NoQuota, 4);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
             world.Run.PhaseEndTick = world.Tick + 1;
             MailForecastEvent? heard = null;
             for (int i = 0; i < 5 * Tps && world.Run.Phase != RunPhase.Payday; i++)
@@ -82,7 +72,7 @@ namespace PerformativeMail.Sim.Tests
             world.Run.PhaseEndTick = world.Tick + 1;
             for (int i = 0; i < 5 * Tps && world.Run.Phase != RunPhase.Prep; i++) world.Step();
             Assert.Equal((RunPhase.Prep, 5), (world.Run.Phase, world.Run.Shift));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
             world.Run.PhaseEndTick = world.Tick + 1;
             heard = null;
             for (int i = 0; i < 5 * Tps && world.Run.Phase != RunPhase.Payday; i++)
@@ -97,10 +87,10 @@ namespace PerformativeMail.Sim.Tests
 
             var practice = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var ph = practice.AddPlayer("host")!;
-            Assert.Equal(OpResult.Ok, Request(practice, ph, SimRequest.SetWorld(0, 0, 0, RunMode.Practice)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(practice, ph, SimRequest.SetWorld(0, 0, 0, RunMode.Practice)));
             practice.SetPlaytest(ph, PlaytestFlags.NoQuota, 2);
-            Assert.Equal(OpResult.Ok, Request(practice, ph, SimRequest.StartRun(0)));
-            Assert.Equal(OpResult.Ok, Request(practice, ph, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(practice, ph, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(practice, ph, SimRequest.SetReady(0, true)));
             practice.Run.PhaseEndTick = practice.Tick + 1;
             heard = null;
             for (int i = 0; i < 5 * Tps && practice.Run.Phase != RunPhase.Payday; i++)

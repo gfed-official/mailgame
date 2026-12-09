@@ -14,25 +14,14 @@ namespace PerformativeMail.Sim.Tests
     public class SeaFogTests
     {
         private static ContentDb Db => TestContent.Db;
-        private uint _nextRequest = 1;
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
-
         private (SimWorld World, Player Host) Delivery(string mapId, int shift, PlaytestFlags flags = PlaytestFlags.NoQuota)
         {
             var world = new SimWorld(Db, new SimSettings { Seed = 4, MapId = mapId, RunEvents = true, ForcedEvent = "fog" });
             var host = world.AddPlayer("host")!;
             host.MaxHp = host.Hp = 100000f;
             world.SetPlaytest(host, flags, shift);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
             return (world, host);
         }
@@ -64,7 +53,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(at.X >= 0, "no inlet to row on");
             var boat = world.AddVehicleAt(Db.Vehicle("rowboat"), BuildRules.TileCentre(at.X), BuildRules.TileCentre(at.Z + 10), 0f, host.Id);
             SimDriver.Teleport(host, boat.X, boat.Z);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Mount(0, boat.Id.Value)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Mount(0, boat.Id.Value)));
             void Row(int ticks)
             {
                 for (int i = 0; i < ticks; i++)

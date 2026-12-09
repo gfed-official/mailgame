@@ -21,27 +21,17 @@ namespace PerformativeMail.Sim.Tests
     {
         private const int Tps = 30;
         private const float StreetZ = 28f;
-        private uint _nextRequest = 1;
         private uint _nextMail = 985000;
 
         private static ContentDb Db => TestContent.Db;
         private static VehicleDef Truck => Db.Vehicle("mail_truck");
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
 
         private (SimWorld World, Player Host) InPrep(int shift = 1)
         {
             var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var host = world.AddPlayer("host")!;
             if (shift > 1) world.SetPlaytest(host, PlaytestFlags.None, shift);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             Assert.Equal((RunPhase.Prep, shift), (world.Run.Phase, world.Run.Shift));
             world.Economy.AddLoot(3000);
             return (world, host);
@@ -61,7 +51,7 @@ namespace PerformativeMail.Sim.Tests
             var truck = world.AddVehicleAt(Truck, x, z, heading, p.Id);
             SimDriver.Teleport(p, x + 1.2f, z);
             SimDriver.StepTicks(world, 12);
-            Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.Mount(0, truck.Id.Value)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.Mount(0, truck.Id.Value)));
             return truck;
         }
 
@@ -88,15 +78,15 @@ namespace PerformativeMail.Sim.Tests
             var po = world.Map.PostOffice;
             SimDriver.Teleport(host, po.ShopX + 1f, po.ShopZ);
             SimDriver.StepTicks(world, 12);
-            Assert.Equal(OpResult.NeedsBlueprint, Request(world, host, SimRequest.Buy(0, Db.ShopItem("mail_truck").Index)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Buy(0, Db.ShopItem("bp_truck").Index)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Buy(0, Db.ShopItem("bike").Index)));
+            Assert.Equal(OpResult.NeedsBlueprint, SimDriver.Request(world, host, SimRequest.Buy(0, Db.ShopItem("mail_truck").Index)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Buy(0, Db.ShopItem("bp_truck").Index)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Buy(0, Db.ShopItem("bike").Index)));
             world.Events.Clear();
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Buy(0, Db.ShopItem("mail_truck").Index)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Buy(0, Db.ShopItem("mail_truck").Index)));
             var truck = world.Vehicles.Single(v => v.Def == Truck);
             Assert.Equal(300f, truck.Fuel);
             // One of each kind for a solo carrier.
-            Assert.Equal(OpResult.OnePerCarrier, Request(world, host, SimRequest.Buy(0, Db.ShopItem("mail_truck").Index)));
+            Assert.Equal(OpResult.OnePerCarrier, SimDriver.Request(world, host, SimRequest.Buy(0, Db.ShopItem("mail_truck").Index)));
         }
 
         [Fact]
@@ -116,17 +106,17 @@ namespace PerformativeMail.Sim.Tests
             Assert.False(host.Move.Riding);
             SimDriver.Teleport(host, truck.X, truck.Z + 1.5f);
             SimDriver.StepTicks(world, 12);
-            Assert.Equal(OpResult.NoFuel, Request(world, host, SimRequest.Mount(0, truck.Id.Value)));
+            Assert.Equal(OpResult.NoFuel, SimDriver.Request(world, host, SimRequest.Mount(0, truck.Id.Value)));
             // An Oil Can fills it five minutes; a second and a third: the tank holds ten.
-            Assert.Equal(OpResult.NoOilCan, Request(world, host, SimRequest.Refuel(0, truck.Id.Value)));
+            Assert.Equal(OpResult.NoOilCan, SimDriver.Request(world, host, SimRequest.Refuel(0, truck.Id.Value)));
             Assert.True(world.Give(host.Hotbar, ItemStack.OfItem(Db.Item("oil_can"), 3)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Refuel(0, truck.Id.Value)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Refuel(0, truck.Id.Value)));
             Assert.Equal(300f, truck.Fuel);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Refuel(0, truck.Id.Value)));
-            Assert.Equal(OpResult.TankFull, Request(world, host, SimRequest.Refuel(0, truck.Id.Value)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Refuel(0, truck.Id.Value)));
+            Assert.Equal(OpResult.TankFull, SimDriver.Request(world, host, SimRequest.Refuel(0, truck.Id.Value)));
             Assert.Equal(600f, truck.Fuel);
             Assert.Equal(1, host.Hotbar.Entries.Where(e => e.Stack.Kind == StackKind.Item).Sum(e => e.Stack.ItemCount));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Mount(0, truck.Id.Value)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Mount(0, truck.Id.Value)));
         }
 
         [Fact]
@@ -152,8 +142,8 @@ namespace PerformativeMail.Sim.Tests
             SimDriver.Teleport(host, BuildRules.TileCentre(10), BuildRules.TileCentre(21));
             SimDriver.StepTicks(world, 12);
             var belt = Db.Building("belt_mk1");
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, belt.Index, 10, 22, 0)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.PlaceConstruct(0, belt.Index, 11, 22, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, belt.Index, 10, 22, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, belt.Index, 11, 22, 0)));
             float heading = -MathF.PI / 2f;
             var truck = world.AddVehicleAt(Truck, BuildRules.TileCentre(12) + Truck.Length * 0.5f, BuildRules.TileCentre(22), heading);
             Assert.Same(truck, world.LoadingFaceOn(12, 22));
@@ -171,7 +161,7 @@ namespace PerformativeMail.Sim.Tests
             // Ridden, it is not loaded: the next piece waits at the end.
             SimDriver.Teleport(host, truck.X, truck.Z + 1.5f);
             SimDriver.StepTicks(world, 12);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.Mount(0, truck.Id.Value)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Mount(0, truck.Id.Value)));
             Assert.Null(world.LoadingFaceOn(12, 22));
             Assert.True(world.PutOnBelt(world.Belts.SegmentAt(10, 22)!, TestContent.Mail("letter", address, _nextMail++, 1)));
             SimDriver.StepTicks(world, 3 * Tps);
@@ -184,8 +174,8 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(w2.Give(h2.Inventory, ItemStack.OfItem(Db.Item("log"), 10)));
             SimDriver.Teleport(h2, BuildRules.TileCentre(10), BuildRules.TileCentre(21));
             SimDriver.StepTicks(w2, 12);
-            Assert.Equal(OpResult.Ok, Request(w2, h2, SimRequest.PlaceConstruct(0, Db.Building("chest").Index, 10, 22, 0)));
-            Assert.Equal(OpResult.Ok, Request(w2, h2, SimRequest.PlaceConstruct(0, Db.Building("inserter").Index, 11, 22, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(w2, h2, SimRequest.PlaceConstruct(0, Db.Building("chest").Index, 10, 22, 0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(w2, h2, SimRequest.PlaceConstruct(0, Db.Building("inserter").Index, 11, 22, 0)));
             var t2 = w2.AddVehicleAt(Truck, BuildRules.TileCentre(12) + Truck.Length * 0.5f, BuildRules.TileCentre(22), heading);
             var chest = w2.GetContainer(w2.Constructs.At(10, 22)!.ContainerId)!;
             for (int i = 0; i < 2; i++) Assert.True(w2.Give(chest, ItemStack.OfMail(TestContent.Mail("letter", address, _nextMail++, 1))));

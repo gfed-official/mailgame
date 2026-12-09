@@ -19,18 +19,9 @@ namespace PerformativeMail.Sim.Tests
     {
         private const int Tps = SimConstants.TickRate;
         private const float East = -MathF.PI / 2f;
-        private uint _nextRequest = 1;
         private uint _nextMailId = 900000;
 
         private static ContentDb Db => TestContent.Db;
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
 
         private static void Press(SimWorld world, Player p, InputButtons buttons, byte held = 0)
         {
@@ -85,8 +76,8 @@ namespace PerformativeMail.Sim.Tests
             var world = new SimWorld(Db, new SimSettings { Seed = 21, StartingKits = false });
             var team = new[] { world.AddPlayer("a")!, world.AddPlayer("b")! };
             foreach (var p in team) world.SetPlaytest(p, PlaytestFlags.NoTimer | PlaytestFlags.NoQuota | PlaytestFlags.RaidNow, 3);
-            Assert.Equal(OpResult.Ok, Request(world, team[0], SimRequest.StartRun(0)));
-            foreach (var p in team) Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, team[0], SimRequest.StartRun(0), keepEvents: true));
+            foreach (var p in team) Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.SetReady(0, true), keepEvents: true));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
             var map = world.Map;
             var tiles = map.Tiles.ToArray();
@@ -126,7 +117,7 @@ namespace PerformativeMail.Sim.Tests
                 SimDriver.Teleport(carrier, dest.MailboxX, dest.MailboxZ);
                 SimDriver.StepTicks(world, 12);
                 var entry = carrier.Hotbar.Entries.First(e => e.Stack.Kind == StackKind.Mail);
-                Assert.Equal(OpResult.Ok, Request(world, carrier, SimRequest.Deliver(0, carrier.Hotbar.Id, entry.EntryId, dest.Id)));
+                Assert.Equal(OpResult.Ok, SimDriver.Request(world, carrier, SimRequest.Deliver(0, carrier.Hotbar.Id, entry.EntryId, dest.Id), keepEvents: true));
             }
         }
     }

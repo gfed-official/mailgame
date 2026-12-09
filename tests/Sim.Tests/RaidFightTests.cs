@@ -14,16 +14,6 @@ namespace PerformativeMail.Sim.Tests
     public class RaidFightTests
     {
         private const int Tps = 30;
-        private uint _nextRequest = 1;
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
-
         private sealed class Outcome
         {
             public int Spawned, Killed, Downs, Seconds, FastReDowns, Left, Tanks, Giants;
@@ -39,8 +29,8 @@ namespace PerformativeMail.Sim.Tests
             for (int i = 0; i < players; i++) team.Add(world.AddPlayer("carrier" + i)!);
             var flags = PlaytestFlags.NoTimer | PlaytestFlags.NoQuota | PlaytestFlags.RaidNow | (cannon ? PlaytestFlags.Packages : 0);
             foreach (var p in team) world.SetPlaytest(p, flags, shift);
-            Assert.Equal(OpResult.Ok, Request(world, team[0], SimRequest.StartRun(0)));
-            foreach (var p in team) Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, team[0], SimRequest.StartRun(0), keepEvents: true));
+            foreach (var p in team) Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.SetReady(0, true), keepEvents: true));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
             Assert.Equal(shift, world.Run.Shift);
 
@@ -204,8 +194,8 @@ namespace PerformativeMail.Sim.Tests
             var world = new SimWorld(TestContent.Db, new SimSettings { Seed = seed, MapId = WorldGenerator.SmallIsland });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.NoTimer | PlaytestFlags.NoQuota | PlaytestFlags.RaidNow, 2);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0), keepEvents: true));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true), keepEvents: true));
             // Nobody walks out to them, so they come down the street to their line (nit 17) and hold it.
             world.RaidLine(out float lx, out float lz);
             float nearest = float.MaxValue;

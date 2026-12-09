@@ -26,19 +26,9 @@ namespace PerformativeMail.Sim.Tests
         private const float UnderWay = 1f;
 
         private readonly ITestOutputHelper _output;
-        private uint _nextRequest = 1;
-
         public PathingFuzzTests(ITestOutputHelper output) => _output = output;
 
         private static ContentDb Db => TestContent.Db;
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
 
         /// <summary>One raider's last 2 s: where it stood each tick, and when it last struck.</summary>
         private sealed class Watch
@@ -86,8 +76,8 @@ namespace PerformativeMail.Sim.Tests
             int carriers = 1 + rng.Next(2);
             for (int i = 0; i < carriers; i++) team.Add(world.AddPlayer("carrier" + i)!);
             foreach (var p in team) world.SetPlaytest(p, PlaytestFlags.NoTimer | PlaytestFlags.NoQuota | PlaytestFlags.RaidNow, shift);
-            Assert.Equal(OpResult.Ok, Request(world, team[0], SimRequest.StartRun(0)));
-            foreach (var p in team) Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, team[0], SimRequest.StartRun(0), keepEvents: true));
+            foreach (var p in team) Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.SetReady(0, true), keepEvents: true));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
 
             var map = world.Map;

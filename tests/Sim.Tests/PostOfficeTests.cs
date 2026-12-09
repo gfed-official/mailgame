@@ -20,24 +20,13 @@ namespace PerformativeMail.Sim.Tests
     {
         private const int Tps = SimConstants.TickRate;
         private static ContentDb Db => TestContent.Db;
-        private uint _nextRequest = 1;
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
-
         private (SimWorld World, Player Host) InPrep(PlaytestFlags flags = PlaytestFlags.None)
         {
             var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = false });
             var host = world.AddPlayer("host")!;
             host.MaxHp = host.Hp = 100000f;
             world.SetPlaytest(host, flags, 1);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             Assert.Equal(RunPhase.Prep, world.Run.Phase);
             return (world, host);
         }
@@ -45,7 +34,7 @@ namespace PerformativeMail.Sim.Tests
         private (SimWorld World, Player Host) InDelivery(PlaytestFlags flags = PlaytestFlags.None)
         {
             var (world, host) = InPrep(flags);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
             return (world, host);
         }
@@ -72,7 +61,7 @@ namespace PerformativeMail.Sim.Tests
             for (int i = 0; i < 10 * Tps; i++) world.Step();
             Assert.Equal(2050f, world.PostOfficeHp, 1);
 
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
             float was = world.PostOfficeHp;
             for (int i = 0; i < 10 * Tps; i++) world.Step();
@@ -150,7 +139,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(0f, world.PostOfficeHp);
             Assert.Empty(world.Enemies);
             // Back in the Lobby it stands whole again for the next run.
-            for (int i = 0; i < 2 * Tps && world.Run.Phase == RunPhase.Results; i++) Request(world, host, SimRequest.ContinueRun(0));
+            for (int i = 0; i < 2 * Tps && world.Run.Phase == RunPhase.Results; i++) SimDriver.Request(world, host, SimRequest.ContinueRun(0));
             Assert.Equal(RunPhase.Lobby, world.Run.Phase);
             Assert.Equal(3000f, world.PostOfficeHp);
         }

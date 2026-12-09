@@ -17,29 +17,20 @@ namespace PerformativeMail.Sim.Tests
     /// </summary>
     public class EndlessRunTests
     {
-        private uint _nextRequest = 1;
+        private uint _mailSeq = 1;
         private const int Tps = SimConstants.TickRate;
         private static ContentDb Db => TestContent.Db;
-
-        private OpResult Request(SimWorld world, Player p, SimRequest request)
-        {
-            world.Events.Clear();
-            request.RequestId = _nextRequest++;
-            world.Submit(p.Id, request);
-            world.Step();
-            return world.Events.OfType<RequestResultEvent>().Last(e => e.RequestId == request.RequestId).Result;
-        }
 
         private void DeliverQuota(SimWorld world, Player p, int value)
         {
             var dest = world.Map.Destinations[0];
-            var item = TestContent.Mail("letter", dest.Address, 900000 + _nextRequest, (byte)world.Run.Shift);
+            var item = TestContent.Mail("letter", dest.Address, 900000 + _mailSeq++, (byte)world.Run.Shift);
             item.Value = (ushort)Math.Min(ushort.MaxValue, value);
             Assert.True(world.Give(p.Hotbar, ItemStack.OfMail(item)));
             SimDriver.Teleport(p, dest.MailboxX, dest.MailboxZ);
             SimDriver.StepTicks(world, 15);
             uint entry = p.Hotbar.Entries.Last(e => e.Stack.Kind == StackKind.Mail).EntryId;
-            Assert.Equal(OpResult.Ok, Request(world, p, SimRequest.Deliver(0, p.Hotbar.Id, entry, dest.Id)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, p, SimRequest.Deliver(0, p.Hotbar.Id, entry, dest.Id)));
         }
 
         [Theory]
@@ -115,9 +106,9 @@ namespace PerformativeMail.Sim.Tests
             world.SetPlaytest(host, PlaytestFlags.None, 5);
             Assert.Equal(0, world.ShiftCount);
 
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
             Assert.Equal((RunPhase.Prep, 5), (world.Run.Phase, world.Run.Shift));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
             Assert.Equal((RunPhase.Delivery, 5), (world.Run.Phase, world.Run.Shift));
             DeliverQuota(world, host, world.Run.Quota);
 
@@ -137,7 +128,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(90u * Tps, world.Run.PhaseEndTick - world.Run.PhaseStartTick);
 
             uint mailBefore = world.Spawner.MailSpawnedTotal;
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
             Assert.Equal((RunPhase.Delivery, 6), (world.Run.Phase, world.Run.Shift));
             Assert.Equal(300u * Tps, world.Run.PhaseEndTick - world.Run.PhaseStartTick);
             Assert.True(world.RaidStartTick > world.Tick, "shift 6 must schedule a raid");
@@ -165,8 +156,8 @@ namespace PerformativeMail.Sim.Tests
             var host = world.AddPlayer("host")!;
             host.MaxHp = host.Hp = 100000f;
             world.SetPlaytest(host, PlaytestFlags.NoTimer | PlaytestFlags.NoQuota | PlaytestFlags.RaidNow, 6);
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.StartRun(0)));
-            Assert.Equal(OpResult.Ok, Request(world, host, SimRequest.SetReady(0, true)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
             Assert.Equal(6, world.Run.Shift);
 
             int megas = 0;
