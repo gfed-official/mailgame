@@ -20,11 +20,13 @@ namespace PerformativeMail.App
     /// </summary>
     public partial class BeltRampShotDriver : Node
     {
-        private enum Step { Setup, WalkUp, WaitTop, SaveTop, SideView, Finish, Done }
+        private enum Step { Setup, WalkUp, WaitTop, SaveTop, SideView, StreetView, Finish, Done }
 
         private const int MaxStepFrames = 300;
 
         public string? ShotDir;
+        /// <summary>Two-client runs (<c>--wait-players=2</c>): the build starts once this many players are in, so a guest sees the same line.</summary>
+        public int WaitPlayers = 1;
 
         private GameSession _session = null!;
         private GameScreen _screen = null!;
@@ -33,6 +35,7 @@ namespace PerformativeMail.App
         private int _frames;
         private int _col = -1;
         private bool _walking;
+        private int _midFrames = -1;
         private uint _nextMailId = 980100;
 
         public void Setup(GameSession session, GameScreen screen)
@@ -73,6 +76,12 @@ namespace PerformativeMail.App
             var player = server.GetPlayer(world.LocalId);
             if (player == null) return;
             hud.Refresh();
+
+            if (_step == Step.Setup && _session.Server!.PlayerCount < WaitPlayers)
+            {
+                if (_frames % 60 == 0) GD.Print($"[belt-ramp-shot] waiting for {WaitPlayers} players: {_session.Server!.PlayerCount} in");
+                return;
+            }
 
             if (++_frames > MaxStepFrames)
             {
@@ -146,6 +155,24 @@ namespace PerformativeMail.App
                     client.Input.YawRadians = MathF.PI;
                     client.Input.PitchRadians = -0.15f;
                     if (_frames % 12 == 0) FeedMail(server, world.Map);
+                    // Halfway up the first ramp the host stops and stands on the slope for a picture.
+                    if (_midFrames < 0 && world.Local.Z >= BuildRules.TileCentre(12)) _midFrames = 0;
+                    if (_midFrames >= 0 && _midFrames < 20)
+                    {
+                        client.Input.MoveZ = 0f;
+                        _frames--;
+                        if (++_midFrames == 20)
+                        {
+                            _screen.Constructs.Refresh();
+                            _screen.BeltItems.Refresh();
+                            float ground = world.Map.HeightAt(world.Local.X, world.Local.Z);
+                            Check(world.Local.Grounded && player.Move.Grounded && world.Local.Y > ground + BeltNetwork.SurfaceHeight + 0.2f && world.Local.Y < ground + BeltNetwork.SurfaceHeight + BeltNetwork.LevelHeight
+                                && MathF.Abs(world.Local.Y - player.Move.Y) < 0.05f,
+                                $"standing on the ramp: client y {world.Local.Y:0.00}, server y {player.Move.Y:0.00}, ground {ground:0.00}, grounded {world.Local.Grounded}/{player.Move.Grounded}");
+                            SaveShot("belt-ramp-standing");
+                        }
+                        return;
+                    }
                     if (world.Local.Z >= BuildRules.TileCentre(18))
                     {
                         client.Input.MoveZ = 0f;
@@ -191,6 +218,17 @@ namespace PerformativeMail.App
                 {
                     if (_frames < 3) return;
                     SaveShot("belt-ramps-side");
+                    // From the street itself: Larch Lane under the raised crossing.
+                    float sx = BuildRules.TileCentre(_col);
+                    _screen.Camera.LookFrom(new Vector3(sx + 9.0f, 1.7f, 29.0f), new Vector3(sx - 1.0f, 3.4f, 29.0f));
+                    Advance(Step.StreetView);
+                    return;
+                }
+
+                case Step.StreetView:
+                {
+                    if (_frames < 3) return;
+                    SaveShot("belt-ramps-street");
                     Advance(Step.Finish);
                     return;
                 }

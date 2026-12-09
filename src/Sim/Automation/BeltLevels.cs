@@ -176,7 +176,7 @@ namespace PerformativeMail.Sim.Automation
                 }
             }
 
-            int[]? disc = null, low = null, rel = null;
+            int[]? disc = null, low = null, rel = null, sccOf = null;
             bool[]? onStack = null, inScc = null, relSeen = null;
             Stack<int>? tarjanStack = null, dfsNode = null, dfsEdge = null;
             List<int>? sccNodes = null;
@@ -220,8 +220,10 @@ namespace PerformativeMail.Sim.Automation
                     continue;
                 }
 
-                // Step 3: Isolated unsettled cycle(s) with no external offer; find a source SCC via iterative Tarjan.
+                // Step 3: Isolated unsettled cycle(s) with no external offer; find every source SCC in one iterative Tarjan pass
+                // (a source SCC has no edge in from an unsettled node, so settling one never changes another).
                 disc ??= new int[n];
+                sccOf ??= new int[n];
                 low ??= new int[n];
                 onStack ??= new bool[n];
                 inScc ??= new bool[n];
@@ -238,7 +240,7 @@ namespace PerformativeMail.Sim.Automation
                 tarjanStack.Clear();
                 dfsNode.Clear();
                 dfsEdge.Clear();
-                sccNodes.Clear();
+                var sccs = new List<List<int>>();
                 int timer = 0;
 
                 for (int start = 0; start < n; start++)
@@ -281,86 +283,105 @@ namespace PerformativeMail.Sim.Automation
                         }
                         if (low[u] == disc[u])
                         {
-                            // Tarjan emits SCCs in reverse topological order; the last SCC emitted is guaranteed to be a source SCC.
-                            sccNodes.Clear();
+                            // Every SCC is kept; the source ones (no edge in from another unsettled SCC) are settled below.
+                            var comp = new List<int>();
                             while (true)
                             {
                                 int w = tarjanStack.Pop();
                                 onStack[w] = false;
-                                sccNodes.Add(w);
+                                comp.Add(w);
+                                sccOf[w] = sccs.Count;
                                 if (w == u) break;
                             }
+                            sccs.Add(comp);
                         }
                     }
                 }
 
-                sccNodes.Sort();
-                for (int i = 0; i < sccNodes.Count; i++)
+                var hasIn = new bool[sccs.Count];
+                for (int u = 0; u < n; u++)
                 {
-                    int v = sccNodes[i];
-                    inScc[v] = true;
-                    relSeen[v] = false;
-                }
-
-                int root = sccNodes[0];
-                rel[root] = 0;
-                relSeen[root] = true;
-                bfs.Clear();
-                bfs.Enqueue(root);
-                bool consistent = true;
-                while (bfs.Count > 0 && consistent)
-                {
-                    int u = bfs.Dequeue();
-                    int expected = rel[u] + delta[u];
+                    if (settled[u]) continue;
                     var edges = outEdges[u];
                     for (int k = 0; k < edges.Count; k++)
                     {
                         int w = edges[k].To;
-                        if (!inScc[w]) continue;
-                        if (!relSeen[w])
-                        {
-                            relSeen[w] = true;
-                            rel[w] = expected;
-                            bfs.Enqueue(w);
-                        }
-                        else if (rel[w] != expected)
-                        {
-                            consistent = false;
-                            break;
-                        }
+                        if (!settled[w] && sccOf[w] != sccOf[u]) hasIn[sccOf[w]] = true;
                     }
                 }
 
-                int baseLevel = 0;
-                if (consistent)
+                for (int ci = 0; ci < sccs.Count; ci++)
                 {
-                    int baseMin = int.MinValue, baseMax = int.MaxValue;
+                    if (hasIn[ci]) continue;
+                    sccNodes = sccs[ci];
+                    sccNodes.Sort();
                     for (int i = 0; i < sccNodes.Count; i++)
                     {
                         int v = sccNodes[i];
-                        if (!relSeen[v]) { consistent = false; break; }
-                        int lo = minIn[v] - rel[v];
-                        int hi = maxIn[v] - rel[v];
-                        if (lo > baseMin) baseMin = lo;
-                        if (hi < baseMax) baseMax = hi;
+                        inScc[v] = true;
+                        relSeen[v] = false;
                     }
-                    if (baseMin > baseMax) consistent = false;
-                    else baseLevel = baseMin;
-                }
 
-                // Settle every node in the source SCC before propagating offers outward.
-                for (int i = 0; i < sccNodes.Count; i++)
-                {
-                    int v = sccNodes[i];
-                    settled[v] = true;
-                    settledCount++;
-                    inLvl[v] = consistent ? baseLevel + rel[v] : defaultIn[v];
-                }
-                for (int i = 0; i < sccNodes.Count; i++)
-                {
-                    int v = sccNodes[i];
-                    inScc[v] = false;
-                    PropagateFrom(v);
+                    int root = sccNodes[0];
+                    rel[root] = 0;
+                    relSeen[root] = true;
+                    bfs.Clear();
+                    bfs.Enqueue(root);
+                    bool consistent = true;
+                    while (bfs.Count > 0 && consistent)
+                    {
+                        int u = bfs.Dequeue();
+                        int expected = rel[u] + delta[u];
+                        var edges = outEdges[u];
+                        for (int k = 0; k < edges.Count; k++)
+                        {
+                            int w = edges[k].To;
+                            if (!inScc[w]) continue;
+                            if (!relSeen[w])
+                            {
+                                relSeen[w] = true;
+                                rel[w] = expected;
+                                bfs.Enqueue(w);
+                            }
+                            else if (rel[w] != expected)
+                            {
+                                consistent = false;
+                                break;
+                            }
+                        }
+                    }
+
+                    int baseLevel = 0;
+                    if (consistent)
+                    {
+                        int baseMin = int.MinValue, baseMax = int.MaxValue;
+                        for (int i = 0; i < sccNodes.Count; i++)
+                        {
+                            int v = sccNodes[i];
+                            if (!relSeen[v]) { consistent = false; break; }
+                            int lo = minIn[v] - rel[v];
+                            int hi = maxIn[v] - rel[v];
+                            if (lo > baseMin) baseMin = lo;
+                            if (hi < baseMax) baseMax = hi;
+                        }
+                        if (baseMin > baseMax) consistent = false;
+                        else baseLevel = baseMin;
+                    }
+
+                    // Settle every node in the source SCC before propagating offers outward.
+                    for (int i = 0; i < sccNodes.Count; i++)
+                    {
+                        int v = sccNodes[i];
+                        settled[v] = true;
+                        settledCount++;
+                        inLvl[v] = consistent ? baseLevel + rel[v] : defaultIn[v];
+                    }
+                    for (int i = 0; i < sccNodes.Count; i++)
+                    {
+                        int v = sccNodes[i];
+                        inScc[v] = false;
+                        PropagateFrom(v);
+                    }
                 }
             }
 

@@ -673,5 +673,21 @@ namespace PerformativeMail.Sim.Tests
                 Assert.Equal(BeltNetwork.SurfaceHeight + 2f * BeltNetwork.LevelHeight, s.Y, 3);
             }
         }
+
+        /// <summary>Many isolated rings (a belt factory's) each settle on the ground in one pass, not one pass per ring.</summary>
+        [Fact]
+        public void Isolated_belt_rings_all_settle_at_level_zero()
+        {
+            Assert.True(FactoryPreset.TryParse("1500:5000", out var factory));
+            var world = new SimWorld(Db, new SimSettings { Seed = 1, Raids = false, Factory = factory, MapId = LargeIslandGenerator.LargeIsland, QuickStart = true });
+            var host = world.AddPlayer("host")!;
+            SimDriver.Request(world, host, SimRequest.StartRun(0));
+            Assert.True(world.FactoryRings > 20);
+            foreach (var c in world.Constructs.All.Where(c => c.Def.Carries))
+            {
+                Assert.Equal(0, world.Constructs.BeltInLevel(c.Tx, c.Tz));
+                Assert.Equal(0, world.Constructs.BeltOutLevel(c.Tx, c.Tz));
+            }
+        }
     }
 }
