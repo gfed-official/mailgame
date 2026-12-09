@@ -1629,6 +1629,105 @@ namespace PerformativeMail.Client
         /// <summary>The keys of Build mode, over the hotbar while it is up.</summary>
         public const string BuildKeys = "[LMB] build / drag  [R] turn  [wheel] tier  [hold RMB] remove  [Q] pick  [B] done";
 
+        /// <summary>Hint line near the recipe bar pointing to the full Build catalog (doc 09 §2.7).</summary>
+        public const string BuildCatalogBarHint = "[Tab] all buildings";
+
+        /// <summary>Short header hint inside the Build catalog screen.</summary>
+        public const string BuildCatalogKeys = "[Click / Enter] select  ·  [1-0] quick pick  ·  [Tab / Esc] close  ·  [B] exit build";
+
+        /// <summary>State line on a Build catalog card for <paramref name="state"/> from <see cref="ClientWorld.RecipeState"/>.</summary>
+        public static string CatalogState(RecipeDef recipe, OpResult state) => state switch
+        {
+            OpResult.Ok => "Ready",
+            OpResult.MissingMaterials => "Missing materials",
+            OpResult.NeedsBlueprint => recipe.Blueprint != null ? $"Needs blueprint: {recipe.Blueprint.Name}" : "Needs blueprint",
+            OpResult.RecipeLocked => $"Unlocks at shift {recipe.UnlockShift.ToString(CultureInfo.InvariantCulture)}",
+            OpResult.WrongPhase => "Build in Prep or Delivery",
+            OpResult.Dead => "Unavailable while down",
+            _ => "Unavailable",
+        };
+
+        /// <summary>Short description for a building in the Build catalog footer and tooltip, composed from its def data.</summary>
+        public static string BuildingDescription(BuildingDef def)
+        {
+            string size = BuildCatalog.Footprint(def);
+            string hp = def.Hp.ToString(CultureInfo.InvariantCulture);
+            switch (def.Behaviour)
+            {
+                case BuildingBehaviour.Wall:
+                    if (def.WallBreakerResist > 0f)
+                        return $"Heavy wall resisting {Num(def.WallBreakerResist * 100.0)}% of Wall Breaker blasts. Drag to lay a line. {size}, {hp} HP.";
+                    return $"Wooden palisade wall that blocks raiders. Drag to lay a line. {size}, {hp} HP.";
+                case BuildingBehaviour.Gate:
+                    return $"Palisade gate that swings open for carriers while blocking raiders. {size}, {hp} HP.";
+                case BuildingBehaviour.Spikes:
+                    return $"Low ground trap dealing {Num(def.DamagePerSecond)} dmg/s to raiders walking over it. {size}, {hp} HP.";
+                case BuildingBehaviour.Alarm:
+                    return $"Extends raid warning by {Num(def.WarningBonusSeconds)} s and marks raiders within {Num(def.RevealRadius)} m. {size}, {hp} HP.";
+                case BuildingBehaviour.Turret:
+                    return $"Fires {Num(def.ShotDamage)} dmg every {Num(def.ShotSeconds)} s up to {Num(def.ShotRange)} m; operate for {Num(def.OperatedRate)}× fire rate. {size}, {hp} HP.";
+                case BuildingBehaviour.Belt:
+                    if (def.Ramp)
+                        return $"Sloped conveyor ramp between ground and elevated levels ({Num(def.Speed)} m/s). {size}, {hp} HP.";
+                    if (def.Level > 0)
+                        return $"Overhead conveyor belt that crosses streets ({Num(def.Speed)} m/s). Drag to lay a line. {size}, {hp} HP.";
+                    return $"Conveyor belt moving mail at {Num(def.Speed)} m/s. Drag to lay a line. {size}, {hp} HP.";
+                case BuildingBehaviour.Splitter:
+                    return $"Splits one belt into up to 3 outputs with optional kind filters ({Num(def.Speed)} m/s). {size}, {hp} HP.";
+                case BuildingBehaviour.Merger:
+                    return $"Merges up to 3 incoming belts onto one output ({Num(def.Speed)} m/s). {size}, {hp} HP.";
+                case BuildingBehaviour.Sorter:
+                    return $"Routes mail to 3 filtered outputs plus overflow ({Num(def.Throughput)}/s, buffer {def.BufferSize.ToString(CultureInfo.InvariantCulture)}). {size}, {hp} HP.";
+                case BuildingBehaviour.Inserter:
+                    return $"Moves mail between belts, storage, and mailboxes across {def.Reach.ToString(CultureInfo.InvariantCulture)} {(def.Reach == 1 ? "tile" : "tiles")} ({Num(def.Rate)}/s). {size}, {hp} HP.";
+                case BuildingBehaviour.Pipe:
+                    return def.PipeRole switch
+                    {
+                        PipeRole.Underground => $"Buried pneumatic pipe running under streets and traffic. Drag to lay a line. {size}, {hp} HP.",
+                        PipeRole.Junction => $"Four-way pneumatic pipe hub for corners, tees, and branches. {size}, {hp} HP.",
+                        PipeRole.Inlet => $"Feeds mail from belts, inserters, or the Intake into a pneumatic pipe. {size}, {hp} HP.",
+                        PipeRole.Outlet => $"Unloads pneumatic pipe capsules with optional address or kind filters. {size}, {hp} HP.",
+                        _ => $"Pneumatic tube sending mail capsules at high speed. Drag to lay a line. {size}, {hp} HP.",
+                    };
+                case BuildingBehaviour.Container:
+                {
+                    string grid = def.Container != null
+                        ? $"{def.Container.Cols.ToString(CultureInfo.InvariantCulture)}×{def.Container.Rows.ToString(CultureInfo.InvariantCulture)} grid"
+                        : "storage";
+                    if (def.Container != null && def.Container.BeltAccess != "none")
+                        return $"Large storage depot ({grid}) with belt connections on any side. {size}, {hp} HP.";
+                    return $"Storage chest ({grid}) for mail and materials. {size}, {hp} HP.";
+                }
+                case BuildingBehaviour.VehicleDepot:
+                    return $"Truck bay with rear belt loading and a {def.RouteStops.ToString(CultureInfo.InvariantCulture)}-stop Route Console for hired drivers. {size}, {hp} HP.";
+                case BuildingBehaviour.Pier:
+                    return $"Wooden deck over shallow water built out from shore for mooring boats. {size}, {hp} HP.";
+                case BuildingBehaviour.Boat:
+                    return def.Vehicle != null && def.Vehicle.Description.Length > 0
+                        ? $"{def.Vehicle.Description} {size}."
+                        : $"Places a boat directly onto water. {size}, {hp} HP.";
+                case BuildingBehaviour.Port:
+                    return $"Coastal quay and bay for Motor Boats with a {def.RouteStops.ToString(CultureInfo.InvariantCulture)}-stop Route Console. {size}, {hp} HP.";
+                case BuildingBehaviour.Pump:
+                {
+                    string tank = def.Container != null
+                        ? $"{def.Container.Cols.ToString(CultureInfo.InvariantCulture)}×{def.Container.Rows.ToString(CultureInfo.InvariantCulture)} tank"
+                        : "tank";
+                    return $"Built on an oil seep; fills 1 Oil Can every {Num(def.CycleSeconds)} s into its {tank}. {size}, {hp} HP.";
+                }
+                default:
+                    return $"{def.Name}. {size}, {hp} HP.";
+            }
+        }
+
+        /// <summary>Hover tooltip for a Build catalog card: name, footprint, description, cost, and state.</summary>
+        public static string CatalogTooltip(ClientWorld world, RecipeDef recipe)
+        {
+            var def = recipe.Building;
+            string state = CatalogState(recipe, world.RecipeState(recipe));
+            return $"{def.Name} ({BuildCatalog.Footprint(def)})\n{BuildingDescription(def)}\nCost: {BuildCatalog.CardCost(world, recipe)}  ·  {state}";
+        }
+
         /// <summary>The name and materials of a recipe card past which it names only two materials.</summary>
         public const int RecipeCardChars = 38;
 
