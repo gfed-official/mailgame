@@ -305,7 +305,8 @@ namespace PerformativeMail.Client.Presentation
         /// <summary>The helmeted dark-red raider of the video, club in hand.</summary>
         public static CharacterModel Raider(bool mega)
         {
-            var m = new CharacterModel { Name = "Raider", Height = 1.9f };
+            // Keep the raised club silhouetted cleanly above the head rather than tucked behind the shoulder.
+            var m = new CharacterModel { Name = "Raider", Height = 1.9f, RaisedArm = 2.05f };
             var tunic = MeshKit.Mat(RaiderRed, 0.85f);
             var skin = MeshKit.Mat(new Color("c99a7c"), 0.75f);
             Humanoid(m, tunic, skin, MeshKit.Mat(new Color("3b2a25"), 0.9f), skin, MeshKit.Mat(new Color("2a1f1c"), 0.8f), shoulder: 0.36f, torsoRadius: 0.3f, limb: 0.1f);
