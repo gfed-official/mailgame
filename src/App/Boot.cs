@@ -450,7 +450,7 @@ namespace PerformativeMail.App
                 }
                 if (_beltRampShot)
                 {
-                    var shot = new BeltRampShotDriver { Name = "BeltRampShot", ShotDir = _shots };
+                    var shot = new BeltRampShotDriver { Name = "BeltRampShot", ShotDir = _shots, WaitPlayers = _waitPlayers };
                     shot.Setup(session, screen);
                     AddChild(shot);
                     return;
