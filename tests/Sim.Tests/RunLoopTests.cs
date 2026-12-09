@@ -529,12 +529,13 @@ namespace PerformativeMail.Sim.Tests
             Assert.NotNull(missed.Run.Results);
             Assert.True(missed.Tick < missedEnd);
 
-            // Last shift (shift 5, quota met) -> host ContinueRun ends Payday early into Results (Victory).
+            // Last shift (Practice's shift 2, quota met; Arcade runs are endless) -> host ContinueRun ends Payday early into Results (Victory).
             var finalShift = new SimWorld(TestContent.Db, new SimSettings { Seed = 7, Draft = true, Raids = false });
             var hostB = finalShift.AddPlayer("host")!;
-            finalShift.SetPlaytest(hostB, PlaytestFlags.None, startShift: 5);
+            Assert.Equal(OpResult.Ok, Request(finalShift, hostB, SimRequest.SetWorld(0, 0, 0, RunMode.Practice)));
+            finalShift.SetPlaytest(hostB, PlaytestFlags.None, startShift: 2);
             StartDelivery(finalShift, hostB);
-            Assert.Equal(5, finalShift.Run.Shift);
+            Assert.Equal(2, finalShift.Run.Shift);
             Assert.Equal(OpResult.Ok, Deliver(finalShift, hostB, finalShift.Run.Quota));
             SimDriver.RunUntil(finalShift, () => finalShift.Run.Phase == RunPhase.Payday, 301);
             Assert.True(finalShift.Run.LastSummary!.QuotaMet);
