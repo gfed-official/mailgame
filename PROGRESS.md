@@ -4569,6 +4569,7 @@ Implements Evan's request (*"make the build menu into a proper screen with pictu
   - `tools/check-progress.sh`: OK.
   - **Skipped on this host**: Godot runtime (`tools/smoke.sh`, `--build-menu-shot`) left for the planner.
 ### 20. Restart to Lobby from Pause Menu (Gemini 4 Neon, branch gemini-neon/restart-lobby)
+### 21. Restart to Lobby from Pause Menu (Gemini 4 Neon, branch gemini-neon/restart-lobby)
 
 Implements Evan's request: *"make a button to restart the game (return to game lobby where you set settings)"*.
 Adds a host-only **Restart to Lobby** action with a confirmation dialog to the Esc (Pause) menu that cleanly ends
@@ -6819,6 +6820,7 @@ See "Commands" at the bottom (filled in as the tooling lands).
     (`EscapeAction.CloseBuildCatalog`), **B** while open exits Build mode, and closing a panel swallows attack/jump
     input so the closing click/press never places a building. Zero sim, wire, or protocol changes.
 222. **Restart to Lobby from the Pause Menu (`RequestKind.RestartRun`, protocol `m5.7`).**
+223. **Restart to Lobby from the Pause Menu (`RequestKind.RestartRun`, protocol `m5.7`).**
     - *Separate request kind rather than overloading `ContinueRun`*: `ContinueRun` advances phase-specific gates
       (`Delivery` with stopped clock → `Payday`, `Payday` → next `Prep` / `Results`, `Results` → `Lobby`), so
       restarting mid-run uses a dedicated `RequestKind.RestartRun = 32` (`Protocol.Version = "m5.7"`). It is
