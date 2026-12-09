@@ -10,6 +10,7 @@ Every number here is a starting point for tuning, stored in content/balance.json
 | deliverySeconds | [240, 270, 270, 270, 300] (shift N > 5 caps at 300 s) | Shift 5+ reaches full 5-minute shifts so late factories run at steady cadence |  
 | raidWindowSeconds | 90 | Overlaps the end of Delivery (shifts 2+) |  
 | paydaySeconds | 20 | Long enough to read the summary, buy, and grab late-raid perk drops |  
+| mailWarnSeconds | 60 | Mail deadline timer turns amber when estimated time to shift rollover is ≤ 60 s (radial pie full window = current shift's `deliverySeconds`) |  
 | Nominal run | Endless (shifts 1–5: ~25–29 min; ~5.5–7 min per shift beyond 5) | Strong solo runs reach shifts 9–12; strong 4-player runs reach shifts 12–18 (Draft removed) |
 
 ## 2. Player-count scaling

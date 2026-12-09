@@ -504,6 +504,8 @@ namespace PerformativeMail.Sim.Content
                     if (!values.ContainsKey(key)) ctx.Error($"missing required key '{key}'");
                 if (db.Balance.Has("perkDropDespawnSeconds") && db.Balance.GetDouble("perkDropDespawnSeconds") <= 0)
                     ctx.Error("'perkDropDespawnSeconds' must be > 0");
+                if (db.Balance.Has("mailWarnSeconds") && db.Balance.GetDouble("mailWarnSeconds") <= 0)
+                    ctx.Error("'mailWarnSeconds' must be > 0");
                 if (db.Balance.Has("perkRareWeightPerShift") && db.Balance.GetDouble("perkRareWeightPerShift") < 0)
                     ctx.Error("'perkRareWeightPerShift' must be >= 0");
                 if (db.Balance.Has("megaPerkChanceBonus"))
@@ -1718,7 +1720,7 @@ namespace PerformativeMail.Sim.Content
             "enemyWindupSeconds", "enemyFleeSeconds", "enemyFleeSpeedMult", "lootDespawnSeconds", "lootPickupRange",
             "deathBagDespawnSeconds", "respawnProtectionSeconds", "respawnYardMetres", "raidStandoffMetres", "enemyLeashMult", "enemyProvokedSeconds",
             "maxAttackersPerCarrier", "attackerWaitMetres", "disconnectGraceSeconds",
-            "generatingSeconds", "perkDropDespawnSeconds", "perkRareWeightPerShift", "megaPerkChanceBonus", "megaPerkRarityBonus", "perkPityStartKills", "perkPityStepChance", "perkFirstRaidWaveGuaranteedPerPlayer", "perkLuckRank", "perkLuckBonus", "personalPerkCap", "priorityMailChance", "priorityValueMult", "priorityMailSeconds", "doubleRaidSeconds", "doubleRaidWarnSeconds", "stampTierRanks", "practiceSeed", "practiceShifts", "largeIslandRank",
+            "generatingSeconds", "perkDropDespawnSeconds", "perkRareWeightPerShift", "megaPerkChanceBonus", "megaPerkRarityBonus", "perkPityStartKills", "perkPityStepChance", "perkFirstRaidWaveGuaranteedPerPlayer", "perkLuckRank", "perkLuckBonus", "personalPerkCap", "priorityMailChance", "priorityValueMult", "priorityMailSeconds", "mailWarnSeconds", "doubleRaidSeconds", "doubleRaidWarnSeconds", "stampTierRanks", "practiceSeed", "practiceShifts", "largeIslandRank",
             "shopSpecialSlots", "shopSpecialDiscount", "shopRange", "serverShopRange", "harvestSwingSeconds",
             "buildRange", "serverBuildRange", "deconstructHoldSeconds", "deconstructRefundPrep", "deconstructRefundDelivery",
             "beltPushMultiplier", "beltPushSeconds", "pipeSpeed", "pipeSpacing", "pipeOutletRate", "pipeOutletCapacity",

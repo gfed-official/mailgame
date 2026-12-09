@@ -65,6 +65,29 @@ namespace PerformativeMail.Sim.Inventory
             }
         }
 
+        /// <summary>The soonest <see cref="MailItem.DeadlineShift"/> in this mail stack (stacks may mix deadlines); -1 for non-mail or empty stacks.</summary>
+        public int SoonestDeadline
+        {
+            get
+            {
+                if (Kind != StackKind.Mail || Mail.Count == 0) return -1;
+                int soonest = Mail[0].DeadlineShift;
+                for (int i = 1; i < Mail.Count; i++)
+                    if (Mail[i].DeadlineShift < soonest) soonest = Mail[i].DeadlineShift;
+                return soonest;
+            }
+        }
+
+        /// <summary>How many pieces in this stack are already past their <see cref="MailItem.DeadlineShift"/> on <paramref name="currentShift"/>.</summary>
+        public int LateCount(int currentShift)
+        {
+            if (Kind != StackKind.Mail || Mail.Count == 0) return 0;
+            int late = 0;
+            for (int i = 0; i < Mail.Count; i++)
+                if (currentShift > Mail[i].DeadlineShift) late++;
+            return late;
+        }
+
         public ItemStack Clone() => new ItemStack
         {
             Kind = Kind,

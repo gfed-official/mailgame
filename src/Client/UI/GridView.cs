@@ -3,6 +3,7 @@ using Godot;
 using PerformativeMail.Client.Presentation;
 using PerformativeMail.Sim.Core;
 using PerformativeMail.Sim.Inventory;
+using PerformativeMail.Sim.Mail;
 using GridContainer = PerformativeMail.Sim.Inventory.GridContainer;
 
 namespace PerformativeMail.Client.UI
@@ -25,6 +26,10 @@ namespace PerformativeMail.Client.UI
         private static readonly Color ItemColour = new Color("b9bec8");
         /// <summary>The count on a stack: white on a dark rim, so it reads on cream mail and on grey items alike.</summary>
         private const int CountSize = 14, CountRim = 5;
+        /// <summary>Doc 09 §2.5: small radial shift-deadline timer at the top-right corner of every mail tile.</summary>
+        private const float TimerPieRadius = 6f, TimerPieRim = 1.0f;
+        private const int TimerPieSteps = 16;
+        private static readonly Color TimerPieBack = new Color(0.07f, 0.09f, 0.12f, 0.9f);
 
         // The teal squares of the concept video's hotbar; the held slot is the gold one.
         private static readonly StyleBoxFlat CellBox = Rounded(new Color(0.16f, 0.39f, 0.52f, 0.86f), new Color(0.62f, 0.84f, 0.94f, 0.45f), 6, 1);
@@ -109,10 +114,25 @@ namespace PerformativeMail.Client.UI
             string badges = "";
             if (Badge != null && c != null)
                 foreach (var e in c.Entries) badges += Badge(e.Stack) + ",";
-            // Priority mail counts its seconds down on its tag: drawn again each second while one is shown.
+            // Mail counts its shift-deadline (and Priority mail its own) down once a second while any mail is shown;
+            // also redraw when shift or phase changes. Do not redraw when there is no mail.
             if (c != null && _client?.World is { } w)
+            {
+                bool hasMail = false, hasPriority = false;
                 foreach (var e in c.Entries)
-                    if (e.Stack.Priority) { badges += "p" + (int)(w.ServerTick / SimConstants.TickRate); break; }
+                {
+                    if (e.Stack.Kind != StackKind.Mail) continue;
+                    hasMail = true;
+                    if (e.Stack.Priority) { hasPriority = true; break; }
+                }
+                if (hasMail)
+                {
+                    var g = w.Global;
+                    int sec = (int)Math.Ceiling(Math.Max(0.0, w.PhaseSecondsLeft));
+                    badges += $"m{g.Shift}:{(byte)g.Phase}:{sec}";
+                    if (hasPriority) badges += "p" + (int)(w.ServerTick / SimConstants.TickRate);
+                }
+            }
             if (id == _drawnId && version == _drawnVersion && revision == _drawnRevision && SelectedColumn == _drawnSelected && badges == _drawnBadges) return;
             _drawnBadges = badges;
             // A perk's rows (Big Pockets) come as a new mirror of the same grid.
@@ -229,7 +249,10 @@ namespace PerformativeMail.Client.UI
                 // The stripe is the colour of the house the mail is addressed to.
                 if (dest != null) canvas.DrawRect(new Rect2(rect.Position + new Vector2(1f, 3f), new Vector2(rect.Size.X - 2f, 6f)), new Color(Palette.HouseColour(dest.Variant), alpha));
                 string mailTag = HudText.MailTag(stack.Address, dest);
-                canvas.DrawString(font, new Vector2(rect.Position.X + 3f, rect.Position.Y + 23f), mailTag, HorizontalAlignment.Left, -1f, MailTagFontSize(font, mailTag, rect.Size.X), ink);
+                bool hasSpecialBand = stack.Cursed || stack.Priority || stack.Lost;
+                bool hasTimer = HudText.TryMailTimer(world, stack, out var timer);
+                float tagY = (hasTimer || hasSpecialBand) && rect.Size.Y <= 40f ? 20.5f : 23f;
+                canvas.DrawString(font, new Vector2(rect.Position.X + 3f, rect.Position.Y + tagY), mailTag, HorizontalAlignment.Left, -1f, MailTagFontSize(font, mailTag, rect.Size.X), ink);
                 // Doc 05 §6: cursed mail's glowing purple label — a purple rim and its word.
                 if (stack.Cursed)
                 {
@@ -253,6 +276,26 @@ namespace PerformativeMail.Client.UI
                     canvas.DrawRect(new Rect2(rect.Position.X + 2f, rect.End.Y - 13f, rect.Size.X - 4f, 11f), new Color(Palette.Lost, 0.85f * alpha));
                     DrawTag(canvas, font, rect, rect.Size.X - 6f < TagWidth(font, "LOST PARCEL", TagMinFont) ? "LOST" : "LOST PARCEL", new Color(0.1f, 0.07f, 0.02f, alpha));
                 }
+                // Doc 03 §2.2, doc 09 §2.5: shift-deadline timer on every mail tile (radial pie at top-right;
+                // bottom band on stacks without a Cursed / Priority / Lost band).
+                if (hasTimer)
+                {
+                    if (!hasSpecialBand)
+                    {
+                        var bandBg = timer.State switch
+                        {
+                            MailTimerState.Late => Palette.MailLate,
+                            MailTimerState.Warning => Palette.MailWarning,
+                            _ => Palette.MailOnTime,
+                        };
+                        var bandInk = timer.State == MailTimerState.Warning
+                            ? new Color(0.1f, 0.07f, 0.02f, alpha)
+                            : new Color(1f, 1f, 1f, alpha);
+                        canvas.DrawRect(new Rect2(rect.Position.X + 2f, rect.End.Y - 13f, rect.Size.X - 4f, 11f), new Color(bandBg, 0.9f * alpha));
+                        DrawTag(canvas, font, rect, HudText.MailTimerTag(timer), bandInk);
+                    }
+                    DrawMailTimerPie(canvas, font, new Vector2(rect.End.X - 5f, rect.Position.Y + 4f), timer, alpha);
+                }
             }
             else
             {
@@ -275,6 +318,59 @@ namespace PerformativeMail.Client.UI
             string text = HudText.Count(count);
             canvas.DrawStringOutline(font, at, text, HorizontalAlignment.Right, rect.Size.X + 3f, CountSize, CountRim, new Color(0f, 0f, 0f, 0.9f * alpha));
             canvas.DrawString(font, at, text, HorizontalAlignment.Right, rect.Size.X + 3f, CountSize, new Color(1f, 1f, 1f, alpha));
+        }
+
+        /// <summary>Doc 09 §2.5: filled radial pie (green / amber) or full red disc with white "!" when late.</summary>
+        private static void DrawMailTimerPie(CanvasItem canvas, Font font, Vector2 center, in MailTimer timer, float alpha)
+        {
+            canvas.DrawCircle(center, TimerPieRadius + TimerPieRim, new Color(TimerPieBack, TimerPieBack.A * alpha));
+            if (timer.State == MailTimerState.Late)
+            {
+                canvas.DrawCircle(center, TimerPieRadius, new Color(Palette.MailLate, alpha));
+                const int bangSize = 10;
+                float bw = font.GetStringSize("!", HorizontalAlignment.Left, -1f, bangSize).X;
+                canvas.DrawString(font, new Vector2(center.X - bw * 0.5f, center.Y + 3.5f), "!", HorizontalAlignment.Left, -1f, bangSize, new Color(1f, 1f, 1f, alpha));
+                return;
+            }
+            var fill = new Color(timer.State == MailTimerState.Warning ? Palette.MailWarning : Palette.MailOnTime, alpha);
+            if (timer.Fraction >= 0.999)
+                canvas.DrawCircle(center, TimerPieRadius, fill);
+            else if (timer.Fraction > 0.001)
+                DrawPieWedge(canvas, center, TimerPieRadius, -Mathf.Pi * 0.5f, (float)(timer.Fraction * Mathf.Tau), fill);
+        }
+
+        private static void DrawPieWedge(CanvasItem canvas, Vector2 center, float radius, float startAngle, float sweepAngle, Color colour)
+        {
+            // Split into <= 135-degree convex wedges so DrawColoredPolygon never triangulates a concave or collinear polygon.
+            const float maxWedge = MathF.PI * 0.75f;
+            float done = 0f;
+            while (done < sweepAngle - 0.001f)
+            {
+                float part = MathF.Min(maxWedge, sweepAngle - done);
+                int segs = Math.Max(2, (int)MathF.Ceiling(part / (MathF.Tau / TimerPieSteps)));
+                var pts = new Vector2[segs + 2];
+                pts[0] = center;
+                for (int i = 0; i <= segs; i++)
+                {
+                    float a = startAngle + done + part * (i / (float)segs);
+                    pts[i + 1] = center + new Vector2(MathF.Cos(a), MathF.Sin(a)) * radius;
+                }
+                canvas.DrawColoredPolygon(pts, colour);
+                done += part;
+            }
+        }
+
+        public override string _GetTooltip(Vector2 atPosition)
+        {
+            if (Drag != null && Drag.Active) return "";
+            var c = Shown;
+            var world = _client?.World;
+            if (c == null || world == null) return "";
+            int x = Mathf.FloorToInt(atPosition.X / Cell);
+            int y = Mathf.FloorToInt(atPosition.Y / Cell);
+            var entry = c.EntryAt(x, y);
+            if (entry == null || entry.Stack.Kind != StackKind.Mail) return "";
+            return HudText.MailTooltip(world, entry.Stack);
         }
 
         public override void _GuiInput(InputEvent ev)

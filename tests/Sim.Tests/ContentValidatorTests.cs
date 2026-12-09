@@ -217,6 +217,7 @@ namespace PerformativeMail.Sim.Tests
             string balance = File.ReadAllText(Content("balance.json"));
             File.WriteAllText(Content("balance.json"), balance
                 .Replace("\"perkDropDespawnSeconds\": 300", "\"perkDropDespawnSeconds\": 0")
+                .Replace("\"mailWarnSeconds\": 60", "\"mailWarnSeconds\": 0")
                 .Replace("\"perkPityStartKills\": 6", "\"perkPityStartKills\": 0")
                 .Replace("\"perkPityStepChance\": 0.10", "\"perkPityStepChance\": 1.5")
                 .Replace("\"perkFirstRaidWaveGuaranteedPerPlayer\": 1", "\"perkFirstRaidWaveGuaranteedPerPlayer\": -1")
@@ -229,6 +230,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Contains("'barbarian': perkDrop.chance must be in 0..1", err);
             Assert.Contains("'giant': perkDrop.rarityWeights must sum to > 0 when chance > 0", err);
             Assert.Contains("'perkDropDespawnSeconds' must be > 0", err);
+            Assert.Contains("'mailWarnSeconds' must be > 0", err);
             Assert.Contains("'perkPityStartKills' must be >= 1", err);
             Assert.Contains("'perkPityStepChance' must be in 0..1", err);
             Assert.Contains("'perkFirstRaidWaveGuaranteedPerPlayer' must be >= 0", err);

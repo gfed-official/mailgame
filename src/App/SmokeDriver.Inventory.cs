@@ -4,8 +4,11 @@ using Godot;
 using PerformativeMail.Client;
 using PerformativeMail.Client.InputHandling;
 using PerformativeMail.Client.UI;
+using PerformativeMail.Sim.Core;
 using PerformativeMail.Sim.Inventory;
+using PerformativeMail.Sim.Mail;
 using PerformativeMail.Sim.Players;
+using PerformativeMail.Sim.Run;
 using PerformativeMail.Sim.World;
 using GridContainer = PerformativeMail.Sim.Inventory.GridContainer;
 
@@ -28,6 +31,10 @@ namespace PerformativeMail.App
         private int _invStep, _invFrames, _invGestures;
         private GridContainer _chest = null!;
         private uint _logId, _fiberId, _stoneId, _chestLogId, _takeAllLetterId;
+        private int _savedTimerShift, _savedTimerQuota;
+        private RunPhase _savedTimerPhase;
+        private uint _savedTimerEndTick;
+        private uint _timerOnTimeId, _timerWarnId, _timerLateId, _timerMixedId, _timerPriorityId, _timerChestLargeId, _timerChestMedId, _timerChestLateId;
         private uint _predictedHash;
         private Action _chestTick = null!;
         private bool _atChest;
@@ -108,7 +115,7 @@ namespace PerformativeMail.App
             var player = server.GetPlayer(world.LocalId)!;
             var prediction = world.Prediction;
             // The chest is opened and closed as a player does it: through the prompt, with a tap of interact.
-            bool tap = (_invStep == StepOpenChest && _invFrames == 4) || (_invStep == 12 && _invFrames == 0);
+            bool tap = (_invStep == StepOpenChest && _invFrames == 4) || (_invStep == 15 && _invFrames == 0);
             _session.Interaction.Update(delta, false, false, interactTapped: tap);
             _screen.Hud.Refresh();
             var prompt = _session.Interaction.Prompt;
@@ -294,7 +301,7 @@ namespace PerformativeMail.App
                         Value = (ushort)world.Content.MailKind("letter").BaseValue, SpawnShift = 1, DeadlineShift = 2,
                     };
                     Check(server.Give(_chest, ItemStack.OfMail(letter)), "no room in the chest for the take-all letter");
-                    _takeAllLetterId = _chest.Entries.Single(e => e.Stack.Kind == StackKind.Mail).EntryId;
+                    _takeAllLetterId = _chest.Entries.Single(e => e.Stack.Kind == StackKind.Mail && e.Stack.Mail.Any(m => m.Id == 999001)).EntryId;
                     NextInventoryStep();
                     break;
 
@@ -319,6 +326,132 @@ namespace PerformativeMail.App
                     break;
 
                 case 12:
+                {
+                    // Stage.Inventory runs in the Lobby (where MailDeadline returns false); stage a shift-2 Delivery
+                    // clock (~25 s left + 20 s Payday = 45 s <= mailWarnSeconds) while the chest is open so one
+                    // screenshot shows OnTime, Warning, Late, Priority and mixed-deadline timers across pockets & chest.
+                    _savedTimerShift = server.Run.Shift;
+                    _savedTimerPhase = server.Run.Phase;
+                    _savedTimerEndTick = server.Run.PhaseEndTick;
+                    _savedTimerQuota = server.Run.Quota;
+                    server.Run.Shift = 2;
+                    server.Run.Phase = RunPhase.Delivery;
+                    server.Run.PhaseEndTick = server.Tick + SimConstants.SecondsToTicks(25.0);
+                    server.Run.Quota = 1100;
+
+                    MailItem MakeMail(uint id, string kindId, int destIdx, byte spawnShift, byte deadlineShift, byte flags = 0, uint dueTick = 0)
+                    {
+                        var k = world.Content.MailKind(kindId);
+                        return new MailItem
+                        {
+                            Id = id, Kind = k.Index, Address = world.Map.Destinations[destIdx].MailAddress,
+                            Value = (ushort)k.BaseValue, SpawnShift = spawnShift, DeadlineShift = deadlineShift,
+                            Flags = flags, DueTick = dueTick,
+                        };
+                    }
+                    uint EntryOf(GridContainer container, uint mailId) =>
+                        container.Entries.FirstOrDefault(e => e.Stack.Kind == StackKind.Mail && e.Stack.Mail.Any(m => m.Id == mailId))?.EntryId ?? 0;
+
+                    // Keep player.Hotbar's free cells untouched for StartCombat's Small Package; put 1x1 showcase letters in Inventory and larger packages in the chest.
+                    bool ok = server.Give(player.Inventory, ItemStack.OfMail(MakeMail(999101, "letter", 1, 2, 3)))
+                        && server.Give(player.Inventory, ItemStack.OfMail(MakeMail(999102, "letter", 2, 2, 2)))
+                        && server.Give(player.Inventory, ItemStack.OfMail(MakeMail(999103, "letter", 3, 1, 1)))
+                        && server.Give(player.Inventory, ItemStack.OfMail(MakeMail(999104, "letter", 4, 1, 1)))
+                        && server.Give(player.Inventory, ItemStack.OfMail(MakeMail(999105, "letter", 4, 2, 3)))
+                        && server.Give(player.Inventory, ItemStack.OfMail(MakeMail(999106, "letter", 5, 2, 2, MailFlags.Priority, server.Tick + SimConstants.SecondsToTicks(35.0))))
+                        && server.Give(_chest, ItemStack.OfMail(MakeMail(999110, "large", 6, 2, 3)))
+                        && server.Give(_chest, ItemStack.OfMail(MakeMail(999111, "medium", 7, 2, 2)))
+                        && server.Give(_chest, ItemStack.OfMail(MakeMail(999112, "small", 8, 0, 0)))
+                        && server.Give(_chest, ItemStack.OfMail(MakeMail(999113, "postcard", 9, 2, 2)));
+                    Check(ok, "the mail-timer showcase items did not fit pockets and chest");
+                    _timerOnTimeId = EntryOf(player.Inventory, 999101);
+                    _timerWarnId = EntryOf(player.Inventory, 999102);
+                    _timerLateId = EntryOf(player.Inventory, 999103);
+                    _timerMixedId = EntryOf(player.Inventory, 999104);
+                    _timerPriorityId = EntryOf(player.Inventory, 999106);
+                    _timerChestLargeId = EntryOf(_chest, 999110);
+                    _timerChestMedId = EntryOf(_chest, 999111);
+                    _timerChestLateId = EntryOf(_chest, 999112);
+                    Check(_timerOnTimeId != 0 && _timerWarnId != 0 && _timerLateId != 0 && _timerMixedId != 0 && _timerPriorityId != 0
+                        && _timerChestLargeId != 0 && _timerChestMedId != 0 && _timerChestLateId != 0,
+                        "the mail-timer showcase entries were not found on the server");
+                    NextInventoryStep();
+                    break;
+                }
+
+                case 13:
+                {
+                    if (world.Global.Phase != RunPhase.Delivery || world.Global.Shift != 2 || !InventorySettled(world)) break;
+                    var onTime = world.Inventory.Get(_timerOnTimeId);
+                    var warn = world.Inventory.Get(_timerWarnId);
+                    var late = world.Inventory.Get(_timerLateId);
+                    var mixed = world.Inventory.Get(_timerMixedId);
+                    var pri = world.Inventory.Get(_timerPriorityId);
+                    var chestLarge = world.OpenContainer?.Get(_timerChestLargeId);
+                    var chestMed = world.OpenContainer?.Get(_timerChestMedId);
+                    var chestLate = world.OpenContainer?.Get(_timerChestLateId);
+                    if (onTime == null || warn == null || late == null || mixed == null || pri == null
+                        || chestLarge == null || chestMed == null || chestLate == null || _invFrames < 8) break;
+
+                    Check(HudText.TryMailTimer(world, onTime.Stack, out var tOn) && tOn.State == MailTimerState.OnTime && tOn.Fraction >= 0.999,
+                        $"on-time letter timer was {tOn.State} ({tOn.SecondsLeft:0.0} s, frac {tOn.Fraction:0.00})");
+                    Check(HudText.TryMailTimer(world, warn.Stack, out var tWarn) && tWarn.State == MailTimerState.Warning && tWarn.Fraction > 0.0 && tWarn.Fraction < 1.0,
+                        $"warning letter timer was {tWarn.State} ({tWarn.SecondsLeft:0.0} s, frac {tWarn.Fraction:0.00})");
+                    Check(HudText.TryMailTimer(world, late.Stack, out var tLate) && tLate.State == MailTimerState.Late && tLate.SecondsLeft == 0.0 && tLate.Fraction == 0.0,
+                        $"late letter timer was {tLate.State} ({tLate.SecondsLeft:0.0} s)");
+                    Check(mixed.Stack.Count == 2 && mixed.Stack.SoonestDeadline == 1 && mixed.Stack.LateCount(2) == 1,
+                        $"mixed mail stack has count {mixed.Stack.Count}, soonest {mixed.Stack.SoonestDeadline}, late {mixed.Stack.LateCount(2)}");
+                    Check(HudText.TryMailTimer(world, pri.Stack, out var tPri) && tPri.State == MailTimerState.Warning,
+                        $"priority letter shift timer was {tPri.State}");
+                    bool hasLarge = HudText.TryMailTimer(world, chestLarge.Stack, out var tLarge);
+                    bool hasMed = HudText.TryMailTimer(world, chestMed.Stack, out var tMed);
+                    bool hasSmallLate = HudText.TryMailTimer(world, chestLate.Stack, out var tSmallLate);
+                    Check(hasLarge && tLarge.State == MailTimerState.OnTime
+                        && hasMed && tMed.State == MailTimerState.Warning
+                        && hasSmallLate && tSmallLate.State == MailTimerState.Late,
+                        $"chest package timers were {tLarge.State}/{tMed.State}/{tSmallLate.State}");
+                    // Cargo (5x8) does not fit in an 8x4 chest or hand pockets; verify its +1-shift deadline directly.
+                    var cargoKind = world.Content.MailKind("cargo");
+                    bool hasCargo = MailDeadline.TryGet(world.Content.Balance, 2, RunPhase.Delivery, world.PhaseSecondsLeft, 2 + cargoKind.DeadlineOffsetShifts, out var tCargo);
+                    Check(cargoKind.DeadlineOffsetShifts == 1 && hasCargo && tCargo.State == MailTimerState.OnTime && tCargo.Fraction >= 0.999,
+                        $"cargo timer was {tCargo.State} ({tCargo.SecondsLeft:0.0} s)");
+
+                    string tipOn = panel.InventoryGrid._GetTooltip(new Vector2((onTime.X + 0.5f) * GridView.Cell, (onTime.Y + 0.5f) * GridView.Cell));
+                    string tipWarn = panel.InventoryGrid._GetTooltip(new Vector2((warn.X + 0.5f) * GridView.Cell, (warn.Y + 0.5f) * GridView.Cell));
+                    string tipMixed = panel.InventoryGrid._GetTooltip(new Vector2((mixed.X + 0.5f) * GridView.Cell, (mixed.Y + 0.5f) * GridView.Cell));
+                    string tipSmallLate = panel.ExternalGrid._GetTooltip(new Vector2((chestLate.X + 0.5f) * GridView.Cell, (chestLate.Y + 0.5f) * GridView.Cell));
+                    var fiber = world.Inventory.Get(_fiberId)!;
+                    string tipItem = panel.InventoryGrid._GetTooltip(new Vector2((fiber.X + 0.5f) * GridView.Cell, (fiber.Y + 0.5f) * GridView.Cell));
+                    Check(tipOn.Contains("(end of shift 3)", StringComparison.Ordinal), $"on-time tooltip reads \"{tipOn}\"");
+                    Check(tipWarn.Contains(" - hurry", StringComparison.Ordinal), $"warning tooltip reads \"{tipWarn}\"");
+                    Check(tipMixed.Contains("LATE: pays 50% (1 of 2 late)", StringComparison.Ordinal), $"mixed tooltip reads \"{tipMixed}\"");
+                    Check(tipSmallLate.Contains("LATE: pays nothing", StringComparison.Ordinal), $"2-shift-late tooltip reads \"{tipSmallLate}\"");
+                    Check(tipItem.Length == 0, $"non-mail item returned tooltip \"{tipItem}\"");
+
+                    Check(world.OpenContainer!.ComputeHash() == _chest.ComputeHash() && world.Inventory.ComputeHash() == player.Inventory.ComputeHash() && client.ContainerDesyncs == 0,
+                        "container hash mismatch or desync before mail-timers shot");
+                    foreach (char ch in FontCheck.MissingGlyphs(panel))
+                        if (_missingGlyphs.IndexOf(ch) < 0) _missingGlyphs += ch;
+                    Check(_missingGlyphs.Length == 0, $"the UI font has no glyph for: {_missingGlyphs}");
+                    Shot("mail-timers");
+
+                    // Restore Lobby run state before subsequent Lobby stages (Combat, Bag, PerkDrop, Remote).
+                    server.Run.Shift = _savedTimerShift;
+                    server.Run.Phase = _savedTimerPhase;
+                    server.Run.PhaseEndTick = _savedTimerEndTick;
+                    server.Run.Quota = _savedTimerQuota;
+                    NextInventoryStep();
+                    break;
+                }
+
+                case 14:
+                    if (world.Global.Phase != _savedTimerPhase || world.Global.Shift != _savedTimerShift) break;
+                    Check(!HudText.TryMailTimer(world, world.Inventory.Get(_timerOnTimeId)!.Stack, out _),
+                        "mail still reported a deadline timer after returning to the Lobby");
+                    NextInventoryStep();
+                    break;
+
+                case 15:
                     if (world.OpenContainerId != 0 || panel.Visible) break;
                     Check(!panel.Dragging, "a drag outlived the closed panel");
                     client.TickStarting -= _chestTick;
