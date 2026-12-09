@@ -61,7 +61,7 @@ namespace PerformativeMail.App
         private uint _seed = 1;
         private string? _shots, _join, _lookDev, _lookDevViews, _perfCapture, _forcedEvent;
         private string[]? _forcedPerks;
-        private bool _smoke, _quick, _debugWorld, _solo, _bot, _low, _forceTips, _boatRoute, _menuShots, _beltShots, _perkDropShot, _beltStreetShot, _buildMenuShot;
+        private bool _smoke, _quick, _debugWorld, _solo, _bot, _low, _forceTips, _boatRoute, _menuShots, _beltShots, _perkDropShot, _beltStreetShot, _buildMenuShot, _pickupTest, _pickupObserver;
         private int? _port;
         private int _waitPlayers = 1, _startShift, _startWallet, _raidersAlive;
         private double _quitAfter, _netLatency, _netJitter, _netLoss, _perfSeconds = 60;
@@ -122,6 +122,8 @@ namespace PerformativeMail.App
                 else if (arg == "--perk-drop-shot") _perkDropShot = true;
                 else if (arg == "--belt-street-shot") _beltStreetShot = true;
                 else if (arg == "--build-menu-shot") _buildMenuShot = true;
+                else if (arg == "--pickup-test") _pickupTest = true;
+                else if (arg == "--pickup-observer") _pickupObserver = true;
                 // Doc 02: the seed's own Small Island town instead of the test street.
                 else if (arg == "--world=island") _mapId = WorldGenerator.SmallIsland;
                 else if (arg == "--world=large") _mapId = LargeIslandGenerator.LargeIsland;
@@ -173,7 +175,7 @@ namespace PerformativeMail.App
 
             // The smoke, bots, and shot runs never touch the player's own profile: they keep one in memory unless told a file.
             _profileStore = profilePath != null ? new FileProfileStore(profilePath)
-                : _smoke || _bot || _menuShots || _perkDropShot || _beltStreetShot || _buildMenuShot ? new MemoryProfileStore()
+                : _smoke || _bot || _menuShots || _perkDropShot || _beltStreetShot || _buildMenuShot || _pickupTest || _pickupObserver ? new MemoryProfileStore()
                 : new FileProfileStore(ProjectSettings.GlobalizePath("user://profile.json"));
             _profile = ProfileTracker.LoadOrCreate(_profileStore, DefaultName, out string? problem);
             if (problem != null) GD.PrintErr($"[profile] could not read the profile ({problem}); it was set aside and a new one started");
@@ -367,7 +369,7 @@ namespace PerformativeMail.App
                 GD.Print($"[boot] joined as {session.Client.World!.LocalId} on {session.Client.World.Map.Name}");
                 if (fromMenu) HideMainMenu();
                 var screen = new GameScreen { Name = "Screen" };
-                screen.Setup(session, humanInput: !_smoke && !_bot && !_beltShots && _lookDev == null && !_menuShots && !_perkDropShot && !_beltStreetShot && !_buildMenuShot);
+                screen.Setup(session, humanInput: !_smoke && !_bot && !_beltShots && _lookDev == null && !_menuShots && !_perkDropShot && !_beltStreetShot && !_buildMenuShot && !_pickupTest && !_pickupObserver);
                 screen.LeaveRequested += OnSessionLeaveRequested;
                 _screen = screen;
                 AddChild(screen);
@@ -398,6 +400,20 @@ namespace PerformativeMail.App
                     var tourer = new DebugWorldDriver { Name = "DebugWorldDriver", ShotDir = _shots, Smoke = _smoke, BeltShots = _beltShots };
                     tourer.Setup(session, screen);
                     AddChild(tourer);
+                    return;
+                }
+                if (_pickupTest)
+                {
+                    var test = new PickupTestDriver { Name = "PickupTest", ShotDir = _shots };
+                    test.Setup(session, screen);
+                    AddChild(test);
+                    return;
+                }
+                if (_pickupObserver)
+                {
+                    var observer = new PickupObserver { Name = "PickupObserver", QuitAfterSeconds = _quitAfter > 0 ? _quitAfter : 240 };
+                    observer.Setup(session);
+                    AddChild(observer);
                     return;
                 }
                 if (_perkDropShot)
