@@ -24,7 +24,7 @@ Construct {
 
 ### 1.3 Blueprints
 
-Some recipes are locked behind a blueprint bought once per run from the PO Shop (chapter 10). Blueprints replace the Free Play tech tree in Arcade. Once bought, every player can build the recipe.
+Some recipes are locked behind a blueprint bought once per run from the PO Shop (chapter 10). Blueprints replace the Free Play tech tree in Arcade. Once bought, every player can build the recipe. The Apple Watch blueprint (`bp_watch`) is a team blueprint that unlocks a HUD UI feature (the corner minimap, chapter 09 §2.6) instead of build recipes.
 
 ## 2. Item transport
 

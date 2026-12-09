@@ -129,6 +129,7 @@ There is no Forge.
 | bp_oil | Blueprint: Oil | blueprint | 600 | 3 | yes | Oil pump |  
 | bp_defense | Blueprint: Fortify | blueprint | 300 | 2 | yes | Stone wall, spikes |  
 | bp_turret | Blueprint: Turret | blueprint | 600 | 3 | yes | Turret |  
+| bp_watch | Blueprint: Apple Watch | blueprint | 350 | 1 | yes | Team-owned corner minimap HUD widget (streets, houses, mail waiting, belts, local arrow, crew dots) |  
 | bp_cannon | Blueprint: Package Cannon | blueprint | 400 | 4 | yes |  |  
 | bp_rowboat | Blueprint: Rowboat | blueprint | — | — | kit | Granted by Sea kit; enables build placement |  
 | bike | Bike | vehicle | 120 | 1 | no |  |  
