@@ -121,6 +121,8 @@ namespace PerformativeMail.Client.UI
         public PauseMenuPanel? PausePanel;
         /// <summary>The Build catalog overlay (doc 09 §2.7): while it is open world labels and crosshair wait.</summary>
         public BuildCatalogPanel? BuildCatalog;
+        /// <summary>The corner minimap widget (bp_watch): while visible, world labels, edge markers and narrow-screen hints keep clear of it.</summary>
+        public Control? MiniMap;
         /// <summary>The Build catalog hint near the recipe bar while shown, else empty.</summary>
         public string BuildCatalogHintText => _catalogHint != null && _catalogHint.Visible ? _catalogHint.Text : "";
         /// <summary>The tracker row of the run's perks once there are any, else empty.</summary>
@@ -188,6 +190,7 @@ namespace PerformativeMail.Client.UI
             AddPanel(_overlay);
             AddPanel(Panel);
             AddPanel(BuildCatalog);
+            AddPanel(MiniMap);
             if (PausePanel != null && PausePanel.Visible) AddPanel(PausePanel.Card);
             if (MapOpen?.Invoke() == true && MapArea != null)
             {
@@ -1405,6 +1408,8 @@ namespace PerformativeMail.Client.UI
             if (!IsInsideTree()) return;
             float width = GetViewportRect().Size.X;
             float right = TrackersFromTop && _trackersShown > 0 ? width - SafeMargin - TrackerWidth : width - SafeMargin;
+            if (MiniMap != null && MiniMap.Visible)
+                right = Mathf.Min(right, width - SafeMargin - Mathf.Max(MiniMap.Size.X, MiniMap.CustomMinimumSize.X));
             float room = TopCorner.HintRoom(width, SafeMargin, right);
             if (_hint.Text == _hintFitText && room == _hintFitRoom) return;
             _hintFitText = _hint.Text;

@@ -75,6 +75,13 @@ There is no power widget.
 - Ping: click to place a world ping visible to teammates (compass icon + 3D marker, 10 s). Hold for ping wheel: "Deliver here", "Build here", "Danger", "Need materials".  
 - Route editor (when a Vehicle Depot console is open): click stops in order; district macro by clicking the district label; drag to reorder; estimated round-trip time shown from the routing graph.
 
+#### Minimap (Apple Watch blueprint, `bp_watch`)
+
+- Unlocked for every player on the team once the team buys **Blueprint: Apple Watch** (`bp_watch`, 350 ¢, shift 1+) at the PO Shop (also always unlocked in the Debug World's Unlimited mode); client-only presentation, each player sees their own view centred on themselves.
+- Placement and size: top-right HUD corner inside the 28 px safe margin (`180×180 px`, thin border, semi-transparent dark backdrop, subtle `"N"` north-up badge), clear of the top-left shift/clock/wallet/quota plate, top hint, bottom-left health/event feed, bottom hotbar, and bottom-right trackers; world labels and edge markers keep clear of it.
+- Window and contents: north-up `60 m × 60 m` window (`30 m` radius around the local player, reusing the cached town tile texture from the M-key map) showing streets, lots, houses, Post Office (`PO`), beach, and water; houses/mailboxes with mail waiting highlighted in yellow; belts/pipes as thin coloured lines; the local player as a bright white facing arrow at centre; other players inside the window as coloured carrier dots (players outside the window are hidden).
+- Hides automatically whenever the M-key Map panel, Shop/Inventory (or external container/filter panel), Build catalog, Pause menu, or Payday/Results summary overlay is open.
+
 ### 2.7 Build mode (B)
 
 - **Build catalog screen**: pressing **B** (pad **LB**) enters Build mode and opens a full-screen dimmed catalog overlay listing every recipe grouped by category — **Belts & Logistics** (belts, ramps, elevated, splitter, merger, inserters, pneumatic pipes), **Sorting** (address sorter), **Storage** (chest, depot), **Vehicles & Boats** (vehicle depot, pier, rowboat, small port), **Industry** (oil pump), and **Defense** (walls, gate, spike strip, alarm post, turret), with an **Other** catch-all so no recipe is hidden.

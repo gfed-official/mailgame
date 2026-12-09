@@ -61,6 +61,8 @@ grep -q "^\[smoke\] stamps: Cursed Mail set in the Lobby" "$work/log-playtest" |
 grep -q "^\[smoke\] cursed mail: a cursed Letter put in the wrong mailbox" "$work/log-playtest" || { echo "smoke: no cursed letter brought a mini-raid" >&2; exit 1; }
 # Doc 10 §3's Extended Forecast (design choice 176): bought by its card, the coming Delivery's mail by street in the feed.
 grep -q "^\[smoke\] shop: the Extended Forecast bought by its card" "$work/log" || { echo "smoke: the Extended Forecast was not bought at the counter" >&2; exit 1; }
+# Apple Watch blueprint & corner minimap (design choice 237): bought by its card, minimap visible with houses and centred local arrow.
+grep -q "^\[smoke\] watch: Blueprint: Apple Watch bought, minimap visible" "$work/log" || { echo "smoke: the Apple Watch blueprint / minimap was not checked" >&2; exit 1; }
 # Doc 09 §2.9 (design choice 177): the Payday card's mail forecast for the next shift.
 grep -q "^\[smoke\] payday: the card's mail forecast \"Mail next shift: ~" "$work/log" || { echo "smoke: no Payday card had the next shift's mail forecast" >&2; exit 1; }
 # The Repair Hammer (doc 05 §4): the rebuilt wall hurt and mended through the HUD, for a Log.

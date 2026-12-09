@@ -42,6 +42,8 @@ namespace PerformativeMail.App
         public BuildCatalogPanel BuildCatalog { get; private set; } = null!;
         /// <summary>The map overlay (doc 09 §2.6), M.</summary>
         public MapPanel Map { get; private set; } = null!;
+        /// <summary>The corner minimap unlocked by bp_watch (doc 09 §2.6).</summary>
+        public MiniMapPanel MiniMap { get; private set; } = null!;
         public LabelDeclutterer Labels { get; private set; } = null!;
         /// <summary>The debug world's keys and free camera (design choice 119); null on any other map.</summary>
         public DebugWorldController? Debug { get; private set; }
@@ -170,6 +172,9 @@ namespace PerformativeMail.App
             Map = new MapPanel { Name = "Map" };
             layer.AddChild(Map);
             Map.Setup(client);
+            MiniMap = new MiniMapPanel { Name = "MiniMap" };
+            layer.AddChild(MiniMap);
+            MiniMap.Setup(client, Map);
             layer.AddChild(Hud);
             // Doc 05 §5: health bars and damage numbers over what is hit, the marker on the HUD.
             AttackMarker = new AttackMarker();
@@ -223,6 +228,12 @@ namespace PerformativeMail.App
             PauseMenu.Setup(PauseController, settings, allowWindowMode: session.Settings != null);
             layer.AddChild(PauseMenu);
             Hud.PausePanel = PauseMenu;
+            Hud.MiniMap = MiniMap;
+            MiniMap.MapOpen = () => Map.Visible;
+            MiniMap.InventoryOrShopOpen = () => Inventory.Visible || InventoryOpen(client.World);
+            MiniMap.BuildCatalogOpen = () => BuildCatalog.Visible;
+            MiniMap.PauseMenuOpen = () => PauseMenu != null && PauseMenu.Visible;
+            MiniMap.OverlayOpen = () => Hud.Overlay.Visible;
 
             // World labels thin out with distance, give way to nearer ones and stay off the HUD.
             Labels = new LabelDeclutterer { Name = "Labels", KeepClear = Hud.KeepClear };

@@ -48,7 +48,8 @@ namespace PerformativeMail.App
         }
 
         /// <summary>A frame of Prep. Returns true while the visit to the counter goes on: the go key waits for it.</summary>
-        private int _shopForecastAt = -1;
+        private int _shopForecastAt = -1, _shopWatchAt = -1, _shopWatchWallet;
+        private bool _shopWatchClicked;
 
         private bool StepShop()
         {
@@ -82,7 +83,7 @@ namespace PerformativeMail.App
             var panel = _screen.Inventory.Shop;
             int price = world.ShopPrice(_shopCard), count = _shopCard.Count;
             // The counter is opened and closed as a player does it: through the prompt, with a press of interact.
-            _session.Interaction.Update(1.0 / 60.0, (_shopStep == 2 || _shopStep == 10) && _shopFrames == 0, false);
+            _session.Interaction.Update(1.0 / 60.0, (_shopStep == 2 || _shopStep == 11) && _shopFrames == 0, false);
             hud.Refresh();
             var prompt = _session.Interaction.Prompt;
             bool settled = client.PendingRequestCount == 0 && world.Global.Wallet == server.Economy.Wallet;
@@ -265,14 +266,54 @@ namespace PerformativeMail.App
                     Check(HudText.ShopNote(world, forecast) == "Bought this shift" && HudText.ShopTag(world, forecast) == "BOUGHT", $"the Extended Forecast's card says \"{HudText.ShopNote(world, forecast)}\" once bought");
                     Check(panel.Text == HudText.ShopText(world), "the shop's cards did not follow the purchase");
                     GD.Print($"[smoke] shop: the Extended Forecast bought by its card: \"{_session.Feed.Entries.First(e => e.Text.StartsWith(head, StringComparison.Ordinal)).Text}\"");
+                    // Apple Watch blueprint (bp_watch, design choice 237): hidden before buy, bought by its card, minimap visible once shop closes.
+                    var watch = world.Content.ShopItem(MiniMapView.BlueprintId);
+                    Check(!world.ShopOwned.Contains(watch) && !_screen.MiniMap.Visible, "the minimap showed before Blueprint: Apple Watch was bought");
+                    server.Economy.AddLoot(watch.Price);
+                    _shopWatchWallet = server.Economy.Wallet;
+                    _shopWatchAt = world.ShopShelf.ToList().IndexOf(watch);
+                    _shopWatchClicked = false;
                     NextShopStep();
                     break;
                 }
 
                 case 10:
+                {
+                    var watch = world.Content.ShopItem(MiniMapView.BlueprintId);
+                    if (!_shopWatchClicked)
+                    {
+                        if (_shopFrames < 4 || world.Global.Wallet != server.Economy.Wallet) break;
+                        Check(_shopWatchAt >= 0 && HudText.ShopNote(world, watch) == "Once per run, for the whole team", $"the Apple Watch blueprint's card is not on the shelf to buy ({HudText.ShopNote(world, watch)})");
+                        panel.Click(_shopWatchAt);
+                        Check(panel.LastRequestId != 0, "a click on the Apple Watch blueprint's card sent no request");
+                        _shopWatchClicked = true;
+                        break;
+                    }
+                    if (!settled || !world.ShopOwned.Contains(watch)) break;
+                    Check(server.OwnsBlueprint(MiniMapView.BlueprintId) && server.Economy.Wallet == _shopWatchWallet - watch.Price,
+                        $"the Apple Watch blueprint took the wallet from {_shopWatchWallet} to {server.Economy.Wallet}");
+                    Check(HudText.ShopNote(world, watch) == "The team owns it" && HudText.ShopTag(world, watch) == "OWNED",
+                        $"the Apple Watch blueprint's card says \"{HudText.ShopNote(world, watch)}\" once bought");
+                    _screen.MiniMap.RefreshNow();
+                    Check(!_screen.MiniMap.Visible, "the minimap showed while the shop panel was open");
+                    Check(panel.Text == HudText.ShopText(world), "the shop's cards did not follow the Apple Watch purchase");
+                    NextShopStep();
+                    break;
+                }
+
+                case 11:
                     // The press was this frame's.
                     if (_shopFrames < 4) break;
                     Check(!world.ShopOpen && !_screen.Inventory.Visible, "the press of interact did not take the cards down");
+                    _screen.MiniMap.RefreshNow();
+                    Check(_screen.MiniMap.Visible, "the minimap did not appear after buying Blueprint: Apple Watch and closing the shop");
+                    Check(_screen.MiniMap.HousesDrawn >= 1, $"the minimap drew {_screen.MiniMap.HousesDrawn} houses at the Post Office");
+                    var mmSize = _screen.MiniMap.Size;
+                    float mmCx = (mmSize.X > 1f ? mmSize.X : MiniMapView.WidgetSize) * 0.5f;
+                    float mmCy = (mmSize.Y > 1f ? mmSize.Y : MiniMapView.WidgetSize) * 0.5f;
+                    Check(MathF.Abs(_screen.MiniMap.LocalArrowPos.X - mmCx) < 1f && MathF.Abs(_screen.MiniMap.LocalArrowPos.Y - mmCy) < 1f,
+                        $"the minimap local arrow is at {_screen.MiniMap.LocalArrowPos}, expected centre ({mmCx:0.0}, {mmCy:0.0})");
+                    GD.Print($"[smoke] watch: Blueprint: Apple Watch bought, minimap visible with {_screen.MiniMap.HousesDrawn} houses and local arrow centred");
                     // Issue (c) of the 25fbca5 playtest: no click is needed to look around again.
                     Check(_screen.Mouse.Wanted && !_screen.Mouse.Released, "with the shop's cards down the mouse is not the view's again");
                     CheckMouseNote();
