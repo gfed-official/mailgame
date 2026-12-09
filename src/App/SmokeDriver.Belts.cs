@@ -455,7 +455,7 @@ namespace PerformativeMail.App
 
                 case 11:
                 {
-                    if (PlaceAt(_splitX, _splitZ, 6, "Belt Ramp", out var built, more: () => hud.PromptText.Contains("up a level", StringComparison.Ordinal))) return true;
+                    if (PlaceAt(_splitX, _splitZ, 6, "Belt Ramp", out var built, more: () => hud.PromptText.Contains("up to level 1", StringComparison.Ordinal))) return true;
                     if (built == null) break;
                     var (x2, z2) = built.TileAt(1);
                     view.Refresh();
@@ -529,6 +529,159 @@ namespace PerformativeMail.App
                         $"along the street at ({_splitX}, {_splitZ}) stands a {built.Def.Id}, on the server {server.Constructs.At(_splitX, _splitZ)?.Def.Id}");
                     GD.Print($"[smoke] street belt: a Conveyor Belt built along the street at ({_splitX}, {_splitZ}), across refused ({OpResult.AcrossStreet})");
                     client.RemoveConstruct(built);
+                    _beltStep = 130;
+                    _beltFrames = 0;
+                    break;
+                }
+
+                case 130:
+                {
+                    if (client.PendingRequestCount > 0 || server.Constructs.At(_splitX, _splitZ) != null) break;
+                    // Multi-level belts & standing on ramps (design choices 222-224): a 2-level crossing over Larch Lane.
+                    var map = world.Map;
+                    var ramp = world.Content.Building("belt_mk1_ramp");
+                    _twoX = -1;
+                    for (int cx = 14; cx < map.Cols - 2; cx++)
+                    {
+                        if (BuildRules.CheckTile(map, world.Constructs, cx, 10) != OpResult.Ok) continue;
+                        if (!FreeGround(map, BuildRules.TileCentre(cx), BuildRules.TileCentre(10), -1)) continue;
+                        if (BuildRules.CheckPlacement(map, world.Constructs, ramp, cx, 11, 1) != OpResult.Ok) continue;
+                        if (BuildRules.CheckTile(map, world.Constructs, cx, 13, onStreet: true) != OpResult.Ok) continue;
+                        if (BuildRules.CheckTile(map, world.Constructs, cx, 14, onStreet: true) != OpResult.Ok) continue;
+                        if (BuildRules.CheckPlacement(map, world.Constructs, ramp, cx, 15, 1) != OpResult.Ok) continue;
+                        if (BuildRules.CheckTile(map, world.Constructs, cx, 17, onStreet: true) != OpResult.Ok) continue;
+                        _twoX = cx;
+                        break;
+                    }
+                    if (_twoX < 0)
+                    {
+                        Fail("no open column across Larch Lane for the 2-level ramp check");
+                        return false;
+                    }
+                    GiveRecipe("belt_mk1_ramp", "belt_mk1_elevated", "belt_mk1_elevated");
+                    var player = server.GetPlayer(world.LocalId)!;
+                    player.Move.X = BuildRules.TileCentre(_twoX) + 1.8f;
+                    player.Move.Z = BuildRules.TileCentre(14);
+                    player.Move.Y = map.HeightAt(player.Move.X, player.Move.Z);
+                    player.Move.VelY = 0f;
+                    player.Move.Grounded = true;
+                    for (int i = 0; i < 4 && build.Recipe?.Building != ramp; i++) build.Cycle(1);
+                    for (int i = 0; i < 8 && build.Rotation != 1; i++) build.Rotate();
+                    Check(build.Recipe?.Building == ramp && build.Rotation == 1, $"could not select Belt Ramp facing south ({build.Recipe?.Building.Name}, rot {build.Rotation})");
+                    _twoWalking = false;
+                    _beltStep = 131;
+                    _beltFrames = 0;
+                    break;
+                }
+
+                case 131:
+                {
+                    if (_beltFrames < 8
+                        || MathF.Abs(world.Local.X - (BuildRules.TileCentre(_twoX) + 1.8f)) > 0.25f
+                        || MathF.Abs(world.Local.Z - BuildRules.TileCentre(14)) > 0.25f) break;
+                    var rampRecipe = world.Content.Recipes.First(r => r.Building.Id == "belt_mk1_ramp");
+                    var elevRecipe = world.Content.Recipes.First(r => r.Building.Id == "belt_mk1_elevated");
+                    Check(client.PlaceConstruct(rampRecipe, _twoX, 11, 1) != 0, "2-level ramp 1 request refused");
+                    Check(client.PlaceConstruct(elevRecipe, _twoX, 13, 1) != 0, "2-level elevated 1a request refused");
+                    Check(client.PlaceConstruct(elevRecipe, _twoX, 14, 1) != 0, "2-level elevated 1b request refused");
+                    _beltStep = 1315;
+                    _beltFrames = 0;
+                    break;
+                }
+
+                case 1315:
+                {
+                    if (client.PendingRequestCount > 0 || world.Constructs.At(_twoX, 11) == null || world.Constructs.At(_twoX, 14) == null) break;
+                    _beltStep = 1316;
+                    _beltFrames = 0;
+                    break;
+                }
+
+                case 1316:
+                {
+                    if (PlaceAt(_twoX, 15, 4, "Belt Ramp", out var ramp2, more: () => hud.PromptText.Contains("up to level 2", StringComparison.Ordinal))) return true;
+                    if (ramp2 == null) break;
+                    var elevRecipe = world.Content.Recipes.First(r => r.Building.Id == "belt_mk1_elevated");
+                    Check(client.PlaceConstruct(elevRecipe, _twoX, 17, 1) != 0, "2-level elevated 2 request refused");
+                    _beltStep = 1317;
+                    _beltFrames = 0;
+                    break;
+                }
+
+                case 1317:
+                {
+                    if (client.PendingRequestCount > 0 || world.Constructs.At(_twoX, 17) == null) break;
+                    var sBelts = server.Belts;
+                    var cBelts = world.Belts;
+                    var sR1 = sBelts.SegmentAt(_twoX, 11);
+                    var sE1 = sBelts.SegmentAt(_twoX, 13);
+                    var sR2 = sBelts.SegmentAt(_twoX, 15);
+                    var sE2 = sBelts.SegmentAt(_twoX, 17);
+                    Check(sR1 != null && sE1 != null && sR2 != null && sE2 != null
+                        && sR1.Next == sE1 && sE1.Next == sR2 && sR2.Next == sE2
+                        && server.Constructs.BeltInLevel(_twoX, 17) == 4 && world.Constructs.BeltInLevel(_twoX, 17) == 4,
+                        $"2-level line at col {_twoX} did not link to level 2 (server lvl {server.Constructs.BeltInLevel(_twoX, 17)}, client lvl {world.Constructs.BeltInLevel(_twoX, 17)})");
+                    view.Refresh();
+                    var player = server.GetPlayer(world.LocalId)!;
+                    player.Move.X = BuildRules.TileCentre(_twoX);
+                    player.Move.Z = BuildRules.TileCentre(10);
+                    player.Move.Y = world.Map.HeightAt(player.Move.X, player.Move.Z);
+                    player.Move.VelY = 0f;
+                    player.Move.Grounded = true;
+                    _twoWalking = false;
+                    _beltStep = 132;
+                    _beltFrames = 0;
+                    break;
+                }
+
+                case 132:
+                {
+                    if (!_twoWalking)
+                    {
+                        if (_beltFrames < 8 || MathF.Abs(world.Local.Z - BuildRules.TileCentre(10)) > 0.3f) break;
+                        _twoWalking = true;
+                    }
+                    client.Input.MoveX = 0f;
+                    client.Input.MoveZ = 1f;
+                    client.Input.YawRadians = MathF.PI;
+                    client.Input.PitchRadians = 0f;
+                    if (world.Local.Z >= BuildRules.TileCentre(17))
+                    {
+                        client.Input.MoveZ = 0f;
+                        _twoWalking = false;
+                        _beltStep = 133;
+                        _beltFrames = 0;
+                    }
+                    break;
+                }
+
+                case 133:
+                {
+                    client.Input.MoveX = 0f;
+                    client.Input.MoveZ = 0f;
+                    ViewRay.Aim(world.Local, BuildRules.TileCentre(_twoX), BeltNetwork.LevelHeight, BuildRules.TileCentre(13), out client.Input.YawRadians, out client.Input.PitchRadians);
+                    if (_beltFrames < 12) break;
+                    var truth = server.GetPlayer(world.LocalId)!;
+                    float wantY = world.Map.HeightAt(world.Local.X, world.Local.Z) + BeltNetwork.SurfaceHeight + 2f * BeltNetwork.LevelHeight;
+                    Check(world.Local.Grounded && truth.Move.Grounded
+                        && MathF.Abs(world.Local.Y - wantY) < 0.05f && MathF.Abs(truth.Move.Y - wantY) < 0.05f,
+                        $"host on level-2 belt at ({world.Local.X:0.00}, {world.Local.Y:0.00}, {world.Local.Z:0.00}), server y {truth.Move.Y:0.00}, expected {wantY:0.00}");
+                    view.Refresh();
+                    Shot("belt-ramps");
+                    GD.Print($"[smoke] belt ramps: 2-level line built and linked at col {_twoX}, host walked up to level 2 at y {world.Local.Y:0.00} m");
+                    foreach (int rz in new[] { 11, 13, 14, 15, 17 })
+                        if (server.Constructs.At(_twoX, rz) is { } piece) server.TakeDown(piece);
+                    truth.Move.Y = world.Map.HeightAt(truth.Move.X, truth.Move.Z);
+                    truth.Move.VelY = 0f;
+                    truth.Move.Grounded = true;
+                    _beltStep = 134;
+                    _beltFrames = 0;
+                    break;
+                }
+
+                case 134:
+                {
+                    if (world.Constructs.At(_twoX, 11) != null || world.Constructs.At(_twoX, 17) != null) break;
                     _beltStep = 14;
                     _beltFrames = 0;
                     break;
@@ -1370,7 +1523,8 @@ namespace PerformativeMail.App
         }
 
         private bool _beltFeedSeen;
-        private int _outfeedIntake, _splitX, _splitZ, _rampRot, _depotShown;
+        private int _outfeedIntake, _splitX, _splitZ, _rampRot, _depotShown, _twoX;
+        private bool _twoWalking;
         private bool _botAside;
         /// <summary>The Vehicle Depot left standing for Delivery, and what its driver did there.</summary>
         private int _depotX = -1, _depotZ = -1, _driverDelivered;

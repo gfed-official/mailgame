@@ -632,5 +632,46 @@ namespace PerformativeMail.Sim.Tests
                 Assert.Equal(0f, side.Y, 3);
             }
         }
+
+        [Fact]
+        public void TestStreet_HasOpenTwoLevelCrossingColumn_ForSmokeAndShotDriver_AcrossSeeds()
+        {
+            // Mirrors SmokeDriver.Belts.cs (step 130) & BeltRampShotDriver.cs (Setup) across seeds 1..10.
+            for (uint seed = 1; seed <= 10; seed++)
+            {
+                var world = new SimWorld(Db, new SimSettings { Seed = seed, Raids = false });
+                var map = world.Map;
+                int col = -1;
+                for (int cx = 14; cx < map.Cols - 2; cx++)
+                {
+                    if (BuildRules.CheckTile(map, world.Constructs, cx, 10) != OpResult.Ok) continue;
+                    if (BuildRules.CheckPlacement(map, world.Constructs, Ramp, cx, 11, 1) != OpResult.Ok) continue;
+                    if (BuildRules.CheckTile(map, world.Constructs, cx, 13, onStreet: true) != OpResult.Ok) continue;
+                    if (BuildRules.CheckTile(map, world.Constructs, cx, 14, onStreet: true) != OpResult.Ok) continue;
+                    if (BuildRules.CheckPlacement(map, world.Constructs, Ramp, cx, 15, 1) != OpResult.Ok) continue;
+                    if (BuildRules.CheckTile(map, world.Constructs, cx, 17, onStreet: true) != OpResult.Ok) continue;
+                    if (BuildRules.CheckTile(map, world.Constructs, cx, 18, onStreet: true) != OpResult.Ok) continue;
+                    col = cx;
+                    break;
+                }
+                Assert.True(col >= 14, $"seed {seed}: no open 2-level crossing column on test_street");
+                world.PutUp(Ramp, col, 11, 1);
+                world.PutUp(Elevated, col, 13, 1);
+                world.PutUp(Elevated, col, 14, 1);
+                world.PutUp(Ramp, col, 15, 1);
+                world.PutUp(Elevated, col, 17, 1);
+                world.PutUp(Elevated, col, 18, 1);
+                world.Belts.Compile();
+                Assert.Equal(4, world.Constructs.BeltInLevel(col, 18));
+                var s = new PlayerMoveState { X = TileCentre(col), Z = TileCentre(10), Y = 0f, Grounded = true };
+                var c = MoveConstants.From(Db);
+                var south = new PlayerInput { MoveZ = 127 };
+                for (int t = 0; t < 120 && s.Z < TileCentre(18); t++)
+                    PlayerMovement.Step(ref s, south, map, 1f, c, world.Constructs);
+                Assert.True(s.Z >= TileCentre(18), $"seed {seed}: did not reach z=18 (stopped at {s.Z:0.00})");
+                Assert.True(s.Grounded);
+                Assert.Equal(BeltNetwork.SurfaceHeight + 2f * BeltNetwork.LevelHeight, s.Y, 3);
+            }
+        }
     }
 }

@@ -76,6 +76,7 @@ grep -q "^\[smoke\] street belt: a Conveyor Belt built along the street" "$work/
 grep -q "^\[smoke\] belts: far rendering:" "$work/log" || { echo "smoke: the belt's far rendering was not checked" >&2; exit 1; }
 grep -q "^\[smoke\] outfeed: two belts dragged north" "$work/log" || { echo "smoke: the Intake's outfeed fed no belt" >&2; exit 1; }
 grep -q "^\[smoke\] splitter: built at" "$work/log" || { echo "smoke: no Splitter was built" >&2; exit 1; }
+grep -q "^\[smoke\] belt ramps: 2-level line built and linked at col [0-9]*, host walked up to level 2" "$work/log" || { echo "smoke: 2-level belt ramp line and walking up to level 2 were not checked" >&2; exit 1; }
 # Hot reload (doc 07 §6): a changed number taken at once, a broken file turned away, the files back.
 grep -q "^\[smoke\] hot reload: walk speed" "$work/log" || { echo "smoke: the content was not hot reloaded" >&2; exit 1; }
 # The starting kit (doc 03 §4.4): the Land kit in the pockets, the team's in the chest and by the counter.
