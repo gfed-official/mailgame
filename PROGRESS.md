@@ -4781,7 +4781,6 @@ and no map hash changes.
     `BushCoverage_IsDeterministicAcrossIndependentWorldsAndFields`.
   - `tests/Net.Tests/BeltBushFlowTests.cs`:
     `ClientAndServerAgreeOnBushBelts_GhostAimMapLayersAndLateJoiner_WithNoNewNetworkState`.
-### 24. Slower quota curve (Gemini 4 Neon, branch gemini-neon/quota-curve)
 ### 25. Slower quota curve (Gemini 4 Neon, branch gemini-neon/quota-curve)
 
 Owner request (Evan, 2026-12-09): *"The game needs to scale a little slower in terms of quota."* Implemented as a data-only change in `content/balance.json` (zero `src/` code changes; zero wire changes; Practice's 2-shift curve and raid wave budgets untouched). See design choice **225** (tuning the quota parameters of design choice **214** without rewriting §18 history).
