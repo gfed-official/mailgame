@@ -74,39 +74,55 @@ namespace PerformativeMail.Client
         /// <summary>Raiders standing in an Alarm Post's reach.</summary>
         public readonly List<(float X, float Z)> Raiders = new List<(float, float)>();
 
-        /// <summary>Works the layers out anew; the crews' routes once a second.</summary>
-        public void Update(ClientWorld world, double dt)
+        /// <summary>Extracts every belt and pipe as a world-metre line (and optionally non-belt machines) into caller-owned lists.</summary>
+        public static void CollectBelts(ClientWorld world, List<MapBelt> belts, List<Construct>? machines = null)
         {
-            Belts.Clear();
-            Machines.Clear();
+            belts.Clear();
+            machines?.Clear();
             const float tile = Sim.Core.SimConstants.TileSize;
             foreach (var c in world.Constructs.All)
             {
                 bool pipe = c.Def.Behaviour == BuildingBehaviour.Pipe;
-                if (!BeltNetwork.IsBelt(c) && !pipe) { Machines.Add(c); continue; }
+                if (!BeltNetwork.IsBelt(c) && !pipe) { machines?.Add(c); continue; }
                 var (dx, dz) = BeltNetwork.Dirs[c.Facing];
                 float half = c.Def.Length * tile * 0.5f;
                 float cx = (c.Tx + 0.5f) * tile + dx * (c.Def.Length - 1) * tile * 0.5f, cz = (c.Tz + 0.5f) * tile + dz * (c.Def.Length - 1) * tile * 0.5f;
                 var kind = pipe ? MapBeltKind.Pipe : c.Def.Level > 0 || c.Def.Ramp ? MapBeltKind.Raised : c.Def.Speed > 2.5f ? MapBeltKind.Fast : MapBeltKind.Belt;
-                Belts.Add(new MapBelt(cx - dx * half, cz - dz * half, cx + dx * half, cz + dz * half, kind));
+                belts.Add(new MapBelt(cx - dx * half, cz - dz * half, cx + dx * half, cz + dz * half, kind));
             }
+        }
+
+        /// <summary>Counts pieces waiting for each house across storage (<see cref="ClientWorld.MailWaiting"/>) and the local player's pockets.</summary>
+        public static void CollectMailHouses(ClientWorld world, Dictionary<ushort, int> mailHouses)
+        {
+            mailHouses.Clear();
+            foreach (var kv in world.MailWaiting) mailHouses[kv.Key] = kv.Value;
+            if (!world.HasLocal) return;
+            AddPocketMail(world, world.Hotbar, mailHouses);
+            AddPocketMail(world, world.Inventory, mailHouses);
+            if (world.ActiveBackpack is { } bp) AddPocketMail(world, bp, mailHouses);
+        }
+
+        private static void AddPocketMail(ClientWorld world, GridContainer? box, Dictionary<ushort, int> mailHouses)
+        {
+            if (box == null) return;
+            foreach (var e in box.Entries)
+            {
+                if (e.Stack.Kind != StackKind.Mail || world.Map.FindDestination(e.Stack.Address) is not { } d) continue;
+                mailHouses[d.Id] = (mailHouses.TryGetValue(d.Id, out int n) ? n : 0) + e.Stack.Count;
+            }
+        }
+
+        /// <summary>Works the layers out anew; the crews' routes once a second.</summary>
+        public void Update(ClientWorld world, double dt)
+        {
+            CollectBelts(world, Belts, Machines);
 
             Vehicles.Clear();
             Vehicles.AddRange(world.Vehicles.Values);
 
-            MailHouses.Clear();
-            if (On(MapChip.Mail))
-            {
-                foreach (var kv in world.MailWaiting) MailHouses[kv.Key] = kv.Value;
-                if (world.HasLocal)
-                    foreach (var box in new[] { world.Hotbar, world.Inventory, world.ActiveBackpack })
-                        if (box != null)
-                        foreach (var e in box.Entries)
-                        {
-                            if (e.Stack.Kind != StackKind.Mail || world.Map.FindDestination(e.Stack.Address) is not { } d) continue;
-                            MailHouses[d.Id] = (MailHouses.TryGetValue(d.Id, out int n) ? n : 0) + e.Stack.Count;
-                        }
-            }
+            if (On(MapChip.Mail)) CollectMailHouses(world, MailHouses);
+            else MailHouses.Clear();
 
             Nodes.Clear();
             if (On(MapChip.Resources))

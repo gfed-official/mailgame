@@ -2570,7 +2570,7 @@ namespace PerformativeMail.Client
             foreach (var recipe in world.Content.Recipes)
                 if (recipe.Blueprint == blueprint) names.Add(recipe.Building.Name);
             if (names.Count > 0) return $"{blueprint.Name}: the team can build {string.Join(" and ", names)} now   ·   [B]";
-            return blueprint.Id == "bp_watch"
+            return blueprint.Id == MiniMapView.BlueprintId
                 ? $"{blueprint.Name}: corner minimap unlocked for the team"
                 : $"The team owns the {blueprint.Name}";
         }
