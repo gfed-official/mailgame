@@ -43,9 +43,7 @@ namespace PerformativeMail.App
                 _session.FixedTicksPerFrame = 1;
                 client.TickStarting -= _botTick;
                 server.Grant(world.Content.ShopItem("bp_rowboat"), player.Id);
-                Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("log"), 10))
-                    && server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("log"), 4))
-                    && server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("rope"), 2)), "no room for the pier's and the boat's materials");
+                GiveRecipe("pier", "rowboat_build");
                 // On the beach, at the quay, looking out over the water.
                 player.Move.X = BuildRules.TileCentre(pierX);
                 player.Move.Z = 50.8f;
@@ -196,11 +194,7 @@ namespace PerformativeMail.App
                     GD.Print($"[smoke] boats: a Pier built out from the beach and a Rowboat placed with the Sea kit's blueprint, got into by its prompt, rowed at {_boatTopSpeed:0.0} m/s into the basin (no getting out there) and left from the pier's end");
                     // The Small Port (doc 04 §3.3): the Harbour blueprint and its materials, a spot on the deep quay.
                     server.Grant(world.Content.ShopItem("bp_motorboat"), player.Id);
-                    Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("plank"), 16))
-                        && server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("stone"), 10))
-                        && server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("iron_ingot"), 6))
-                        && server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("plank"), 2))
-                        && server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("iron_ingot"), 1)), "no room for the port's materials");
+                    GiveRecipe("small_port", "belt_mk1");
                     _portX = -1;
                     for (int x = world.Map.Cols - 1; x >= 2 && _portX < 0; x--)
                         if (BuildRules.CheckPlacement(server.Map, server.Constructs, port.Building, x, PortZ, south) == OpResult.Ok) _portX = x;
@@ -310,8 +304,7 @@ namespace PerformativeMail.App
                     Check(client.CloseFilters(), "the port's console was not up to take down");
                     // The Oil Pump (doc 10 §2.3): Blueprint: Oil and its iron and glass, the host beside the first seep.
                     server.Grant(world.Content.ShopItem("bp_oil"), player.Id);
-                    Check(server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("iron_ingot"), 6))
-                        && server.Give(player.Inventory, ItemStack.OfItem(world.Content.Item("glass"), 2)), "no room for the pump's materials");
+                    GiveRecipe("oil_pump");
                     var (sx, sz) = world.Map.OilSeeps[0];
                     player.Move.X = BuildRules.TileCentre(sx - 1) - 0.2f;
                     player.Move.Z = BuildRules.TileCentre(sz);

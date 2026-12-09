@@ -61,7 +61,7 @@ namespace PerformativeMail.App
                 if (_repairFrames < 8) return true;
                 _session.Interaction.Update(1.0 / 30.0, false, false);
                 hud.Refresh();
-                string want = $"WOODEN WALL  ·  {wall.Hp} / {wall.MaxHp} HP\n[hold LMB] Mend  ·  Log x0.75 a full bar";
+                string want = $"WOODEN WALL  ·  {wall.Hp} / {wall.MaxHp} HP\n[hold LMB] Mend  ·  {HudText.RepairCost(world, wall, hammer)} a full bar";
                 Check(hud.PromptText == want, $"with the Repair Hammer at the hurt wall the line reads \"{hud.PromptText}\", expected \"{want}\"");
                 Check(hud.WeaponsText.StartsWith("[LMB] mend, 50 HP a second", StringComparison.Ordinal), $"with the Repair Hammer in the hand the weapons line reads \"{hud.WeaponsText}\"");
                 Check(_screen.ConstructHealth.RepairBarShown, "no health bar over the wall the Repair Hammer is held at");
@@ -79,7 +79,7 @@ namespace PerformativeMail.App
             client.Input.Buttons = InputButtons.None;
             int logs = BuildRules.Have(player.Hotbar, player.Inventory, log);
             Check(server.Constructs.At(_ruinTx, _ruinTz)?.Hp == wall.MaxHp, "the server's wall is not whole");
-            Check(logs == _repairLogs - 1, $"mending 150 of 300 HP took {_repairLogs - logs} Logs, not 1 (a quarter of its 3 a full bar, rounded up)");
+            Check(logs == _repairLogs - 1, $"mending 150 of 300 HP took {_repairLogs - logs} Logs, not 1 (a quarter of its build cost a full bar, rounded up)");
             _session.Interaction.Update(1.0 / 30.0, false, false);
             hud.Refresh();
             Check(hud.PromptText.Length == 0, $"whole, the wall still has the line \"{hud.PromptText}\"");

@@ -1,5 +1,7 @@
 {
   "baseBudget": [0, 120, 150, 250, 360],
+  "budgetGrowthPermille": 1150,
+  "budgetCap": 10000,
   "waveScalePerExtraPlayer": 0.35,
   "soloMult": 0.8,
   "soloMaxPlayers": 2,
@@ -12,6 +14,8 @@
   "raidWindowSeconds": 90,
   "megaChanceBase": 0.05,
   "megaChancePerShift": 0.02,
+  "megaChanceMax": 0.50,
+  "guaranteedMegaFromShift": 5,
   "mega": { "hpMult": 2.5, "dmgMult": 1.5, "scale": 1.4, "speedMult": 0.9, "lootMult": 3,
             "aura": { "radius": 8, "speedMult": 1.2 },
             "lostParcel": { "kind": "medium", "valueMult": 3, "items": { "iron_ingot": 2 } } },

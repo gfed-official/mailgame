@@ -51,7 +51,7 @@ namespace PerformativeMail.Client.Meta
                 bool carrying = Carrying(world);
                 if (carrying) Done(Intake);
                 // Raids start next shift: only where a next shift has one (not a practice run, not the last shift).
-                bool raidsNext = world.Global.Shift == 1 && world.Global.Mode != RunMode.Practice && HudText.ShiftCount(world) > 1;
+                bool raidsNext = world.Global.Shift == 1 && world.Global.Mode != RunMode.Practice && !HudText.IsLastShift(world, 1);
                 bool late = world.PhaseSecondsLeft <= RaidsTipSeconds && !world.ClockStopped;
                 if (raidsNext && !IsDone(Raids) && (late || (IsDone(Intake) && IsDone(Address) && IsDone(Belt))))
                 {

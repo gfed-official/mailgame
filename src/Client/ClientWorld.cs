@@ -708,11 +708,8 @@ namespace PerformativeMail.Client
             verdict = ShopRules.VehicleCheck(def, same, PresentCount);
             if (verdict != OpResult.Ok) return verdict;
             if (Global.Wallet < ShopPrice(def)) return OpResult.CantAfford;
-            if (def.Kind != ShopKind.Item || def.Item == null || HotbarId == 0) return OpResult.Ok;
-            bool hotbarFirst = ShopRules.HotbarFirst(def.Item);
-            var first = hotbarFirst ? Hotbar : Inventory;
-            var second = hotbarFirst ? Inventory : Hotbar;
-            return ShopRules.Fits(Content, first, second, def.Item, def.Count, ActiveBackpack) ? OpResult.Ok : OpResult.DoesNotFit;
+            if (def.Kind != ShopKind.Item || def.Items.Count == 0 || HotbarId == 0) return OpResult.Ok;
+            return ShopRules.Fits(Content, Hotbar, Inventory, def.Items, ActiveBackpack) ? OpResult.Ok : OpResult.DoesNotFit;
         }
 
         /// <summary>

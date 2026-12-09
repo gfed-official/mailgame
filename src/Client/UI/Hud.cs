@@ -588,7 +588,12 @@ namespace PerformativeMail.Client.UI
             var global = world.Global;
             bool between = global.Phase == RunPhase.Lobby || global.Phase == RunPhase.Generating || global.Phase == RunPhase.Results;
 
-            _phase.Text = HudText.ShiftAndPhase(world);
+            _phase.Text = HudText.ShiftAndPhase(world, Profile?.Profile.BestShift ?? 0);
+            if (_phase.GetThemeFont("font") is { } phaseFont)
+            {
+                int fit = TopCorner.PhaseFit(s => phaseFont.GetStringSize(_phase.Text, HorizontalAlignment.Left, -1, s).X, TopCorner.Width);
+                _phase.AddThemeFontSizeOverride("font_size", fit);
+            }
             double left = world.PhaseSecondsLeft;
             bool timed = global.Phase == RunPhase.Delivery;
             var urgency = timed && left < RedSeconds ? Palette.Mismatch : timed && left < AmberSeconds ? Palette.Amber : Colors.White;
@@ -858,7 +863,7 @@ namespace PerformativeMail.Client.UI
             // At Payday's counter the shop's cards stand where the summary does.
             _overlay.Visible = source != null && !world.ShopOpen;
             _overlay.MouseFilter = world.CanDismissSummary ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore;
-            bool canShop = source is ShiftSummary s0 && s0.Shift < HudText.ShiftCount(world) && (s0.QuotaMet || world.QuotaWaived) && world.ShopServes;
+            bool canShop = source is ShiftSummary s0 && !HudText.IsLastShift(world, s0.Shift) && (s0.QuotaMet || world.QuotaWaived) && world.ShopServes;
             if (ReferenceEquals(source, _overlaySource) && _overlayIsHost == world.IsHost && _overlayMode == world.Global.Mode && _overlayShopServes == canShop) return;
             _overlaySource = source;
             _overlayIsHost = world.IsHost;

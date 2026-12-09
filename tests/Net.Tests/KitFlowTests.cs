@@ -77,8 +77,8 @@ namespace PerformativeMail.Net.Tests
             Assert.Contains(boFeed.Entries, e => e.Text == "Your Sea kit is in your pockets: Backpack, Axe, Rope ×2");
             Assert.DoesNotContain(boFeed.Entries, e => e.Text.StartsWith("Your Land kit", System.StringComparison.Ordinal));
             // Ada hosts: hers is the team's.
-            Assert.Contains(adaFeed.Entries, e => e.Text == "The team's kit (your Land kit): Log ×10 in the chest by the Post Office   ·   a Bike by the counter");
-            Assert.Contains(boFeed.Entries, e => e.Text == "The team's kit (Ada's Land kit): Log ×10 in the chest by the Post Office   ·   a Bike by the counter");
+            Assert.Contains(adaFeed.Entries, e => e.Text == "The team's kit (your Land kit): Log ×10, Plank ×8, Iron Ingot ×8 in the chest by the Post Office   ·   a Bike by the counter");
+            Assert.Contains(boFeed.Entries, e => e.Text == "The team's kit (Ada's Land kit): Log ×10, Plank ×8, Iron Ingot ×8 in the chest by the Post Office   ·   a Bike by the counter");
             Assert.Single(b.Vehicles.Values);
         }
 

@@ -75,9 +75,9 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal((3f, 120f, 1, true, false), (Rowboat.WaterSpeed, Rowboat.Hp, Rowboat.Seats, Rowboat.OnWater, Rowboat.Fuelled));
             Assert.Equal((8, 2), (Rowboat.Cargo.Cols, Rowboat.Cargo.Rows));
             Assert.Equal((1, 3, 300, true, true, false), (Pier.Width, Pier.Length, Pier.Hp, Pier.OnWater, Pier.Deck, Pier.Solid));
-            Assert.Equal(("log", 6), (Pier.Recipe.Inputs.Single().Item.Id, Pier.Recipe.Inputs.Single().Count));
+            Assert.Equal(("log", 4), (Pier.Recipe.Inputs.Single().Item.Id, Pier.Recipe.Inputs.Single().Count));
             Assert.Same(Rowboat, RowboatBuild.Vehicle);
-            Assert.Equal(new[] { ("log", 8), ("rope", 2) }, RowboatBuild.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)));
+            Assert.Equal(new[] { ("log", 5), ("rope", 1) }, RowboatBuild.Recipe.Inputs.Select(i => (i.Item.Id, i.Count)));
             var bp = Db.ShopItem("bp_rowboat");
             Assert.Same(bp, RowboatBuild.Recipe.Blueprint);
             Assert.True(bp.KitOnly);
