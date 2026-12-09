@@ -57,6 +57,8 @@ namespace PerformativeMail.Sim
             _eventsUsed = 0;
             _eventFireTick = 0;
             _wildfireEndTick = 0;
+            _wildfireNextTick = 0;
+            _burning.Clear();
             FestivalStreet = -1;
             SetLiveEvents(0);
         }

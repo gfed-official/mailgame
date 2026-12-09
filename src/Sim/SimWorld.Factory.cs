@@ -54,6 +54,12 @@ namespace PerformativeMail.Sim
         public int FactoryItemsTarget { get; private set; }
         public int FactoryRings => _rings.Count;
 
+        private void ClearFactory()
+        {
+            _rings.Clear();
+            FactoryTiles = FactoryItemsTarget = 0;
+        }
+
         /// <summary>At the end of <see cref="SetUpRun"/>, after what was built is cleared.</summary>
         private void BuildFactory()
         {

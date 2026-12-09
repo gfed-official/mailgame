@@ -107,8 +107,15 @@ namespace PerformativeMail.Sim.Mail
             Array.Clear(_accrued, 0, _accrued.Length);
             _backlog.Clear();
             _active = false;
+            _shift = 0;
+            _batchCount = 0;
+            _nextBatch = 0;
+            _nextBatchTick = 0;
+            _batchBudget = 0;
             _backlogTimer = 0;
             _intakeVersionAtLastDrain = uint.MaxValue;
+            DistrictsEarly = 0;
+            PriorityPermille = 0;
         }
 
         /// <summary>Starts a Delivery phase worth <paramref name="spawnValue"/> ¢ of mail.</summary>

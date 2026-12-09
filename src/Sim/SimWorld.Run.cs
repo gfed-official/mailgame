@@ -151,6 +151,10 @@ namespace PerformativeMail.Sim
                 p.LootCoins = 0;
                 p.Damage = 0;
                 p.Built = 0;
+                p.SlingLoaded = 0;
+                p.RepairTarget = null;
+                p.RepairingPostOffice = false;
+                p.RepairOwed = 0f;
                 p.RepairPaid.Clear();
             }
         }
@@ -323,10 +327,17 @@ namespace PerformativeMail.Sim
         /// <summary>Ends the run: all mail, loot and money are gone, the next run starts from the same seed.</summary>
         private void ReturnToLobby()
         {
+            SetPaused(false);
+            _emptyTicks = 0;
             // The run they could have come back to is over.
             RemoveAway();
             ClearCombat();
+            // Clear constructs and vehicles before wiping Intake and resetting the spawner:
+            // ClearBelts/ClearPipes return in-transit mail to the Intake/backlog.
+            ClearConstructs();
+            ClearVehicles();
             ResetPostOffice();
+            foreach (var p in _players) CloseExternal(p, notify: true);
             ClearMail(Intake, everything: true);
             // A run starts with empty chests, as it starts with empty pockets.
             foreach (var chest in _mapChests) ClearMail(chest, everything: true);
@@ -340,17 +351,59 @@ namespace PerformativeMail.Sim
                     p.HasBackpack = false;
                     Events.Add(new BackpackChangedEvent { Player = p.Id, Equipped = false });
                 }
+                p.Hp = p.MaxHp;
+                StopHealing(p);
+                p.LastDamageTick = 0;
+                p.RespawnTick = 0;
+                EndProtection(p);
+                SeatPosition(p.Slot, out float sx, out float sz);
+                p.Move = new PlayerMoveState
+                {
+                    X = sx, Z = sz, Y = Map.HeightAt(sx, sz), Grounded = true, Yaw = PlayerInput.QuantizeYaw(Map.PostOffice.SpawnYaw),
+                };
+                p.ViewingFilters = 0;
+                p.KitGiven = false;
+                p.SlingLoaded = 0;
+                p.RepairTarget = null;
+                p.RepairingPostOffice = false;
+                p.RepairOwed = 0f;
+                p.RepairPaid.Clear();
+                p.HammerReadyTick = 0;
+                p.SlingReadyTick = 0;
+                p.CannonReadyTick = 0;
+                p.HasDelivered = false;
+                p.HasHarvested = false;
+                p.Deliveries = 0;
+                p.Misdeliveries = 0;
+                p.Earned = 0;
+                p.ShiftDeliveries = 0;
+                p.Kills = 0;
+                p.LootCoins = 0;
+                p.ShiftDamage = 0;
+                p.Damage = 0;
+                p.ShiftBuilt = 0;
+                p.Built = 0;
             }
             Spawner.Reset();
             ApplyStamps();
             Economy.Reset();
             ResetRunEvents();
             ClearPerks();
+            SetPerkPoolRank();
+            LastForecast = null;
+            LastMailForecast = null;
             ClearShop();
+            ResetCombatRng();
             RegrowNodes(all: true);
-            ClearConstructs();
-            ClearVehicles();
+            _dockNextTick.Clear();
+            _runConstructsLost = 0;
+            _shiftConstructsLost = 0;
+            _shiftMisdeliveredAt.Clear();
+            ClearDebugRun();
+            ClearFactory();
+            ClearMailWaiting();
             Run.Shift = 1;
+            Run.FirstShift = 1;
             Run.Quota = 0;
             Run.PlayerCount = 0;
             Run.ShiftsCompleted = 0;
@@ -419,6 +472,14 @@ namespace PerformativeMail.Sim
             return OpResult.Ok;
         }
 
+        private OpResult RestartRunOp(Player player)
+        {
+            if (Run.Phase == RunPhase.Lobby) return OpResult.WrongPhase;
+            if (player.Id != Run.Host) return OpResult.NotHost;
+            ReturnToLobby();
+            return OpResult.Ok;
+        }
+
         // --- pause ------------------------------------------------------------------------------
 
         /// <summary>
@@ -442,21 +503,24 @@ namespace PerformativeMail.Sim
         }
 
         /// <summary>
-        /// The only thing a paused server does: answer pause requests. Every other request waits
-        /// its turn in the queue and is applied on the first tick after the pause.
+        /// The only things a paused server answers: pause requests and a host restart-to-lobby.
+        /// Every other request waits its turn in the queue and is applied on the first tick after the pause.
         /// </summary>
         private void ApplyPauseRequests()
         {
             for (int i = 0; i < _requests.Count && Paused;)
             {
                 var pending = _requests[i];
-                if (pending.Request.Kind != RequestKind.SetPaused) { i++; continue; }
+                if (pending.Request.Kind != RequestKind.SetPaused && pending.Request.Kind != RequestKind.RestartRun) { i++; continue; }
                 _requests.RemoveAt(i);
                 var player = GetPlayer(pending.Player);
                 if (player == null) continue;
+                var result = pending.Request.Kind == RequestKind.SetPaused
+                    ? SetPausedOp(player, pending.Request)
+                    : RestartRunOp(player);
                 Events.Add(new RequestResultEvent
                 {
-                    Audience = player.Id, RequestId = pending.Request.RequestId, Result = SetPausedOp(player, pending.Request),
+                    Audience = player.Id, RequestId = pending.Request.RequestId, Result = result,
                 });
             }
         }

@@ -1273,8 +1273,11 @@ namespace PerformativeMail.Sim
             _raidPerkGuaranteesLeft = 0;
             _shiftRaidGuaranteeGiven = false;
             _earlyRaidEndTick = 0;
+            _earlyRaidDone = false;
             _lateRaidDue = false;
             SetRaid(RaidState.None, 0);
+            _raidEdgeA = _raidEdgeB = -1;
+            RaidTick = 0;
             foreach (var p in _players)
             {
                 if (p.Dead) Respawn(p, protect: false);
@@ -1287,6 +1290,13 @@ namespace PerformativeMail.Sim
             _waveRng = new RngStream(Settings.Seed, "waves");
             _lootRng = new RngStream(Settings.Seed, "loot");
             _spawnRng = new RngStream(Settings.Seed, "spawns");
+            _raidShift = 0;
+            _raidPulse = 0;
+            _raidBudget = 0;
+            _raidCarry = 0;
+            _raidRollBudget = 0;
+            foreach (var list in _raidLeads) list.Clear();
+            _raidSpawnedOf.Clear();
         }
 
         // --- loot -------------------------------------------------------------------------------

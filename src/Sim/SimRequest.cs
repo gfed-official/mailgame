@@ -90,6 +90,8 @@ namespace PerformativeMail.Sim
         SetLook = 30,
         /// <summary>Doc 09 §2.5/§3.2: take all hand-carryable mail for district <see cref="SimRequest.Count"/> (0 = carrier's current district) from an open external container.</summary>
         TakeAllDistrict = 31,
+        /// <summary>Host, any non-Lobby phase: end the current run and return everyone to the Lobby.</summary>
+        RestartRun = 32,
     }
 
     /// <summary>What a ping says (doc 09 §2.6: a click, or the wheel's "Deliver here", "Build here", "Danger", "Need materials").</summary>
@@ -162,6 +164,8 @@ namespace PerformativeMail.Sim
         public const ushort WorldDrawnCount = 2;
 
         public static SimRequest ContinueRun(uint reqId) => new SimRequest { RequestId = reqId, Kind = RequestKind.ContinueRun };
+
+        public static SimRequest RestartRun(uint reqId) => new SimRequest { RequestId = reqId, Kind = RequestKind.RestartRun };
 
         public static SimRequest SetPaused(uint reqId, bool paused) =>
             new SimRequest { RequestId = reqId, Kind = RequestKind.SetPaused, Count = (ushort)(paused ? 1 : 0) };

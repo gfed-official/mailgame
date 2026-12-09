@@ -80,6 +80,7 @@ namespace PerformativeMail.Sim
                 case RequestKind.SetWorld: return SetWorldOp(player, r);
                 case RequestKind.SetStamps: return SetStampsOp(player, r);
                 case RequestKind.TakeAllDistrict: return TakeAllDistrictOp(player, r);
+                case RequestKind.RestartRun: return RestartRunOp(player);
                 default: return OpResult.BadRequest;
             }
         }
