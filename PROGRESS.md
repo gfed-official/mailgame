@@ -4543,6 +4543,31 @@ mail now shows how long until it is late, and clearly marks when it is already l
   - `PerformativeMail.Sim.Tests`: **834 / 834** passed.
   - `PerformativeMail.Net.Tests`: **401 / 401** passed (including `WireGoldenTests`).
   - **Skipped on this host**: Godot runtime (`tools/smoke.sh`, `mail-timers` screenshot) left for the planner.
+### 20. Visual Build catalog screen with 3D thumbnails (Gemini 4 Neon, branch gemini-neon/build-menu)
+
+Implements Evan's request (*"make the build menu into a proper screen with pictures of each thing that can be built. Then it will close the screen upon clicking something to build, and you have that selected and ready to build"*): previously `recipe_vehicle_depot` (and 6 other buildings) shared key `2`'s `"storage"` group behind `Chest` and were invisible unless cycled with the scroll wheel. Now all 27 buildings appear at once on a full-screen Build catalog overlay with lazily rendered 3D model thumbnails and clear unlock/material states (design choice 222).
+
+- **Catalog model & HUD text** (`src/Client/BuildCatalog.cs`, `src/Client/ClientWorld.cs`, `src/Client/HudText.cs`, `src/Client/SummaryDismissPolicy.cs`):
+  - Client-derived categories with zero content-schema change: **Belts & Logistics** (13), **Sorting** (1), **Storage** (2), **Vehicles & Boats** (4 — including Vehicle Depot), **Industry** (1 — Oil Pump), **Defense** (6), plus an **Other** catch-all so no recipe can ever be dropped.
+  - Per-card helpers for footprint (`W×L`), quick-pick key hint (`"3"` or `"3 + wheel"`), material have/need strings (`ClientWorld.BuildHave` calling `BuildRules.Have` across hotbar + inventory + active backpack + Shared Build depot), state text for every `ClientWorld.RecipeState` verdict (`Ready`, `Missing materials`, `Needs blueprint: <name>`, `Unlocks at shift N`, `Build in Prep or Delivery`), composed short building descriptions, and `BuildCatalog.Pick(BuildController, RecipeDef)`.
+  - Added `EscapeAction.CloseBuildCatalog` and optional `buildCatalogOpen` parameter on `SummaryDismissPolicy` so Esc closes the catalog without leaving Build mode and mouse capture releases while the catalog is open.
+- **3D model thumbnails + headless fallback** (`src/Client/Presentation/ConstructsView.cs`, `src/Client/Presentation/BuildThumbnails.cs`):
+  - Added `ConstructsView.DrawPreview(MeshBatch, BuildingDef)` reusing the world's normal mesh builders (plus static previews of gate leaves, inserter arms, oil-pump walking beam, and turret gun head) without modifying existing world/ghost drawing.
+  - `BuildThumbnails` renders up to 4 buildings in parallel into 128×128 transparent off-screen `SubViewport`s (`OwnWorld3D = true`, 3/4 camera AABB-framed, warm key + cool fill lights), caches `ImageTexture`s by building id for the session, and frees viewports when idle. Under `headless` or the `dummy` renderer (or on render failure), cards fall back to a category-coloured footprint tile silhouette with monogram (StyleBoxes/rects/strings only, ADR-0018).
+- **UI & controls** (`src/Client/UI/BuildCatalogPanel.cs`, `src/Client/UI/Hud.cs`, `src/Client/Input/InputActions.cs`, `src/Client/Input/PlayerInputController.cs`, `src/App/GameScreen.cs`):
+  - Full-screen dimmed backdrop (`MenuStyle.Scrim`, leaving the top-left Shift/Clock/Wallet/Quota plate visible above the card per doc 09 §1), `HFlowContainer` of category sections with focusable card `Button`s inside `ScrollContainer` (`FollowFocus = true`, gamepad D-pad/left-stick navigable), and a bottom detail strip updated on hover or focus.
+  - **Controls**: **B** (pad **LB**) enters Build mode and opens the catalog (wired from the input path so `BuildController.Toggle()` stays unchanged for smoke/bot drivers); **B** while open closes the catalog and leaves Build mode; **Tab** (pad **Y**) toggles the catalog while in Build mode instead of Inventory; **Esc** (pad **B** / `ui_cancel`) closes the catalog while staying in Build mode; clicking a card, **Enter** / pad **A**, or number keys select that recipe and close the catalog with attack/jump swallowing so the closing click never places a building or jumps. Catalog auto-closes if Build mode ends (phase change or death). Quick-pick bar keeps number keys + wheel and adds a `[Tab] all buildings` hint underneath.
+- **Smoke hook & `--build-menu-shot`** (`src/App/SmokeDriver.Build.cs`, `src/App/BuildMenuShotDriver.cs`, `src/App/Boot.cs`):
+  - `SmokeDriver.Build.cs` opens the catalog via `GameScreen.ToggleBuildCatalog()`, verifies all 27 recipes including `recipe_vehicle_depot` and zero missing glyphs, picks Vehicle Depot through the card pick path, verifies close + selection + active Build mode, and restores the prior recipe/group choice.
+  - Added `--build-menu-shot` (with `--shots=DIR`) to capture `build-catalog.png` (varied Ready / Missing materials / Needs blueprint states with rendered 3D thumbnails) and `build-ghost.png` (Vehicle Depot picked from the catalog with green 3×3 ghost on open ground near spawn), ending with `SHOTS OK`.
+- **No sim, wire, or protocol change**: `src/Sim` and `WireGoldenTests.cs` are untouched; `Protocol.Schema` unchanged.
+- **Docs & tests**: updated `design/drive/09-ui-and-ux.md` (§2.7, §4) and added `tests/Net.Tests/BuildCatalogTests.cs` (5 tests covering category coverage/order + catch-all, every `RecipeState` verdict, have/need material counting across hotbar/inventory/backpack/Shared Build depot, `BuildCatalog.Pick`, and `SummaryDismissPolicy` Esc/mouse rules).
+- **Verification**:
+  - `src/Client/PerformativeMail.Client.csproj` and `PerformativeMail.csproj`: built with **0 warnings, 0 errors**.
+  - `PerformativeMail.Sim.Tests`: **822 / 822** passed.
+  - `PerformativeMail.Net.Tests`: **402 / 402** passed.
+  - `tools/check-progress.sh`: OK.
+  - **Skipped on this host**: Godot runtime (`tools/smoke.sh`, `--build-menu-shot`) left for the planner.
 
 ## How to build and check
 
@@ -6712,6 +6737,20 @@ See "Commands" at the bottom (filled in as the tooling lands).
     `LATE`), while Cursed / Priority / Lost stacks keep their own bands and gain only the corner pie. Mixed-deadline
     stacks remain stackable (`CanStackWith` unchanged), display their soonest deadline (`ItemStack.SoonestDeadline`),
     and report partial lateness (`"(X of Y late)"`) in `GridView._GetTooltip`.
+222. **Visual Build catalog screen, 3D thumbnail caching, and Build-mode input routing (doc 09 §2.7, §4).** To prevent
+    grouped recipes like `recipe_vehicle_depot` from hiding behind shared number keys (`group: "storage"`), pressing
+    **B** (pad **LB**) enters Build mode and opens a full-screen `BuildCatalogPanel` overlay showing all recipes grouped
+    into client-derived categories (`Belts & Logistics`, `Sorting`, `Storage`, `Vehicles & Boats`, `Industry`, `Defense`,
+    plus an `Other` catch-all — no content-schema change). Each card renders a lazily captured 128×128 transparent 3D
+    thumbnail via off-screen `SubViewport`s (`BuildThumbnails`) using `ConstructsView.DrawPreview` (cached for the
+    session, viewports freed when idle; falls back to a category-coloured footprint tile silhouette with monogram when
+    `headless` or on the `dummy` renderer), plus footprint, have/need material counts (`ClientWorld.BuildHave`), quick
+    key hint, availability state, and hover/focus detail footer. All cards (including dimmed blueprint/shift-locked
+    ones) remain selectable so the ghost explains any placement lock. Opening the catalog is wired from
+    `PlayerInputController` → `GameScreen` (not inside `BuildController.Toggle()`) so existing smoke/bot drivers stay
+    unaffected; **Tab** (pad **Y**) toggles the catalog while in Build mode, **Esc** (pad **B**) closes only the catalog
+    (`EscapeAction.CloseBuildCatalog`), **B** while open exits Build mode, and closing a panel swallows attack/jump
+    input so the closing click/press never places a building. Zero sim, wire, or protocol changes.
 
 ## Commands
 
@@ -6755,6 +6794,8 @@ xvfb-run -a -s "-screen 0 1280x720x24" ~/.local/bin/godot --path . --rendering-d
 # perks drop from slain enemies as glowing pickups (walk over to collect; Rank 4 unlocks Lucky Drops +25% drop chance)
 # capture glowing perk drop + HUD pickup toast screenshots (perk-drop.png, perk-toast.png, "SHOTS OK"):
 xvfb-run -a -s "-screen 0 1280x720x24" ~/.local/bin/godot --path . --rendering-driver opengl3 -- --perk-drop-shot --shots=/tmp/perk-shots --name=Dana --playtest-perks=postal_sprint
+# capture Build catalog (3D thumbnails + varied card states) and Vehicle Depot ghost screenshots (build-catalog.png, build-ghost.png, "SHOTS OK"):
+xvfb-run -a -s "-screen 0 1280x720x24" ~/.local/bin/godot --path . --rendering-driver opengl3 -- --build-menu-shot --shots=/tmp/build-shots
 # in a debug build: F6 reloads content/ (a host alone in the game; the feed says whether it took)
 # in a run: M puts up the map with the way to the house of the mail in your hand; Z / X / V toggle its Mail / Routes / Resources chips; at a depot's or port's console, M edits its route on the map
 

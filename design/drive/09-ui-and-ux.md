@@ -75,7 +75,10 @@ There is no power widget.
 
 ### 2.7 Build mode (B)
 
-- Radial or bar categories: Transport (belt, pipe, splitter, merger, ramps), Sorting (sorter, inserter), Storage (chest, depot), Vehicles (depot, pier, port), Defense (walls, gate, spikes, turret, alarm), Extractors (oil pump). Locked recipes show the missing blueprint or materials.  
+- **Build catalog screen**: pressing **B** (pad **LB**) enters Build mode and opens a full-screen dimmed catalog overlay listing every recipe grouped by category — **Belts & Logistics** (belts, ramps, elevated, splitter, merger, inserters, pneumatic pipes), **Sorting** (address sorter), **Storage** (chest, depot), **Vehicles & Boats** (vehicle depot, pier, rowboat, small port), **Industry** (oil pump), and **Defense** (walls, gate, spike strip, alarm post, turret), with an **Other** catch-all so no recipe is hidden.
+- **Cards**: one focusable card per building showing a lazily rendered 3D preview thumbnail (off-screen SubViewport using the world's mesh builders; falls back to a category-coloured footprint tile silhouette with monogram when headless/dummy), building name, footprint (`W×L`), have/need material cost across pockets + active backpack + Shared Build depot, quick-pick key hint (`3` or `3 + wheel`), and state (`Ready`, `Missing materials`, `Needs blueprint: …`, `Unlocks at shift N`, or `Build in Prep or Delivery`). Locked cards stay visible but dimmed (~50% opacity) with amber/red reason text; the currently selected recipe is highlighted. Hovering or focusing a card shows its description in the bottom detail strip (and tooltip).
+- **Catalog controls**: clicking a card (or Enter / pad **A** on the focused card) selects that building, closes the catalog, and recaptures the mouse with the ghost ready to place (without placing on that press). Number keys quick-pick and close; **Esc** (or pad **B**) closes the catalog while staying in Build mode; **B** (pad **LB**) while open closes the catalog and leaves Build mode; **Tab** (pad **Y**) in Build mode opens or closes the catalog instead of the inventory. The catalog closes automatically if Build mode ends (phase change or knockdown).
+- **Quick-pick bar**: while Build mode is active with the catalog closed, the compact recipe bar at the bottom keeps number keys and scroll-wheel cycling inside shared groups, with a `[Tab] all buildings` hint underneath.
 - Ghost preview with validity colour and reason text ("On street", "Too steep", "Needs deep water", "Missing 2 Iron Ingot").  
 - Drag lines for belts, pipes, walls; R rotates; scroll switches belt tier; Q picks the hovered construct's type ("pipette").  
 - Deconstruct mode: hold on a construct for 0.5 s; refund preview shown.  
@@ -134,9 +137,9 @@ Warning banner + horn + compass marker (15 s). Constructs under attack pulse on 
 | Interact / deliver | E (hold) | X (hold) |  
 | Deliver all matching | F | Hold X longer (1 s) |  
 | Attack / use tool | LMB | RT |  
-| Inventory | Tab | Y |  
+| Inventory / Build catalog (in Build mode) | Tab | Y |  
 | Map | M | View |  
-| Build mode | B | LB |  
+| Build mode (+ catalog) | B | LB |  
 | Rotate (build / inventory) | R | RB |  
 | Hotbar select | 1–8 / scroll | D-pad L/R |  
 | Ping | Middle mouse (hold for wheel) | RS click |  
