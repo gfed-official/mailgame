@@ -143,7 +143,7 @@ namespace PerformativeMail.Sim.Tests
         {
             // The tools came with harvesting (HarvestTests); they are never a special, so the roll is as it was; so is the Repair Hammer (RepairTests).
             // So did the Fortify blueprint with building (FortifyTests), the Shovel with the beach and the Bike (VehicleTests).
-            Assert.Equal(new[] { "bandage_x3", "plank_x20", "rope_x10", "glass_x10", "iron_ingot_x10", "starter_belt_pack", "oil_can_x3", "first_aid_kit", "axe", "pickaxe", "shovel", "repair_hammer", "slingshot", "bike", "bp_defense", "bp_fast_belts", "bp_sorting", "bp_truck", "mail_truck", "bp_rowboat", "rowboat", "bp_motorboat", "motorboat", "bp_oil", "bp_pipes", "bp_turret", "forecast", "po_repair", "backpack" },
+            Assert.Equal(new[] { "bandage_x3", "plank_x20", "rope_x10", "glass_x10", "iron_ingot_x10", "starter_belt_pack", "oil_can_x3", "first_aid_kit", "axe", "pickaxe", "shovel", "repair_hammer", "slingshot", "bike", "bp_defense", "bp_fast_belts", "bp_sorting", "bp_truck", "mail_truck", "bp_rowboat", "rowboat", "bp_motorboat", "motorboat", "bp_oil", "bp_pipes", "bp_turret", "bp_watch", "forecast", "po_repair", "backpack" },
                 Db.ShopItems.Select(s => s.Id).ToArray());
             for (int i = 0; i < Db.ShopItems.Count; i++) Assert.Equal(i, Db.ShopItems[i].Index);
 
@@ -856,6 +856,42 @@ namespace PerformativeMail.Sim.Tests
                 Blueprint);
             var loaded = ContentDb.Load(Source(ok));
             Assert.Equal(new[] { ("plank", 8), ("iron_ingot", 8) }, loaded.ShopItem("good_pack").Items.Select(g => (g.Item.Id, g.Count)));
+        }
+
+        [Fact]
+        public void AppleWatchBlueprint_ValidatesWithNoRecipe_AndGrantsTeamOwnershipOncePerRun()
+        {
+            var watch = Db.ShopItem("bp_watch");
+            Assert.Equal((ShopKind.Blueprint, 350, 1, true, false, false),
+                (watch.Kind, watch.Price, watch.FromShift, watch.OncePerRun, watch.Rotating, watch.KitOnly));
+            Assert.Equal("Blueprint: Apple Watch", watch.Name);
+            Assert.Contains("blueprint", watch.Tags);
+            Assert.DoesNotContain(Db.Recipes, r => r.Blueprint == watch);
+
+            // Too little gold refuses without granting ownership.
+            var (world, host) = AtTheCounter(wallet: 349);
+            var guest = world.AddPlayer("guest")!;
+            ToTheCounter(world, guest);
+            Assert.False(world.OwnsBlueprint("bp_watch"));
+            Assert.Equal(OpResult.CantAfford, Buy(world, host, "bp_watch"));
+            Assert.False(world.OwnsBlueprint("bp_watch"));
+            Assert.Equal(349, world.Economy.Wallet);
+
+            // Buying with enough gold grants team ownership, emits ShopBoughtEvent, and deducts price.
+            world.Economy.AddLoot(1);
+            world.Events.Clear();
+            Assert.Equal(OpResult.Ok, Buy(world, host, "bp_watch"));
+            Assert.True(world.OwnsBlueprint("bp_watch"));
+            Assert.Contains(watch, world.ShopOwned);
+            Assert.Equal(0, world.Economy.Wallet);
+            var bought = Assert.Single(world.Events.OfType<ShopBoughtEvent>());
+            Assert.Equal((host.Id, watch.Index, (ushort)350), (bought.Player, bought.Item, bought.Price));
+
+            // Cannot be bought twice (by host or by teammate), even with plenty of gold.
+            world.Economy.AddLoot(1000);
+            Assert.Equal(OpResult.AlreadyOwned, Buy(world, host, "bp_watch"));
+            Assert.Equal(OpResult.AlreadyOwned, Buy(world, guest, "bp_watch"));
+            Assert.Equal(1000, world.Economy.Wallet);
         }
     }
 }

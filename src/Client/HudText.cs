@@ -2563,13 +2563,16 @@ namespace PerformativeMail.Client
             _ => "",
         };
 
-        /// <summary>The event feed's line for a blueprint the team has bought: what it can build now.</summary>
+        /// <summary>The event feed's line for a blueprint the team has bought: what it can build now (or unlock).</summary>
         public static string BlueprintBought(ClientWorld world, ShopItemDef blueprint)
         {
             var names = new List<string>();
             foreach (var recipe in world.Content.Recipes)
                 if (recipe.Blueprint == blueprint) names.Add(recipe.Building.Name);
-            return names.Count == 0 ? $"The team owns the {blueprint.Name}" : $"{blueprint.Name}: the team can build {string.Join(" and ", names)} now   ·   [B]";
+            if (names.Count > 0) return $"{blueprint.Name}: the team can build {string.Join(" and ", names)} now   ·   [B]";
+            return blueprint.Id == "bp_watch"
+                ? $"{blueprint.Name}: corner minimap unlocked for the team"
+                : $"The team owns the {blueprint.Name}";
         }
 
         /// <summary>The event feed's line for what was built.</summary>

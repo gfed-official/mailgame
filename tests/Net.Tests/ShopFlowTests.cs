@@ -867,5 +867,62 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal("No room in your pockets", HudText.ShopNote(b, pack));
             Assert.Equal(0u, bo.Buy(pack));
         }
+
+        [Fact]
+        public void AppleWatchBlueprint_BoughtByHost_ReplicatesToGuestAndLateJoinerWithNoDesync()
+        {
+            var s = new Session(Shared.Content);
+            var ada = s.Join("Ada");
+            var bo = s.Join("Bo");
+            var adaFeed = new EventFeed();
+            var boFeed = new EventFeed();
+            ada.EventReceived += e => adaFeed.OnEvent(ada.World!, e);
+            bo.EventReceived += e => boFeed.OnEvent(bo.World!, e);
+            s.ToPrep();
+
+            ClientWorld a = ada.World!, b = bo.World!;
+            var watch = s.Item("bp_watch");
+            Assert.Contains(watch, a.ShopShelf);
+            Assert.Equal(HudText.ShopSection.Blueprints, HudText.ShopSectionOf(watch));
+            Assert.Equal("Apple Watch", HudText.ShopTileName(watch));
+            Assert.Equal("AW", HudText.Monogram(HudText.ShopTileName(watch)));
+            Assert.DoesNotContain(watch, a.ShopOwned);
+            Assert.DoesNotContain(watch, b.ShopOwned);
+
+            // Shop shelf layout stays within 10 blueprint tiles (single row in ShopPanel).
+            var sections = HudText.ShopSections(a.ShopShelf);
+            Assert.InRange(sections[(int)HudText.ShopSection.Blueprints].Count, 1, 10);
+
+            s.Sim.Economy.AddLoot(500);
+            s.ToTheCounter(ada);
+            Assert.True(ada.OpenShop());
+            s.Run(5);
+            Assert.Equal(OpResult.Ok, a.ShopState(watch));
+            int place = a.ShopShelf.ToList().IndexOf(watch);
+            Assert.True(place >= 0);
+            Assert.True(ada.PressShopKey(place));
+            s.Run(10);
+
+            Assert.True(s.Sim.OwnsBlueprint("bp_watch"));
+            foreach (var w in new[] { a, b })
+            {
+                Assert.Contains(watch, w.ShopOwned);
+                Assert.Equal(OpResult.AlreadyOwned, w.ShopState(watch));
+                Assert.Equal("The team owns it", HudText.ShopNote(w, watch));
+                Assert.Equal("OWNED", HudText.ShopTag(w, watch));
+            }
+            Assert.Equal(150, a.Global.Wallet);
+            Assert.Equal(150, b.Global.Wallet);
+            Assert.Equal(0, ada.ContainerDesyncs + ada.BadPackets + bo.ContainerDesyncs + bo.BadPackets);
+            Assert.Contains("You bought Blueprint: Apple Watch  -350 g", adaFeed.Entries.Select(e => e.Text));
+            Assert.Contains("Ada bought Blueprint: Apple Watch  -350 g", boFeed.Entries.Select(e => e.Text));
+            Assert.Contains("Blueprint: Apple Watch: corner minimap unlocked for the team", adaFeed.Entries.Select(e => e.Text));
+            Assert.Contains("Blueprint: Apple Watch: corner minimap unlocked for the team", boFeed.Entries.Select(e => e.Text));
+
+            // A teammate joining during Prep also receives bp_watch via WelcomeMsg.ShopOwned.
+            var cy = s.Join("Cy");
+            Assert.Contains(watch, cy.World!.ShopOwned);
+            Assert.Equal(0, cy.BadPackets);
+        }
     }
 }

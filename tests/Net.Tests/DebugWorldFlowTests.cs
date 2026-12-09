@@ -37,6 +37,8 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal("debug_world", a.Map.Id);
             Assert.Equal((RunPhase.Delivery, 5), (a.Global.Phase, (int)a.Global.Shift));
             Assert.True(a.Global.ClockStopped);
+            Assert.True(a.Unlimited);
+            Assert.Contains(content.ShopItem("bp_watch"), a.ShopOwned);
 
             Run(90 * 30);
             Assert.True(sim.Showcase!.AllDone, sim.Showcase.Missing());

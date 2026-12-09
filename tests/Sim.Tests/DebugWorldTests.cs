@@ -101,7 +101,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Contains(world.Vehicles, v => v.Def.Id == "mail_truck");
             Assert.Contains(world.Vehicles, v => v.Def.Id == "motorboat");
             Assert.True(world.ClockStopped);
-            Assert.True(world.OwnsBlueprint("bp_pipes") && world.OwnsBlueprint("bp_oil") && world.OwnsBlueprint("bp_sorting"));
+            Assert.True(world.OwnsBlueprint("bp_pipes") && world.OwnsBlueprint("bp_oil") && world.OwnsBlueprint("bp_sorting") && world.OwnsBlueprint("bp_watch"));
         }
 
         [Fact]
