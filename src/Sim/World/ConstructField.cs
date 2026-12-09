@@ -124,16 +124,21 @@ namespace PerformativeMail.Sim.World
         private readonly int[] _ofClassLayout = new int[16];
         private byte[]? _beltInHalf;
         private byte[]? _beltOutHalf;
+        private int _beltLayout;
         private int _beltLevelLayout = -1;
+
+        /// <summary>A construct that belt levels depend on (a belt, or what feeds one at ground level); the rest leave them as they are.</summary>
+        private static bool FeedsBeltLevels(Construct c) =>
+            BeltNetwork.IsBelt(c) || c.Def.Behaviour == BuildingBehaviour.Sorter || c.Def.Behaviour == BuildingBehaviour.Inserter || c.Def.PipeRole == PipeRole.Outlet;
 
         private void EnsureBeltLevels()
         {
-            if (_beltLevelLayout == _layout && _beltInHalf != null) return;
+            if (_beltLevelLayout == _beltLayout && _beltInHalf != null) return;
             int n = _map.Cols * _map.Rows;
             _beltInHalf ??= new byte[n];
             _beltOutHalf ??= new byte[n];
             BeltLevels.Solve(_map, this, _beltInHalf, _beltOutHalf);
-            _beltLevelLayout = _layout;
+            _beltLevelLayout = _beltLayout;
         }
 
         /// <summary>Height mail enters the belt tile at (tx, tz), in half-levels (0 ground, 2 level 1, 4 level 2, ...); 0 if no belt stands there.</summary>
@@ -284,6 +289,7 @@ namespace PerformativeMail.Sim.World
             }
             _all.Add(c);
             _layout++;
+            if (FeedsBeltLevels(c)) _beltLayout++;
             Version++;
             return c;
         }
@@ -300,6 +306,7 @@ namespace PerformativeMail.Sim.World
             }
             _all.Remove(c);
             _layout++;
+            if (FeedsBeltLevels(c)) _beltLayout++;
             Version++;
             return true;
         }
@@ -310,6 +317,7 @@ namespace PerformativeMail.Sim.World
             Array.Clear(_tiles, 0, _tiles.Length);
             _all.Clear();
             _layout++;
+            _beltLayout++;
             Array.Clear(_ruinTiles, 0, _ruinTiles.Length);
             _ruins.Clear();
             Clears++;
