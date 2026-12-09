@@ -309,6 +309,11 @@ namespace PerformativeMail.Client
                 string why = HudText.RestartRefused(result);
                 if (why.Length > 0) Add(why, bad: true);
             }
+            if (result != OpResult.Ok && request.Kind == RequestKind.PickBeltItem)
+            {
+                string why = HudText.PickBeltRefused(result);
+                if (why.Length > 0) Add(why, bad: true);
+            }
         }
 
         /// <summary>A node is many hits: one player's run of one thing is one line.</summary>

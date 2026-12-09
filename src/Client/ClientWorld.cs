@@ -829,12 +829,40 @@ namespace PerformativeMail.Client
         public SorterStatusEvent? FilterStatus { get; internal set; }
         /// <summary>Filters asked for and not yet confirmed: output × slot → the filter.</summary>
         internal Dictionary<int, MailFilter> FilterPending { get; } = new Dictionary<int, MailFilter>();
+        /// <summary>Two-level street → house picker state when choosing a single address for a sorter or pipe outlet.</summary>
+        public FilterHousePicker HousePicker { get; } = new FilterHousePicker();
+
+        /// <summary>
+        /// Destinations unlocked by <paramref name="shift"/> (defaults to the current shift), grouped
+        /// by street name in map street order and sorted by house number then destination id.
+        /// </summary>
+        public List<DestinationDef> UnlockedAddresses(int shift = -1)
+        {
+            int now = shift > 0 ? shift : Math.Max(1, (int)Global.Shift);
+            var streetOrder = new Dictionary<string, int>(StringComparer.Ordinal);
+            for (int i = 0; i < Map.Streets.Count; i++)
+                if (!streetOrder.ContainsKey(Map.Streets[i].Name)) streetOrder[Map.Streets[i].Name] = i;
+
+            var list = new List<DestinationDef>();
+            foreach (var d in Map.Destinations)
+                if (Map.OpensAt(d, DistrictsEarly) <= now) list.Add(d);
+            list.Sort((a, b) =>
+            {
+                int sa = streetOrder.TryGetValue(a.Street.Name, out int oa) ? oa : int.MaxValue;
+                int sb = streetOrder.TryGetValue(b.Street.Name, out int ob) ? ob : int.MaxValue;
+                int c = sa.CompareTo(sb);
+                if (c != 0) return c;
+                c = a.Address.Number.CompareTo(b.Address.Number);
+                return c != 0 ? c : a.Id.CompareTo(b.Id);
+            });
+            return list;
+        }
 
         /// <summary>
         /// What an output of <paramref name="built"/> may be set to, in the order the panel steps
         /// through them (doc 04 §2.4: "a UI listing only unlocked addresses"): nothing, then for a
-        /// sorter or a pipe outlet the streets and districts open by this shift, then the kinds of
-        /// mail; a splitter and an inserter filter by kind only.
+        /// sorter or a pipe outlet the streets, houses/destinations, and districts open by this shift,
+        /// then the kinds of mail; a splitter and an inserter filter by kind only.
         /// </summary>
         public List<MailFilter> FilterChoices(Construct built)
         {
@@ -879,8 +907,10 @@ namespace PerformativeMail.Client
                 int shift = Math.Max(1, (int)Global.Shift);
                 foreach (var street in Map.Streets)
                     if (DistrictOpen(street.District, shift)) choices.Add(new MailFilter(FilterKind.Street, street.Id));
+                foreach (var dest in UnlockedAddresses(shift))
+                    choices.Add(new MailFilter(FilterKind.Address, dest.Id));
                 foreach (var d in Map.Districts)
-                    if (d.UnlockShift <= shift) choices.Add(new MailFilter(FilterKind.District, d.Id));
+                    if (WorldMap.DistrictOpensAt(d, DistrictsEarly) <= shift) choices.Add(new MailFilter(FilterKind.District, d.Id));
             }
             foreach (var kind in Content.MailKinds) choices.Add(new MailFilter(FilterKind.Kind, kind.Index));
             return choices;

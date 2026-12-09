@@ -659,6 +659,7 @@ namespace PerformativeMail.Client
             world.FilterTarget = built;
             world.FilterStatus = null;
             world.FilterPending.Clear();
+            world.HousePicker.Reset();
             return Send(SimRequest.Configure(0, built.Tx, built.Tz, SimRequest.ConfigureOpen));
         }
 
@@ -678,6 +679,7 @@ namespace PerformativeMail.Client
             world.FilterTarget = null;
             world.FilterStatus = null;
             world.FilterPending.Clear();
+            world.HousePicker.Reset();
         }
 
         /// <summary>Sets a slot of an output of the open construct to a filter; the panel shows it at once. 0 if nothing was sent.</summary>
@@ -719,12 +721,37 @@ namespace PerformativeMail.Client
             return Send(SimRequest.Configure(0, built.Tx, built.Tz, SimRequest.ConfigureHire));
         }
 
-        /// <summary>A number key while the filters are up: it steps that output on. Returns whether the key was theirs.</summary>
+        /// <summary>Opens the two-level street → house picker for an output and slot of the open sorter or pipe outlet.</summary>
+        public bool OpenHousePicker(int output, int slot = 0) => World != null && World.HousePicker.Open(World, output, slot);
+
+        /// <summary>Steps back inside the house picker (houses → streets → overview).</summary>
+        public bool CloseHousePicker() => World != null && World.HousePicker.Back();
+
+        /// <summary>Selects entry <paramref name="indexInPage"/> on the active house picker page.</summary>
+        public bool SelectHousePickerEntry(int indexInPage, out uint requestId)
+        {
+            requestId = 0;
+            return World != null && World.HousePicker.Select(this, indexInPage, out requestId);
+        }
+
+        /// <summary>Moves to the previous (−1) or next (+1) page of the active house picker.</summary>
+        public bool StepHousePickerPage(int delta) => World != null && World.HousePicker.StepPage(World, delta);
+
+        /// <summary>A number key while the filters are up: it steps that output on (or picks in the house picker). Returns whether the key was theirs.</summary>
         public bool PressFilterKey(int key)
         {
-            var built = World?.FilterTarget;
+            var world = World;
+            var built = world?.FilterTarget;
             // Only the number keys are the panel's: Esc, E and Tab still take it down (playtest 346eb3e).
-            if (built == null || key < 0 || key > 11) return false;
+            if (world == null || built == null || key < 0 || key > 11) return false;
+            if (world.HousePicker.Active)
+            {
+                if (key < FilterHousePicker.PageSize) world.HousePicker.Select(this, key, out _);
+                else if (key == 9) world.HousePicker.Back();
+                else if (key == 10) world.HousePicker.StepPage(world, -1);
+                else if (key == 11) world.HousePicker.StepPage(world, 1);
+                return true;
+            }
             if (key >= 0 && key < built.Def.FilterOutputs) StepFilter(key, 1);
             else if (built.Def.HasConsole && key == built.Def.RouteStops) HireDriver();
             return true;
@@ -755,6 +782,16 @@ namespace PerformativeMail.Client
             if (State != ClientState.Joined || world == null || !world.HasLocal || world.Local.Dead || world.Paused) return 0;
             if (!Sim.Automation.BeltNetwork.IsBelt(world.Constructs.At(tx, tz))) return 0;
             return Send(SimRequest.PushBelt(0, tx, tz));
+        }
+
+        /// <summary>Takes a piece of mail off the belt on tile (<paramref name="tx"/>, <paramref name="tz"/>) into the carrier's pockets. 0 if not sent.</summary>
+        public uint PickBeltItem(int tx, int tz)
+        {
+            var world = World;
+            if (State != ClientState.Joined || world == null || !world.HasLocal || world.Local.Dead || world.Paused) return 0;
+            if (!BuildRules.IsOpen(world.Global.Phase)) return 0;
+            if (!Sim.Automation.BeltNetwork.IsBelt(world.Constructs.At(tx, tz))) return 0;
+            return Send(SimRequest.PickBeltItem(0, tx, tz));
         }
 
         public uint PlaceLine(RecipeDef recipe, int x0, int z0, int x1, int z1, int rotation)

@@ -1772,13 +1772,17 @@ namespace PerformativeMail.Client
         public static string FiltersNote(Construct built) => built.Def.HasConsole ? "   ·   [E] route console" : built.Def.FilterOutputs > 0 ? "   ·   [E] filters" : "";
 
         public const string FilterHint = "A number key or a click: the next filter   ·   right click: back   ·   [E] or [Esc] close";
+        public const string HousePickerHint = "[1-6] or click: choose   ·   [0] / right click / [Esc]: back   ·   [-] / [=]: page";
 
         /// <summary>The hint under the cards: a depot's console says its stops are stepped as filters are.</summary>
-        public static string FilterHintFor(Construct built, int slotsOpen = 1) =>
-            built.Def.HasConsole ? built.Def.IsPort ? CaptainHint : RouteHint
-            : slotsOpen >= 3 ? FilterHint + "   ·   Shift / Ctrl + click: 2nd / 3rd label"
-            : slotsOpen == 2 ? FilterHint + "   ·   Shift + click: 2nd label"
-            : FilterHint;
+        public static string FilterHintFor(Construct built, int slotsOpen = 1)
+        {
+            if (built.Def.HasConsole) return built.Def.IsPort ? CaptainHint : RouteHint;
+            string baseHint = built.Def.FiltersAddresses ? "Click House or [F]: pick a house   ·   " + FilterHint : FilterHint;
+            return slotsOpen >= 3 ? baseHint + "   ·   Shift / Ctrl + click: 2nd / 3rd label"
+                : slotsOpen == 2 ? baseHint + "   ·   Shift + click: 2nd label"
+                : baseHint;
+        }
 
         public const string RouteHint = "[1-6] or a click: next stop   ·   right click: back   ·   [7] hires the driver   ·   [M] route on the map   ·   [E] or [Esc] close";
         public const string CaptainHint = "[1-6] or a click: next stop   ·   right click: back   ·   [7] hires the captain   ·   [M] route on the map   ·   [E] or [Esc] close";
@@ -1827,12 +1831,25 @@ namespace PerformativeMail.Client
             _ => "Overflow",
         };
 
-        /// <summary>"Larch Lane", "District 2", "Letters"; an empty filter takes nothing on a sorter and anything on a splitter.</summary>
+        /// <summary>
+        /// Readable label for a single-destination filter on an Address Sorter or Pipe Outlet:
+        /// "12 Larch Lane", "9 Larch Lane (all units)" for an Apartment Complex,
+        /// "1 Larch Lane (all PO boxes)" for a PO Box Bank, "11 Larch Lane (Dock)" for a Business Dock.
+        /// </summary>
+        public static string AddressFilterLabel(DestinationDef dest) =>
+            dest.IsApartment ? $"{dest.Label} (all units)"
+            : dest.IsPoBoxBank ? $"{dest.Label} (all PO boxes)"
+            : dest.IsDock ? $"{dest.Label} (Dock)"
+            : dest.Label;
+
+        /// <summary>"12 Larch Lane", "Larch Lane", "District 2", "Letters"; an empty filter takes nothing on a sorter and anything on a splitter.</summary>
         public static string FilterName(ClientWorld world, Construct built, MailFilter filter)
         {
             if (built.Def.HasConsole) return StopName(world, filter);
             switch (filter.Kind)
             {
+                case FilterKind.Address:
+                    return world.Map.GetDestination(filter.Value) is { } dest ? AddressFilterLabel(dest) : "a house";
                 case FilterKind.Street: return world.Map.GetStreet(filter.Value)?.Name ?? $"Street {filter.Value.ToString(CultureInfo.InvariantCulture)}";
                 case FilterKind.District:
                     foreach (var d in world.Map.Districts)
@@ -2105,19 +2122,83 @@ namespace PerformativeMail.Client
                 + $"   ·   sorted {status.Sorted.ToString(CultureInfo.InvariantCulture)}   ·   to overflow {status.Overflowed.ToString(CultureInfo.InvariantCulture)}";
         }
 
+        public static string HousePickerTitle(Construct built, FilterHousePicker picker)
+        {
+            string port = PortName(built, picker.Output);
+            string slotTag = picker.Slot > 0 ? $" (label {(picker.Slot + 1).ToString(CultureInfo.InvariantCulture)})" : "";
+            string stage = picker.SelectedStreet ?? "pick a street";
+            return $"{built.Def.Name.ToUpperInvariant()}   ·   {port}{slotTag}   ·   {stage}";
+        }
+
+        public static string HousePickerStatus(ClientWorld world, FilterHousePicker picker)
+        {
+            int total = picker.TotalItems(world);
+            int pages = picker.PageCount(world);
+            string count = picker.ShowingHouses
+                ? (total == 1 ? "1 unlocked address" : $"{total.ToString(CultureInfo.InvariantCulture)} unlocked addresses")
+                : (total == 1 ? "1 unlocked street" : $"{total.ToString(CultureInfo.InvariantCulture)} unlocked streets");
+            return pages > 1
+                ? $"{count}   ·   page {(picker.Page + 1).ToString(CultureInfo.InvariantCulture)} / {pages.ToString(CultureInfo.InvariantCulture)}"
+                : count;
+        }
+
+        public static string[] HousePickerRow(in FilterHousePicker.PickerEntry entry, int indexInPage)
+        {
+            if (entry.IsStreet)
+            {
+                string head = $"[{KeyName(indexInPage)}]  {entry.StreetName}";
+                string sub = entry.AddressCount == 1 ? "1 address" : $"{entry.AddressCount.ToString(CultureInfo.InvariantCulture)} addresses";
+                if (entry.HasApartment) sub += "   ·   includes apartments";
+                if (entry.IsCurrent) sub += "   ·   current";
+                return new[] { head, sub };
+            }
+            var d = entry.Destination!;
+            string houseHead = $"[{KeyName(indexInPage)}]  {AddressFilterLabel(d)}";
+            string detail = d.IsApartment ? $"Apartment Complex   ·   Units 1-{d.Units.ToString(CultureInfo.InvariantCulture)}"
+                : d.IsPoBoxBank ? $"PO Box Bank   ·   Boxes 1-{d.Units.ToString(CultureInfo.InvariantCulture)}"
+                : d.IsDock ? "Business Dock   ·   Cargo"
+                : "House";
+            if (entry.IsCurrent) detail += "   ·   current";
+            return new[] { houseHead, detail };
+        }
+
+        public static string HousePickerText(ClientWorld world, Construct built)
+        {
+            var picker = world.HousePicker;
+            var lines = new List<string> { HousePickerTitle(built, picker) };
+            string status = HousePickerStatus(world, picker);
+            if (status.Length > 0) lines.Add(status);
+            var entries = picker.VisibleEntries(world);
+            for (int i = 0; i < entries.Count; i++) lines.AddRange(HousePickerRow(entries[i], i));
+            lines.Add(HousePickerHint);
+            return string.Join("\n", lines);
+        }
+
         /// <summary>The whole panel, top to bottom, as <see cref="UI.FilterPanel"/> shows it.</summary>
         public static string FilterText(ClientWorld world)
         {
             var built = world.FilterTarget;
             if (built == null) return "";
+            if (world.HousePicker.Active) return HousePickerText(world, built);
             var lines = new List<string> { FilterTitle(built) };
             string status = FilterStatusLine(world, built, world.FilterStatus);
             if (status.Length > 0) lines.Add(status);
             int rows = FilterRows(built);
             for (int o = 0; o < rows; o++) lines.AddRange(FilterRow(world, built, o));
-            lines.Add(FilterHintFor(built));
+            lines.Add(FilterHintFor(built, world.FilterSlotsOpen(built.Def)));
             return string.Join("\n", lines);
         }
+
+        /// <summary>Why taking a piece of mail off a belt came to nothing.</summary>
+        public static string PickBeltRefused(OpResult result) => result switch
+        {
+            OpResult.DoesNotFit => "No room in your pockets",
+            OpResult.NotAllowed => "Too heavy to carry by hand",
+            OpResult.OutOfRange => "Too far away",
+            OpResult.WrongPhase => "Not now: belts are worked in Prep and during Delivery",
+            OpResult.Dead => "Not while you are down",
+            _ => "",
+        };
 
         /// <summary>The name of a number key counted from 0: 1–9, 0, -, =.</summary>
         public static string KeyName(int key) => key < 9 ? (key + 1).ToString(CultureInfo.InvariantCulture) : key == 9 ? "0" : key == 10 ? "-" : "=";
@@ -2733,7 +2814,8 @@ namespace PerformativeMail.Client
                         tone = PromptTone.Match;
                         return Card(Upper(def.Name), $"Pushing{Dot}{(def.Speed * mult).ToString("0.0", CultureInfo.InvariantCulture)} m/s");
                     }
-                    return Card(Upper(def.Name), $"[hold E] Push{Dot}×{mult.ToString("0.0", CultureInfo.InvariantCulture)} while held");
+                    string take = p.BeltHasItem ? "[tap E] Take mail" : "";
+                    return Card(Upper(def.Name), $"[hold E] Push{Dot}×{mult.ToString("0.0", CultureInfo.InvariantCulture)} while held", take);
                 }
                 case InteractKind.Deliver:
                 {
