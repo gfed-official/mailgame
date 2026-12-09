@@ -39,11 +39,11 @@ Enemies are server-only agents: a character body on the server with a behaviour 
 | Enemy | HP | Damage | Attack rate | Speed | Target priority | Behaviour |  
 | :-: | :-: | :-: | :-: | :-: | :-: | :-: |  
 | Barbarian | 60 | 10 | 1.0 s | 4.5 m/s | Nearest of: player, construct | Melee swarmer. Spawns in groups of 3–6. Paths on the routing graph then straight-lines the last 15 m. |  
-| Archer | 40 | 8 | 1.5 s | 4 m/s | Player > turret > construct | Ranged 15 m. Keeps 10 m distance; retreats from approaching players. Pairs with Barbarians. |  
+| Archer | 40 | 8 | 1.5 s | 4 m/s | Player > turret > construct | Ranged 15 m. Keeps 10 m distance; retreats from approaching players. Fires 24 m/s arrows after a 0.4 s draw (dodgeable by strafing). Pairs with Barbarians. |  
 | Giant | 400 | 40 | 2.0 s | 3 m/s | Construct (buildings first: depots, sorters) > player | Slow siege unit. Ignores players unless attacked by one within 5 m for 3 s. Does not prioritise generators (none exist in v1). |  
-| Wall Breaker | 30 | 150 to walls/gates/belts, 20 otherwise | Suicide | 6 m/s | Wall > gate > belt segment | Runs to the nearest wall or belt in the path to the PO and explodes (r = 1.5 m). |  
+| Wall Breaker | 30 | 150 to walls/gates/belts, 20 otherwise | Suicide (0.4 s fuse) | 6 m/s | Wall > gate > belt segment | Runs to the nearest wall or belt in the path to the PO, lights a 0.4 s fuse (`fuseSeconds`, telegraph ring + fiery flash), and explodes (r = 1.5 m). Killing it mid-fuse cancels the blast. |  
 | Hog Rider | 120 | 20 | 1.0 s | 7 m/s | Depot > Vehicle Depot > chest > player | Jumps over walls (1 m). Steals: each hit on a container pulls 1 random item out and drops it as a WorldItem 3 m away. |  
-| Balloon | 90 | 30 AoE r=2 m | 3.0 s | 2.5 m/s | Turret > depot > Vehicle Depot > sorter | Airborne (6 m). Only ranged weapons and turrets can hit it. Drops bombs on turrets and logistics hubs. |  
+| Balloon | 90 | 30 AoE r=2 m | 3.0 s | 2.5 m/s | Turret > depot > Vehicle Depot > sorter | Airborne (6 m). Only ranged weapons and turrets can hit it. Drops bombs on turrets and logistics hubs (0.4 s release wind-up + 0.5 s fall with ground ring before blast). |  
 | Tank | 900 | 60 | 3.0 s | 2 m/s | PO > depot > any construct | Shift 4+ only. Pushes constructs it walks into (destroys belts in path). Pickaxe deals 2×. |
 
 Enemies never attack mailboxes or resident houses. Enemies attack any construct blocking their path (walls) even if not their preferred target.
@@ -79,6 +79,17 @@ Normal material/coin drops are WorldItems with a 2 min (120 s) despawn.
 - **Pity counter**: each kill without a perk drop increments a run-scoped dry-kill counter (reset to 0 on any perk drop). After 6 dry kills, each further kill adds +10% drop chance (100% by the 15th dry kill).
 - **Rank 4 Lucky Drops**: if the host is Postal Rank 4+ (or `--playtest-stamps`), base enemy perk drop chances are multiplied by ×1.25.
 - **Despawn**: perk pickups last 300 s (5 min) and persist through Payday so late-raid drops can be collected before the next shift's Prep clears combat entities.
+
+### 2.3 Attack wind-ups, reach, and telegraphs
+
+Enemy attacks are tuned so visuals honestly show **when** and **where** hits land and players can dodge by stepping out of reach or out of a projectile's path:
+
+- **Wind-up duration**: All standard enemy melee, ranged, and bomb-release attacks commit to a `0.4 s` (`enemyWindupSeconds`, 12 sim ticks) wind-up before the strike/release tick. Wall Breakers commit to a data-driven `0.4 s` fuse (`traitParams.fuseSeconds`, 12 ticks) when reaching their target; killing a Wall Breaker during its fuse cancels the explosion (and can drop its normal 3% perk chance).
+- **Honest melee reach**: Against players, the strike check uses the exact reach `attackRange + radius` (zero hidden slack; `0.2 m` slack remains only for immovable constructs and the Post Office). Melee enemies step `0.15 m` inside their hit reach before committing so small crowd bumps never whiff a stationary target. Standard melee (`barbarian`, `swarmling`, `hog_rider`) checks the committed frontal hemisphere outside point-blank (`radius + playerRadius`), so circling behind a swinging raider dodges; Siege (`giant`) slams a full 360° circle matching its ground telegraph.
+- **Simulated projectiles**:
+  - **Archer arrows** spawn as real sim projectiles at the end of the `0.4 s` draw (aimed along the target direction tracked during wind-up) and travel straight at `enemyArrowSpeed` (`24 m/s`, sub-stepped every `0.25 m`, player hit radius `playerRadius + 0.15 m = 0.55 m`). Strafing perpendicular to the shot line dodges incoming arrows; client visuals fly at the same `24 m/s` speed and stop on hit.
+  - **Balloon bombs** release at the end of the `0.4 s` drop wind-up and fall for `enemyBombFallSeconds` (`0.5 s`, 15 ticks) before detonating (`bombRadius = 2.0 m`, player hit radius `2.0 + 0.4 = 2.4 m`). Clients show a ground target ring during both the hoist wind-up and the `0.5 s` fall, exploding on the exact impact tick.
+- **Ground ring telegraphs**: Heavy slams (`giant`, `tank`), Wall Breaker fuses, and Balloon bomb drops project an unshaded ground ring with an expanding inner fill disc locked to the authoritative strike centre and exact player-centre hit radius (`Reach`). Wall Breakers also pulse bright fiery orange during their fuse.
 
 ## 3. Waves
 

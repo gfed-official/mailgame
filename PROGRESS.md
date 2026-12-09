@@ -4655,6 +4655,81 @@ Addresses Evan's feedback (*"We can only sort by Lane, not house number, and we 
   - `PerformativeMail.Net.Tests`: **401 / 401** passed (4 new tests across `CodecTests`, `SorterFlowTests`, and `BeltFlowTests`; all `WireGoldenTests` green).
   - `tools/check-progress.sh`: OK.
   - **Skipped on this host**: Godot runtime / `tools/smoke.sh` left for the planner.
+### 20. Honest enemy wind-ups (Gemini 4 Neon, branch gemini-neon/enemy-telegraphs)
+
+Implements the owner request: *"Enemy animations need to be more accurate to dodge hits."* Every enemy attack now
+commits visually when the server commits, aligns its strike/impact frame to the exact server damage tick from the local
+player's point of view, judges player hits against the exact reach shown (no hidden slack), simulates Archer arrows and
+Balloon bombs over real travel/fall time, gives Wall Breakers a readable fuse, and shows cheap ground ring telegraphs
+for heavy and AoE attacks.
+
+- **Root causes found in audit** (`/workspace/repos/logs/neon-enemy/audit.md`):
+  1. Clients previously learned `EnemyState.Windup` only from unreliable 10 Hz enemy snapshots and drew enemies 5 ticks
+     (`167 ms`) behind `ServerTick`, while `CharacterModel.Animate` raised the arm gradually (`MoveToward` at `5/s`) and
+     only fired `Strike()` after seeing the post-strike snapshot — so melee strikes landed visually **~220–287 ms AFTER**
+     server damage arrived.
+  2. `SimWorld.Combat` judged melee hits using `AttackRange + Radius + WindupSlack` (`+0.6 m` invisible extra reach) in
+     a full 360° circle regardless of enemy facing, so players stepping cleanly clear of a Raider's club still took hits.
+  3. Wall Breaker (`SimWorld.Suicide.GoOff`) had **zero wind-up** (instant detonation on the tick it reached a target),
+     and `CombatEffects` drew its blast with the cannon's `2.0 m` radius instead of `1.5 m`.
+  4. Archer arrows and Balloon bombs applied damage **instantly on release tick** (0 ticks flight/fall) while
+     `CombatEffects` animated them visually over `0.15–0.75 s` and `0.7 s` afterwards — impossible to dodge.
+- **Reliable `EnemyWindupEvent` & un-delayed animation timeline (`m5.7`, design choice 222)**:
+  - Added `EnemyWindupEvent` (type `79`, 23 bytes: `Enemy`, `Kind` [`Melee`, `Heavy`, `Ranged`, `Fuse`, `Bomb`],
+    `StrikeTick`, `WindupTicks`, authoritative `X`/`Z`, `Reach`), emitted reliably whenever any enemy enters
+    `EnemyState.Windup`.
+  - **Interpolation reconciliation (Option ii)**: Enemy bodies remain smoothly interpolated 5 ticks (`167 ms`) behind
+    `ServerTick` from 10 Hz snapshots, while `EnemiesView` schedules each enemy's raise/hold/downswing pose
+    (`CharacterModel.AnimateTelegraph`) and world-locked ground ring directly against `ServerTick + TickFraction`
+    and `StrikeTick`. Because enemies stop walking on entering `Windup` (`12` ticks = `400 ms` > `5` ticks lag), the
+    interpolated body finishes stepping into its committed `(X, Z)` during the raise and lands its impact pose on the
+    exact tick damage arrives (`0` ticks error).
+  - Protocol bumped `m5.6` → `m5.7` (`WireGoldenTests`: added `EnemyWindupEvent=23:8840128a`; `M3AcceptanceTests`
+    40-raider / 8-client bandwidth stayed well within budget at `26.8 kbps` mean / `36.6 kbps` peak vs `40 / 80 kbps`).
+- **Exact player reach, frontal arc, and Wall Breaker `0.4 s` fuse (design choice 223)**:
+  - Removed player `WindupSlack` (`0.6 m` → `0 m`); melee hit reach judged against players is now exact
+    `AttackRange + Radius` (`MeleeTriggerMargin = 0.15 m` steps enemies inside reach before committing so crowd bumps
+    never whiff stationary targets; `ConstructWindupSlack = 0.2 m` kept for immovable constructs/PO).
+  - Standard melee (`barbarian`, `swarmling`, `hog_rider`) requires the player to remain in the committed frontal
+    hemisphere outside point-blank `e.Radius + playerRadius`; Siege (`giant`) remains a full 360° slam matching its
+    ground ring.
+  - Added data-driven `traitParams.fuseSeconds: 0.4` (`12` ticks) to `wall_breaker` in `content/enemies/enemies.json`
+    (validated in `ContentDb` / `ContentValidator`). Killing a Wall Breaker mid-fuse cancels the detonation (and rolls
+    its normal 3% perk drop). **Balance note**: slightly lowers solo Wall Breaker threat against alert players or fast
+    turret fire (0.4 s extra kill window and dodgeable blast), which is intentional so players can read and react to
+    keg runners instead of taking undodgeable instant blasts.
+- **Simulated Archer arrows, Balloon bombs & heavy/AoE ground rings (design choice 224)**:
+  - Added `enemyArrowSpeed: 24` (m/s) and `enemyBombFallSeconds: 0.5` (15 ticks) to `content/balance.json` (validated in
+    `ContentDb` / `ContentValidator`).
+  - Archer `Loose()` spawns a real `EnemyArrow` flying straight at `24 m/s` (sub-stepped every `0.25 m`, hit radius
+    `playerRadius + 0.15 m = 0.55 m`) along release-time aim; strafing dodges incoming arrows. `CombatEffects` flies
+    visuals at the exact same horizontal speed and stops + sparks on living player impact.
+  - Balloon `DropBomb()` spawns a real `EnemyBomb` with `ExplodeTick = Tick + 15` (`0.5 s`); `CombatEffects` drops the
+    bomb over `0.5 s` with a ground ring at `BombRadius + playerRadius = 2.4 m` and explodes on the impact tick at
+    `2.0 m` visual blast radius.
+  - `EnemiesView` draws a cheap unshaded ground ring + expanding inner fill disc (world-locked via `TopLevel = true` to
+    the authoritative strike centre, scaling to exact `windup.Reach`) for `Heavy` (Giant/Tank), `Fuse` (Wall Breaker,
+    plus pulsing fiery-orange overlay flash), and `Bomb` (Balloon hoist), with Wall Breaker blast radius corrected from
+    `2.0 m` to `1.5 m`.
+- **Files changed**:
+  - Spec: `design/drive/05-combat.md`, `design/drive/06-multiplayer-and-netcode.md`, `PROGRESS.md`
+  - Content: `content/balance.json`, `content/enemies/enemies.json`
+  - Sim: `src/Sim/Combat/Enemy.cs`, `src/Sim/Content/{ContentDb,Defs}.cs`, `src/Sim/Net/{EventCodec,Messages}.cs`,
+    `src/Sim/{SimEvents,SimWorld.Airborne,SimWorld.Combat,SimWorld.Ranged,SimWorld.Siege,SimWorld.Suicide}.cs`
+  - Client & App: `src/Client/{ClientRuntime,ClientWorld}.cs`,
+    `src/Client/Presentation/{CharacterModel,CombatEffects,EnemiesView}.cs`, `src/App/SmokeDriver.Combat.cs`
+  - Tests: added `tests/Sim.Tests/EnemyTelegraphTests.cs` (10 cases) and `tests/Net.Tests/EnemyWindupNetTests.cs`
+    (3 tests); updated `tests/Sim.Tests/{ArcherTests,ContentValidatorTests,WallBreakerTests}.cs` and
+    `tests/Net.Tests/{AcceptanceTests,CodecTests,WireGoldenTests}.cs` (drained `Hub.DelayPolls + 1` client polls at the
+    end of `EightClientsForTenMinutes` so reliable deltas sent on the final tick are delivered before asserting mirror
+    versions).
+- **Verification**:
+  - `PerformativeMail.Sim.Tests`: **833 / 833** passed.
+  - `PerformativeMail.Net.Tests`: **400 / 400** passed (including `M3AcceptanceTests` bandwidth budget and
+    `WireGoldenTests`).
+  - `PerformativeMail.Client.csproj` and `PerformativeMail.csproj`: **0 warnings, 0 errors**.
+  - `ContentValidator`: `content OK` (`content hash 3017ceef`).
+  - `tools/check-progress.sh`: exit 0.
 
 ## How to build and check
 
@@ -6887,6 +6962,38 @@ See "Commands" at the bottom (filled in as the tooling lands).
     refusing with `OpResult.DoesNotFit` (full pockets) or `OpResult.NotAllowed` (non-carryable Cargo) without mutating the
     belt, and replicates over the existing `BeltItemRemovedEvent` + `ContainerDeltaEvent`. `Protocol.Schema` bumps to
     `m5.8` (`"m5.8;Kinds:+pickBeltItem;"`, on top of restart-to-lobby's `m5.7`; request kind 33).
+
+222. **Honest enemy wind-up timeline via reliable `EnemyWindupEvent` (`m5.7`).** Enemy bodies continue to interpolate
+    5 ticks (`167 ms`) behind `ServerTick` from unreliable 10 Hz snapshots so movement stays smooth without extra
+    bandwidth, while attack timing uses the un-delayed `ServerTick + TickFraction` timeline (Option ii rather than
+    server-side enemy rewind). Whenever any enemy commits to `EnemyState.Windup`, the server emits a 23-byte reliable
+    `EnemyWindupEvent` (`Enemy`, `Kind`, `StrikeTick`, `WindupTicks`, authoritative `X`/`Z`, `Reach`). Because enemies
+    stop walking during their 12-tick (`0.4 s`) wind-up, the interpolated body finishes stepping onto `(X, Z)` during
+    the quick weapon lift (`0..35%`), holds cocked (`35..78%`), and snaps through the downswing (`78..100%`) so the
+    visual impact pose lands at `nowTick == StrikeTick` — 0 ticks error relative to server damage arrival, 100%
+    deterministic, and identical for players and constructs. `Protocol.Schema` bumps `m5.6` → `m5.7` (`EventType` 79,
+    `EnemyWindupEvent=23:8840128a`); 40-raider / 8-client bandwidth increases by only `+2.8 kbps` mean (`26.8 kbps`
+    vs `40 kbps` budget).
+
+223. **Exact player melee reach (zero player `WindupSlack`), frontal hemisphere, and Wall Breaker `0.4 s` fuse.**
+    Against players, melee strike resolution removes the hidden `0.6 m` `WindupSlack` so judged reach equals visual
+    reach `AttackRange + Radius` (`MeleeTriggerMargin = 0.15 m` ensures enemies step inside reach before committing so
+    crowd separation bumps do not whiff stationary players; `ConstructWindupSlack = 0.2 m` remains for immovable
+    constructs and the PO). Non-Siege melee (`barbarian`, `swarmling`, `hog_rider`) also checks that the player stays
+    within the committed frontal hemisphere outside point-blank `e.Radius + playerRadius` so circling behind dodges;
+    Siege (`giant`) keeps a 360° slam matching its circular ground ring. Wall Breakers gain a data-driven
+    `traitParams.fuseSeconds: 0.4` (`12` ticks) wind-up before `GoOff()` so players can react, step outside the `1.9 m`
+    player-centre blast radius, or kill the runner mid-fuse to cancel the explosion (at a modest reduction in solo
+    Wall Breaker lethality against alert players/turrets).
+
+224. **Simulated enemy projectiles (`enemyArrowSpeed`, `enemyBombFallSeconds`) and heavy/AoE ground ring telegraphs.**
+    Archer arrows (`enemyArrowSpeed: 24` m/s in `balance.json`, sub-stepped at `0.25 m`, `playerRadius + 0.15 m` hit
+    radius) and Balloon bombs (`enemyBombFallSeconds: 0.5` s / 15 ticks) are now server-simulated projectiles instead
+    of instant damage on release tick, with `EnemyShotEvent` emitted on launch and `CombatEffects` matching the exact
+    sim speed, fall duration, and blast radii (`1.5 m` Wall Breaker, `2.0 m` Balloon). `EnemiesView` projects cheap
+    unshaded ground rings (rim + expanding fill disc, `TopLevel = true` locked to authoritative strike `(X, Z)` so
+    they never trail behind 5-tick movement interpolation) scaled to exact player-centre `Reach` for `Heavy` (Giant,
+    Tank), `Fuse` (Wall Breaker, paired with a pulsing fiery-orange overlay flash), and `Bomb` (Balloon hoist and fall).
 
 ## Commands
 
