@@ -4543,8 +4543,7 @@ mail now shows how long until it is late, and clearly marks when it is already l
   - `PerformativeMail.Sim.Tests`: **834 / 834** passed.
   - `PerformativeMail.Net.Tests`: **401 / 401** passed (including `WireGoldenTests`).
   - **Skipped on this host**: Godot runtime (`tools/smoke.sh`, `mail-timers` screenshot) left for the planner.
-### 20. Visual Build catalog screen with 3D thumbnails (Gemini 4 Neon, branch gemini-neon/build-menu)
-### 21. Visual Build catalog screen with 3D thumbnails (Gemini 4 Neon, branch gemini-neon/build-menu)
+### 26. Visual Build catalog screen with 3D thumbnails (Gemini 4 Neon, branch gemini-neon/build-menu)
 
 Implements Evan's request (*"make the build menu into a proper screen with pictures of each thing that can be built. Then it will close the screen upon clicking something to build, and you have that selected and ready to build"*): previously `recipe_vehicle_depot` (and 6 other buildings) shared key `2`'s `"storage"` group behind `Chest` and were invisible unless cycled with the scroll wheel. Now all 27 buildings appear at once on a full-screen Build catalog overlay with lazily rendered 3D model thumbnails and clear unlock/material states (design choice 222).
 
@@ -6738,8 +6737,7 @@ See "Commands" at the bottom (filled in as the tooling lands).
     `LATE`), while Cursed / Priority / Lost stacks keep their own bands and gain only the corner pie. Mixed-deadline
     stacks remain stackable (`CanStackWith` unchanged), display their soonest deadline (`ItemStack.SoonestDeadline`),
     and report partial lateness (`"(X of Y late)"`) in `GridView._GetTooltip`.
-222. **Visual Build catalog screen, 3D thumbnail caching, and Build-mode input routing (doc 09 §2.7, §4).** To prevent
-223. **Visual Build catalog screen, 3D thumbnail caching, and Build-mode input routing (doc 09 §2.7, §4).** To prevent
+226. **Visual Build catalog screen, 3D thumbnail caching, and Build-mode input routing (doc 09 §2.7, §4).** To prevent
     grouped recipes like `recipe_vehicle_depot` from hiding behind shared number keys (`group: "storage"`), pressing
     **B** (pad **LB**) enters Build mode and opens a full-screen `BuildCatalogPanel` overlay showing all recipes grouped
     into client-derived categories (`Belts & Logistics`, `Sorting`, `Storage`, `Vehicles & Boats`, `Industry`, `Defense`,
