@@ -231,7 +231,7 @@ namespace PerformativeMail.Client.InputHandling
             else if (ev.IsActionPressed(InputActions.DeliverAll)) _deliverAllQueued = true;
             // A tap can start and end between two frames, where polling never sees it held.
             else if (ev.IsActionPressed(InputActions.Interact)) _interactTapped = true;
-            else if (ev.IsActionPressed(InputActions.Jump) && !UiOpen) _client.Input.Tapped |= InputButtons.Jump;
+            else if (ev.IsActionPressed(InputActions.Jump) && !UiOpen && !_jumpSwallowed) _client.Input.Tapped |= InputButtons.Jump;
             else if (ev.IsActionPressed(InputActions.Go) && !Paused) _client.PressGo();
             else if (ev.IsActionPressed(InputActions.Build) && !Paused && _build != null && (!UiOpen || BuildCatalogOpen?.Invoke() == true))
             {

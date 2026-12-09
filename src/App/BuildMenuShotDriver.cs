@@ -34,12 +34,17 @@ namespace PerformativeMail.App
             PickDepot,
             WaitGhost,
             SaveGhost,
+            Place,
+            WaitPlaced,
+            SavePlaced,
             Done,
         }
 
-        private const int MaxStepFrames = 360;
+        private const int MaxStepFrames = 3600;
 
         public string? ShotDir;
+        /// <summary>Two-client runs (<c>--wait-players=2</c>): hold each screenshot until this many players are in, so a guest sees the same screen.</summary>
+        public int WaitPlayers = 1;
 
         private GameSession _session = null!;
         private GameScreen _screen = null!;
@@ -165,6 +170,12 @@ namespace PerformativeMail.App
                 case Step.Setup:
                 {
                     if (_frames < 4) return;
+                    if (_session.Server != null && _session.Server.PlayerCount < WaitPlayers)
+                    {
+                        if (_frames % 60 == 0) GD.Print($"[build-menu-shot] waiting for {WaitPlayers} players: {_session.Server.PlayerCount} in");
+                        return;
+                    }
+                    if (WaitPlayers > 1) GD.Print($"[build-menu-shot] {_session.Server?.PlayerCount} players in");
                     Check(!world.Unlimited, "expected Unlimited/debug off for build-menu-shot");
                     var depot = world.Content.Recipes.Single(r => r.Id == "recipe_vehicle_depot");
                     Check(FindVehicleDepotSite(world, depot.Building, out _siteTx, out _siteTz, out _standX, out _standZ),
@@ -268,6 +279,35 @@ namespace PerformativeMail.App
 
                 case Step.SaveGhost:
                     if (_frames < 2) return;
+                    Advance(Step.Place);
+                    return;
+
+                case Step.Place:
+                {
+                    build.Update(1.0 / 30.0, true, false);
+                    Advance(Step.WaitPlaced);
+                    return;
+                }
+
+                case Step.WaitPlaced:
+                {
+                    var here = world.Constructs.At(_siteTx, _siteTz);
+                    var there = server.Constructs.At(_siteTx, _siteTz);
+                    if (_frames < 4 || here == null || there == null) return;
+                    Check(here.Def.Id == "vehicle_depot" && there.Def.Id == "vehicle_depot",
+                        $"placed at ({_siteTx}, {_siteTz}): client {here.Def.Id}, server {there.Def.Id}");
+                    Check(build.Recipe?.Id == "recipe_vehicle_depot", $"selected recipe after placing is {build.Recipe?.Id}");
+                    _screen.Constructs.Refresh();
+                    hud.Refresh();
+                    if (_session.Server != null && _session.Server.PlayerCount < WaitPlayers) return;
+                    GD.Print($"[build-menu-shot] PLACED: Vehicle Depot at ({_siteTx}, {_siteTz}) picked from the catalog: client and server both have it ({_session.Server?.PlayerCount} players in)");
+                    SaveShot("build-placed");
+                    Advance(Step.SavePlaced);
+                    return;
+                }
+
+                case Step.SavePlaced:
+                    if (_frames < 45) return;
                     GD.Print($"[build-menu-shot] cards={catalog.CardCount}, renderedThumbs={catalog.RenderedThumbnails}, prompt=\"{hud.PromptText}\"");
                     _step = Step.Done;
                     Harness.Finish(this, _failures, ok: "SHOTS OK", fail: "SHOTS FAIL: ", delaySeconds: 0.15);

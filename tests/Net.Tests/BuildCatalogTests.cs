@@ -125,7 +125,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(CatalogStateTone.Missing, BuildCatalog.StateTone(OpResult.MissingMaterials));
 
             Assert.NotNull(depot.Blueprint);
-            Assert.Equal($"Needs blueprint: {depot.Blueprint!.Name}", HudText.CatalogState(depot, OpResult.NeedsBlueprint));
+            Assert.Equal($"Needs blueprint: {HudText.BlueprintShortName(depot.Blueprint!.Name)}", HudText.CatalogState(depot, OpResult.NeedsBlueprint));
             Assert.Equal(CatalogStateTone.Locked, BuildCatalog.StateTone(OpResult.NeedsBlueprint));
 
             Assert.Equal("Unlocks at shift 4", HudText.CatalogState(shifted, OpResult.RecipeLocked));
@@ -143,7 +143,8 @@ namespace PerformativeMail.Net.Tests
 
             h.ToPrep();
             Assert.Equal("Missing materials", HudText.CatalogState(chest, h.World.RecipeState(chest)));
-            Assert.Equal($"Needs blueprint: {depot.Blueprint.Name}", HudText.CatalogState(depot, h.World.RecipeState(depot)));
+            Assert.Equal($"Needs blueprint: {HudText.BlueprintShortName(depot.Blueprint.Name)}", HudText.CatalogState(depot, h.World.RecipeState(depot)));
+            Assert.Equal("Motor Pool", HudText.BlueprintShortName(depot.Blueprint.Name));
 
             h.Sim.Grant(depot.Blueprint, h.Truth.Id);
             h.Run(5);

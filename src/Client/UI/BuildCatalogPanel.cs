@@ -20,7 +20,7 @@ namespace PerformativeMail.Client.UI
     {
         private const int GridColumns = 7;
         private const float CardWidth = 152f;
-        private const float CardHeight = 162f;
+        private const float CardHeight = 172f;
         private const int GridGap = 6;
 
         private static readonly Color PanelBg = new Color(0.20f, 0.14f, 0.09f, 0.94f);
@@ -347,21 +347,19 @@ namespace PerformativeMail.Client.UI
         private void FocusSelectedCard()
         {
             if (!Visible || !IsInsideTree() || _cards.Count == 0) return;
-            var selected = _build?.Recipe;
+            // Opens at the top with the first card focused, so every category is reachable by scrolling down and
+            // gamepad focus starts on a visible card (focusing the selected recipe, often further down, scrolled the
+            // first categories out of view). The selected recipe keeps its outline.
             BuildCatalogCard target = _cards[0];
-            if (selected != null)
-            {
-                for (int i = 0; i < _cards.Count; i++)
-                {
-                    if (_cards[i].Recipe == selected)
-                    {
-                        target = _cards[i];
-                        break;
-                    }
-                }
-            }
+            _scroll.FollowFocus = false;
             target.GrabFocus();
-            _scroll.EnsureControlVisible(target);
+            _scroll.ScrollVertical = 0;
+            Callable.From(() =>
+            {
+                if (!IsInstanceValid(_scroll)) return;
+                _scroll.ScrollVertical = 0;
+                _scroll.FollowFocus = true;
+            }).CallDeferred();
             ShowDetail(target.Recipe);
         }
 
@@ -583,7 +581,8 @@ namespace PerformativeMail.Client.UI
             _costLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             _costLabel.MaxLinesVisible = 2;
             _costLabel.ClipText = true;
-            _costLabel.CustomMinimumSize = new Vector2(width - 14f, 26f);
+            // Two lines: a three-material cost ("Plank 8/8, Stone 5/5, Iron Ingot 3/3") wraps.
+            _costLabel.CustomMinimumSize = new Vector2(width - 14f, 30f);
             _costLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             col.AddChild(_costLabel);
 
@@ -591,7 +590,8 @@ namespace PerformativeMail.Client.UI
             _stateLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             _stateLabel.MaxLinesVisible = 2;
             _stateLabel.ClipText = true;
-            _stateLabel.CustomMinimumSize = new Vector2(width - 14f, 24f);
+            // Two lines for "Needs blueprint: <name>".
+            _stateLabel.CustomMinimumSize = new Vector2(width - 14f, 28f);
             _stateLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             col.AddChild(_stateLabel);
         }

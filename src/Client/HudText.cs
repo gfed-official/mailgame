@@ -1640,12 +1640,19 @@ namespace PerformativeMail.Client
         {
             OpResult.Ok => "Ready",
             OpResult.MissingMaterials => "Missing materials",
-            OpResult.NeedsBlueprint => recipe.Blueprint != null ? $"Needs blueprint: {recipe.Blueprint.Name}" : "Needs blueprint",
+            OpResult.NeedsBlueprint => recipe.Blueprint != null ? $"Needs blueprint: {BlueprintShortName(recipe.Blueprint.Name)}" : "Needs blueprint",
             OpResult.RecipeLocked => $"Unlocks at shift {recipe.UnlockShift.ToString(CultureInfo.InvariantCulture)}",
             OpResult.WrongPhase => "Build in Prep or Delivery",
             OpResult.Dead => "Unavailable while down",
             _ => "Unavailable",
         };
+
+        /// <summary>A blueprint's name without its "Blueprint: " prefix ("Blueprint: Motor Pool" -> "Motor Pool"), so a card's state line fits.</summary>
+        public static string BlueprintShortName(string name)
+        {
+            const string prefix = "Blueprint: ";
+            return name.StartsWith(prefix, StringComparison.Ordinal) ? name.Substring(prefix.Length) : name;
+        }
 
         /// <summary>Short description for a building in the Build catalog footer and tooltip, composed from its def data.</summary>
         public static string BuildingDescription(BuildingDef def)
@@ -1657,7 +1664,7 @@ namespace PerformativeMail.Client
                 case BuildingBehaviour.Wall:
                     if (def.WallBreakerResist > 0f)
                         return $"Heavy wall resisting {Num(def.WallBreakerResist * 100.0)}% of Wall Breaker blasts. Drag to lay a line. {size}, {hp} HP.";
-                    return $"Wooden palisade wall that blocks raiders. Drag to lay a line. {size}, {hp} HP.";
+                    return $"{def.Name} that blocks raiders. Drag to lay a line. {size}, {hp} HP.";
                 case BuildingBehaviour.Gate:
                     return $"Palisade gate that swings open for carriers while blocking raiders. {size}, {hp} HP.";
                 case BuildingBehaviour.Spikes:
