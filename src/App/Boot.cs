@@ -61,7 +61,7 @@ namespace PerformativeMail.App
         private uint _seed = 1;
         private string? _shots, _join, _lookDev, _lookDevViews, _perfCapture, _forcedEvent;
         private string[]? _forcedPerks;
-        private bool _smoke, _quick, _debugWorld, _solo, _bot, _low, _forceTips, _boatRoute, _menuShots, _beltShots, _perkDropShot, _beltStreetShot, _buildMenuShot, _pickupTest, _pickupObserver, _windupShot, _beltRampShot;
+        private bool _smoke, _quick, _debugWorld, _solo, _bot, _low, _forceTips, _boatRoute, _menuShots, _beltShots, _perkDropShot, _beltStreetShot, _beltStreetGuest, _buildMenuShot, _pickupTest, _pickupObserver, _windupShot, _beltRampShot;
         private string? _windupTwo;
         private int? _port;
         private int _waitPlayers = 1, _startShift, _startWallet, _raidersAlive;
@@ -122,6 +122,7 @@ namespace PerformativeMail.App
                 else if (arg == "--belt-shots") _beltShots = true;
                 else if (arg == "--perk-drop-shot") _perkDropShot = true;
                 else if (arg == "--belt-street-shot") _beltStreetShot = true;
+                else if (arg == "--belt-street-guest") _beltStreetGuest = true;
                 else if (arg == "--build-menu-shot") _buildMenuShot = true;
                 else if (arg == "--pickup-test") _pickupTest = true;
                 else if (arg == "--pickup-observer") _pickupObserver = true;
@@ -179,7 +180,7 @@ namespace PerformativeMail.App
 
             // The smoke, bots, and shot runs never touch the player's own profile: they keep one in memory unless told a file.
             _profileStore = profilePath != null ? new FileProfileStore(profilePath)
-                : _smoke || _bot || _menuShots || _perkDropShot || _beltStreetShot || _buildMenuShot || _pickupTest || _pickupObserver || _windupShot || _windupTwo != null || _beltRampShot ? new MemoryProfileStore()
+                : _smoke || _bot || _menuShots || _perkDropShot || _beltStreetShot || _beltStreetGuest || _buildMenuShot || _pickupTest || _pickupObserver || _windupShot || _windupTwo != null || _beltRampShot ? new MemoryProfileStore()
                 : new FileProfileStore(ProjectSettings.GlobalizePath("user://profile.json"));
             _profile = ProfileTracker.LoadOrCreate(_profileStore, DefaultName, out string? problem);
             if (problem != null) GD.PrintErr($"[profile] could not read the profile ({problem}); it was set aside and a new one started");
@@ -190,16 +191,16 @@ namespace PerformativeMail.App
 
             // Client settings (user://settings.json); automated runs keep settings in memory.
             ISettingsStore settingsStore = settingsPath != null ? new FileSettingsStore(settingsPath)
-                : _smoke || _bot || isHeadless || _menuShots || _perkDropShot || _beltStreetShot || _buildMenuShot || _windupShot || _windupTwo != null || _beltRampShot ? new MemorySettingsStore()
+                : _smoke || _bot || isHeadless || _menuShots || _perkDropShot || _beltStreetShot || _beltStreetGuest || _buildMenuShot || _windupShot || _windupTwo != null || _beltRampShot ? new MemorySettingsStore()
                 : new FileSettingsStore(ProjectSettings.GlobalizePath("user://settings.json"));
             var loadedSettings = SettingsTracker.LoadOrDefault(settingsStore, out string? settingsProblem);
             if (settingsProblem != null) GD.PrintErr($"[settings] could not read settings ({settingsProblem}); using defaults");
             _settings = new SettingsTracker(loadedSettings, settingsStore);
-            SettingsPanel.ApplyRuntime(_settings.Settings, allowWindowMode: !_smoke && !_bot && !_menuShots && !_perkDropShot && !_beltStreetShot && !_buildMenuShot && !_windupShot && _windupTwo == null && !_beltRampShot && !isHeadless);
+            SettingsPanel.ApplyRuntime(_settings.Settings, allowWindowMode: !_smoke && !_bot && !_menuShots && !_perkDropShot && !_beltStreetShot && !_beltStreetGuest && !_buildMenuShot && !_windupShot && _windupTwo == null && !_beltRampShot && !isHeadless);
 
             // A software renderer (the smoke under xvfb) draws the full look at about a frame a second.
             string adapter = RenderingServer.GetVideoAdapterName() ?? "";
-            WorldView.Cheap = _low || ((_smoke || _menuShots || _perkDropShot || _beltStreetShot || _buildMenuShot || _windupShot || _windupTwo != null || _beltRampShot) && adapter.Contains("llvmpipe", StringComparison.OrdinalIgnoreCase));
+            WorldView.Cheap = _low || ((_smoke || _menuShots || _perkDropShot || _beltStreetShot || _beltStreetGuest || _buildMenuShot || _windupShot || _windupTwo != null || _beltRampShot) && adapter.Contains("llvmpipe", StringComparison.OrdinalIgnoreCase));
 
             InputActions.Register();
 
@@ -278,7 +279,7 @@ namespace PerformativeMail.App
             }
 
             // The smoke takes any free port, so two of them can run side by side.
-            int listen = _solo ? -1 : _port ?? (_perkDropShot || _beltStreetShot || _buildMenuShot || _windupShot || _beltRampShot ? -1 : _smoke ? 0 : GameSession.DefaultPort);
+            int listen = _solo ? -1 : _port ?? ((_perkDropShot || _beltStreetShot || _buildMenuShot || _windupShot || _beltRampShot) && _waitPlayers <= 1 ? -1 : _smoke ? 0 : GameSession.DefaultPort);
             if (_forcedEvent != null && !_content.TryRunEvent(_forcedEvent, out _))
             {
                 GD.PrintErr($"[boot] --event={_forcedEvent}: no such run event (content/events)");
@@ -373,7 +374,7 @@ namespace PerformativeMail.App
                 GD.Print($"[boot] joined as {session.Client.World!.LocalId} on {session.Client.World.Map.Name}");
                 if (fromMenu) HideMainMenu();
                 var screen = new GameScreen { Name = "Screen" };
-                screen.Setup(session, humanInput: !_smoke && !_bot && !_beltShots && _lookDev == null && !_menuShots && !_perkDropShot && !_beltStreetShot && !_buildMenuShot && !_pickupTest && !_pickupObserver && !_windupShot && _windupTwo == null && !_beltRampShot);
+                screen.Setup(session, humanInput: !_smoke && !_bot && !_beltShots && _lookDev == null && !_menuShots && !_perkDropShot && !_beltStreetShot && !_beltStreetGuest && !_buildMenuShot && !_pickupTest && !_pickupObserver && !_windupShot && _windupTwo == null && !_beltRampShot);
                 screen.LeaveRequested += OnSessionLeaveRequested;
                 _screen = screen;
                 AddChild(screen);
@@ -399,7 +400,7 @@ namespace PerformativeMail.App
                     botDriver.Setup(session, _waitPlayers);
                     AddChild(botDriver);
                 }
-                if (_debugWorld && (_smoke || _shots != null || _beltShots))
+                if (_debugWorld && !_beltStreetShot && !_beltStreetGuest && (_smoke || _shots != null || _beltShots))
                 {
                     var tourer = new DebugWorldDriver { Name = "DebugWorldDriver", ShotDir = _shots, Smoke = _smoke, BeltShots = _beltShots };
                     tourer.Setup(session, screen);
@@ -441,9 +442,9 @@ namespace PerformativeMail.App
                     AddChild(shot);
                     return;
                 }
-                if (_beltStreetShot)
+                if (_beltStreetShot || _beltStreetGuest)
                 {
-                    var shot = new BeltStreetShotDriver { Name = "BeltStreetShot", ShotDir = _shots };
+                    var shot = new BeltStreetShotDriver { Name = "BeltStreetShot", ShotDir = _shots, WaitPlayers = _waitPlayers, Guest = _beltStreetGuest };
                     shot.Setup(session, screen);
                     AddChild(shot);
                     return;
