@@ -66,6 +66,8 @@ namespace PerformativeMail.App
             public readonly Vector3 CrossEye, CrossTarget;
             public readonly Vector3 CornerEye, CornerTarget;
             public readonly Vector3 GuestEye, GuestTarget;
+            public readonly Vector3 GuestCrossEye, GuestCrossTarget;
+            public readonly Vector3 GuestCornerEye, GuestCornerTarget;
 
             public Layout(string mapId)
             {
@@ -79,12 +81,18 @@ namespace PerformativeMail.App
                     StandX = 10; StandZ = 18;
                     DisplayStreet = "Cobble Hill"; DisplayNumber = 1;
                     GuestStandX = 8; GuestStandZ = 16;
-                    CrossEye = V(C(10) + 6.5f, 5.5f, C(16) - 1.5f);
-                    CrossTarget = V(C(10), 0.4f, C(19));
-                    CornerEye = V(C(13) - 2.0f, 5.5f, C(18) - 6.5f);
-                    CornerTarget = V(C(15) + 1.0f, 0.4f, C(19));
+                    // Straight-on views from just north of the crossing and of the corner (the guest's overview looks
+                    // straight south too), so the belt across the street reads as across, not along.
+                    CrossEye = V(C(10) + 1.0f, 7.0f, C(16) - 6.0f);
+                    CrossTarget = V(C(10), 0.3f, C(18));
+                    CornerEye = V(C(16), 6.5f, C(18) - 5.5f);
+                    CornerTarget = V(C(16) - 1.0f, 0.3f, C(19));
                     GuestEye = V(C(13), 7.5f, C(18) - 10.0f);
                     GuestTarget = V(C(13), 0.4f, C(19));
+                    GuestCrossEye = V(C(10) + 1.0f, 7.0f, C(16) - 6.0f);
+                    GuestCrossTarget = V(C(10), 0.3f, C(18));
+                    GuestCornerEye = V(C(16), 6.5f, C(18) - 5.5f);
+                    GuestCornerTarget = V(C(16) - 1.0f, 0.3f, C(19));
                 }
                 else
                 {
@@ -102,6 +110,10 @@ namespace PerformativeMail.App
                     CornerTarget = V(C(18) + 1.0f, 0.4f, C(14));
                     GuestEye = V(C(15) + 1.0f, 8.0f, C(13) - 10.0f);
                     GuestTarget = V(C(15) + 1.0f, 0.4f, C(14));
+                    GuestCrossEye = V(C(12) + 0.5f, 7.0f, C(11) - 5.0f);
+                    GuestCrossTarget = V(C(12), 0.3f, C(14));
+                    GuestCornerEye = V(C(19), 6.5f, C(13) - 5.5f);
+                    GuestCornerTarget = V(C(19) - 1.0f, 0.3f, C(14));
                 }
             }
 
@@ -305,7 +317,47 @@ namespace PerformativeMail.App
                 return;
             }
 
-            // Wait a few rendered frames so FramePostDraw flushes guest-view.png to disk before exiting.
+            if (_guestStage == 2)
+            {
+                if (++_frames < 4) return;
+                _screen.Camera.LookFrom(_layout.GuestCrossEye, _layout.GuestCrossTarget);
+                _guestStage = 3;
+                _frames = 0;
+                return;
+            }
+
+            if (_guestStage == 3)
+            {
+                if (++_frames < 20) return;
+                _screen.Constructs.Refresh();
+                _screen.BeltItems.Refresh();
+                SaveShot("guest-crossing");
+                _guestStage = 4;
+                _frames = 0;
+                return;
+            }
+
+            if (_guestStage == 4)
+            {
+                if (++_frames < 4) return;
+                _screen.Camera.LookFrom(_layout.GuestCornerEye, _layout.GuestCornerTarget);
+                _guestStage = 5;
+                _frames = 0;
+                return;
+            }
+
+            if (_guestStage == 5)
+            {
+                if (++_frames < 20) return;
+                _screen.Constructs.Refresh();
+                _screen.BeltItems.Refresh();
+                SaveShot("guest-corner-delivery");
+                _guestStage = 6;
+                _frames = 0;
+                return;
+            }
+
+            // Wait a few rendered frames so FramePostDraw flushes the last guest shot to disk before exiting.
             if (++_frames < 4) return;
             File.WriteAllText(SignalPath("guest-done"), $"map={world.Map.Id} players={world.Players.Count} items={world.Belts.ItemCount} deliveries={world.Global.Deliveries}");
             _step = Step.Done;
