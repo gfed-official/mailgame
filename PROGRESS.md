@@ -4821,6 +4821,16 @@ Owner request (Evan, 2026-12-09): *"The game needs to scale a little slower in t
   - `tools/check-progress.sh`: OK.
   - **Skipped on this host**: Godot runtime, `tools/ci.sh`, smoke, and loadtest left for the planner.
 
+### 29. Ground belts across streets and street corners (Gemini 4 Neon, branch gemini-neon/street-cross)
+
+Implements Evan's playtest feedback (2026-12-09): *"belts should be able to go across streets, how could delivery work if you can't put a curved belt"*.
+
+- [x] **Build rules & `AcrossStreet` removal (`BuildRules.cs`, `InventoryOps.cs`, `Defs.cs`, `HudText.cs`)**: Simplified `BuildRules.CheckStreet` so any building marked `placement.streetAlong: true` (`belt_mk1`, `belt_mk2`) is allowed on any `TileType.Street` tile in all 4 rotations — along, across, on T-junctions, and on L-corners — letting curved belt corners form on street tiles like anywhere else. Walls, belt ramps, splitters, mergers, sorters, inserters, and regular pipes stay refused with `OpResult.OnStreet`; elevated belts and buried pipes (`onStreet: true`) and walker non-carry on street belts (`PlayerMovement.Step`) are unchanged. Removed `OpResult.AcrossStreet` and `HudText.AcrossStreetReason` (+ its `PlaceReason`/`BuildRefused` mappings).
+- [x] **Wire & protocol impact (zero bump, stays `m5.9`)**: `OpResult.AcrossStreet` was the final value (byte `51`) of the `byte` enum `OpResult`, sent via `io.E8(...)` in `RequestResultEvent` and `PerkPickupRefusedEvent`. Removing it shifts no other enum values (`0..50` unchanged), `Protocol.Schema` does not enumerate `OpResult` members, `content/buildings/buildings.json` keeps `placement.streetAlong: true` (so `ContentHash` `acd442e5` and `Protocol.Hash` stay unchanged), and all `WireGoldenTests` hashes remain byte-for-byte identical.
+- [x] **Godot-free tests (`Sim.Tests`: 880 / 880, `Net.Tests`: 421 / 421)**: Updated `BeltStreetTests`, `BeltTests`, `RampTests`, and `BeltFlowTests` to assert across-street, T-junction, and L-corner placement is `OpResult.Ok` in all 4 rotations for both `belt_mk1` and `belt_mk2`, in-place re-orient/upgrade across a street succeeds, `PlaceLine` drags across streets and through junctions/L-corners build every tile, walls/other buildings still return `OpResult.OnStreet`, walkers standing on along- or across-street belts are still not carried (off-street belts still carry), and mail crossing a street or rounding a curved corner on a street (and T-junction) delivers to a far-side mailbox (`DeliveredEvent`, replicated cleanly across server, host, and guest with 0 belt mismatches).
+- [x] **Smoke & two-client shot driver (`SmokeDriver.Belts.cs`, `tools/smoke.sh`, `BeltStreetShotDriver.cs`, `Boot.cs`)**: Smoke cases 91–94 build an along-street feeder and an across-street belt forming a street corner through player build input, assert derived `TurnRight` on server and client, print `[smoke] street belt: a Conveyor Belt built across the street at (...)`, remove both before the ramp steps, and `tools/smoke.sh` greps the new line. Rewrote `--belt-street-shot` with `--wait-players=N` and `--belt-street-guest` (wired in `Boot.cs` with `--port`/`--join`) to check across/junction/L-corner rules, build a straight street crossing and a street-corner line delivering to far-side mailboxes (`DeliveredEvent`), verify walker non-carry, save `belt-street-crossing.png`, `belt-street-corner-delivery.png`, and `guest-view.png` (`SHOTS OK` / `GUEST OK`).
+- [x] **Spec & docs**: Updated `design/drive/04-automation.md` §1.1, marked choice **#222** superseded by **#236** (and noted **#236** in choices **#77** and **#99**), and recorded design choice **#236**.
+
 ## How to build and check
 
 See "Commands" at the bottom (filled in as the tooling lands).
@@ -5543,7 +5553,8 @@ See "Commands" at the bottom (filled in as the tooling lands).
     chosen where they stop:
     - *What a tile takes.* Open ground only (`BuildRules.CheckTile`): never a Street tile
       (`OnStreet` — the mail and the raid both need it, and the test street has one; superseded in
-      part by choice 222: ground belts may run along a straight street); not a
+      part by choice 222: ground belts may run along a straight street, and by 236: ground belts may
+      stand on any street tile in any direction); not a
       tile the tile paths already keep off (a house, a tree, a fence: `Blocked`); not a tile
       with a fixture that has to stay in reach (a mailbox, the Intake, the counter, a map
       chest, the pad and its eight seats); not onto a body (`Occupied`: a carrier's or a
@@ -5813,7 +5824,8 @@ See "Commands" at the bottom (filled in as the tooling lands).
     runs up (turned 0–3) or down (4–7), so one recipe serves both ends of a crossing. Mail moves
     between tiles only at the same height; a ramp is fed from behind only (from the side it
     would come in half way up). Only the elevated belt is built on a street (superseded in part by
-    choice 222: ground belts may also run along a straight street, without carrying walkers); ramps
+    choice 222: ground belts may also run along a straight street, without carrying walkers, and by
+    236: ground belts may stand on any street tile in any direction); ramps
     stand on the verges. Neither is solid (the posts are walked through, as belts are walked over) and
     neither carries a walker. Crossing another belt needs two constructs on one tile and is
     left for later. *(Partially superseded by choices 228 and 229: belts now stack across multiple
@@ -6980,7 +6992,10 @@ See "Commands" at the bottom (filled in as the tooling lands).
     (any direction, including junctions), and non-belt buildings keep `OpResult.OnStreet`. To keep streets
     comfortable to walk on, `PlayerMovement.Step` skips belt carry when the belt stands on `TileType.Street`
     (belts remain walkable-over; off-street belts still carry). Added `--belt-street-shot`
-    (`BeltStreetShotDriver.cs`) and a `SmokeDriver.Belts.cs` street-belt check.
+    (`BeltStreetShotDriver.cs`) and a `SmokeDriver.Belts.cs` street-belt check. *(Superseded by choice 236:
+    ground belts may now stand on any street tile in any direction — along, across, junctions, and L-corners —
+    forming curved corners on streets normally; `OpResult.AcrossStreet` and `HudText.AcrossStreetReason` were
+    removed while walker non-carry on street belts remains.)*
 
 223. **Client-derived per-mail deadline timers (`mailWarnSeconds = 60`, no wire bump).** Every `MailItem` already
     replicates its shift-granular `DeadlineShift` (`SpawnShift + DeadlineOffsetShifts`), and `DeliveryRules` flips
@@ -7178,6 +7193,20 @@ See "Commands" at the bottom (filled in as the tooling lands).
       (2+ players still cross 1 crate on shift 5 at `1205 ¢ ≥ 840 ¢`, and 4+ players on shift 4 at `883 ¢ ≥ 780 ¢`), so
       `content/mail/kinds.json` and `mix.json` are left untouched and solo Cargo tests (`DockTests`, `LargeIslandTests`)
       now exercise shift 7.
+236. **Ground belts across streets and street corners (supersedes choice 222; extends choices 77 and 99).**
+    Per Evan's 2026-12-09 playtest feedback (*"belts should be able to go across streets, how could delivery work
+    if you can't put a curved belt"*), `BuildRules.CheckStreet` now allows `BuildingDef.StreetAlong` ground belts
+    (`belt_mk1`, `belt_mk2`, keeping `placement.streetAlong: true` in `buildings.json`) on any `TileType.Street`
+    tile in all 4 rotations — along, across, T-junctions, and L-corners — so straight crossings and curved belt
+    corners form and deliver across streets like anywhere else. Non-belt constructs (walls, ramps, splitters,
+    mergers, sorters, inserters, regular pipes) remain refused with `OpResult.OnStreet`; elevated belts and buried
+    pipes (`onStreet: true`) and walker non-carry on street belts (`PlayerMovement.Step`) are unchanged. Removed
+    `OpResult.AcrossStreet` (previously the final byte enum value `51`, so removing it shifts no other values and
+    keeps `Protocol.Schema` at `m5.9`, `ContentHash` at `acd442e5`, and all `WireGoldenTests` hashes identical)
+    along with `HudText.AcrossStreetReason` and its two switch arms. `WorldMap.StreetAxis` remains intact as a
+    read-only street geometry helper. Updated `SmokeDriver.Belts.cs` / `tools/smoke.sh` to build an across-street
+    belt forming a street corner, and updated `BeltStreetShotDriver.cs` / `Boot.cs` with `--wait-players=N` and
+    `--belt-street-guest` for two-client crossing, corner-delivery, and walker non-carry verification.
 
 ## Commands
 
