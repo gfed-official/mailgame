@@ -366,6 +366,7 @@ namespace PerformativeMail.Sim
             watch?.Phase(StepPhase.Vehicles);
             StepDrivers();
             StepDocks();
+            StepTruckRiders();
             watch?.Phase(StepPhase.Drivers);
             StepPumps();
             watch?.Phase(StepPhase.Automation);

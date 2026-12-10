@@ -91,6 +91,7 @@ The Intake outfeed pops items in spawn order (FIFO). A perk ("Presort") makes th
 
 - Vehicles are server-simulated rigid bodies with a simplified arcade controller (no realistic suspension). The driving client owns the input; the server owns the position (chapter 06).  
 - Vehicles have HP (chapter 05) and can be destroyed; a destroyed vehicle drops its inventory as a death bag and leaves a wreck that can be repaired for 50% cost.  
+- A carrier at the wheel of a loaded Mail Truck, held still within a house's mailbox reach in Delivery, has that house's mail put into the box at its insert rate (belt rules: never a guess) and is paid for it; no driver need be hired (design choice 238).  
 - Loading zones: trucks and motorboats have a loading face; a belt end or inserter facing it transfers into the vehicle's grid when it is parked (speed \< 0.1 m/s) within the zone. Depots and Ports provide marked parking zones.
 
 ### 3.2 Vehicle Depot and NPC drivers

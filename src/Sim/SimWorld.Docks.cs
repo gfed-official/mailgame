@@ -42,5 +42,39 @@ namespace PerformativeMail.Sim
                 }
             }
         }
+
+        private readonly Dictionary<uint, uint> _riderNextTick = new Dictionary<uint, uint>();
+
+        /// <summary>
+        /// A carrier at the wheel of a loaded truck (doc 04 §3.1 "Truck, one player, presorted"): standing still within
+        /// <c>npcStopReach</c> of a house's mailbox in Delivery, the truck puts that house's mail into the box at the
+        /// box's insert rate, by the rules a belt goes by (it never guesses), and the carrier is paid for it. No hired
+        /// driver is needed; one's own stops are the driver's to hand out (<see cref="StepPassenger"/>).
+        /// </summary>
+        private void StepTruckRiders()
+        {
+            if (Run.Phase != RunPhase.Delivery || _vehicles.Count == 0) return;
+            float reach = Content.Balance.GetFloat("npcStopReach");
+            foreach (var v in _vehicles)
+            {
+                if (!v.Ridden || v.NpcDriving || v.Def.OnWater || !v.Def.LoadingFace) continue;
+                if (GetPlayer(v.Rider) is not { } rider || rider.Dead || rider.Move.RideSpeed > 0.5f) continue;
+                if (_riderNextTick.TryGetValue(v.Id.Value, out uint next) && Tick < next) continue;
+                var onRoute = DriverOf(v) is { State: DriverState.Passenger } d ? d.Houses : null;
+                DestinationDef? house = null;
+                float best = reach * reach;
+                foreach (var dest in Map.Destinations)
+                {
+                    if (dest.IsDock || Map.OpensAt(dest, DistrictsEarly) > Run.Shift || onRoute != null && onRoute.Contains(dest)) continue;
+                    float dx = v.X - dest.MailboxX, dz = v.Z - dest.MailboxZ, dist = dx * dx + dz * dz;
+                    if (dist > best || !HasMailFor(v, dest)) continue;
+                    best = dist;
+                    house = dest;
+                }
+                if (house == null || !UnloadOne(v.Cargo, house, DeliveryMachine.Hand, rider)) continue;
+                _riderNextTick[v.Id.Value] = Tick + InsertTicks(house);
+                StartDeliveryBoost(rider);
+            }
+        }
     }
 }

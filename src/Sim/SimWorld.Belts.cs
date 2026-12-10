@@ -277,14 +277,20 @@ namespace PerformativeMail.Sim
         }
 
         /// <summary>A delivery by a belt or an inserter: the team's, credited to nobody (design choice 94 g).</summary>
-        private void DeliverAutomated(DestinationDef dest, in MailItem mail, DeliveryMachine machine)
+        private void DeliverAutomated(DestinationDef dest, in MailItem mail, DeliveryMachine machine, Player? by = null)
         {
             var kind = Content.MailKinds[mail.Kind];
             var verdict = EventPay(DeliveryRules.Evaluate(mail, kind, dest, Run.Shift, Economy.Wallet, Content, _teamStats, Tick), kind, dest);
             Economy.Apply(verdict, kind.Index);
+            if (by != null && verdict.Outcome == DeliveryOutcome.Delivered)
+            {
+                by.Deliveries++;
+                by.ShiftDeliveries++;
+                by.Earned += verdict.Amount;
+            }
             Events.Add(new DeliveredEvent
             {
-                MailId = mail.Id, DestId = dest.Id, Paid = (ushort)verdict.Amount, Player = EntityId.None, Kind = mail.Kind, Machine = machine,
+                MailId = mail.Id, DestId = dest.Id, Paid = (ushort)verdict.Amount, Player = by?.Id ?? EntityId.None, Kind = mail.Kind, Machine = machine,
             });
         }
 

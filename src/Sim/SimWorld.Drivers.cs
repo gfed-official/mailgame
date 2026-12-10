@@ -425,7 +425,7 @@ namespace PerformativeMail.Sim
         private static uint InsertTicks(DestinationDef dest) => Math.Max(1u, SimConstants.SecondsToTicks(1.0 / Math.Max(0.01, dest.Type.InsertRate)));
 
         /// <summary>One piece out of a vehicle's cargo into a destination, if it holds one the destination takes by the belts' rules.</summary>
-        private bool UnloadOne(GridContainer cargo, DestinationDef dest, DeliveryMachine machine)
+        private bool UnloadOne(GridContainer cargo, DestinationDef dest, DeliveryMachine machine, Player? by = null)
         {
             GridEntry? pick = null;
             int index = -1;
@@ -448,7 +448,7 @@ namespace PerformativeMail.Sim
             if (pick.Stack.Mail.Count == 0) cargo.Remove(pick.EntryId);
             else cargo.MarkDirty(pick.EntryId);
             CommitContainer(cargo.Id);
-            DeliverAutomated(dest, mail, machine);
+            DeliverAutomated(dest, mail, machine, by);
             return true;
         }
 
