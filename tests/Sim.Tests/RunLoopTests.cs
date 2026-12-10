@@ -83,7 +83,7 @@ namespace PerformativeMail.Sim.Tests
             world.Step();
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
             Assert.Equal(world.Tick + 240 * Tps, world.Run.PhaseEndTick);
-            Assert.Equal(600, world.Run.Quota);
+            Assert.Equal(ShiftSchedule.Quota(TestContent.Db.Balance, 1, 1), world.Run.Quota);
             SimDriver.RunUntil(world, () => world.Intake.EntryCount > 0, 30);
         }
 
@@ -291,14 +291,13 @@ namespace PerformativeMail.Sim.Tests
             var world = NewWorld();
             var a = world.AddPlayer("a")!;
             SimDriver.Request(world, a, SimRequest.StartRun(0), keepEvents: true);
-            Assert.Equal(600, world.Run.Quota);
+            Assert.Equal(ShiftSchedule.Quota(TestContent.Db.Balance, 1, 1), world.Run.Quota);
             Assert.True(world.AcceptsPlayers);
             world.AddPlayer("b");
             world.AddPlayer("c");
             StartDelivery(world, a);
             Assert.Equal(3, world.Run.PlayerCount);
             Assert.Equal(QuotaFormula.Quota(world.Content.Balance, 1, 3), world.Run.Quota);
-            Assert.Equal(1225, world.Run.Quota);
         }
 
         [Fact]

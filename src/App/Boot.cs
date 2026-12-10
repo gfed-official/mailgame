@@ -61,7 +61,7 @@ namespace PerformativeMail.App
         private uint _seed = 1;
         private string? _shots, _join, _lookDev, _lookDevViews, _perfCapture, _forcedEvent;
         private string[]? _forcedPerks;
-        private bool _smoke, _quick, _debugWorld, _solo, _bot, _low, _forceTips, _boatRoute, _menuShots, _beltShots, _perkDropShot, _beltStreetShot, _beltStreetGuest, _buildMenuShot, _pickupTest, _pickupObserver, _windupShot, _beltRampShot, _watchShot, _watchGuest, _truckPayShot, _truckPayGuest, _nolimitsShot, _nolimitsGuest;
+        private bool _smoke, _quick, _debugWorld, _solo, _bot, _low, _forceTips, _boatRoute, _menuShots, _beltShots, _perkDropShot, _beltStreetShot, _beltStreetGuest, _buildMenuShot, _pickupTest, _pickupObserver, _windupShot, _beltRampShot, _watchShot, _watchGuest, _truckPayShot, _truckPayGuest, _nolimitsShot, _nolimitsGuest, _parcelShot, _parcelGuest;
         private bool _fpsCapShot, _fpsCapCheck;
         private string? _windupTwo;
         private int? _port;
@@ -136,6 +136,8 @@ namespace PerformativeMail.App
                 else if (arg == "--truckpay-guest") _truckPayGuest = true;
                 else if (arg == "--nolimits-shot") _nolimitsShot = true;
                 else if (arg == "--nolimits-guest") _nolimitsGuest = true;
+                else if (arg == "--parcel-shot") _parcelShot = true;
+                else if (arg == "--parcel-guest") _parcelGuest = true;
                 // Doc 02: the seed's own Small Island town instead of the test street.
                 else if (arg == "--world=island") _mapId = WorldGenerator.SmallIsland;
                 else if (arg == "--world=large") _mapId = LargeIslandGenerator.LargeIsland;
@@ -200,7 +202,7 @@ namespace PerformativeMail.App
 
             // Client settings (user://settings.json); automated runs keep settings in memory.
             ISettingsStore settingsStore = settingsPath != null ? new FileSettingsStore(settingsPath)
-                : _smoke || _bot || isHeadless || _menuShots || _perkDropShot || _beltStreetShot || _beltStreetGuest || _buildMenuShot || _windupShot || _windupTwo != null || _beltRampShot || _watchShot || _watchGuest || _truckPayShot || _truckPayGuest || _nolimitsShot || _nolimitsGuest ? new MemorySettingsStore()
+                : _smoke || _bot || isHeadless || _menuShots || _perkDropShot || _beltStreetShot || _beltStreetGuest || _buildMenuShot || _windupShot || _windupTwo != null || _beltRampShot || _watchShot || _watchGuest || _truckPayShot || _truckPayGuest || _nolimitsShot || _nolimitsGuest || _parcelShot || _parcelGuest ? new MemorySettingsStore()
                 : new FileSettingsStore(ProjectSettings.GlobalizePath("user://settings.json"));
             var loadedSettings = SettingsTracker.LoadOrDefault(settingsStore, out string? settingsProblem);
             if (settingsProblem != null) GD.PrintErr($"[settings] could not read settings ({settingsProblem}); using defaults");
@@ -294,7 +296,7 @@ namespace PerformativeMail.App
             }
 
             // The smoke takes any free port, so two of them can run side by side.
-            int listen = _solo ? -1 : _port ?? ((_perkDropShot || _beltStreetShot || _buildMenuShot || _windupShot || _beltRampShot || _watchShot || _truckPayShot) && _waitPlayers <= 1 ? -1 : _smoke ? 0 : GameSession.DefaultPort);
+            int listen = _solo ? -1 : _port ?? ((_perkDropShot || _beltStreetShot || _buildMenuShot || _windupShot || _beltRampShot || _watchShot || _truckPayShot || _parcelShot) && _waitPlayers <= 1 ? -1 : _smoke ? 0 : GameSession.DefaultPort);
             if (_forcedEvent != null && !_content.TryRunEvent(_forcedEvent, out _))
             {
                 GD.PrintErr($"[boot] --event={_forcedEvent}: no such run event (content/events)");
@@ -495,6 +497,13 @@ namespace PerformativeMail.App
                 if (_watchShot || _watchGuest)
                 {
                     var shot = new WatchShotDriver { Name = "WatchShot", ShotDir = _shots, WaitPlayers = _waitPlayers, Guest = _watchGuest };
+                    shot.Setup(session, screen);
+                    AddChild(shot);
+                    return;
+                }
+                if (_parcelShot || _parcelGuest)
+                {
+                    var shot = new ParcelValueShotDriver { Name = "ParcelValueShot", ShotDir = _shots, WaitPlayers = _waitPlayers, Guest = _parcelGuest };
                     shot.Setup(session, screen);
                     AddChild(shot);
                     return;

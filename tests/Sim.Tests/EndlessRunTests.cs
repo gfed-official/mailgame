@@ -34,26 +34,26 @@ namespace PerformativeMail.Sim.Tests
         }
 
         [Theory]
-        [InlineData(1, 1, 600)]
-        [InlineData(2, 1, 1100)]
-        [InlineData(3, 1, 1570)]
-        [InlineData(4, 1, 2240)]
-        [InlineData(5, 1, 3200)]
-        [InlineData(6, 1, 3712)]
-        [InlineData(7, 1, 4306)]
-        [InlineData(10, 1, 6721)]
-        [InlineData(15, 1, 14115)]
-        [InlineData(20, 1, 29646)]
-        [InlineData(1, 4, 1477)]
-        [InlineData(3, 4, 3866)]
-        [InlineData(5, 4, 7879)]
-        [InlineData(6, 4, 9140)]
-        [InlineData(9, 4, 14267)]
-        [InlineData(12, 4, 22266)]
-        [InlineData(20, 4, 72997)]
-        [InlineData(1, 8, 2318)]
-        [InlineData(5, 8, 12364)]
-        [InlineData(10, 8, 25968)]
+        [InlineData(1, 1, 480)]
+        [InlineData(2, 1, 860)]
+        [InlineData(3, 1, 1190)]
+        [InlineData(4, 1, 1700)]
+        [InlineData(5, 1, 2360)]
+        [InlineData(6, 1, 2738)]
+        [InlineData(7, 1, 3176)]
+        [InlineData(10, 1, 4957)]
+        [InlineData(15, 1, 10411)]
+        [InlineData(20, 1, 21866)]
+        [InlineData(1, 4, 1182)]
+        [InlineData(3, 4, 2930)]
+        [InlineData(5, 4, 5811)]
+        [InlineData(6, 4, 6742)]
+        [InlineData(9, 4, 10521)]
+        [InlineData(12, 4, 16423)]
+        [InlineData(20, 4, 53840)]
+        [InlineData(1, 8, 1855)]
+        [InlineData(5, 8, 9118)]
+        [InlineData(10, 8, 19153)]
         public void Quota_UsesAuthoredShiftsOneToFive_AndCompoundsBySixteenPercentBeyondFive(int shift, int players, int expected)
         {
             int actual = QuotaFormula.Quota(Db.Balance, shift, players);
@@ -63,15 +63,16 @@ namespace PerformativeMail.Sim.Tests
         }
 
         [Fact]
-        public void QuotaCurve_KeepsEarlyShifts_LowersShiftFiveByTwentyPercent_AndGrowsSixteenPercentBeyondFive()
+        public void QuotaCurve_FollowsTheAuthoredTable_AndGrowsSixteenPercentBeyondFive()
         {
-            // Evan 2026-12-09 (design choice 225): shifts 1-2 unchanged, shift 5 is 20% lower (+/-1%) than
-            // the original 4000 c baseline (3200 c), and endless growth compounds by +16%/shift (1160 permille).
-            Assert.Equal(600, QuotaFormula.Quota(Db.Balance, 1, 1));
-            Assert.Equal(1100, QuotaFormula.Quota(Db.Balance, 2, 1));
+            // Evan 2026-12-09 (design choice 225): the slower curve, lowered again with the parcel values
+            // (choice 241). Shifts 1-5 are the authored baseQuota table; endless growth compounds by
+            // +16%/shift (1160 permille).
+            double[] table = Db.Balance.GetArray("baseQuota");
+            Assert.Equal(5, table.Length);
+            for (int shift = 1; shift <= 5; shift++)
+                Assert.Equal((int)table[shift - 1], QuotaFormula.Quota(Db.Balance, shift, 1));
             int shift5 = QuotaFormula.Quota(Db.Balance, 5, 1);
-            Assert.InRange(shift5, (int)Math.Round(4000 * 0.79), (int)Math.Round(4000 * 0.81));
-            Assert.Equal(3200, shift5);
 
             int growthPermille = Db.Balance.GetInt("baseQuotaGrowthPermille");
             Assert.Equal(1160, growthPermille);
@@ -83,6 +84,48 @@ namespace PerformativeMail.Sim.Tests
                 Assert.Equal(expected, actual);
                 prev = actual;
             }
+        }
+
+        /// <summary>
+        /// The quota curve before the parcel cut (design choice 225), and the parcel base values before it
+        /// (small 30, medium 70, large 160, cargo 600): the reference the rebalance is measured against.
+        /// </summary>
+        private static readonly int[] QuotaBeforeParcelCut = { 600, 1100, 1570, 2240, 3200 };
+
+        private static readonly Dictionary<string, int> ParcelValuesBeforeCut = new Dictionary<string, int>
+        {
+            ["small"] = 30, ["medium"] = 70, ["large"] = 160, ["cargo"] = 600,
+        };
+
+        /// <summary>Pieces of mail in <paramref name="value"/> ¢ of a shift's spawn, by the mix's value shares.</summary>
+        private static double PiecesIn(int shift, double value, Func<MailKindDef, double> baseValue)
+        {
+            Assert.True(ShiftSchedule.MailShares(Db.MailMix, shift, out var shares));
+            double shiftMult = 1.0 + Db.MailMix.ShiftMultiplierPerShift * (shift - 1);
+            double pieces = 0;
+            foreach (var share in shares) pieces += value * share.Value / (baseValue(Db.MailKind(share.Key)) * shiftMult);
+            return pieces;
+        }
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(2)]
+        [InlineData(3)]
+        [InlineData(4)]
+        [InlineData(5)]
+        [InlineData(6)]
+        [InlineData(8)]
+        public void ParcelCut_KeepsThePiecesNeededToMeetQuota_AboutTheSame(int shift)
+        {
+            // Evan 2026-12-09: parcels pay a third; the quota comes down so shifts stay about as hard.
+            // Expected income per unit of piece handling is the gold per piece of the spawned mix; the
+            // quota is scaled by the same factor, so meeting it still takes about as many pieces.
+            double quotaBefore = QuotaBeforeParcelCut[Math.Min(shift, 5) - 1];
+            for (int n = 6; n <= shift; n++) quotaBefore = ShiftSchedule.MulDivRH((long)quotaBefore, Db.Balance.GetInt("baseQuotaGrowthPermille"), 1000);
+            double before = PiecesIn(shift, quotaBefore,
+                k => ParcelValuesBeforeCut.TryGetValue(k.Id, out int v) ? v : k.BaseValue);
+            double after = PiecesIn(shift, ShiftSchedule.BaseQuota(Db.Balance, shift), k => k.BaseValue);
+            Assert.InRange(after / before, 0.97, 1.03);
         }
 
         [Fact]
@@ -147,9 +190,10 @@ namespace PerformativeMail.Sim.Tests
             world.Run.PhaseEndTick = world.Tick + 1;
             SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 2);
 
-            // Shift 6: quota 3712, 90 s prep, 300 s delivery, non-zero mail spawned, raid scheduled.
+            // Shift 6: quota 2738, 90 s prep, 300 s delivery, non-zero mail spawned, raid scheduled.
             Assert.Equal(6, world.Run.Shift);
-            Assert.Equal(3712, world.Run.Quota);
+            Assert.Equal(ShiftSchedule.Quota(Db.Balance, 6, 1), world.Run.Quota);
+            Assert.Equal(2738, world.Run.Quota);
             Assert.Equal(90u * Tps, world.Run.PhaseEndTick - world.Run.PhaseStartTick);
 
             uint mailBefore = world.Spawner.MailSpawnedTotal;

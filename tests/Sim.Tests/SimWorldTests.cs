@@ -41,7 +41,7 @@ namespace PerformativeMail.Sim.Tests
             world.AddPlayer("a");
             world.Step();
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
-            Assert.Equal(600, world.Run.Quota);
+            Assert.Equal(ShiftSchedule.Quota(TestContent.Db.Balance, 1, 1), world.Run.Quota);
             Assert.Equal(world.Tick + 240 * 30, world.Run.PhaseEndTick);
         }
 

@@ -150,20 +150,20 @@ namespace PerformativeMail.Net.Tests
             client.PressGo();
             s.Step(10);
             Assert.StartsWith("Shift 1   PREP 01:00", HudText.ShiftAndPhase(world));
-            Assert.Equal("quota 600 g", HudText.Quota(world.Global));
+            Assert.Equal($"quota {ShiftSchedule.Quota(Shared.Content.Balance, 1, 1)} g", HudText.Quota(world.Global));
             Assert.Contains("[G] ready (0 / 1)", HudText.PhaseHint(world));
             Assert.Contains(feed.Entries, e => e.Text.StartsWith("Shift 1: get ready"));
 
             client.PressGo();
             s.Step(10);
             Assert.StartsWith("Shift 1   DELIVERY 0", HudText.ShiftAndPhase(world));
-            Assert.Equal("quota 0 / 600 g", HudText.Quota(world.Global));
+            Assert.Equal($"quota 0 / {ShiftSchedule.Quota(Shared.Content.Balance, 1, 1)} g", HudText.Quota(world.Global));
             // The top plate's gold (UI polish plan item 3): the big number and what rises beside it.
             Assert.Equal(HudText.Gold(world.Global.Wallet), HudText.Wallet(world.Global));
             Assert.Equal("+17 g", HudText.EarnPop(17));
             Assert.Equal("−5 g", HudText.EarnPop(-5));
             Assert.Equal("", HudText.PhaseHint(world));
-            Assert.Contains(feed.Entries, e => e.Text == "Shift 1 has started: deliver 600 g of mail");
+            Assert.Contains(feed.Entries, e => e.Text == $"Shift 1 has started: deliver {ShiftSchedule.Quota(Shared.Content.Balance, 1, 1)} g of mail");
 
             // Now the same hold delivers.
             Frames(16, interact: true);
@@ -177,7 +177,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal("SHIFT 1 — PAYDAY", summary[0]);
             Assert.Equal("MISSED", summary[HudText.StampLine]);
             Assert.Equal("Grade A", summary[HudText.GradeLineIndex]);
-            Assert.Equal($"Earned {HudText.Gold(kind.BaseValue)} of 600 g", summary[HudText.EarnedLine]);
+            Assert.Equal($"Earned {HudText.Gold(kind.BaseValue)} of {ShiftSchedule.Quota(Shared.Content.Balance, 1, 1)} g", summary[HudText.EarnedLine]);
             Assert.Equal("Delivered 1 Letter", summary[4]);
             Assert.Equal("Misdelivered 0   ·   Late 0", summary[5]);
             // The Backlog and the Complaint, off the HUD's corner (UI polish plan item 4).
@@ -285,7 +285,7 @@ namespace PerformativeMail.Net.Tests
 
             var first = summaries[0];
             Assert.Equal(1, first.Shift);
-            Assert.Equal(600, first.Quota);
+            Assert.Equal(ShiftSchedule.Quota(Shared.Content.Balance, 1, 1), first.Quota);
             Assert.True(first.Deliveries >= 20, $"the bot delivered only {first.Deliveries} items in shift 1 (earned {first.Earned})");
             Assert.Equal(client.World!.LocalId, first.Mvp);
             Assert.Equal(0, s.Bots[0].RequestsRejected);

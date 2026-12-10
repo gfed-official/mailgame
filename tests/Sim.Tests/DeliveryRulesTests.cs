@@ -16,11 +16,12 @@ namespace PerformativeMail.Sim.Tests
 
         [Theory]
         [InlineData("letter", 8)]
-        [InlineData("small", 30)]
-        [InlineData("medium", 70)]
-        [InlineData("large", 160)]
+        [InlineData("small", 10)]
+        [InlineData("medium", 23)]
+        [InlineData("large", 53)]
         public void Rule3_CorrectAddressOnTimePaysFullValue(string kind, int value)
         {
+            Assert.Equal(TestContent.Db.MailKind(kind).BaseValue, value);
             var result = Judge(TestContent.Mail(kind, House(0).Address), House(0));
             Assert.Equal(DeliveryOutcome.Delivered, result.Outcome);
             Assert.Equal(value, result.Amount);
@@ -29,11 +30,12 @@ namespace PerformativeMail.Sim.Tests
         }
 
         [Theory]
-        [InlineData(1, 70)] // spawned shift 1, delivered shift 1: on time
-        [InlineData(2, 35)] // one shift late: half
-        [InlineData(3, 0)]  // later: nothing, but it still clears
-        public void Rule3_TimelinessScalesPayment(int currentShift, int expectedPaid)
+        [InlineData(1, 1.0)] // spawned shift 1, delivered shift 1: on time
+        [InlineData(2, 0.5)] // one shift late: half
+        [InlineData(3, 0.0)] // later: nothing, but it still clears
+        public void Rule3_TimelinessScalesPayment(int currentShift, double paidShare)
         {
+            int expectedPaid = (int)(TestContent.Db.MailKind("medium").BaseValue * paidShare);
             var result = Judge(TestContent.Mail("medium", House(0).Address), House(0), currentShift);
             Assert.Equal(DeliveryOutcome.Delivered, result.Outcome);
             Assert.Equal(expectedPaid, result.Amount);
@@ -63,11 +65,12 @@ namespace PerformativeMail.Sim.Tests
 
         [Theory]
         [InlineData("letter", 4, 5)]
-        [InlineData("small", 15, 8)]
-        [InlineData("medium", 35, 12)]
-        [InlineData("large", 80, 16)]
+        [InlineData("small", 5, 8)]
+        [InlineData("medium", 11, 12)]
+        [InlineData("large", 26, 16)]
         public void Rule5_WrongAddressConsumesAndDeductsHalfValue(string kind, int penalty, int complaint)
         {
+            Assert.Equal(TestContent.Db.MailKind(kind).BaseValue / 2, penalty);
             var result = Judge(TestContent.Mail(kind, House(0).Address), House(1));
             Assert.Equal(DeliveryOutcome.Misdelivered, result.Outcome);
             Assert.True(result.Consumed);
@@ -98,20 +101,22 @@ namespace PerformativeMail.Sim.Tests
         public void EconomyAppliesPayAndPenaltyToWalletAndShiftEarnings()
         {
             var economy = new Economy(TestContent.Db.Balance);
+            int medium = TestContent.Db.MailKind("medium").BaseValue;
             economy.Apply(Judge(TestContent.Mail("medium", House(0).Address), House(0)));
-            Assert.Equal(70, economy.Wallet);
-            Assert.Equal(70, economy.ShiftEarnings);
+            Assert.Equal(medium, economy.Wallet);
+            Assert.Equal(medium, economy.ShiftEarnings);
             Assert.Equal(1, economy.ShiftDeliveries);
 
+            int afterSmall = medium - TestContent.Db.MailKind("small").BaseValue / 2;
             economy.Apply(Judge(TestContent.Mail("small", House(0).Address), House(1), wallet: economy.Wallet));
-            Assert.Equal(55, economy.Wallet);
-            Assert.Equal(55, economy.ShiftEarnings);
+            Assert.Equal(afterSmall, economy.Wallet);
+            Assert.Equal(afterSmall, economy.ShiftEarnings);
             Assert.Equal(1, economy.ShiftMisdeliveries);
             Assert.Equal(8, economy.Complaint);
 
             // A rejected insert changes nothing.
             economy.Apply(Judge(TestContent.Mail("cargo", House(0).Address), House(0)));
-            Assert.Equal(55, economy.Wallet);
+            Assert.Equal(afterSmall, economy.Wallet);
             Assert.Equal(8, economy.Complaint);
         }
 

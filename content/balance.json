@@ -1,5 +1,5 @@
 {
-  "baseQuota": [600, 1100, 1570, 2240, 3200],
+  "baseQuota": [480, 860, 1190, 1700, 2360],
   "baseQuotaGrowthPermille": 1160,
   "playerScaleExponent": 0.65,
   "prepSeconds": [60, 90, 90, 90, 90],
