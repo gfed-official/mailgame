@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using PerformativeMail.Client;
@@ -190,6 +191,249 @@ namespace PerformativeMail.Net.Tests
             Assert.True(view.Houses.Count >= 4);
             Assert.Contains(view.Houses, h => h.DestId == house3.Id && h.MailWaiting == 1);
             Assert.DoesNotContain(view.Houses, h => h.DestId == house10.Id);
+        }
+
+        [Fact]
+        public void ClipSegment_ClipsToWindowRect_ForInsideOutsideEdgeCrossingCornerAndDegenerate()
+        {
+            const float min = 0f, max = 180f;
+
+            // Fully inside: endpoints unchanged.
+            Assert.True(MiniMapView.ClipSegment(20f, 30f, 150f, 140f, min, min, max, max, out float x0, out float y0, out float x1, out float y1));
+            Assert.Equal(20f, x0, 3);
+            Assert.Equal(30f, y0, 3);
+            Assert.Equal(150f, x1, 3);
+            Assert.Equal(140f, y1, 3);
+
+            // Fully outside: rejected (left, parallel right, diagonal missing top-left corner).
+            Assert.False(MiniMapView.ClipSegment(-50f, 20f, -10f, 100f, min, min, max, max, out _, out _, out _, out _));
+            Assert.False(MiniMapView.ClipSegment(200f, 10f, 200f, 170f, min, min, max, max, out _, out _, out _, out _));
+            Assert.False(MiniMapView.ClipSegment(-10f, 10f, 10f, -20f, min, min, max, max, out _, out _, out _, out _));
+
+            // Crossing one edge (right edge and top edge).
+            Assert.True(MiniMapView.ClipSegment(90f, 90f, 270f, 90f, min, min, max, max, out x0, out y0, out x1, out y1));
+            Assert.Equal((90f, 90f, 180f, 90f), (x0, y0, x1, y1));
+
+            Assert.True(MiniMapView.ClipSegment(45f, 50f, 45f, -40f, min, min, max, max, out x0, out y0, out x1, out y1));
+            Assert.Equal((45f, 50f, 45f, 0f), (x0, y0, x1, y1));
+
+            // Crossing two edges: passing through the window with both ends outside.
+            Assert.True(MiniMapView.ClipSegment(-90f, 0f, 270f, 180f, min, min, max, max, out x0, out y0, out x1, out y1));
+            Assert.Equal(0f, x0, 3);
+            Assert.Equal(45f, y0, 3);
+            Assert.Equal(180f, x1, 3);
+            Assert.Equal(135f, y1, 3);
+
+            Assert.True(MiniMapView.ClipSegment(30f, -60f, 150f, 240f, min, min, max, max, out x0, out y0, out x1, out y1));
+            Assert.Equal(54f, x0, 3);
+            Assert.Equal(0f, y0, 3);
+            Assert.Equal(126f, x1, 3);
+            Assert.Equal(180f, y1, 3);
+
+            // Corner touches: grazing (0,0) and (180,180), and entering through (0,0).
+            Assert.True(MiniMapView.ClipSegment(-10f, 10f, 10f, -10f, min, min, max, max, out x0, out y0, out x1, out y1));
+            Assert.Equal((0f, 0f, 0f, 0f), (x0, y0, x1, y1));
+
+            Assert.True(MiniMapView.ClipSegment(170f, 190f, 190f, 170f, min, min, max, max, out x0, out y0, out x1, out y1));
+            Assert.Equal((180f, 180f, 180f, 180f), (x0, y0, x1, y1));
+
+            Assert.True(MiniMapView.ClipSegment(-10f, -10f, 90f, 90f, min, min, max, max, out x0, out y0, out x1, out y1));
+            Assert.Equal(0f, x0, 3);
+            Assert.Equal(0f, y0, 3);
+            Assert.Equal(90f, x1, 3);
+            Assert.Equal(90f, y1, 3);
+
+            // Degenerate zero-length: inside stays finite at the point; outside is rejected.
+            Assert.True(MiniMapView.ClipSegment(90f, 90f, 90f, 90f, min, min, max, max, out x0, out y0, out x1, out y1));
+            Assert.Equal((90f, 90f, 90f, 90f), (x0, y0, x1, y1));
+            Assert.False(MiniMapView.ClipSegment(-5f, 90f, -5f, 90f, min, min, max, max, out _, out _, out _, out _));
+
+            // Inverted rectangle rejected.
+            Assert.False(MiniMapView.ClipSegment(10f, 10f, 20f, 20f, 50f, 0f, 10f, 100f, out _, out _, out _, out _));
+        }
+
+        [Fact]
+        public void ProjectTarget_DistinguishesInWindowFromPinned_OnAllFourSidesAndCorners()
+        {
+            const float cx = 40f, cz = 28f, radius = 30f, size = 180f, pad = MiniMapView.DotPadPx;
+
+            // Inside window: not pinned, exact WorldToPixel.
+            var inside = MiniMapView.ProjectTarget(50f, 25f, cx, cz, radius, size, pad);
+            Assert.True(inside.InWindow);
+            Assert.Equal(120f, inside.Px, 3);
+            Assert.Equal(81f, inside.Py, 3);
+
+            // Outside North (-Z): pinned to top edge.
+            var north = MiniMapView.ProjectTarget(40f, -20f, cx, cz, radius, size, pad);
+            Assert.False(north.InWindow);
+            Assert.Equal(90f, north.Px, 3);
+            Assert.Equal(pad, north.Py, 3);
+
+            // Outside South (+Z): pinned to bottom edge.
+            var south = MiniMapView.ProjectTarget(40f, 80f, cx, cz, radius, size, pad);
+            Assert.False(south.InWindow);
+            Assert.Equal(90f, south.Px, 3);
+            Assert.Equal(size - pad, south.Py, 3);
+
+            // Outside West (-X): pinned to left edge.
+            var west = MiniMapView.ProjectTarget(-10f, 28f, cx, cz, radius, size, pad);
+            Assert.False(west.InWindow);
+            Assert.Equal(pad, west.Px, 3);
+            Assert.Equal(90f, west.Py, 3);
+
+            // Outside East (+X): pinned to right edge.
+            var east = MiniMapView.ProjectTarget(90f, 28f, cx, cz, radius, size, pad);
+            Assert.False(east.InWindow);
+            Assert.Equal(size - pad, east.Px, 3);
+            Assert.Equal(90f, east.Py, 3);
+
+            // Outside corners (NE and SW): pinned to the corresponding inner corners.
+            var ne = MiniMapView.ProjectTarget(100f, -30f, cx, cz, radius, size, pad);
+            Assert.False(ne.InWindow);
+            Assert.Equal(size - pad, ne.Px, 3);
+            Assert.Equal(pad, ne.Py, 3);
+
+            var sw = MiniMapView.ProjectTarget(-20f, 90f, cx, cz, radius, size, pad);
+            Assert.False(sw.InWindow);
+            Assert.Equal(pad, sw.Px, 3);
+            Assert.Equal(size - pad, sw.Py, 3);
+        }
+
+        [Fact]
+        public void ShouldRecomputeRoute_ThrottlesByInterval_AndHonoursForce()
+        {
+            Assert.Equal(0.25, MiniMapView.RouteIntervalSeconds, 6);
+            Assert.False(MiniMapView.ShouldRecomputeRoute(0.0, force: false));
+            Assert.False(MiniMapView.ShouldRecomputeRoute(0.10, force: false));
+            Assert.False(MiniMapView.ShouldRecomputeRoute(0.249, force: false));
+            Assert.True(MiniMapView.ShouldRecomputeRoute(0.25, force: false));
+            Assert.True(MiniMapView.ShouldRecomputeRoute(0.50, force: false));
+
+            // Becoming visible forces an immediate recompute even at 0 elapsed seconds.
+            Assert.True(MiniMapView.ShouldRecomputeRoute(0.0, force: true));
+            Assert.True(MiniMapView.ShouldRecomputeRoute(0.01, force: true));
+        }
+
+        [Fact]
+        public void UpdateRoute_ProjectsClippedRouteAndTarget_ReprojectsWithoutRecompute_AndClearsState()
+        {
+            var hub = new LoopbackHub();
+            var content = Shared.Content;
+            var server = new ServerRuntime(content, new SimSettings { Seed = 3, MapId = "test_street", Raids = false }, hub);
+            var client = new ClientRuntime(content, hub.CreateClient(), "Ada");
+            void Run(int ticks)
+            {
+                for (int i = 0; i < ticks; i++) { client.Tick(); server.Tick(); }
+            }
+            Run(15);
+            Assert.NotEqual(0u, client.PressGo());
+            Run(15);
+
+            var sim = server.World;
+            var world = client.World!;
+            var me = sim.GetPlayer(world.LocalId)!;
+            me.Move.X = 38f;
+            me.Move.Z = 27.2f;
+            Run(15);
+
+            var guide = new MapGuide();
+            var view = new MiniMapView();
+
+            // No mail in hotbar -> no route and no target marker.
+            view.Update(world, localYawRadians: 0f, guide: guide, heldSlot: 0, recomputeRoute: true);
+            Assert.Empty(view.RouteSegments);
+            Assert.False(view.TargetVisible);
+            Assert.False(view.TargetInWindow);
+            Assert.False(view.TargetPinned);
+
+            // Mail for an in-window house (5 Larch Lane, mailbox at (52, 25)): route segments & unpinned target.
+            var house5 = sim.Map.Destinations.Single(d => d.Label == "5 Larch Lane");
+            var house10 = sim.Map.Destinations.Single(d => d.Label == "10 Larch Lane");
+            var house1 = sim.Map.Destinations.Single(d => d.Label == "1 Larch Lane");
+            var letter = content.MailKind("letter");
+            Assert.True(sim.Give(me.Hotbar, ItemStack.OfMail(new MailItem { Id = 881001, Kind = letter.Index, Address = house5.MailAddress, Value = 8, SpawnShift = 1, DeadlineShift = 1 })));
+            Run(10);
+
+            int nearSlot = Enumerable.Range(0, world.Hotbar.Cols).First(x => world.Hotbar.EntryAt(x, 0)?.Stack.Address == house5.MailAddress);
+            view.Update(world, localYawRadians: 0f, guide: guide, heldSlot: nearSlot, recomputeRoute: true);
+            Assert.NotEmpty(view.RouteSegments);
+            foreach (var seg in view.RouteSegments)
+            {
+                Assert.InRange(seg.X0, 0f, MiniMapView.WidgetSize);
+                Assert.InRange(seg.Y0, 0f, MiniMapView.WidgetSize);
+                Assert.InRange(seg.X1, 0f, MiniMapView.WidgetSize);
+                Assert.InRange(seg.Y1, 0f, MiniMapView.WidgetSize);
+            }
+            Assert.True(view.TargetVisible);
+            Assert.True(view.TargetInWindow);
+            Assert.False(view.TargetPinned);
+            var (expectedTx, expectedTy) = MiniMapView.WorldToPixel(house5.MailboxX, house5.MailboxZ, world.Local.X, world.Local.Z, view.RadiusM, MiniMapView.WidgetSize);
+            Assert.Equal(expectedTx, view.TargetPx, 2);
+            Assert.Equal(expectedTy, view.TargetPy, 2);
+
+            // Moving without recomputeRoute keeps guide.Points untouched, re-projects existing waypoints,
+            // and anchors the first clipped segment at the live window centre (size/2, size/2) so the route never lags the arrow.
+            var startBeforeMove = guide.Points[0];
+            float targetPxBefore = view.TargetPx;
+            me.Move.X = 36f;
+            me.Move.Z = 28.5f;
+            Run(15);
+            view.Update(world, localYawRadians: 0f, guide: guide, heldSlot: nearSlot, recomputeRoute: false);
+            Assert.Equal(startBeforeMove, guide.Points[0]);
+            Assert.NotEmpty(view.RouteSegments);
+            float half = MiniMapView.WidgetSize * 0.5f;
+            Assert.Equal(half, view.RouteSegments[0].X0, 2);
+            Assert.Equal(half, view.RouteSegments[0].Y0, 2);
+            Assert.True(view.TargetPx > targetPxBefore + 5f); // player moved 2 m west -> target shifted +6 px east
+
+            // Recompute refreshes the guide's start point to the new position.
+            view.Update(world, localYawRadians: 0f, guide: guide, heldSlot: nearSlot, recomputeRoute: true);
+            Assert.Equal(world.Local.X, guide.Points[0].X, 2);
+            Assert.Equal(world.Local.Z, guide.Points[0].Z, 2);
+
+            // Mail for an out-of-window house (10 Larch Lane, mailbox at (80, 31)): clipped route & pinned marker.
+            Assert.True(sim.Give(me.Hotbar, ItemStack.OfMail(new MailItem { Id = 881002, Kind = letter.Index, Address = house10.MailAddress, Value = 8, SpawnShift = 1, DeadlineShift = 1 })));
+            Run(10);
+            int farSlot = Enumerable.Range(0, world.Hotbar.Cols).First(x => world.Hotbar.EntryAt(x, 0)?.Stack.Address == house10.MailAddress);
+            view.Update(world, localYawRadians: 0f, guide: guide, heldSlot: farSlot, recomputeRoute: true);
+            Assert.NotEmpty(view.RouteSegments);
+            Assert.Contains(view.RouteSegments, s => MathF.Abs(s.X1 - MiniMapView.WidgetSize) < 0.01f || MathF.Abs(s.X0 - MiniMapView.WidgetSize) < 0.01f);
+            foreach (var seg in view.RouteSegments)
+            {
+                Assert.InRange(seg.X0, 0f, MiniMapView.WidgetSize);
+                Assert.InRange(seg.Y0, 0f, MiniMapView.WidgetSize);
+                Assert.InRange(seg.X1, 0f, MiniMapView.WidgetSize);
+                Assert.InRange(seg.Y1, 0f, MiniMapView.WidgetSize);
+            }
+            Assert.True(view.TargetVisible);
+            Assert.False(view.TargetInWindow);
+            Assert.True(view.TargetPinned);
+            Assert.Equal(MiniMapView.WidgetSize - MiniMapView.DotPadPx, view.TargetPx, 2);
+
+            // ClearRoute (called when the panel hides or is locked) empties view route state without clearing the shared MapGuide.
+            view.ClearRoute();
+            Assert.Empty(view.RouteSegments);
+            Assert.False(view.TargetVisible);
+            Assert.False(view.TargetInWindow);
+            Assert.False(view.TargetPinned);
+            Assert.Equal((0f, 0f), (view.TargetPx, view.TargetPy));
+            Assert.NotNull(guide.Target);
+
+            // Move all hotbar mail to inventory and also place a letter in an equipped backpack:
+            // route clears (hotbar empty) while MapGuide.Carried still tracks Inventory and ActiveBackpack.
+            Assert.True(sim.EquipBackpack(me));
+            Assert.True(sim.Give(me.Backpack, ItemStack.OfMail(new MailItem { Id = 881003, Kind = letter.Index, Address = house1.MailAddress, Value = 8, SpawnShift = 1, DeadlineShift = 1 })));
+            foreach (var entry in world.Hotbar.Entries.Where(e => e.Stack.Kind == StackKind.Mail).ToList())
+                Assert.NotEqual(0u, client.QuickMove(world.HotbarId, entry.EntryId));
+            Run(15);
+
+            view.Update(world, localYawRadians: 0f, guide: guide, heldSlot: 0, recomputeRoute: true);
+            Assert.Empty(view.RouteSegments);
+            Assert.False(view.TargetVisible);
+            Assert.Null(guide.Target);
+            Assert.Contains(house5.Address, guide.Carried);
+            Assert.Contains(house10.Address, guide.Carried);
+            Assert.Contains(house1.Address, guide.Carried);
         }
     }
 }

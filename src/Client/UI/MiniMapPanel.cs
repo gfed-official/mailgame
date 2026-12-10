@@ -19,14 +19,18 @@ namespace PerformativeMail.Client.UI
         private static readonly Color Back = new Color(0.07f, 0.10f, 0.14f, 0.85f);
         private static readonly Color Border = new Color(0.84f, 0.74f, 0.56f, 0.90f);
         private static readonly Color NorthBadgeBg = new Color(0.06f, 0.09f, 0.13f, 0.85f);
+        private static readonly Color RouteOutline = new Color(0f, 0f, 0f, 0.6f);
 
         private ClientRuntime? _client;
         private MapPanel? _townSource;
+        private MapGuide? _ownGuide;
         private ImageTexture? _ownTexture;
         private WorldMap? _ownMap;
         private int _ownShift = -1;
         private double _accum;
         private bool _dirty = true;
+        private double _routeAccum;
+        private bool _routeDirty = true;
 
         /// <summary>Pure Godot-free model behind this control.</summary>
         public MiniMapView View { get; } = new MiniMapView();
@@ -50,6 +54,8 @@ namespace PerformativeMail.Client.UI
         public int MailHousesDrawn { get; private set; }
         /// <summary>Number of belt/pipe segments inside the window drawn.</summary>
         public int BeltsDrawn { get; private set; }
+        /// <summary>Number of clipped guide route segments inside the window drawn.</summary>
+        public int RouteSegmentsDrawn { get; private set; }
 
         public void Setup(ClientRuntime client, MapPanel? townSource = null)
         {
@@ -77,10 +83,17 @@ namespace PerformativeMail.Client.UI
         {
             if (!SyncVisibility()) return;
             _accum += delta;
+            _routeAccum += delta;
             if (!_dirty && _accum < MiniMapView.RedrawIntervalSeconds) return;
             _accum = 0.0;
             _dirty = false;
-            UpdateFromWorld();
+            bool recomputeRoute = MiniMapView.ShouldRecomputeRoute(_routeAccum, _routeDirty);
+            if (recomputeRoute)
+            {
+                _routeAccum = 0.0;
+                _routeDirty = false;
+            }
+            UpdateFromWorld(recomputeRoute);
         }
 
         /// <summary>Forces an immediate visibility and data refresh (used by smoke and shot drivers before inspecting counts).</summary>
@@ -89,7 +102,9 @@ namespace PerformativeMail.Client.UI
             if (!SyncVisibility()) return;
             _accum = 0.0;
             _dirty = false;
-            UpdateFromWorld();
+            _routeAccum = 0.0;
+            _routeDirty = false;
+            UpdateFromWorld(recomputeRoute: true);
         }
 
         private bool SyncVisibility()
@@ -110,30 +125,43 @@ namespace PerformativeMail.Client.UI
             {
                 if (Visible) Visible = false;
                 _dirty = true;
+                _routeDirty = true;
                 _accum = 0.0;
-                OthersDrawn = HousesDrawn = MailHousesDrawn = BeltsDrawn = 0;
+                _routeAccum = 0.0;
+                View.ClearRoute();
+                OthersDrawn = HousesDrawn = MailHousesDrawn = BeltsDrawn = RouteSegmentsDrawn = 0;
                 return false;
             }
             if (!Visible)
             {
                 Visible = true;
                 _dirty = true;
+                _routeDirty = true;
+                _routeAccum = 0.0;
             }
             return true;
         }
 
-        private void UpdateFromWorld()
+        private MapGuide GetGuide()
+        {
+            if (_townSource != null && GodotObject.IsInstanceValid(_townSource))
+                return _townSource.Guide;
+            return _ownGuide ??= new MapGuide();
+        }
+
+        private void UpdateFromWorld(bool recomputeRoute)
         {
             var world = _client?.World;
             if (world == null || !world.HasLocal) return;
             float side = Size.X > 1f ? Size.X : MiniMapView.WidgetSize;
-            View.Update(world, _client!.Input.YawRadians, side, MapPanel.TexelsPerTile);
+            View.Update(world, _client!.Input.YawRadians, side, MapPanel.TexelsPerTile, GetGuide(), _client.Input.HeldSlot, recomputeRoute);
             CentreWorld = new Vector2(View.CentreX, View.CentreZ);
             LocalArrowPos = new Vector2(View.LocalPx, View.LocalPy);
             OthersDrawn = View.Others.Count;
             HousesDrawn = View.Houses.Count;
             MailHousesDrawn = View.MailHousesCount;
             BeltsDrawn = View.Belts.Count;
+            RouteSegmentsDrawn = View.RouteSegments.Count;
             QueueRedraw();
         }
 
@@ -205,6 +233,38 @@ namespace PerformativeMail.Client.UI
                 var poAt = new Vector2(View.PostOfficePx, View.PostOfficePy);
                 DrawStringOutline(font, poAt + new Vector2(-12f, 4f), "PO", HorizontalAlignment.Center, 24f, 10, 3, new Color(0f, 0f, 0f, 0.85f));
                 DrawString(font, poAt + new Vector2(-12f, 4f), "PO", HorizontalAlignment.Center, 24f, 10, MapPanel.Ink);
+            }
+
+            // Guide route for the mail in hand (shared MapGuide with MapPanel): outline pass then colour pass.
+            var route = View.RouteSegments;
+            if (route.Count > 0)
+            {
+                for (int i = 0; i < route.Count; i++)
+                {
+                    var seg = route[i];
+                    DrawLine(new Vector2(seg.X0, seg.Y0), new Vector2(seg.X1, seg.Y1), RouteOutline, 3.5f, true);
+                }
+                for (int i = 0; i < route.Count; i++)
+                {
+                    var seg = route[i];
+                    DrawLine(new Vector2(seg.X0, seg.Y0), new Vector2(seg.X1, seg.Y1), MapPanel.Route, 2f, true);
+                }
+            }
+            if (View.TargetVisible)
+            {
+                var target = new Vector2(View.TargetPx, View.TargetPy);
+                if (View.TargetInWindow)
+                {
+                    DrawCircle(target, 4.5f, RouteOutline);
+                    DrawCircle(target, 3.5f, MapPanel.Route);
+                    DrawArc(target, 6.5f, 0f, Mathf.Tau, 20, RouteOutline, 2.5f, true);
+                    DrawArc(target, 6.5f, 0f, Mathf.Tau, 20, MapPanel.Route, 1.5f, true);
+                }
+                else
+                {
+                    DrawArc(target, 4.5f, 0f, Mathf.Tau, 18, RouteOutline, 3f, true);
+                    DrawArc(target, 4.5f, 0f, Mathf.Tau, 18, MapPanel.Route, 1.8f, true);
+                }
             }
 
             // Other players inside the window as coloured dots matching MapPanel's carrier colours.

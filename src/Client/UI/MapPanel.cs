@@ -24,7 +24,7 @@ namespace PerformativeMail.Client.UI
         private const float Top = 132f, Side = 60f;
         private static readonly Color Back = new Color(0.07f, 0.1f, 0.14f, 0.92f);
         internal static readonly Color Ink = new Color(0.96f, 0.94f, 0.88f);
-        private static readonly Color Route = new Color("ffbf47");
+        internal static readonly Color Route = new Color("ffbf47");
         private static readonly Color Sand = new Color("d9c08a");
         private static readonly Color Shallow = new Color("5fa6b8"), Deep = new Color("2f6a86");
         private static readonly Color Raiders = new Color("e63946");

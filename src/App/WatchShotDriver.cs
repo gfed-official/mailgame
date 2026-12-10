@@ -12,12 +12,13 @@ using PerformativeMail.Sim.Inventory;
 using PerformativeMail.Sim.Mail;
 using PerformativeMail.Sim.Players;
 using PerformativeMail.Sim.Run;
+using PerformativeMail.Sim.World;
 
 namespace PerformativeMail.App
 {
     /// <summary>
     /// Flag-gated two-client verification and screenshot driver for the Apple Watch blueprint (<c>bp_watch</c>)
-    /// and corner minimap (design choice 237).
+    /// and corner minimap (design choices 237 and 242).
     /// Host (<c>--watch-shot [--port=N --wait-players=2] --shots=DIR</c>, default map <c>test_street</c>):
     /// 1. waits for <c>WaitPlayers</c> in Lobby and starts Shift 1 Prep (shop open, <c>Unlimited</c> off);
     /// 2. verifies the minimap is hidden before purchase, prints <c>[watch] host minimap hidden</c>,
@@ -29,7 +30,14 @@ namespace PerformativeMail.App
     ///    verifies <see cref="MiniMapPanel"/> is visible with the guest dot and houses drawn and local arrow
     ///    centred, prints <c>[watch] host minimap shown, centre (x,z), others in window N, houses N</c>,
     ///    saves <c>host-minimap.png</c>, writes <c>host-bought</c>, and waits for <c>guest-near-done</c>;
-    /// 5. moves host to (22.0, 27.5) and guest to (78.0, 28.5) — 56 m apart, outside the 30 m window — checks that
+    /// 5. exercises the minimap guide route while standing on Larch Lane (38.0, 27.2): puts a letter for an in-window
+    ///    house (5 Larch Lane) in the host's hotbar, verifies <c>RouteSegmentsDrawn &gt;= 1</c> and an unpinned target
+    ///    marker, prints <c>[watch] host minimap route, N segments, target at (px,py) pinned=B</c>, saves
+    ///    <c>host-minimap-route.png</c>, checks hiding/recomputing across a <see cref="MapPanel"/> toggle, then swaps
+    ///    to a letter for an out-of-window house (10 Larch Lane), verifies the clipped route and pinned marker,
+    ///    prints the route line and saves <c>host-minimap-route-pinned.png</c>, then moves the mail out of the hotbar
+    ///    and verifies <c>RouteSegmentsDrawn == 0</c> and the marker clears;
+    /// 6. moves host to (22.0, 27.5) and guest to (78.0, 28.5) — 56 m apart, outside the 30 m window — checks that
     ///    the full M-key <see cref="MapPanel"/> hides the minimap and closing it restores it, checks
     ///    <c>OthersDrawn == 0</c>, prints <c>[watch] host minimap far, ...</c>, saves <c>host-minimap-far.png</c>,
     ///    writes <c>host-done</c>, waits for <c>guest-done</c>, and exits <c>SHOTS OK</c>.
@@ -55,6 +63,13 @@ namespace PerformativeMail.App
             NearPosition,
             NearFlush,
             WaitGuestNear,
+            RouteNearGive,
+            RouteNearCheck,
+            RouteNearFlush,
+            RoutePinnedGive,
+            RoutePinnedCheck,
+            RoutePinnedFlush,
+            RouteClear,
             FarPosition,
             FarCheckMapToggle,
             FarFlush,
@@ -87,6 +102,8 @@ namespace PerformativeMail.App
         private const float HostFarX = 22.0f, HostFarZ = 27.5f;
         private const float GuestFarX = 78.0f, GuestFarZ = 28.5f;
         private const float ShopStandOff = 1.0f;
+        private const uint RouteNearMailId = 0xAA000101u;
+        private const uint RouteFarMailId = 0xAA000102u;
 
         private static readonly string[] SignalFiles =
         {
@@ -114,6 +131,8 @@ namespace PerformativeMail.App
         private bool _runStarted;
         private bool _buySent;
         private bool _mailSeeded;
+        private bool _routeSwapSent;
+        private bool _routeClearSent;
 
         public void Setup(GameSession session, GameScreen screen)
         {
@@ -184,6 +203,12 @@ namespace PerformativeMail.App
                 CultureInfo.InvariantCulture,
                 "[watch] {0} minimap {1}, centre ({2:0.0},{3:0.0}), others in window {4}, houses {5}",
                 role, tag, mm.CentreWorld.X, mm.CentreWorld.Y, mm.OthersDrawn, mm.HousesDrawn);
+
+        private static string FormatRouteLine(MiniMapPanel mm) =>
+            string.Format(
+                CultureInfo.InvariantCulture,
+                "[watch] host minimap route, {0} segments, target at ({1:0.0},{2:0.0}) pinned={3}",
+                mm.RouteSegmentsDrawn, mm.View.TargetPx, mm.View.TargetPy, mm.View.TargetPinned);
 
         public override void _Process(double delta)
         {
@@ -343,7 +368,7 @@ namespace PerformativeMail.App
                 ? MaxWaitFrames : MaxStepFrames;
             if (++_frames > limit)
             {
-                _failures.Add($"host timed out at {_hostStep} (phase={server.Run.Phase}/{world.Global.Phase}, players={_session.Server!.PlayerCount}/{world.Players.Count}, owned={world.ShopOwned.Count}, visible={mm.Visible}, others={mm.OthersDrawn}, houses={mm.HousesDrawn})");
+                _failures.Add($"host timed out at {_hostStep} (phase={server.Run.Phase}/{world.Global.Phase}, players={_session.Server!.PlayerCount}/{world.Players.Count}, owned={world.ShopOwned.Count}, visible={mm.Visible}, others={mm.OthersDrawn}, houses={mm.HousesDrawn}, route={mm.RouteSegmentsDrawn})");
                 _hostStep = HostStep.Done;
                 Harness.Finish(this, _failures, ok: "SHOTS OK", fail: "SHOTS FAIL: ");
                 return;
@@ -490,24 +515,131 @@ namespace PerformativeMail.App
                 case HostStep.NearFlush:
                     if (_frames < FlushFrames) return;
                     WriteSignal("host-bought");
-                    AdvanceHost(WaitPlayers > 1 ? HostStep.WaitGuestNear : HostStep.FarPosition);
+                    AdvanceHost(WaitPlayers > 1 ? HostStep.WaitGuestNear : HostStep.RouteNearGive);
                     return;
 
                 case HostStep.WaitGuestNear:
                     if (!HasSignal("guest-near-done")) return;
+                    AdvanceHost(HostStep.RouteNearGive);
+                    return;
+
+                case HostStep.RouteNearGive:
+                {
+                    var nearDest = server.Map.Destinations.FirstOrDefault(d => d.Label == "5 Larch Lane")
+                        ?? server.Map.Destinations.FirstOrDefault(d =>
+                            MiniMapView.InWindow(d.MailboxX, d.MailboxZ, HostNearX, HostNearZ, MiniMapView.DefaultRadiusM)
+                            && MathF.Abs(d.MailboxX - HostNearX) + MathF.Abs(d.MailboxZ - HostNearZ) >= 6f)
+                        ?? server.Map.Destinations.First(d =>
+                            MiniMapView.InWindow(d.MailboxX, d.MailboxZ, HostNearX, HostNearZ, MiniMapView.DefaultRadiusM));
+                    Check(GiveRouteLetter(server, hostPlayer, nearDest, RouteNearMailId), "host could not place near route mail in hotbar");
+                    AdvanceHost(HostStep.RouteNearCheck);
+                    return;
+                }
+
+                case HostStep.RouteNearCheck:
+                {
+                    var entry = world.Hotbar.Entries.FirstOrDefault(e => e.Stack.Kind == StackKind.Mail && e.Stack.Mail.Any(m => m.Id == RouteNearMailId));
+                    if (entry == null || client.PendingRequestCount > 0) return;
+                    client.Input.HeldSlot = (byte)entry.X;
+                    mm.RefreshNow();
+                    if (!mm.Visible || mm.RouteSegmentsDrawn < 1 || !mm.View.TargetVisible) return;
+                    if (++_settled < 6) return;
+                    mm.RefreshNow();
+                    Check(mm.Visible, "host minimap not visible during near route check");
+                    Check(mm.RouteSegmentsDrawn >= 1, $"host minimap near route expected >= 1 segment, got {mm.RouteSegmentsDrawn}");
+                    Check(mm.View.TargetVisible, "host minimap near route target marker not visible");
+                    Check(mm.View.TargetInWindow && !mm.View.TargetPinned,
+                        $"host minimap near route expected in-window target, got inWindow={mm.View.TargetInWindow} pinned={mm.View.TargetPinned}");
+                    CheckMinimapGeometry(mm, "host-route");
+                    GD.Print(FormatRouteLine(mm));
+                    SaveShot("host-minimap-route");
+                    AdvanceHost(HostStep.RouteNearFlush);
+                    return;
+                }
+
+                case HostStep.RouteNearFlush:
+                    if (_frames < FlushFrames) return;
+                    // Verify opening the shared-MapGuide M-key MapPanel hides and clears the minimap route, and closing restores it immediately.
+                    _screen.Map.Toggle();
+                    mm.RefreshNow();
+                    Check(_screen.Map.Visible && !mm.Visible && mm.RouteSegmentsDrawn == 0 && !mm.View.TargetVisible,
+                        $"minimap route did not clear while MapPanel was open (visible={mm.Visible}, segments={mm.RouteSegmentsDrawn}, target={mm.View.TargetVisible})");
+                    _screen.Map.Toggle();
+                    mm.RefreshNow();
+                    Check(!_screen.Map.Visible && mm.Visible && mm.RouteSegmentsDrawn >= 1 && mm.View.TargetVisible && !mm.View.TargetPinned,
+                        $"minimap route did not recompute immediately on closing MapPanel (visible={mm.Visible}, segments={mm.RouteSegmentsDrawn}, target={mm.View.TargetVisible})");
+                    _routeSwapSent = false;
+                    AdvanceHost(HostStep.RoutePinnedGive);
+                    return;
+
+                case HostStep.RoutePinnedGive:
+                {
+                    if (!_routeSwapSent)
+                    {
+                        foreach (var entry in world.Hotbar.Entries.Where(e => e.Stack.Kind == StackKind.Mail).ToList())
+                            Check(client.QuickMove(world.HotbarId, entry.EntryId) != 0, "could not move near route mail out of hotbar");
+                        _routeSwapSent = true;
+                        return;
+                    }
+                    if (client.PendingRequestCount > 0 || world.Hotbar.Entries.Any(e => e.Stack.Kind == StackKind.Mail)) return;
+                    var farDest = server.Map.Destinations.FirstOrDefault(d => d.Label == "10 Larch Lane")
+                        ?? server.Map.Destinations.First(d =>
+                            !MiniMapView.InWindow(d.MailboxX, d.MailboxZ, HostNearX, HostNearZ, MiniMapView.DefaultRadiusM));
+                    Check(GiveRouteLetter(server, hostPlayer, farDest, RouteFarMailId), "host could not place far route mail in hotbar");
+                    AdvanceHost(HostStep.RoutePinnedCheck);
+                    return;
+                }
+
+                case HostStep.RoutePinnedCheck:
+                {
+                    var entry = world.Hotbar.Entries.FirstOrDefault(e => e.Stack.Kind == StackKind.Mail && e.Stack.Mail.Any(m => m.Id == RouteFarMailId));
+                    if (entry == null || client.PendingRequestCount > 0) return;
+                    client.Input.HeldSlot = (byte)entry.X;
+                    mm.RefreshNow();
+                    if (!mm.Visible || mm.RouteSegmentsDrawn < 1 || !mm.View.TargetVisible) return;
+                    if (++_settled < 6) return;
+                    mm.RefreshNow();
+                    Check(mm.Visible, "host minimap not visible during pinned route check");
+                    Check(mm.RouteSegmentsDrawn >= 1, $"host minimap pinned route expected >= 1 segment, got {mm.RouteSegmentsDrawn}");
+                    Check(mm.View.TargetVisible, "host minimap pinned route target marker not visible");
+                    Check(!mm.View.TargetInWindow && mm.View.TargetPinned,
+                        $"host minimap pinned route expected pinned target, got inWindow={mm.View.TargetInWindow} pinned={mm.View.TargetPinned}");
+                    CheckMinimapGeometry(mm, "host-route-pinned");
+                    GD.Print(FormatRouteLine(mm));
+                    SaveShot("host-minimap-route-pinned");
+                    AdvanceHost(HostStep.RoutePinnedFlush);
+                    return;
+                }
+
+                case HostStep.RoutePinnedFlush:
+                    if (_frames < FlushFrames) return;
+                    _routeClearSent = false;
+                    AdvanceHost(HostStep.RouteClear);
+                    return;
+
+                case HostStep.RouteClear:
+                {
+                    if (!_routeClearSent)
+                    {
+                        foreach (var entry in world.Hotbar.Entries.Where(e => e.Stack.Kind == StackKind.Mail).ToList())
+                            Check(client.QuickMove(world.HotbarId, entry.EntryId) != 0, "could not remove far route mail from hotbar");
+                        client.Input.HeldSlot = 0;
+                        _routeClearSent = true;
+                        return;
+                    }
+                    if (client.PendingRequestCount > 0 || world.Hotbar.Entries.Any(e => e.Stack.Kind == StackKind.Mail)) return;
+                    mm.RefreshNow();
+                    Check(mm.RouteSegmentsDrawn == 0, $"host minimap after removing mail expected 0 route segments, got {mm.RouteSegmentsDrawn}");
+                    Check(!mm.View.TargetVisible && !mm.View.TargetInWindow && !mm.View.TargetPinned,
+                        $"host minimap target marker did not clear after removing mail (visible={mm.View.TargetVisible}, inWindow={mm.View.TargetInWindow}, pinned={mm.View.TargetPinned})");
                     PlacePlayers(HostFarX, HostFarZ, GuestFarX, GuestFarZ);
                     client.Input.YawRadians = -MathF.PI * 0.5f;
                     client.Input.PitchRadians = -0.08f;
                     AdvanceHost(HostStep.FarPosition);
                     return;
+                }
 
                 case HostStep.FarPosition:
-                    if (_frames == 1 && WaitPlayers <= 1)
-                    {
-                        PlacePlayers(HostFarX, HostFarZ, GuestFarX, GuestFarZ);
-                        client.Input.YawRadians = -MathF.PI * 0.5f;
-                        client.Input.PitchRadians = -0.08f;
-                    }
                     mm.RefreshNow();
                     if (!ClientNear(world, HostFarX, HostFarZ) || mm.OthersDrawn != 0) return;
                     if (++_settled < SettleFrames) return;
@@ -551,6 +683,20 @@ namespace PerformativeMail.App
                     Harness.Finish(this, _failures, ok: "SHOTS OK", fail: "SHOTS FAIL: ", delaySeconds: 0.5);
                     return;
             }
+        }
+
+        private static bool GiveRouteLetter(SimWorld server, Player hostPlayer, DestinationDef dest, uint mailId)
+        {
+            var letter = server.Content.MailKind("letter");
+            return server.Give(hostPlayer.Hotbar, ItemStack.OfMail(new MailItem
+            {
+                Id = mailId,
+                Kind = letter.Index,
+                Address = dest.MailAddress,
+                Value = (ushort)letter.BaseValue,
+                SpawnShift = (byte)server.Run.Shift,
+                DeadlineShift = (byte)server.Run.Shift,
+            }));
         }
 
         /// <summary>Puts waiting letters for nearby houses into the Intake so mail-waiting rings show on both minimaps.</summary>
