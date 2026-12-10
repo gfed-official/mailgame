@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
-# Exports Linux x86_64 and/or Windows x86_64 client release artifacts from export_presets.cfg
-# into release-build/. Needs Godot's .NET export templates of the matching version; without
+# Exports Linux x86_64, Windows x86_64 and/or macOS universal client release artifacts from
+# export_presets.cfg into release-build/. Needs Godot's .NET export templates of the matching version; without
 # them it lists what is missing and where it goes, and exits 3 (same convention as
 # tools/export-server.sh).
 #
 # Usage:
-#   tools/export-release.sh <linux|windows|appimage|windows-installer|all> [version]
+#   tools/export-release.sh <linux|windows|macos|appimage|windows-installer|all> [version]
 #
 # Targets:
 #   linux              Export Linux client and build portable .zip
 #   windows            Export Windows client and build portable .zip
+#   macos              Export macOS universal (x86_64 + arm64) .app, ad-hoc sign it with rcodesign,
+#                      and build a .zip (no Apple identity, not notarized: first launch needs
+#                      right-click > Open). Needs rcodesign (see RCODESIGN below).
 #   appimage           Export Linux client and build single-file .AppImage
 #   windows-installer  Export Windows client and build NSIS *-setup.exe installer
-#   all                Export both platforms and build zips + AppImage + Setup.exe
+#   all                Export Linux and Windows and build zips + AppImage + Setup.exe
+#                      (does not include macos; run it separately)
 #
 # Set SKIP_EXPORT=1 to reuse an existing release-build/<platform>/ directory (used by CI
 # when packaging both the zip and AppImage/installer from a single Godot export).
@@ -20,7 +24,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 usage() {
-    echo "Usage: tools/export-release.sh <linux|windows|appimage|windows-installer|all> [version]" >&2
+    echo "Usage: tools/export-release.sh <linux|windows|macos|appimage|windows-installer|all> [version]" >&2
 }
 
 if [ $# -lt 1 ] || [ $# -gt 2 ]; then
@@ -32,6 +36,7 @@ want_linux_zip=0
 want_linux_appimage=0
 want_windows_zip=0
 want_windows_installer=0
+want_macos=0
 
 case "$1" in
     -h|--help)
@@ -43,6 +48,9 @@ case "$1" in
         ;;
     windows)
         want_windows_zip=1
+        ;;
+    macos)
+        want_macos=1
         ;;
     appimage)
         want_linux_appimage=1
@@ -57,7 +65,7 @@ case "$1" in
         want_windows_installer=1
         ;;
     *)
-        echo "export-release: unknown target '$1' (expected linux, windows, appimage, windows-installer, or all)" >&2
+        echo "export-release: unknown target '$1' (expected linux, windows, macos, appimage, windows-installer, or all)" >&2
         usage
         exit 2
         ;;
@@ -82,6 +90,7 @@ need_windows=$((want_windows_zip || want_windows_installer))
 platforms=()
 [ "$need_linux" -eq 1 ] && platforms+=(linux)
 [ "$need_windows" -eq 1 ] && platforms+=(windows)
+[ "$want_macos" -eq 1 ] && platforms+=(macos)
 
 # Derive a safe 4-part numeric Windows PE version (a.b.c.d, each 0..65535) for NSIS VIProductVersion.
 derive_vi_version() {
@@ -111,7 +120,7 @@ derive_vi_version() {
 }
 
 # Check packaging tools up front so we fail fast before running Godot.
-if [ "$want_linux_zip" -eq 1 ] || [ "$want_windows_zip" -eq 1 ]; then
+if [ "$want_linux_zip" -eq 1 ] || [ "$want_windows_zip" -eq 1 ] || [ "$want_macos" -eq 1 ]; then
     command -v python3 >/dev/null 2>&1 || { echo "export-release: python3 is required to build zip archives" >&2; exit 1; }
 fi
 if [ "$want_windows_installer" -eq 1 ]; then
@@ -119,6 +128,19 @@ if [ "$want_windows_installer" -eq 1 ]; then
         echo "export-release: makensis (NSIS) is required to build the Windows installer (install with: sudo apt-get install -y nsis)" >&2
         exit 1
     }
+fi
+
+RCODESIGN="${RCODESIGN:-}"
+if [ "$want_macos" -eq 1 ]; then
+    [ -z "${SKIP_EXPORT:-}" ] || { echo "export-release: the macos target does not support SKIP_EXPORT" >&2; exit 2; }
+    [ -n "$RCODESIGN" ] || RCODESIGN="$(command -v rcodesign 2>/dev/null || true)"
+    [ -n "$RCODESIGN" ] || [ ! -x "$HOME/.cache/rcodesign/rcodesign" ] || RCODESIGN="$HOME/.cache/rcodesign/rcodesign"
+    if [ -z "$RCODESIGN" ] || [ ! -x "$RCODESIGN" ]; then
+        echo "export-release: rcodesign (apple-codesign) is required to ad-hoc sign the macOS app (set RCODESIGN=/path/to/rcodesign)" >&2
+        echo "  https://github.com/indygreg/apple-platform-rs/releases (apple-codesign-<ver>-x86_64-unknown-linux-musl.tar.gz)" >&2
+        exit 3
+    fi
+    command -v unzip >/dev/null 2>&1 || { echo "export-release: unzip is required to package the macOS app" >&2; exit 1; }
 fi
 
 if [ -z "${SKIP_EXPORT:-}" ]; then
@@ -154,6 +176,9 @@ if [ -z "${SKIP_EXPORT:-}" ]; then
                 # templates (windows_*_x86_64_console.exe) are not required.
                 required_templates+=(windows_release_x86_64.exe windows_debug_x86_64.exe)
                 ;;
+            macos)
+                required_templates+=(macos.zip)
+                ;;
         esac
     done
 
@@ -177,7 +202,44 @@ write_play_txt() {
     local out_dir="$2"
     local ver="$3"
 
-    if [ "$platform" = "linux" ]; then
+    if [ "$platform" = "macos" ]; then
+        cat > "$out_dir/PLAY.txt" <<EOF
+Performative Mail ($ver) - macOS (Apple Silicon and Intel)
+==========================================================
+
+INSTALLING
+----------
+1. Unzip the download and drag "Performative Mail.app" into your Applications
+   folder (or anywhere you like).
+2. FIRST LAUNCH: the app is not signed by an Apple developer account and is not
+   notarized, so macOS blocks a plain double-click the first time. Either:
+   - Right-click (or Control-click) "Performative Mail" -> Open -> Open.
+   - If there is no Open button (macOS 15 Sequoia and later): try to open it once,
+     then go to System Settings -> Privacy & Security, scroll down to the
+     "Performative Mail was blocked" message, click "Open Anyway", and confirm.
+   - Or, in Terminal, remove the download quarantine flag:
+       xattr -dr com.apple.quarantine "/Applications/Performative Mail.app"
+   After the first launch it opens normally.
+
+HOSTING & JOINING A GAME
+------------------------
+Launching with no arguments opens the Main Menu:
+- Host: click Play -> Host Arcade to start a 1-8 player lobby on UDP port
+  24565. For friends over the internet, forward UDP 24565 on your router (or
+  play over LAN / Tailscale / ZeroTier). You can view/copy the join address
+  from the Pause Menu (Esc) -> Invite.
+- Join: click Play -> Join and enter ADDRESS or ADDRESS:PORT (port defaults
+  to 24565).
+- Profile: set your carrier name before joining.
+
+COMMAND-LINE OPTIONS (user flags go after "--")
+-----------------------------------------------
+  "/Applications/Performative Mail.app/Contents/MacOS/Performative Mail" -- --join=ADDRESS[:PORT]
+  ... -- --port=24600   ... -- --solo   ... -- --name=YourName   ... -- --low
+
+Press H in the Lobby for the "How to play" card; Esc opens the Pause Menu.
+EOF
+    elif [ "$platform" = "linux" ]; then
         cat > "$out_dir/PLAY.txt" <<EOF
 Performative Mail ($ver) - Linux x86_64
 ======================================
@@ -380,6 +442,107 @@ export_platform() {
     write_play_txt "$platform" "$out_dir" "$release_version"
 }
 
+# Derive a CFBundleVersion-safe a.b.c string (digits and dots only) from the release version.
+derive_mac_version() {
+    local raw="$1"
+    raw="${raw#v}"
+    raw="${raw#V}"
+    local core="${raw%%[-+]*}"
+    if [[ "$core" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]]; then
+        echo "$core"
+    else
+        echo "0.0.0"
+    fi
+}
+
+# Exports the universal .app with Godot (zip output), sets the bundle version, ad-hoc signs every
+# Mach-O in the bundle with rcodesign, and leaves the finished bundle in release-build/macos/.
+export_macos() {
+    local preset="macOS universal"
+    local out_dir="release-build/macos"
+    local app_name="Performative Mail.app"
+    local stage="release-build/macos-stage"
+
+    echo "== exporting $preset ($release_version)"
+    rm -rf "$out_dir" "$stage"
+    mkdir -p "$out_dir" "$stage"
+    # Godot refuses a universal/arm64 export unless ETC2/ASTC import is on. Enable it only for this
+    # export (the other platforms' builds are unchanged) and restore project.godot afterwards.
+    local restore_project=0
+    if ! grep -q '^textures/vram_compression/import_etc2_astc=true' project.godot; then
+        cp project.godot "$stage/project.godot.orig"
+        python3 - <<'PY'
+import re
+s = open("project.godot").read()
+if re.search(r"^textures/vram_compression/import_etc2_astc=", s, re.M):
+    s = re.sub(r"^textures/vram_compression/import_etc2_astc=.*$", "textures/vram_compression/import_etc2_astc=true", s, flags=re.M)
+elif re.search(r"^\[rendering\]\s*$", s, re.M):
+    s = re.sub(r"^\[rendering\]\s*$", "[rendering]\n\ntextures/vram_compression/import_etc2_astc=true", s, count=1, flags=re.M)
+else:
+    s = s.rstrip("\n") + "\n\n[rendering]\n\ntextures/vram_compression/import_etc2_astc=true\n"
+open("project.godot", "w").write(s)
+PY
+        restore_project=1
+    fi
+    local rc=0
+    "$GODOT" --headless --path . --export-release "$preset" "$out_dir/PerformativeMail.zip" || rc=$?
+    if [ "$restore_project" -eq 1 ]; then
+        cp "$stage/project.godot.orig" project.godot
+    fi
+    [ "$rc" -eq 0 ] || { echo "export-release: Godot macOS export failed ($rc)" >&2; exit 1; }
+    [ -f "$out_dir/PerformativeMail.zip" ] || { echo "export-release: Godot wrote no $out_dir/PerformativeMail.zip" >&2; exit 1; }
+    # unzip (not Python) keeps the executable bit on the main binary and dylibs.
+    unzip -q "$out_dir/PerformativeMail.zip" -d "$stage/raw"
+    rm -f "$out_dir/PerformativeMail.zip"
+    [ -d "$stage/raw/$app_name" ] || { echo "export-release: macOS export has no '$app_name' (found: $(ls "$stage/raw"))" >&2; exit 1; }
+    python3 - "$stage/raw/$app_name/Contents/Info.plist" "$(derive_mac_version "$release_version")" <<'PY'
+import plistlib, sys
+path, ver = sys.argv[1], sys.argv[2]
+with open(path, "rb") as f:
+    pl = plistlib.load(f)
+pl["CFBundleShortVersionString"] = ver
+pl["CFBundleVersion"] = ver
+with open(path, "wb") as f:
+    plistlib.dump(pl, f)
+PY
+    echo "== ad-hoc signing $app_name"
+    mkdir -p "$out_dir"
+    "$RCODESIGN" sign "$stage/raw/$app_name" "$out_dir/$app_name"
+    rm -rf "$stage"
+
+    local app="$out_dir/$app_name"
+    local exe="$app/Contents/MacOS/Performative Mail"
+    [ -x "$exe" ] || { echo "export-release: missing executable $exe" >&2; exit 1; }
+    [ -f "$app/Contents/Info.plist" ] || { echo "export-release: missing $app/Contents/Info.plist" >&2; exit 1; }
+    [ -f "$app/Contents/Resources/Performative Mail.pck" ] || { echo "export-release: missing the .pck in $app/Contents/Resources" >&2; exit 1; }
+    local arch
+    for arch in x86_64 arm64; do
+        [ -f "$app/Contents/Resources/data_PerformativeMail_macos_$arch/PerformativeMail.dll" ] \
+            || { echo "export-release: missing .NET data folder for $arch in $app/Contents/Resources" >&2; exit 1; }
+        [ -f "$app/Contents/Resources/data_PerformativeMail_macos_$arch/libcoreclr.dylib" ] \
+            || { echo "export-release: missing libcoreclr.dylib for $arch in $app/Contents/Resources" >&2; exit 1; }
+    done
+    # The main binary must carry both slices and an (ad-hoc) signature.
+    "$RCODESIGN" print-signature-info "$exe" 2>&1 | grep -q 'ADHOC' \
+        || { echo "export-release: $exe has no ad-hoc signature" >&2; exit 1; }
+    python3 - "$exe" <<'PY'
+import struct, sys
+with open(sys.argv[1], "rb") as f:
+    magic, n = struct.unpack(">II", f.read(8))
+    if magic != 0xCAFEBABE:
+        sys.exit("export-release: macOS binary is not a universal (fat) Mach-O")
+    cpus = set()
+    for _ in range(n):
+        cpus.add(struct.unpack(">I", f.read(20)[:4])[0])
+if cpus != {0x01000007, 0x0100000C}:
+    sys.exit("export-release: macOS binary slices are %s, expected x86_64 + arm64" % sorted(hex(c) for c in cpus))
+PY
+    write_play_txt macos "$out_dir" "$release_version"
+    mkdir -p "$out_dir/pkg"
+    mv "$app" "$out_dir/pkg/$app_name"
+    mv "$out_dir/PLAY.txt" "$out_dir/pkg/PLAY.txt"
+}
+
 if [ -z "${SKIP_EXPORT:-}" ]; then
     "$DOTNET" build PerformativeMail.sln -nodeReuse:false -v quiet -nologo -c Release
 fi
@@ -423,6 +586,14 @@ if [ "$need_windows" -eq 1 ]; then
         [ -f "$setup_path" ] || { echo "export-release: makensis wrote no $setup_path" >&2; exit 1; }
         produced+=("$setup_path")
     fi
+fi
+
+if [ "$want_macos" -eq 1 ]; then
+    export_macos
+    zip_path="release-build/PerformativeMail-${release_version}-macos-universal.zip"
+    echo "== packaging $zip_path"
+    zip_release "release-build/macos/pkg" "PerformativeMail-${release_version}-macos" "$zip_path"
+    produced+=("$zip_path")
 fi
 
 # Refresh release-build/SHA256SUMS.txt covering all release artifacts for this version.

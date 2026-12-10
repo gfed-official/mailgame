@@ -1,8 +1,8 @@
 # Releasing Performative Mail
 
-This repo builds and publishes standalone **Windows x86_64** (installer + portable zip) and **Linux x86_64** (AppImage + portable zip) clients via GitHub Actions (`.github/workflows/release.yml`).
+This repo builds and publishes standalone **Windows x86_64** (installer + portable zip), **Linux x86_64** (AppImage + portable zip) and **macOS universal** (Apple Silicon + Intel, zip) clients via GitHub Actions (`.github/workflows/release.yml`).
 
-> **Note:** This repository is **public**, so anyone with the link can download GitHub Releases. The Windows installer and game binaries are **unsigned** (no code signing is done).
+> **Note:** This repository is **public**, so anyone with the link can download GitHub Releases. The Windows installer and game binaries are **unsigned** (no code signing is done), and the macOS app is only **ad-hoc signed** (no Apple Developer ID, not notarized).
 
 ## Easiest way for friends to download and play
 
@@ -17,6 +17,10 @@ Go to the repository's **Releases** page and grab the build for your OS (optiona
   1. Download `PerformativeMail-<version>-linux-x86_64.AppImage`.
   2. Make it executable: `chmod +x PerformativeMail-<version>-linux-x86_64.AppImage`.
   3. Double-click it or run `./PerformativeMail-<version>-linux-x86_64.AppImage` from a terminal. (If your system does not have FUSE, pass `--appimage-extract-and-run`.)
+- **macOS (Apple Silicon and Intel):**
+  1. Download `PerformativeMail-<version>-macos-universal.zip` and unzip it.
+  2. Drag `Performative Mail.app` into **Applications**.
+  3. First launch only: the app is not notarized, so macOS blocks a normal double-click. **Right-click -> Open -> Open**. On macOS 15 (Sequoia) and later, try to open it once, then go to **System Settings -> Privacy & Security**, scroll down and click **Open Anyway**. Or run `xattr -dr com.apple.quarantine "/Applications/Performative Mail.app"` in Terminal.
 - **Portable `.zip` options (Windows and Linux):**
   - `PerformativeMail-<version>-windows-x86_64.zip` and `PerformativeMail-<version>-linux-x86_64.zip` remain available if you prefer not to install.
   - Extract the **entire** zip so the binary, `PerformativeMail.pck`, and `data_PerformativeMail_<linuxbsd|windows>_x86_64/` stay in the same folder (on Windows, do not launch from inside Explorer's zip preview; on Linux, run `chmod +x PerformativeMail.x86_64` if your extractor dropped permissions).
@@ -57,17 +61,28 @@ You do **not** need to run `gh release create` manually — pushing the tag trig
 ## What the workflow does
 
 1. **`validate`**: runs `tools/ci.sh content` so broken content never ships.
-2. **`build`** (`linux` and `windows` matrix, both on `ubuntu-latest`):
+2. **`build`** (`linux`, `windows` and `macos` matrix, all on `ubuntu-latest`):
    - Installs .NET 8 and restores cached Godot `4.7.2` (.NET) and per-platform export templates.
    - Linux leg caches pinned `appimagetool` `1.9.1` (`~/.cache/appimagetool`), exports the client once, and produces both the portable `.zip` and `.AppImage`.
    - Windows leg installs `nsis`, cross-exports the client once, and produces both the portable `.zip` and the NSIS `*-setup.exe` installer.
-   - Uploads `release-linux` and `release-windows` workflow artifacts (kept 14 days).
+   - macOS leg cross-exports the universal (x86_64 + arm64) `.app` with Godot (publishing the .NET runtime for `osx-x64` and `osx-arm64`), sets the bundle version, **ad-hoc signs** every Mach-O in it with pinned `rcodesign` (apple-codesign 0.29.0, no Apple account needed) and zips it as `PerformativeMail-<version>-macos-universal.zip`. The export enables `textures/vram_compression/import_etc2_astc` only for that export (Godot requires it for arm64) and restores `project.godot` afterwards.
+   - Uploads `release-linux`, `release-windows` and `release-macos` workflow artifacts (kept 14 days).
 3. **`publish`** (runs **only** on `v*` tag pushes):
-   - Downloads all four artifacts (Linux AppImage + zip, Windows Setup.exe + zip), generates `SHA256SUMS.txt`, and creates (or updates) the GitHub Release with auto-generated release notes.
+   - Downloads all five artifacts (Linux AppImage + zip, Windows Setup.exe + zip, macOS zip), generates `SHA256SUMS.txt`, and creates (or updates) the GitHub Release with auto-generated release notes.
 
 ## Test the pipeline without releasing
 
-Go to **Actions -> Release -> Run workflow** in GitHub (optionally enter a custom `version` string; otherwise it uses `dev-<short-sha>`). Download the `release-linux` and `release-windows` artifacts from the completed run. Manual dispatches never create or modify a GitHub Release.
+Go to **Actions -> Release -> Run workflow** in GitHub (optionally enter a custom `version` string; otherwise it uses `dev-<short-sha>`). Download the `release-linux` and `release-windows` artifacts from the completed run. Manual dispatches without `mac_tag` never create or modify a GitHub Release.
+
+## Attach a macOS build to an existing release
+
+To add (or refresh) the macOS download for a release that was cut before macOS support existed, run **Actions -> Release -> Run workflow** on `main` with **`mac_tag`** set to the tag (for example `v0.2.0`), or:
+
+```bash
+gh workflow run release.yml -R gfed-official/mailgame --ref main -f mac_tag=v0.2.0
+```
+
+Only the macOS leg runs. It builds the game from that **tag's** code (the tag is never moved) with the export tooling (`tools/export-release.sh`, `export_presets.cfg`) from the workflow's own commit, uploads `PerformativeMail-<tag>-macos-universal.zip` to that tag's release, and refreshes `SHA256SUMS.txt` (other lines kept, any old macOS line replaced).
 
 ## Local export & templates
 
@@ -78,8 +93,11 @@ tools/export-release.sh linux              # Linux portable zip
 tools/export-release.sh appimage           # Linux single-file AppImage
 tools/export-release.sh windows            # Windows portable zip (cross-exported from Linux)
 tools/export-release.sh windows-installer  # Windows NSIS Setup.exe (needs makensis / nsis)
+tools/export-release.sh macos              # macOS universal .app zip, ad-hoc signed (needs rcodesign + macos.zip template)
 tools/export-release.sh all v0.1.0         # zips + AppImage + Setup.exe + SHA256SUMS.txt
 ```
+
+`macos` is not part of `all`; it needs `rcodesign` on `PATH`, in `~/.cache/rcodesign/`, or via `RCODESIGN=...`, and does not support `SKIP_EXPORT`. It cannot be launch-tested without a Mac: verify the zip layout, the universal binary (`file`), and the ad-hoc signatures (`rcodesign print-signature-info`).
 
 Artifacts are written to `release-build/` (git-ignored). Version defaults to `git describe --tags --always --dirty` (or `dev`). Set `SKIP_EXPORT=1` when invoking `appimage` or `windows-installer` to repackage an already-exported `release-build/<platform>/` folder without re-running Godot.
 
@@ -90,6 +108,7 @@ If the matching export templates are not installed, the script exits `3` and pri
 2. Extract the files needed for your target from `templates/` into `~/.local/share/godot/export_templates/4.7.2.stable.mono/`:
    - Linux: `linux_release.x86_64`, `linux_debug.x86_64`, `version.txt`
    - Windows: `windows_release_x86_64.exe`, `windows_debug_x86_64.exe`, `version.txt`
+   - macOS: `macos.zip`, `version.txt`
 
 ## Export preset & packaging notes
 
