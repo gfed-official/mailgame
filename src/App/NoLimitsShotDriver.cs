@@ -42,7 +42,8 @@ namespace PerformativeMail.App
         private Step _step = Step.WaitPlayers;
         private int _frames, _settled, _buys;
         private bool _runStarted;
-                private int _depotTries;
+        private int _depotTries;
+        private int _depotIndex;
         /// <summary>Depot tile, then the tile the builder stands on (the Vehicle Depot tests' spots).</summary>
         private static readonly (int Tx, int Tz, int StandTx, int StandTz)[] DepotSites = { (14, 21, 15, 24), (6, 20, 10, 21) };
 
@@ -237,6 +238,7 @@ namespace PerformativeMail.App
                     var depotDef = server.Content.Buildings.Single(b => b.Id == "vehicle_depot");
                     int have = CountDepots(server.Constructs.All);
                     if (have >= DepotSites.Length) { Advance(Step.WaitDepots); return; }
+                    if (have != _depotIndex) { _depotIndex = have; _depotTries = 0; }
                     var (tx, tz, stx, stz) = DepotSites[have];
                     if (_depotTries == 0)
                     {
