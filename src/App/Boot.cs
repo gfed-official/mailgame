@@ -61,7 +61,7 @@ namespace PerformativeMail.App
         private uint _seed = 1;
         private string? _shots, _join, _lookDev, _lookDevViews, _perfCapture, _forcedEvent;
         private string[]? _forcedPerks;
-        private bool _smoke, _quick, _debugWorld, _solo, _bot, _low, _forceTips, _boatRoute, _menuShots, _beltShots, _perkDropShot, _beltStreetShot, _beltStreetGuest, _buildMenuShot, _pickupTest, _pickupObserver, _windupShot, _beltRampShot, _watchShot, _watchGuest, _truckPayShot, _truckPayGuest;
+        private bool _smoke, _quick, _debugWorld, _solo, _bot, _low, _forceTips, _boatRoute, _menuShots, _beltShots, _perkDropShot, _beltStreetShot, _beltStreetGuest, _buildMenuShot, _pickupTest, _pickupObserver, _windupShot, _beltRampShot, _watchShot, _watchGuest, _truckPayShot, _truckPayGuest, _nolimitsShot, _nolimitsGuest;
         private string? _windupTwo;
         private int? _port;
         private int _waitPlayers = 1, _startShift, _startWallet, _raidersAlive;
@@ -133,6 +133,8 @@ namespace PerformativeMail.App
                 else if (arg == "--watch-guest") _watchGuest = true;
                 else if (arg == "--truckpay-shot") _truckPayShot = true;
                 else if (arg == "--truckpay-guest") _truckPayGuest = true;
+                else if (arg == "--nolimits-shot") _nolimitsShot = true;
+                else if (arg == "--nolimits-guest") _nolimitsGuest = true;
                 // Doc 02: the seed's own Small Island town instead of the test street.
                 else if (arg == "--world=island") _mapId = WorldGenerator.SmallIsland;
                 else if (arg == "--world=large") _mapId = LargeIslandGenerator.LargeIsland;
@@ -184,7 +186,7 @@ namespace PerformativeMail.App
 
             // The smoke, bots, and shot runs never touch the player's own profile: they keep one in memory unless told a file.
             _profileStore = profilePath != null ? new FileProfileStore(profilePath)
-                : _smoke || _bot || _menuShots || _perkDropShot || _beltStreetShot || _beltStreetGuest || _buildMenuShot || _pickupTest || _pickupObserver || _windupShot || _windupTwo != null || _beltRampShot || _watchShot || _watchGuest || _truckPayShot || _truckPayGuest ? new MemoryProfileStore()
+                : _smoke || _bot || _menuShots || _perkDropShot || _beltStreetShot || _beltStreetGuest || _buildMenuShot || _pickupTest || _pickupObserver || _windupShot || _windupTwo != null || _beltRampShot || _watchShot || _watchGuest || _truckPayShot || _truckPayGuest || _nolimitsShot || _nolimitsGuest ? new MemoryProfileStore()
                 : new FileProfileStore(ProjectSettings.GlobalizePath("user://profile.json"));
             _profile = ProfileTracker.LoadOrCreate(_profileStore, DefaultName, out string? problem);
             if (problem != null) GD.PrintErr($"[profile] could not read the profile ({problem}); it was set aside and a new one started");
@@ -195,7 +197,7 @@ namespace PerformativeMail.App
 
             // Client settings (user://settings.json); automated runs keep settings in memory.
             ISettingsStore settingsStore = settingsPath != null ? new FileSettingsStore(settingsPath)
-                : _smoke || _bot || isHeadless || _menuShots || _perkDropShot || _beltStreetShot || _beltStreetGuest || _buildMenuShot || _windupShot || _windupTwo != null || _beltRampShot || _watchShot || _watchGuest || _truckPayShot || _truckPayGuest ? new MemorySettingsStore()
+                : _smoke || _bot || isHeadless || _menuShots || _perkDropShot || _beltStreetShot || _beltStreetGuest || _buildMenuShot || _windupShot || _windupTwo != null || _beltRampShot || _watchShot || _watchGuest || _truckPayShot || _truckPayGuest || _nolimitsShot || _nolimitsGuest ? new MemorySettingsStore()
                 : new FileSettingsStore(ProjectSettings.GlobalizePath("user://settings.json"));
             var loadedSettings = SettingsTracker.LoadOrDefault(settingsStore, out string? settingsProblem);
             if (settingsProblem != null) GD.PrintErr($"[settings] could not read settings ({settingsProblem}); using defaults");
@@ -204,7 +206,7 @@ namespace PerformativeMail.App
 
             // A software renderer (the smoke under xvfb) draws the full look at about a frame a second.
             string adapter = RenderingServer.GetVideoAdapterName() ?? "";
-            WorldView.Cheap = _low || ((_smoke || _menuShots || _perkDropShot || _beltStreetShot || _beltStreetGuest || _buildMenuShot || _windupShot || _windupTwo != null || _beltRampShot || _watchShot || _watchGuest) && adapter.Contains("llvmpipe", StringComparison.OrdinalIgnoreCase));
+            WorldView.Cheap = _low || ((_smoke || _menuShots || _perkDropShot || _beltStreetShot || _beltStreetGuest || _buildMenuShot || _windupShot || _windupTwo != null || _beltRampShot || _watchShot || _watchGuest || _truckPayShot || _truckPayGuest || _nolimitsShot || _nolimitsGuest) && adapter.Contains("llvmpipe", StringComparison.OrdinalIgnoreCase));
 
             InputActions.Register();
 
@@ -470,6 +472,13 @@ namespace PerformativeMail.App
                 if (_truckPayShot || _truckPayGuest)
                 {
                     var shot = new TruckPayShotDriver { Name = "TruckPayShot", ShotDir = _shots, WaitPlayers = _waitPlayers, Guest = _truckPayGuest };
+                    shot.Setup(session, screen);
+                    AddChild(shot);
+                    return;
+                }
+                if (_nolimitsShot || _nolimitsGuest)
+                {
+                    var shot = new NoLimitsShotDriver { Name = "NoLimitsShot", ShotDir = _shots, WaitPlayers = _waitPlayers, Guest = _nolimitsGuest };
                     shot.Setup(session, screen);
                     AddChild(shot);
                     return;

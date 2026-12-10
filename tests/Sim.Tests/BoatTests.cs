@@ -122,8 +122,9 @@ namespace PerformativeMail.Sim.Tests
             var boat = world.Vehicles.Single(v => v.Def == Rowboat);
             Assert.Equal((BuildRules.TileCentre(5), BuildRules.TileCentre(26)), (boat.X, boat.Z));
             Assert.Null(world.Constructs.At(5, 26));
-            // One for each carrier.
-            Assert.Equal(OpResult.OnePerCarrier, Place(world, host, RowboatBuild, 5, 27, South));
+            // No build limit (Evan 2026-12-09): a solo carrier puts down a second rowboat.
+            Assert.Equal(OpResult.Ok, Place(world, host, RowboatBuild, 5, 27, South));
+            Assert.Equal(2, world.Vehicles.Count(v => v.Def == Rowboat));
 
             // From the shore beside it.
             SimDriver.Teleport(host, boat.X, 51.4f);

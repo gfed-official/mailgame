@@ -85,7 +85,7 @@ namespace PerformativeMail.Net.Tests
             int place = a.ShopShelf.ToList().IndexOf(card);
             Assert.True(place >= 0);
             Assert.Equal(OpResult.Ok, a.ShopState(card));
-            Assert.Equal("One for each carrier   ·   parked by the counter", HudText.ShopNote(a, card));
+            Assert.Equal("Parked by the counter", HudText.ShopNote(a, card));
             Assert.True(ada.PressShopKey(place));
             s.Run(10);
             var bike = Assert.Single(a.Vehicles.Values);
@@ -93,7 +93,7 @@ namespace PerformativeMail.Net.Tests
             Assert.False(bike.Ridden);
             Assert.Contains(adaFeed.Entries, e => e.Text == "The Bike stands by the counter   ·   look at it and [E] to ride");
             Assert.Contains(boFeed.Entries, e => e.Text == "Ada bought Bike  -120 g");
-            // Another is there for Bo, and then the team has one each.
+            // Another can be bought for Bo: no build limit (Evan 2026-12-09).
             Assert.Equal(OpResult.Ok, a.ShopState(card));
             ada.CloseShop();
 

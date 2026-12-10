@@ -64,7 +64,7 @@ namespace PerformativeMail.Sim.Inventory
         Occupied,
         /// <summary>A chest is taken down empty.</summary>
         NotEmpty,
-        /// <summary>Vehicles (doc 04 §3.1): the team has one for each carrier already.</summary>
+        /// <summary>Unused since the build limits were removed (Evan 2026-12-09); kept so later values keep their byte.</summary>
         OnePerCarrier,
         /// <summary>No free spot by the counter to park what is bought.</summary>
         NoParking,
@@ -80,7 +80,7 @@ namespace PerformativeMail.Sim.Inventory
         TankFull,
         /// <summary>The pockets hold no Oil Can.</summary>
         NoOilCan,
-        /// <summary>Doc 04 §3.2: one Vehicle Depot for every two carriers, rounded up, stands already.</summary>
+        /// <summary>Unused since the build limits were removed (Evan 2026-12-09); kept so later values keep their byte.</summary>
         DepotLimit,
         /// <summary>Doc 04 §3.2 "max 1 per depot": a driver is hired there for this shift already.</summary>
         AlreadyHired,

@@ -42,7 +42,6 @@ namespace PerformativeMail.Sim
             var recipe = def.Recipe;
             var verdict = BuildRules.CheckRecipe(recipe, Run.Shift, recipe.Blueprint == null || _shopOwned.Contains(recipe.Blueprint) || Unlimited);
             if (verdict != OpResult.Ok) return verdict;
-            if (def.IsVehicleDepot && VehicleDepotCount() >= VehicleDepotLimit) return OpResult.DepotLimit;
             var depot = BuildDepot;
             if (!Unlimited && !BuildRules.HasRuinMaterials(def, player.Hotbar, player.Inventory, depot, player.ActiveBackpack)) return OpResult.MissingMaterials;
             verdict = Raise(ruin, player.Id, () =>
@@ -92,8 +91,7 @@ namespace PerformativeMail.Sim
 
         /// <summary>
         /// Doc 10 §4.4 Insured (rule flag InsuredRebuild): as Prep begins, every ruin stands again, free, where its
-        /// ground allows (one under a carrier or a vehicle stays a ruin, to be rebuilt by hand). A Vehicle Depot over
-        /// the limit stays a ruin too. Returns how many stood up.
+        /// ground allows (one under a carrier or a vehicle stays a ruin, to be rebuilt by hand). Returns how many stood up.
         /// </summary>
         private int RaiseInsuredRuins()
         {
@@ -101,7 +99,6 @@ namespace PerformativeMail.Sim
             int raised = 0;
             foreach (var ruin in new System.Collections.Generic.List<Construct>(Constructs.Ruins))
             {
-                if (ruin.Def.IsVehicleDepot && VehicleDepotCount() >= VehicleDepotLimit) continue;
                 if (Raise(ruin, EntityId.None, null) == OpResult.Ok) raised++;
             }
             if (raised > 0) InsuredRaised += raised;

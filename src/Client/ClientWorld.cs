@@ -678,10 +678,6 @@ namespace PerformativeMail.Client
             verdict = ShopRules.ServiceCheck(def, Global.Phase, Global.Shift, HudText.ShiftCount(this), PostOfficeHp, PostOfficeMaxHp);
             if (verdict != OpResult.Ok) return verdict;
             if (def.Requires != null && !ShopOwned.Contains(def.Requires)) return OpResult.NeedsBlueprint;
-            int same = 0;
-            foreach (var v in Vehicles.Values) if (v.Def == def.Vehicle) same++;
-            verdict = ShopRules.VehicleCheck(def, same, PresentCount);
-            if (verdict != OpResult.Ok) return verdict;
             if (Global.Wallet < ShopPrice(def)) return OpResult.CantAfford;
             if (def.Kind != ShopKind.Item || def.Items.Count == 0 || HotbarId == 0) return OpResult.Ok;
             return ShopRules.Fits(Content, Hotbar, Inventory, def.Items, ActiveBackpack) ? OpResult.Ok : OpResult.DoesNotFit;
@@ -1095,7 +1091,6 @@ namespace PerformativeMail.Client
                 if (give.Count > 0 && !BuildRules.ItemsFit(Content, give, Inventory, Hotbar)) return OpResult.DoesNotFit;
                 return OpResult.Ok;
             }
-            if (def.IsVehicleDepot && VehicleDepotCount() >= VehicleDepotLimit) return OpResult.DepotLimit;
             // What lies flat is laid under the feet.
             if (def.Solid)
                 for (int i = 0; i < def.TileCount; i++)
@@ -1104,24 +1099,6 @@ namespace PerformativeMail.Client
                     if (TileOccupied(x, z)) return OpResult.Occupied;
                 }
             return state;
-        }
-
-        /// <summary>Doc 04 §3.2 "one depot per 2 players rounded up", of those in the game as the server's PresentCount.</summary>
-        public int VehicleDepotLimit
-        {
-            get
-            {
-                int present = 0;
-                foreach (var p in Players.Values) if (!p.Away) present++;
-                return Math.Max(1, (present + 1) / 2);
-            }
-        }
-
-        public int VehicleDepotCount()
-        {
-            int n = 0;
-            foreach (var c in Constructs.All) if (c.Def.IsVehicleDepot) n++;
-            return n;
         }
 
         /// <summary>

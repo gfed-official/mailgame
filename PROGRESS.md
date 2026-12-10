@@ -4852,6 +4852,19 @@ Evan, playing v0.2.0 on the live server: *"The mail truck does not give money fo
 - [x] **No protocol change (stays `m5.9`)**: `DeliveredEvent` already carries a player; the server alone decides and pays, so clients on v0.2.0 see it with a server update only.
 - [x] **Tests**: `TruckPayTests` (stopped truck pays host and wallet, rolling truck or far from a box pays nothing, a truck between two houses serves both, never guesses) and `DriverTests.TheDriversDeliveriesPayIntoTheWallet_AndTheShiftEarnings` (the driver's path already paid; now pinned). Two-client `--truckpay-shot` / `--truckpay-guest` (`TruckPayShotDriver.cs`): a loaded truck at 3 and 4 Larch Lane, host at the wheel, 0 g to 56 g seen on both clients.
 - [x] **Spec**: `design/drive/04-automation.md` §3.1 and design choice **#238**.
+### 32. Build count limits removed (branch nolimits)
+
+Implements Evan's request (2026-12-09): *"Also remove build limits (trucks per player etc)"*.
+
+- [x] **Shop vehicles**: the counter sold the team one of each kind of vehicle (bike, Mail Truck, boats) for each carrier present (`ShopRules.VehicleCheck`, `SimWorld.Shop` BuyOp, client `ClientWorld.ShopState`; `OpResult.OnePerCarrier`). Removed: any number can be bought while there is a free parking/mooring spot by the counter (`NoParking` stays, a physical spot) and gold.
+- [x] **Built boats** (`rowboat_build` placed on the water): same one-of-each-kind-per-carrier cap in `SimWorld.Build.PlaceOne`. Removed; the 1.8 m "another vehicle stands there" overlap check stays.
+- [x] **Vehicle Depot**: one depot per two carriers present, rounded up (doc 04 §3.2), in `SimWorld.Build.PlaceOne`, client `ClientWorld.PlaceState`, `SimWorld.Ruins` rebuild and insured auto-rebuild (`OpResult.DepotLimit`; `VehicleDepotLimit`/`VehicleDepotCount`). Removed everywhere.
+- [x] **Kept**: `NoParking` (no free spot by the counter), placement rules (streets, overlap, bounds, water/shore/seep), costs and blueprints, `AlreadyHired` (one NPC driver per depot per shift: hiring, not building), the personal perk cap (not a build limit). The Welcome message lists vehicles with a one-byte count (`List8`), so a client joining mid-run is told about at most 255 vehicles; this is a wire-format truncation, not a gameplay refusal, and is left as is (changing it would bump the protocol).
+- [x] **Wire**: `OpResult.OnePerCarrier` (byte 35) and `OpResult.DepotLimit` (byte 43) are no longer produced; both are kept unused so no later value is renumbered. No protocol change (stays `m5.9`). Content unchanged (no content hash change).
+- [x] **HUD**: shop card note for vehicles "One for each carrier   ·   parked by the counter" is now "Parked by the counter"; the refusal texts for `OnePerCarrier` / `DepotLimit` are removed.
+- [x] **Tests**: `VehicleTests` (third and fourth bike for two carriers), `TruckTests` (three trucks for a solo carrier), `BoatTests` (second rowboat), `VehicleDepotTests` (second depot solo), `VehicleFlowTests` note, `SmokeDriver.Bike` (kit bike no longer refuses the card).
+- [x] **Shot driver**: `--nolimits-shot` / `--nolimits-guest` (`NoLimitsShotDriver`) — two clients, shift 2, 3 Mail Trucks bought and 2 Vehicle Depots built by the host.
+- [x] **Docs**: `design/drive/04-automation.md` §3.2 depot clause updated. Design choice **#239**. No ADR mandates these caps.
 
 ## How to build and check
 
@@ -7240,6 +7253,13 @@ See "Commands" at the bottom (filled in as the tooling lands).
    within `npcStopReach` of a house's mailbox, puts that house's mail into it at the box's insert rate by belt rules (never
    a guess), and the carrier is credited. No hire is needed; a hired driver's route houses stay the driver's. Server-side
    only, no wire change.
+
+239. **No build count limits (Evan 2026-12-09).** Evan's words: *"Also remove build limits (trucks per player etc)"*.
+    Removed: (a) the counter's and the build placement's "one of each kind of vehicle for each carrier" (`OnePerCarrier`);
+    (b) "one Vehicle Depot per two carriers rounded up" (doc 04 §3.2; `DepotLimit`), including ruin rebuilds and the insured
+    auto-rebuild. Kept: `NoParking` (physical free spot by the counter), all placement rules and costs, `AlreadyHired`
+    (one NPC driver per depot per shift: a hire rule, not a build limit), perk caps. `OnePerCarrier` and `DepotLimit` stay
+    in the `OpResult` byte enum unused so nothing is renumbered; protocol stays `m5.9`.
 
 ## Commands
 

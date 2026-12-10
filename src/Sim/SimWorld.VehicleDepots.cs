@@ -16,16 +16,6 @@ namespace PerformativeMail.Sim
     /// </summary>
     public sealed partial class SimWorld
     {
-        /// <summary>Doc 04 §3.2 "one depot per 2 players rounded up".</summary>
-        public int VehicleDepotLimit => Math.Max(1, (PresentCount + 1) / 2);
-
-        private int VehicleDepotCount()
-        {
-            int n = 0;
-            foreach (var c in Constructs.All) if (c.Def.IsVehicleDepot) n++;
-            return n;
-        }
-
         /// <summary>
         /// Where a vehicle stands in a bay, its nose the way the construct faces: a depot's is the
         /// middle of its nine tiles; a Small Port's lies over its two rows of water, the boat's

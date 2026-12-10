@@ -1415,9 +1415,8 @@ namespace PerformativeMail.Client
                 case OpResult.CantAfford: return "Not enough gold";
                 case OpResult.DoesNotFit: return "No room in your pockets";
                 case OpResult.WrongPhase: return def.Service == ShopService.Forecast && world.ShopServes ? "No shift left to forecast" : "The counter is closed";
-                case OpResult.OnePerCarrier: return $"A {def.Name} for each of you already";
             }
-            if (def.Kind == ShopKind.Vehicle) return "One for each carrier   ·   parked by the counter";
+            if (def.Kind == ShopKind.Vehicle) return "Parked by the counter";
             if (def.OncePerShift) return "Once a shift, for the whole team";
             return def.OncePerRun ? "Once per run, for the whole team" : "";
         }
@@ -1499,7 +1498,6 @@ namespace PerformativeMail.Client
                 case OpResult.FullHealth: return "UNHURT";
                 case OpResult.DoesNotFit: return "NO ROOM";
                 case OpResult.WrongPhase: return def.Service == ShopService.Forecast && world.ShopServes ? "LAST SHIFT" : "CLOSED";
-                case OpResult.OnePerCarrier: return "1 EACH";
                 case OpResult.NeedsBlueprint: return "NEEDS BLUEPRINT";
             }
             if (world.IsSpecial(def)) return SpecialWord;
@@ -1560,7 +1558,6 @@ namespace PerformativeMail.Client
             OpResult.DoesNotFit => "No room in your pockets",
             OpResult.ShopLocked => "The shop does not sell that yet",
             OpResult.AlreadyOwned => def?.Kind == ShopKind.Backpack ? "You already have a backpack" : "The team owns it already",
-            OpResult.OnePerCarrier => "The team has one for each of you already",
             OpResult.NoParking => "No room to park it by the counter",
             OpResult.WrongPhase => "The counter is closed",
             OpResult.OutOfRange => "Too far from the counter",
@@ -2245,11 +2242,9 @@ namespace PerformativeMail.Client
             OpResult.RecipeLocked => $"From shift {recipe.UnlockShift.ToString(CultureInfo.InvariantCulture)}",
             OpResult.WrongPhase => BuildClosed,
             OpResult.Dead => "Not while you are down",
-            OpResult.DepotLimit => "One Vehicle Depot for every two carriers stands already",
             OpResult.NotOnWater => recipe.Building.Deck ? "A Pier goes out over shallow water" : recipe.Building.OnWater ? "A boat goes on the water" : "Not on the water",
             OpResult.NotFromShore => "A Pier is built out from the shore or another pier",
             OpResult.NotOnSeep => "An Oil Pump stands on an oil seep",
-            OpResult.OnePerCarrier => $"One {recipe.Building.Name} for each carrier is on the water already",
             OpResult.DoesNotFit => "No room in your pockets",
             _ => "Cannot be built here",
         };
@@ -2406,7 +2401,6 @@ namespace PerformativeMail.Client
         {
             OpResult.Occupied => "Somebody stepped in the way",
             OpResult.Blocked => "Something stands there now",
-            OpResult.OnePerCarrier => "One boat of the kind for each carrier already",
             OpResult.MissingMaterials => "You do not have the materials",
             OpResult.NotEmpty => "Empty the chest first",
             OpResult.DoesNotFit => "No room in your pockets",

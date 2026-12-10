@@ -12,7 +12,7 @@ using Xunit;
 namespace PerformativeMail.Sim.Tests
 {
     /// <summary>
-    /// The bike (doc 04 §3.1, doc 10 §1.3 and §3): $1.20 at the counter, one for each carrier,
+    /// The bike (doc 04 §3.1, doc 10 §1.3 and §3): $1.20 at the counter, as many as the team buys (no build limit),
     /// parked by the counter; 8 m/s on the road, 5 off it, a 2x8 cargo rack only the rider reaches;
     /// the jump key gets off, and so does going down or losing the connection.
     /// </summary>
@@ -70,7 +70,7 @@ namespace PerformativeMail.Sim.Tests
         }
 
         [Fact]
-        public void ABoughtBike_StandsByTheCounter_OneForEachCarrier()
+        public void ABoughtBike_StandsByTheCounter_AsManyAsTheTeamBuys()
         {
             var (world, host) = InPrep(players: 2);
             SimDriver.Teleport(host, world.Map.PostOffice.ShopX + 1f, world.Map.PostOffice.ShopZ);
@@ -93,12 +93,12 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Buy(0, BikeCard.Index)));
             Assert.Equal(2, world.Vehicles.Count);
             Assert.NotEqual((world.Vehicles[0].X, world.Vehicles[0].Z), (world.Vehicles[1].X, world.Vehicles[1].Z));
-            // Two carriers, two bikes: the third is not sold, and costs nothing.
+            // No build limit (Evan 2026-12-09): two carriers can buy a third bike, and more.
             wallet = world.Economy.Wallet;
-            Assert.Equal(OpResult.OnePerCarrier, SimDriver.Request(world, host, SimRequest.Buy(0, BikeCard.Index)));
-            Assert.Equal(wallet, world.Economy.Wallet);
-            Assert.Equal(OpResult.OnePerCarrier, ShopRules.VehicleCheck(BikeCard, 2, 2));
-            Assert.Equal(OpResult.Ok, ShopRules.VehicleCheck(Db.ShopItem("axe"), 9, 1));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Buy(0, BikeCard.Index)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Buy(0, BikeCard.Index)));
+            Assert.Equal(4, world.Vehicles.Count);
+            Assert.Equal(wallet - 2 * BikeCard.Price, world.Economy.Wallet);
         }
 
         [Fact]

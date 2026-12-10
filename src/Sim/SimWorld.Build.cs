@@ -104,7 +104,6 @@ namespace PerformativeMail.Sim
                 Erect(def, tx, tz, rot, player.Id);
                 return OpResult.Ok;
             }
-            if (def.IsVehicleDepot && VehicleDepotCount() >= VehicleDepotLimit) return OpResult.DepotLimit;
             // What lies flat is laid under the feet.
             if (def.Solid)
                 for (int i = 0; i < def.TileCount; i++)
@@ -114,12 +113,9 @@ namespace PerformativeMail.Sim
                 }
             if (def.Vehicle != null)
             {
-                // Doc 10 §2 rowboat_build: a boat put down on the water, one of each kind for each carrier.
+                // Doc 10 §2 rowboat_build: a boat put down on the water, as many as fit.
                 foreach (var other in _vehicles)
                     if (Near(other.X, other.Z, cx, cz, 1.8f)) return OpResult.Occupied;
-                int same = 0;
-                foreach (var other in _vehicles) if (other.Def == def.Vehicle) same++;
-                if (same >= Math.Max(1, PresentCount)) return OpResult.OnePerCarrier;
             }
             if (!Unlimited)
             {

@@ -69,14 +69,6 @@ namespace PerformativeMail.Sim.Run
             _ => OpResult.Ok,
         };
 
-        /// <summary>
-        /// A vehicle has one driver (doc 04 §3.1): the counter sells the team one of each kind for
-        /// each carrier there is, no more (<paramref name="vehicles"/>: those of its kind). Ok for
-        /// every other kind of entry.
-        /// </summary>
-        public static OpResult VehicleCheck(ShopItemDef def, int vehicles, int carriers) =>
-            def.Kind == ShopKind.Vehicle && vehicles >= Math.Max(1, carriers) ? OpResult.OnePerCarrier : OpResult.Ok;
-
         /// <summary>What is used from the hand goes to the hotbar first; materials to the inventory.</summary>
         public static bool HotbarFirst(ItemDef item) => item.Category == "consumable" || item.Category == "tool";
 
