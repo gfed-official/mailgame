@@ -62,6 +62,7 @@ namespace PerformativeMail.App
         private string? _shots, _join, _lookDev, _lookDevViews, _perfCapture, _forcedEvent;
         private string[]? _forcedPerks;
         private bool _smoke, _quick, _debugWorld, _solo, _bot, _low, _forceTips, _boatRoute, _menuShots, _beltShots, _perkDropShot, _beltStreetShot, _beltStreetGuest, _buildMenuShot, _pickupTest, _pickupObserver, _windupShot, _beltRampShot, _watchShot, _watchGuest, _truckPayShot, _truckPayGuest, _nolimitsShot, _nolimitsGuest;
+        private bool _fpsCapShot, _fpsCapCheck;
         private string? _windupTwo;
         private int? _port;
         private int _waitPlayers = 1, _startShift, _startWallet, _raidersAlive;
@@ -165,6 +166,8 @@ namespace PerformativeMail.App
                 else if (Opt(arg, "--name=", out string nm)) name = nm;
                 else if (Opt(arg, "--profile=", out string pf)) profilePath = pf;
                 else if (Opt(arg, "--settings=", out string sf)) settingsPath = sf;
+                else if (arg == "--fps-cap-shot") _fpsCapShot = true;
+                else if (arg == "--fps-cap-check") _fpsCapCheck = true;
             }
 
             try
@@ -203,6 +206,7 @@ namespace PerformativeMail.App
             if (settingsProblem != null) GD.PrintErr($"[settings] could not read settings ({settingsProblem}); using defaults");
             _settings = new SettingsTracker(loadedSettings, settingsStore);
             SettingsPanel.ApplyRuntime(_settings.Settings, allowWindowMode: !_smoke && !_bot && !_menuShots && !_perkDropShot && !_beltStreetShot && !_beltStreetGuest && !_buildMenuShot && !_windupShot && _windupTwo == null && !_beltRampShot && !_watchShot && !_watchGuest && !_truckPayShot && !_truckPayGuest && !isHeadless);
+            if (!isHeadless) GD.Print($"[settings] fps cap {GameSettings.FpsCapLabel(_settings.Settings.FpsCap)}, engine max fps {Engine.MaxFps}");
 
             // A software renderer (the smoke under xvfb) draws the full look at about a frame a second.
             string adapter = RenderingServer.GetVideoAdapterName() ?? "";
@@ -213,7 +217,12 @@ namespace PerformativeMail.App
             if (showMenu)
             {
                 ShowMainMenu();
-                if (_menuShots && _shots != null)
+                if (_fpsCapShot && _shots != null)
+                {
+                    var fpsDriver = new FpsCapShotDriver { Name = "FpsCapShotDriver", ShotDir = _shots, CheckOnly = _fpsCapCheck, Settings = _settings, Menu = _menuController!, Panel = _menuPanel! };
+                    AddChild(fpsDriver);
+                }
+                if (_menuShots && _shots != null && !_fpsCapShot)
                 {
                     var shotDriver = new MenuShotDriver { Name = "MenuShotDriver" };
                     shotDriver.Setup(_shots, _menuController!, _menuPanel!, () => _session, () => _screen);

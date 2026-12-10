@@ -4866,6 +4866,17 @@ Implements Evan's request (2026-12-09): *"Also remove build limits (trucks per p
 - [x] **Shot driver**: `--nolimits-shot` / `--nolimits-guest` (`NoLimitsShotDriver`) — two clients, shift 2, 3 Mail Trucks bought and 2 Vehicle Depots built by the host.
 - [x] **Docs**: `design/drive/04-automation.md` §3.2 depot clause updated. Design choice **#239**. No ADR mandates these caps.
 
+### 33. FPS cap setting (Evan 2026-12-10)
+
+Evan: *"Also add a setting for FPS cap"*.
+
+- [x] **Settings row `FPS cap` (`SettingsPanel.cs`)**: in the shared Settings view (Main Menu and Pause Menu), under Fullscreen: `< value >` cycling **Unlimited, 30, 60, 120, 144, 240**. Default Unlimited (nothing capped the client before).
+- [x] **Stored in `user://settings.json` (`GameSettings.cs`, field `fpsCap`, 0 = Unlimited)**: unknown or missing values read as Unlimited; `Reset Defaults` returns to Unlimited.
+- [x] **Applied with `Engine.MaxFps` (`SettingsPanel.ApplyFpsCap`)**: immediately on change, and at boot in `Boot` right after the settings load. Skipped in headless runs; the dedicated server returns before the settings load and keeps its own 120; bots (60) and `--perf-capture` (uncapped) set their own value after boot. VSync is not touched and there is no VSync setting: Godot's frame limiter sleeps on top of VSync, so a cap below the refresh rate still holds.
+- [x] **Client-only, no protocol change.**
+- [x] **Tests**: `SettingsTests.FpsCap_DefaultsToUnlimited_PersistsAcrossReload_AndRejectsUnknownValues`, `SettingsTests.FpsCapChoices_CycleInOrderAndWrap`.
+- [x] **Harness**: `--fps-cap-shot [--fps-cap-check] --settings=FILE --shots=DIR` (`FpsCapShotDriver.cs`) opens Settings, presses `>` once and measures the real frame rate against the wall clock.
+
 ## How to build and check
 
 See "Commands" at the bottom (filled in as the tooling lands).
@@ -7260,6 +7271,9 @@ See "Commands" at the bottom (filled in as the tooling lands).
     auto-rebuild. Kept: `NoParking` (physical free spot by the counter), all placement rules and costs, `AlreadyHired`
     (one NPC driver per depot per shift: a hire rule, not a build limit), perk caps. `OnePerCarrier` and `DepotLimit` stay
     in the `OpResult` byte enum unused so nothing is renumbered; protocol stays `m5.9`.
+240. **FPS cap choices and default.** Choice: the Settings screen offers Unlimited, 30, 60, 120, 144, 240 as a
+   `< value >` picker; the default is Unlimited, which is what the client did before. The cap is client-only and is not
+   applied in headless runs or the dedicated server.
 
 ## Commands
 

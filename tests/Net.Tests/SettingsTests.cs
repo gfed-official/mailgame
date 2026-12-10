@@ -155,5 +155,61 @@ namespace PerformativeMail.Net.Tests
             Assert.NotNull(store.Json);
             Assert.Equal(0.5f, GameSettings.FromJson(store.Json!).MasterVolume, 3);
         }
-    }
+
+        [Fact]
+        public void FpsCap_DefaultsToUnlimited_PersistsAcrossReload_AndRejectsUnknownValues()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "pm-fpscap-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                string path = Path.Combine(dir, "settings.json");
+                var store = new FileSettingsStore(path);
+                var tracker = new SettingsTracker(SettingsTracker.LoadOrDefault(store, out _), store);
+                Assert.Equal(0, tracker.Settings.FpsCap);
+                Assert.Equal("Unlimited", GameSettings.FpsCapLabel(tracker.Settings.FpsCap));
+
+                tracker.Update(s => s.FpsCap = 30);
+                Assert.Contains("\"fpsCap\": 30", File.ReadAllText(path));
+
+                // "Restart": a new tracker on the same file.
+                var reloaded = new SettingsTracker(SettingsTracker.LoadOrDefault(new FileSettingsStore(path), out string? problem), new FileSettingsStore(path));
+                Assert.Null(problem);
+                Assert.Equal(30, reloaded.Settings.FpsCap);
+
+                reloaded.ResetDefaults();
+                Assert.Equal(0, SettingsTracker.LoadOrDefault(new FileSettingsStore(path), out _).FpsCap);
+            }
+            finally
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+
+            // Older files without the field, and values that are not one of the choices, mean Unlimited.
+            Assert.Equal(0, GameSettings.FromJson("{ \"fullscreen\": true }").FpsCap);
+            Assert.Equal(0, GameSettings.FromJson("{ \"fpsCap\": 45 }").FpsCap);
+            Assert.Equal(0, GameSettings.FromJson("{ \"fpsCap\": -30 }").FpsCap);
+            Assert.Equal(0, GameSettings.FromJson("{ \"fpsCap\": \"60\" }").FpsCap);
+            foreach (int cap in GameSettings.FpsCapChoices)
+                Assert.Equal(cap, GameSettings.FromJson($"{{ \"fpsCap\": {cap} }}").FpsCap);
+        }
+
+        [Fact]
+        public void FpsCapChoices_CycleInOrderAndWrap()
+        {
+            Assert.Equal(new[] { 0, 30, 60, 120, 144, 240 }, GameSettings.FpsCapChoices);
+            int cap = 0;
+            var seen = new System.Collections.Generic.List<int>();
+            for (int i = 0; i < GameSettings.FpsCapChoices.Length; i++)
+            {
+                cap = GameSettings.NextFpsCap(cap);
+                seen.Add(cap);
+            }
+            Assert.Equal(new[] { 30, 60, 120, 144, 240, 0 }, seen);
+            Assert.Equal(240, GameSettings.NextFpsCap(0, -1));
+            Assert.Equal(144, GameSettings.NextFpsCap(240, -1));
+            Assert.Equal(0, GameSettings.NextFpsCap(45));
+            Assert.Equal("30", GameSettings.FpsCapLabel(30));
+        }
+}
 }
