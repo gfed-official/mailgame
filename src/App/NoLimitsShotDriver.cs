@@ -42,7 +42,9 @@ namespace PerformativeMail.App
         private Step _step = Step.WaitPlayers;
         private int _frames, _settled, _buys;
         private bool _runStarted;
-        private readonly List<(int Tx, int Tz)> _depotSites = new List<(int, int)>();
+                private int _depotTries;
+        /// <summary>Depot tile, then the tile the builder stands on (the Vehicle Depot tests' spots).</summary>
+        private static readonly (int Tx, int Tz, int StandTx, int StandTz)[] DepotSites = { (14, 21, 15, 24), (6, 20, 10, 21) };
 
         public void Setup(GameSession session, GameScreen screen)
         {
@@ -81,7 +83,8 @@ namespace PerformativeMail.App
 
         private void GuestProcess()
         {
-            var world = _session.Client.World;
+            var client = _session.Client;
+            var world = client.World;
             if (world == null || !world.HasLocal) return;
             if (++_frames > 60 * 400)
             {
@@ -95,7 +98,15 @@ namespace PerformativeMail.App
                 case Step.WaitPlayers:
                     if (!File.Exists(Sig("host-vehicles-shot"))) return;
                     if (++_settled < 10) return;
-                    int trucks = world.Vehicles.Values.Count(v => v.Def.Id == "mail_truck");
+                    var trucksHere = world.Vehicles.Values.Where(v => v.Def.Id == "mail_truck").ToList();
+                    if (trucksHere.Count > 0)
+                    {
+                        float tx = trucksHere.Average(v => v.X), tz = trucksHere.Average(v => v.Z);
+                        client.Input.YawRadians = MathF.Atan2(-(tx - world.Local.X), -(tz - world.Local.Z));
+                        client.Input.PitchRadians = -0.3f;
+                    }
+                    if (_settled < 20) return;
+                    int trucks = trucksHere.Count;
                     Check(trucks >= 3, $"guest sees {trucks} trucks, expected 3+");
                     GD.Print($"[nolimits] guest sees {trucks} trucks, {world.Vehicles.Count} vehicles");
                     SaveShot("guest-vehicles");
@@ -113,40 +124,6 @@ namespace PerformativeMail.App
                     _step = Step.Done;
                     Harness.Finish(this, _failures, ok: "GUEST OK", fail: "GUEST FAIL: ", delaySeconds: 0.5);
                     return;
-            }
-        }
-
-        private void FindDepotSites(ClientWorld world, BuildingDef def, float sx, float sz, float range)
-        {
-            var map = world.Map;
-            var found = new List<(float D, int Tx, int Tz)>();
-            for (int tz = 1; tz < map.Rows - def.Length; tz++)
-                for (int tx = 1; tx < map.Cols - def.Width; tx++)
-                {
-                    bool placeable = false;
-                    for (int rot = 0; rot < Math.Max(1, def.Rotations) && !placeable; rot++)
-                        placeable = BuildRules.CheckPlacement(map, world.Constructs, def, tx, tz, rot) == OpResult.Ok;
-                    if (!placeable) continue;
-                    float cx = BuildRules.TileCentre(tx), cz = BuildRules.TileCentre(tz);
-                    float dd = MathF.Sqrt((cx - sx) * (cx - sx) + (cz - sz) * (cz - sz));
-                    if (dd > range - 1f) continue;
-                    bool touches = false;
-                    for (int i = 0; i < def.TileCount && !touches; i++)
-                    {
-                        var (fx, fz) = Construct.TileOf(tx, tz, 0, i % def.Length, i / def.Length);
-                        if (BuildRules.Touches(fx, fz, sx, sz, 2.5f)) touches = true;
-                    }
-                    if (touches) continue;
-                    float d = (cx - sx) * (cx - sx) + (cz - sz) * (cz - sz);
-                    found.Add((d, tx, tz));
-                }
-            found.Sort((a, b) => a.D.CompareTo(b.D));
-            foreach (var f in found)
-            {
-                // Keep sites apart so the 3x3 footprints never overlap.
-                if (_depotSites.Any(s => Math.Abs(s.Tx - f.Tx) < 4 && Math.Abs(s.Tz - f.Tz) < 4)) continue;
-                _depotSites.Add((f.Tx, f.Tz));
-                if (_depotSites.Count == 2) break;
             }
         }
 
@@ -258,22 +235,27 @@ namespace PerformativeMail.App
                 {
                     if (client.PendingRequestCount > 0) return;
                     var depotDef = server.Content.Buildings.Single(b => b.Id == "vehicle_depot");
-                    if (_depotSites.Count == 0)
-                    {
-                        FindDepotSites(world, depotDef, hostPlayer.Move.X, hostPlayer.Move.Z, server.Content.Balance.GetFloat("buildRange"));
-                        Check(_depotSites.Count == 2, $"found {_depotSites.Count} depot sites");
-                    }
                     int have = CountDepots(server.Constructs.All);
-                    if (have >= 2 || have >= _depotSites.Count) { Advance(Step.WaitDepots); return; }
-                    if (_frames < 20 && _depotSites.Count > 0)
+                    if (have >= DepotSites.Length) { Advance(Step.WaitDepots); return; }
+                    var (tx, tz, stx, stz) = DepotSites[have];
+                    if (_depotTries == 0)
                     {
-                        // Stand between the two sites so both are in build range.
-                        float mx = _depotSites.Average(t => BuildRules.TileCentre(t.Tx)), mz = _depotSites.Average(t => BuildRules.TileCentre(t.Tz)) + 4.5f;
-                        hostPlayer.Move.X = mx;
-                        hostPlayer.Move.Z = mz;
+                        // Stand where the Vehicle Depot tests stand for each site.
+                        hostPlayer.Move.X = BuildRules.TileCentre(stx);
+                        hostPlayer.Move.Z = BuildRules.TileCentre(stz);
+                        _depotTries = 1;
                         return;
                     }
-                    var (tx, tz) = _depotSites[have];
+                    if (_depotTries < 20) { _depotTries++; return; }
+                    if (_depotTries > 20 + 30 * 4)
+                    {
+                        Check(false, $"depot {have + 1} at ({tx},{tz}) not built: placeState {world.PlaceState(depotDef.Recipe, tx, tz, 0)}");
+                        Advance(Step.WaitDepots);
+                        return;
+                    }
+                    _depotTries++;
+                    if (_depotTries % 30 != 0) return;
+                    GD.Print($"[nolimits] placing depot {have + 1} at ({tx},{tz}) from ({hostPlayer.Move.X:0.0},{hostPlayer.Move.Z:0.0}); placeState {world.PlaceState(depotDef.Recipe, tx, tz, 0)}");
                     client.Send(SimRequest.PlaceConstruct(0, depotDef.Index, tx, tz, 0));
                     return;
                 }
@@ -284,7 +266,7 @@ namespace PerformativeMail.App
                     int depots = CountDepots(server.Constructs.All), clientDepots = CountDepots(world.Constructs.All);
                     Check(depots >= 2, $"server has {depots} Vehicle Depots");
                     Check(clientDepots >= 2, $"host client has {clientDepots} Vehicle Depots");
-                    GD.Print($"[nolimits] depots built: server {depots}, host client {clientDepots}; sites {string.Join(" ", _depotSites)}");
+                    GD.Print($"[nolimits] depots built: server {depots}, host client {clientDepots}; ");
                     Advance(Step.FrameVehicles);
                     return;
                 }
@@ -294,15 +276,15 @@ namespace PerformativeMail.App
                     // Stand back from the counter and look at the parked vehicles from above.
                     var vs = server.Vehicles.ToList();
                     float cx = vs.Count > 0 ? vs.Average(v => v.X) : shopX, cz = vs.Count > 0 ? vs.Average(v => v.Z) : shopZ;
-                    float standX = cx, standZ = cz - 11f;
+                    float standX = cx + 1.5f, standZ = cz + 9f;
                     hostPlayer.Move.X = standX;
                     hostPlayer.Move.Z = standZ;
+                                        foreach (var p in server.Players)
+                        if (p.Id != hostPlayer.Id) { p.Move.X = cx - 3f; p.Move.Z = cz + 9f; }
                     float yaw = MathF.Atan2(-(cx - standX), -(cz - standZ));
                     client.Input.YawRadians = yaw;
                     client.Input.PitchRadians = -0.35f;
                     if (_frames < 30) return;
-                    int trucks = CountTrucks(server.Vehicles);
-                    GD.Print(string.Format(CultureInfo.InvariantCulture, "[nolimits] host framed vehicles: {0} trucks, {1} vehicles; players {2}", trucks, server.Vehicles.Count, _session.Server!.PlayerCount));
                     Advance(Step.ShotVehicles);
                     return;
                 }
@@ -326,6 +308,8 @@ namespace PerformativeMail.App
                     float standX = cx, standZ = cz + 11f;
                     hostPlayer.Move.X = standX;
                     hostPlayer.Move.Z = standZ;
+                    foreach (var p in server.Players)
+                        if (p.Id != hostPlayer.Id) { p.Move.X = standX + 3f; p.Move.Z = standZ; }
                     client.Input.YawRadians = MathF.Atan2(-(cx - standX), -(cz - standZ));
                     client.Input.PitchRadians = -0.65f;
                     if (_frames < 30) return;
