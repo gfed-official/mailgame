@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs the Discord suggestions bot on a Debian VM (e.g. GCP e2-micro, us-west1).
+# Installs Viralinator 6000, the Discord suggestions bot, on a Debian VM (e.g. GCP e2-micro, us-west1).
 # Run as root from tools/discord-bot: sudo deploy/setup.sh
 # Idempotent: safe to re-run; never overwrites /etc/mailgame-discord.env.
 set -euo pipefail
@@ -17,7 +17,7 @@ fi
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq python3 python3-venv
+apt-get install -y -qq python3 python3-venv git libopus0
 
 if ! id -u "$APP_USER" >/dev/null 2>&1; then
   useradd --system --home-dir "$APP_DIR" --no-create-home --shell /usr/sbin/nologin "$APP_USER"
@@ -43,12 +43,20 @@ fi
 chown root:root "$ENV_FILE"
 chmod 600 "$ENV_FILE"
 
+install -d -m 750 -o root -g "$APP_USER" /etc/mailgame-discord
+for secret in token gemini_key; do
+  if [[ ! -e /etc/mailgame-discord/$secret ]]; then
+    install -m 640 -o root -g "$APP_USER" /dev/null "/etc/mailgame-discord/$secret"
+    echo "Created empty /etc/mailgame-discord/$secret; paste the value into it."
+  fi
+done
+
 install -m 644 "$SRC_DIR/deploy/$UNIT" "/etc/systemd/system/$UNIT"
 systemctl daemon-reload
 systemctl enable "$UNIT"
 
-if grep -Eq '^(DISCORD_TOKEN|WEBHOOK_URL|WEBHOOK_SECRET)=[[:space:]]*$' "$ENV_FILE"; then
-  echo "$ENV_FILE still has empty values ($(grep -E '=$' "$ENV_FILE" | cut -d= -f1 | tr '\n' ' ')); not starting. Edit it, then: systemctl restart $UNIT"
+if [[ ! -s /etc/mailgame-discord/token ]]; then
+  echo "/etc/mailgame-discord/token is empty; not starting. Fill it, then: systemctl restart $UNIT"
 else
   systemctl restart "$UNIT"
   systemctl --no-pager --lines=0 status "$UNIT" || true

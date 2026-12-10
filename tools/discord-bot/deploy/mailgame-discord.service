@@ -1,5 +1,5 @@
 [Unit]
-Description=Performative Mail Discord suggestions bot
+Description=Viralinator 6000 (Performative Mail Discord suggestions bot)
 After=network-online.target
 Wants=network-online.target
 
@@ -10,6 +10,11 @@ Group=mailgame-discord
 WorkingDirectory=/opt/mailgame-discord
 EnvironmentFile=/etc/mailgame-discord.env
 Environment=PYTHONUNBUFFERED=1
+Environment=DISCORD_TOKEN_FILE=/etc/mailgame-discord/token
+Environment=STATE_DIR=/var/lib/mailgame-discord
+StateDirectory=mailgame-discord
+StateDirectoryMode=0700
+MemoryMax=400M
 ExecStart=/opt/mailgame-discord/.venv/bin/python /opt/mailgame-discord/bot.py
 Restart=on-failure
 RestartSec=10

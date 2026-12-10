@@ -1,2 +1,5 @@
-discord.py==2.7.1
+# Switch to py-cord[voice]==2.9.0rc1 when it ships (commit 9f7dd165 = PR #3159, DAVE receive support).
+py-cord[voice] @ git+https://github.com/Pycord-Development/pycord@9f7dd1656b8a52910abfc7162c140ab0ac76203c
+# Keep davey <0.2.0: DAVE never becomes ready with 0.2.0 (pycord issue #3442).
+davey==0.1.7
 aiohttp==3.14.5

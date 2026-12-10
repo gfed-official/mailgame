@@ -1,34 +1,104 @@
-from datetime import datetime, timedelta, timezone
+import json
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
 from suggest_core import (
     Config,
     ConfigError,
+    OptOutStore,
     SlidingWindowRateLimiter,
     Suggestion,
     build_payload,
     long_enough,
+    match_trigger,
 )
 
-ENV = {
-    "DISCORD_TOKEN": "token",
-    "WEBHOOK_URL": "https://webhook.invalid/hook",
-    "WEBHOOK_SECRET": "secret",
-}
+
+@pytest.fixture
+def env(tmp_path):
+    # Point every file path at tmp_path so tests never read real secrets.
+    return {
+        "DISCORD_TOKEN_FILE": str(tmp_path / "missing-token"),
+        "DISCORD_TOKEN": "env-token",
+        "WEBHOOK_URL": "https://webhook.invalid/hook",
+        "WEBHOOK_SECRET": "secret",
+        "STATE_DIR": str(tmp_path / "state"),
+    }
 
 
-def test_config_parses_all_vars():
-    cfg = Config.from_env(ENV)
-    assert cfg.webhook_secret == "secret"
+def test_config_reads_token_file_first(env, tmp_path):
+    token = tmp_path / "token"
+    token.write_text("file-token\n")
+    cfg = Config.from_env({**env, "DISCORD_TOKEN_FILE": str(token)})
+    assert cfg.discord_token == "file-token"
+    assert cfg.webhook_configured
+    assert cfg.autojoin_guild == "Swift Soundboard"
+    assert cfg.autojoin_channel == "General"
+    assert cfg.voice_transcribe is False
 
 
-@pytest.mark.parametrize("name", sorted(ENV))
-def test_config_missing_var_fails_fast(name):
-    env = dict(ENV)
-    del env[name]
-    with pytest.raises(ConfigError, match=name):
+def test_config_falls_back_to_token_env(env):
+    assert Config.from_env(env).discord_token == "env-token"
+
+
+def test_config_missing_token_fails_fast(env):
+    del env["DISCORD_TOKEN"]
+    with pytest.raises(ConfigError, match="No Discord token"):
         Config.from_env(env)
+
+
+def test_config_webhook_optional_but_paired(env):
+    del env["WEBHOOK_URL"], env["WEBHOOK_SECRET"]
+    assert Config.from_env(env).webhook_configured is False
+    with pytest.raises(ConfigError, match="both"):
+        Config.from_env({**env, "WEBHOOK_URL": "https://webhook.invalid/hook"})
+
+
+def test_config_repr_hides_secrets(env):
+    text = repr(Config.from_env({**env, "WEBHOOK_SECRET": "hunter2"}))
+    assert "env-token" not in text
+    assert "hunter2" not in text
+    assert "webhook.invalid" not in text
+
+
+def test_optout_persists_atomically(tmp_path):
+    path = tmp_path / "state" / "optout.json"
+    store = OptOutStore(path)
+    store.opt_out(42)
+    store.opt_out(7)
+    assert 42 in OptOutStore(path)
+    store.opt_in(42)
+    reloaded = OptOutStore(path)
+    assert 42 not in reloaded
+    assert 7 in reloaded
+    assert json.loads(path.read_text()) == [7]
+    assert sorted(p.name for p in path.parent.iterdir()) == ["optout.json"]
+
+
+@pytest.mark.parametrize(
+    ("transcript", "expected"),
+    [
+        ("suggestion: add dogs", "add dogs"),
+        ("Suggestion, more trucks", "more trucks"),
+        ("suggestions add a map", "add a map"),
+        ("um suggestion add hats", "add hats"),
+        ("sugestion add rain", "add rain"),
+        ("Hey Viralinator, faster mail", "faster mail"),
+        ("hey viral inator add cats", "add cats"),
+        ("hey viralinater add rain", "add rain"),
+        ("heyviralinator add x", "add x"),
+        ("I have a suggestion about trucks", None),
+        ("my suggestion is x", None),
+        ("suggest more trucks", None),
+        ("viralinator do this", None),
+        ("hey mailbot add cats", None),
+        ("hello there", None),
+        ("", None),
+    ],
+)
+def test_match_trigger(transcript, expected):
+    assert match_trigger(transcript) == expected
 
 
 @pytest.mark.parametrize(
@@ -87,5 +157,28 @@ def test_payload_shape():
         "link": "https://discord.com/channels/1/2/3",
         "channel": "suggestions",
         "time": "2026-12-10T16:30:00Z",
+        "source": "slash",
+        "test": False,
+    }
+
+
+def test_voice_payload_shape():
+    s = Suggestion(
+        author="Evan",
+        author_id=42,
+        text="add a dog",
+        link="https://discord.com/channels/1/9",
+        channel="General",
+        source="voice",
+    )
+    when = datetime(2026, 12, 10, 16, 30, 0, tzinfo=UTC)
+    assert build_payload(s, when) == {
+        "author": "Evan",
+        "author_id": "42",
+        "text": "add a dog",
+        "link": "https://discord.com/channels/1/9",
+        "channel": "General",
+        "time": "2026-12-10T16:30:00Z",
+        "source": "voice",
         "test": False,
     }

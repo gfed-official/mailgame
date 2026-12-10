@@ -3,28 +3,34 @@
 from __future__ import annotations
 
 import asyncio
+import difflib
+import json
 import logging
+import os
+import re
+import tempfile
 import time
 from collections import defaultdict, deque
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import aiohttp
 
-log = logging.getLogger("mailgame-discord")
+log = logging.getLogger("viralinator")
 
 MIN_LENGTH = 10
 RATE_LIMIT = 5
 RATE_WINDOW_SECONDS = 3600.0
 RETRY_DELAYS = (1.0, 2.0, 4.0)  # 4 attempts total
 REQUEST_TIMEOUT_SECONDS = 10.0
-REQUIRED_ENV = (
-    "DISCORD_TOKEN",
-    "WEBHOOK_URL",
-    "WEBHOOK_SECRET",
-)
+DEFAULT_TOKEN_FILE = "~/.config/mailgame-discord/token"
+DEFAULT_STATE_DIR = "~/.local/state/mailgame-discord"
+TRIGGERS = (("suggestion",), ("hey", "viralinator"))
+FILLERS = frozenset({"um", "uh", "er", "erm", "okay", "ok", "so", "oh"})
+TRIGGER_RATIO = 0.85
 
 
 class ConfigError(Exception):
@@ -33,22 +39,107 @@ class ConfigError(Exception):
 
 @dataclass(frozen=True)
 class Config:
-    discord_token: str
-    webhook_url: str
-    webhook_secret: str
+    discord_token: str = field(repr=False)
+    webhook_url: str | None = field(repr=False)
+    webhook_secret: str | None = field(repr=False)
+    state_dir: Path
+    autojoin_guild: str
+    autojoin_channel: str
+    voice_transcribe: bool
+
+    @property
+    def webhook_configured(self) -> bool:
+        return bool(self.webhook_url and self.webhook_secret)
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> Config:
-        missing = [name for name in REQUIRED_ENV if not env.get(name, "").strip()]
-        if missing:
+        token_file = Path(
+            env.get("DISCORD_TOKEN_FILE") or DEFAULT_TOKEN_FILE
+        ).expanduser()
+        token = token_file.read_text().strip() if token_file.is_file() else ""
+        token = token or env.get("DISCORD_TOKEN", "").strip()
+        if not token:
             raise ConfigError(
-                "Missing required environment variables: " + ", ".join(missing)
+                f"No Discord token: {token_file} is missing or empty and DISCORD_TOKEN is unset"
             )
+        url = env.get("WEBHOOK_URL", "").strip() or None
+        secret = env.get("WEBHOOK_SECRET", "").strip() or None
+        if bool(url) != bool(secret):
+            raise ConfigError("Set both WEBHOOK_URL and WEBHOOK_SECRET, or neither")
         return cls(
-            discord_token=env["DISCORD_TOKEN"].strip(),
-            webhook_url=env["WEBHOOK_URL"].strip(),
-            webhook_secret=env["WEBHOOK_SECRET"].strip(),
+            discord_token=token,
+            webhook_url=url,
+            webhook_secret=secret,
+            state_dir=Path(env.get("STATE_DIR") or DEFAULT_STATE_DIR).expanduser(),
+            autojoin_guild=env.get("AUTOJOIN_GUILD", "").strip() or "Swift Soundboard",
+            autojoin_channel=env.get("AUTOJOIN_CHANNEL", "").strip() or "General",
+            voice_transcribe=env.get("VOICE_TRANSCRIBE", "0").strip() == "1",
         )
+
+
+class OptOutStore:
+    """Persisted set of Discord user IDs whose audio is ignored."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self._ids: set[int] = (
+            set(json.loads(path.read_text())) if path.is_file() else set()
+        )
+
+    def __contains__(self, user_id: int) -> bool:
+        return user_id in self._ids
+
+    def opt_out(self, user_id: int) -> None:
+        self._ids.add(user_id)
+        self._save()
+
+    def opt_in(self, user_id: int) -> None:
+        self._ids.discard(user_id)
+        self._save()
+
+    def _save(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=".optout-")
+        with os.fdopen(fd, "w") as f:
+            json.dump(sorted(self._ids), f)
+        os.replace(tmp, self.path)
+
+
+def _close(a: str, b: str, ratio: float = TRIGGER_RATIO) -> bool:
+    return difflib.SequenceMatcher(None, a, b).ratio() >= ratio
+
+
+def match_trigger(transcript: str) -> str | None:
+    """Text after a leading wake phrase ("suggestion", "hey viralinator"), else None."""
+    tokens = re.findall(r"[a-z0-9']+", transcript.lower())
+    words = re.findall(r"\S+", transcript)
+    if len(tokens) != len(words):
+        words = tokens
+    skip = 0
+    while skip < len(tokens) and tokens[skip] in FILLERS:
+        skip += 1
+    rest = tokens[skip:]
+    for trigger in TRIGGERS:
+        n = len(trigger)
+        if len(rest) >= n and all(
+            _close(w, t) for w, t in zip(rest, trigger, strict=False)
+        ):
+            return _tail(words, skip + n)
+        joined = "".join(trigger)
+        if n > 1 and rest and _close(rest[0], joined, 0.9):
+            return _tail(words, skip + 1)
+        if (
+            n > 1
+            and len(rest) >= n + 1
+            and _close("".join(rest[1:3]), trigger[1])
+            and _close(rest[0], trigger[0])
+        ):
+            return _tail(words, skip + 3)
+    return None
+
+
+def _tail(words: list[str], n: int) -> str:
+    return " ".join(words[n:]).strip(" :,-.;")
 
 
 @dataclass(frozen=True)
@@ -58,6 +149,7 @@ class Suggestion:
     text: str
     link: str
     channel: str
+    source: str = "slash"
 
 
 def long_enough(text: str) -> bool:
@@ -101,6 +193,7 @@ def build_payload(s: Suggestion, when: datetime) -> dict[str, Any]:
         "link": s.link,
         "channel": s.channel,
         "time": iso_utc(when),
+        "source": s.source,
         "test": False,
     }
 

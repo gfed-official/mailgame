@@ -1,66 +1,99 @@
-# Discord suggestions bot
+# Viralinator 6000
 
-A small Discord bot that forwards suggestions for Performative Mail to a webhook.
+A Discord bot that collects suggestions for Performative Mail and forwards them to a
+webhook. It runs on py-cord.
 
-> **On hold:** Mail Lead paused the channel-listening part on Dec 10, 2026 because
-> Evan wants the bot to listen in a voice channel instead of reading text. A revised
-> spec is coming. This commit contains only the parts that carry over: the
-> `/suggest` slash command, the webhook payload builder and sender with retry, the
-> rate limiter, env config and tests.
+## Status
 
-- `/suggest <text>` works anywhere, including DMs, and replies privately (ephemeral)
-  with "sent" or "failed". Text shorter than 10 characters is rejected.
+| Feature | State |
+| --- | --- |
+| Auto-join the `AUTOJOIN_CHANNEL` voice channel in `AUTOJOIN_GUILD` on startup | live |
+| Guild nickname `🔴 Viralinator 6000 (listening for suggestions)` | live (needs Change Nickname) |
+| Consent notice in the voice channel's text chat | live |
+| `/suggest`, `/listen`, `/stop`, `/optout`, `/optin` | live |
+| Voice transcription (Gemini) and spoken suggestions | work in progress, off (`VOICE_TRANSCRIBE=0`) |
+
+The current build receives no audio at all: it attaches no audio sink and makes no
+Gemini calls.
+
+## Behaviour
+
+- On startup the bot looks for the guild named `AUTOJOIN_GUILD` (default
+  `Swift Soundboard`) and its voice channel `AUTOJOIN_CHANNEL` (default `General`),
+  both by name. It retries every 30 s until the bot has been invited. It joins with
+  `self_deaf=False`, sets its guild nickname, and posts this notice in the voice
+  channel's text chat:
+
+  > 🔴 Viralinator 6000 is listening for suggestions. Say 'suggestion: …' or
+  > 'hey viralinator …'. /optout to exclude yourself. No audio is stored.
+
+- `/listen` joins the caller's voice channel. `/stop` leaves.
+- `/optout` and `/optin` add or remove you from a persisted ignore list
+  (`$STATE_DIR/optout.json`, written atomically). Voice from users on the list will be
+  dropped before any processing.
+- `/suggest <text>` (10+ characters) sends a suggestion and replies privately with
+  "sent" or "failed". If the webhook isn't configured, it replies that logging isn't
+  configured.
 - Each user can send 5 suggestions per hour (sliding window).
-- For each accepted suggestion the bot POSTs this JSON to `WEBHOOK_URL`:
+- The webhook gets this JSON with `Authorization: Bearer $WEBHOOK_SECRET`:
 
   ```json
   {"author": "...", "author_id": "...", "text": "...", "link": "...", "channel": "...",
-   "time": "2026-12-10T16:30:00Z", "test": false}
+   "time": "2026-12-10T16:30:00Z", "source": "slash", "test": false}
   ```
 
-  The request carries `Authorization: Bearer $WEBHOOK_SECRET`. `time` is ISO-8601 UTC.
-  `link` is the channel link.
-- The POST is retried up to 4 times with backoff (1 s, 2 s, 4 s) on network errors,
-  timeouts, HTTP 429 and 5xx. Other 4xx responses are not retried. If delivery fails,
-  the bot logs the failure and tells the user in the ephemeral reply.
+  `source` is `slash` for `/suggest` and will be `voice` for spoken suggestions.
+  Delivery is retried up to 4 times (1 s, 2 s, 4 s backoff) on network errors, 429 and
+  5xx, and not retried on other 4xx.
+- Wake phrases for voice: "suggestion" and "hey viralinator" at the start of an
+  utterance, matched fuzzily (`match_trigger` in `suggest_core.py`). Speech that doesn't
+  start with one will be dropped immediately. Audio is never written to disk or logs;
+  only the suggestion text and its author are kept.
 
 ## Configuration
 
-All config comes from environment variables. The bot exits at startup and names any
-that are missing.
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `DISCORD_TOKEN_FILE` | `~/.config/mailgame-discord/token` | File holding the bot token (mode 600). `DISCORD_TOKEN` env is a fallback. |
+| `WEBHOOK_URL`, `WEBHOOK_SECRET` | unset | Both or neither. Env only. |
+| `AUTOJOIN_GUILD` | `Swift Soundboard` | Guild name to auto-join |
+| `AUTOJOIN_CHANNEL` | `General` | Voice channel name to auto-join |
+| `STATE_DIR` | `~/.local/state/mailgame-discord` | Opt-out list location |
+| `VOICE_TRANSCRIBE` | `0` | Voice transcription (not implemented yet) |
+| `GEMINI_KEY_FILE` | `~/.config/mailgame-discord/gemini_key` | Gemini API key file, for voice |
 
-| Variable | Meaning |
-| --- | --- |
-| `DISCORD_TOKEN` | Bot token from the Discord developer portal |
-| `WEBHOOK_URL` | URL that receives suggestion JSON |
-| `WEBHOOK_SECRET` | Sent as `Authorization: Bearer <secret>` |
+Intents: guilds and voice states only. No privileged intents.
 
-## Discord developer portal steps (Evan)
+```bash
+mkdir -p ~/.config/mailgame-discord && chmod 700 ~/.config/mailgame-discord
+install -m 600 /dev/null ~/.config/mailgame-discord/token       # paste the bot token
+install -m 600 /dev/null ~/.config/mailgame-discord/gemini_key  # paste the Gemini key
+```
 
-1. Open <https://discord.com/developers/applications>, click **New Application**, name it
-   (for example "Performative Mail Suggestions"), and create it. Copy the
-   **Application ID** (this is `CLIENT_ID` below).
-2. Go to **Bot**, click **Reset Token**, and copy the token into `DISCORD_TOKEN`.
-3. Under **OAuth2 → URL Generator**, select the scopes **bot** and
-   **applications.commands**. Under **Bot Permissions** select
-   **Use Application Commands** (the only permission `/suggest` needs). Its permissions
-   integer is **2147483648**, so the invite URL is:
+## Discord developer portal (Evan)
+
+Application ID: `1580500286261432383`.
+
+1. **Bot** page: reset or copy the token into the token file. Leave all privileged
+   intents off.
+2. **OAuth2 → URL Generator**: scopes **bot** and **applications.commands**;
+   permissions View Channels, Send Messages, Connect, Use Voice Activity, Change
+   Nickname and Use Application Commands (Speak isn't needed; the bot doesn't talk).
+   Permissions integer **2249198592**:
 
    ```
-   https://discord.com/oauth2/authorize?client_id=CLIENT_ID&scope=bot%20applications.commands&permissions=2147483648
+   https://discord.com/oauth2/authorize?client_id=1580500286261432383&scope=bot%20applications.commands&permissions=2249198592
    ```
 
-   Open it and add the bot to the server.
-
-The bot requests only the guilds intent. No privileged intents are needed.
+   Without Change Nickname (integer 2182089728) the bot logs a warning and keeps its
+   name.
 
 ## Local run
 
 ```bash
 cd tools/discord-bot
 python3.12 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-set -a; source .env; set +a   # your local copy of .env.example, gitignored
+.venv/bin/pip install -r requirements.txt   # needs git; voice needs libopus0
 .venv/bin/python bot.py
 ```
 
@@ -69,33 +102,46 @@ set -a; source .env; set +a   # your local copy of .env.example, gitignored
 ```bash
 .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m pytest -q
-.venv/bin/ruff check .
+.venv/bin/ruff check . && .venv/bin/ruff format --check .
 ```
 
-The tests mock the network completely. Nothing is sent to Discord or the webhook.
+The tests mock the network and use temp files only. They never contact Discord, Gemini
+or the webhook.
 
 ## Deploy (Debian VM, e.g. GCP e2-micro, us-west1)
-
-From a checkout on the VM, as root:
 
 ```bash
 cd tools/discord-bot
 sudo deploy/setup.sh
-sudo nano /etc/mailgame-discord.env   # fill in the three values
+sudo nano /etc/mailgame-discord/token        # bot token
+sudo nano /etc/mailgame-discord.env          # WEBHOOK_URL / WEBHOOK_SECRET
 sudo systemctl restart mailgame-discord
 journalctl -u mailgame-discord -f
 ```
 
-`deploy/setup.sh` is idempotent. It:
+`setup.sh` is idempotent. It installs `python3`, `python3-venv`, `git` (for the py-cord
+git pin) and `libopus0` (opus decoding for voice; ffmpeg isn't needed). It creates the
+`mailgame-discord` user, copies the code to `/opt/mailgame-discord`, and builds the venv.
+It creates empty `/etc/mailgame-discord/{token,gemini_key}` (root:mailgame-discord,
+640) and `/etc/mailgame-discord.env` (600) if they're missing, and never overwrites
+them. It installs and enables the unit, which runs as `mailgame-discord` with
+`StateDirectory=/var/lib/mailgame-discord`, `MemoryMax=400M` and systemd hardening, and
+starts it once the token file is non-empty. The code runs on Python 3.11+ (Debian 12
+ships 3.11, Debian 13 ships 3.13) and is tested on 3.12.
 
-- installs `python3` and `python3-venv`;
-- creates the system user `mailgame-discord`;
-- copies the code to `/opt/mailgame-discord` and builds `/opt/mailgame-discord/.venv`;
-- creates `/etc/mailgame-discord.env` from `.env.example` with mode 600, root-owned,
-  if it doesn't exist, and never overwrites an existing file;
-- installs and enables `deploy/mailgame-discord.service`, and starts it only once the
-  env file has no empty values.
+## Costs and risks
 
-The unit runs as the non-root user with `Restart=on-failure` and basic systemd
-hardening. Debian 12 ships Python 3.11. The code uses only features from 3.11 and
-earlier, and is tested on 3.12.
+- **py-cord is pinned to a git commit** (`9f7dd165`, PR #3159, DAVE receive). Move to
+  `py-cord[voice]==2.9.0rc1` once it ships. `davey` stays below 0.2.0 (pycord #3442:
+  DAVE never becomes ready with 0.2.0).
+- **DAVE receive is new** and could stall silently; the voice build will add a
+  readiness check and a watchdog.
+- **e2-micro** (2 shared vCPU, 1 GB RAM): decoding several speakers' opus can be
+  heavy. The unit caps memory at 400 MB.
+- **Gemini cost** (voice build): `gemini-3.5-transcribe` is about $0.005 per minute of
+  audio (Google pricing page), so every utterance costs money even when it isn't a
+  suggestion. That's about $0.30 per hour of continuous talk, plus a small
+  `gemini-3.5-flash-lite` call per wake-phrase match.
+- **Consent and privacy**: while transcription is on, everything said in the channel is
+  sent to Google for transcription. The notice, `/optout` and drop-on-no-match limit
+  this, but people in the channel should know.
