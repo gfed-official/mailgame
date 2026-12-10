@@ -321,7 +321,7 @@ namespace PerformativeMail.Sim.Tests
             world.GrantPerk(p, Db.Perk("long_legs"));
             world.GrantPerk(p, Db.Perk("union_rep"));
             ReadyUp(world);
-            Assert.Equal(540, world.Run.Quota);
+            Assert.Equal((int)Math.Round(ShiftSchedule.Quota(Db.Balance, 1, 1) * 0.9), world.Run.Quota); // Union Rep: quota x0.9
 
             // Nothing delivered: the quota is missed and the run ends.
             SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Results, 262);
@@ -335,7 +335,7 @@ namespace PerformativeMail.Sim.Tests
 
             StartRun(world, p);
             ReadyUp(world);
-            Assert.Equal(600, world.Run.Quota);
+            Assert.Equal(ShiftSchedule.Quota(Db.Balance, 1, 1), world.Run.Quota);
             Assert.Equal(OpResult.Ok, world.GrantPerk(p, Db.Perk("union_rep")));
         }
 
@@ -473,8 +473,9 @@ namespace PerformativeMail.Sim.Tests
             }
             int plainMail = Spawned(false, out int plainQuota);
             int perkMail = Spawned(true, out int perkQuota);
-            Assert.Equal(600, plainQuota);
-            Assert.Equal(540, perkQuota);
+            int shift1 = ShiftSchedule.Quota(Db.Balance, 1, 1);
+            Assert.Equal(shift1, plainQuota);
+            Assert.Equal((int)Math.Round(shift1 * 0.9), perkQuota); // Union Rep: quota x0.9
             Assert.Equal(plainMail, perkMail);
         }
 

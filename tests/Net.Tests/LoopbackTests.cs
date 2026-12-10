@@ -6,6 +6,7 @@ using PerformativeMail.Server;
 using PerformativeMail.Server.Transport;
 using PerformativeMail.Sim;
 using PerformativeMail.Sim.Net;
+using PerformativeMail.Sim.Run;
 using Xunit;
 
 namespace PerformativeMail.Net.Tests
@@ -77,7 +78,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal("Ada", world.Players[world.LocalId].Name);
             Assert.Equal(s.Server.World.Intake.Id, world.IntakeContainerId);
             Assert.Equal(s.Server.World.Players[0].Hotbar.Id, world.Hotbar.Id);
-            Assert.Equal(600, world.Global.Quota);
+            Assert.Equal(ShiftSchedule.Quota(Shared.Content.Balance, 1, 1), world.Global.Quota);
             Assert.True(client.SnapshotsReceived > 0);
             Assert.InRange(world.PhaseSecondsLeft, 238.0, 240.0);
         }

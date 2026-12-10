@@ -1491,6 +1491,17 @@ namespace PerformativeMail.App
                     GD.Print($"[smoke] vehicle depot: built at ({_splitX}, {_splitZ}) on nine tiles by the wheel on the chest's key, a truck in its bay, the route console up by E, stop 1 set to {first.Label} by key 1 with the truck's 2 letters for it");
                     // Its driver (doc 04 §3.2), for hire from shift 2 solo: this is shift 2's Prep, key 7 hires one.
                     Check(panel.Text.Contains("[7]  Driver   ·   hire for this shift, 150 g\ndrives the route at 60 % of your speed", StringComparison.Ordinal), $"the console's driver card reads \"{panel.Text}\"");
+                    // Parcels pay about a third and the quota came down with them (choice 241), so the smoke
+                    // reaches this console with less gold than the 150 g hire. Top the wallet up to the hire
+                    // cost so the step still checks hiring, not the wallet.
+                    var hireServer = _session.Server!.World;
+                    int hireCost = hireServer.Constructs.At(_splitX, _splitZ)?.Def.HireCost ?? 150;
+                    if (hireServer.Economy.Wallet < hireCost)
+                    {
+                        int before = hireServer.Economy.Wallet;
+                        hireServer.Economy.AddSale(hireCost - before);
+                        GD.Print($"[smoke] vehicle depot: wallet {before} g topped up to {hireServer.Economy.Wallet} g for the {hireCost} g driver hire");
+                    }
                     Check(client.PressFilterKey(6), "key 7 was not the console's");
                     _beltStep = 38;
                     _beltFrames = 0;

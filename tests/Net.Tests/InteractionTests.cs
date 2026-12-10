@@ -5,6 +5,7 @@ using PerformativeMail.Sim;
 using PerformativeMail.Sim.Inventory;
 using PerformativeMail.Sim.Mail;
 using PerformativeMail.Sim.Players;
+using PerformativeMail.Sim.Run;
 using PerformativeMail.Sim.World;
 using Xunit;
 
@@ -13,6 +14,10 @@ namespace PerformativeMail.Net.Tests
     /// <summary>The human path through the loop: InteractionController + HUD text over a real loopback session.</summary>
     public class InteractionTests
     {
+        /// <summary>Half a Small Package's value (misdeliveryPenaltyRatio 0.5), truncated as DeliveryRules does.</summary>
+        private static int SmallMisdelivery() =>
+            (int)(Shared.Content.MailKind("small").BaseValue * (long)System.Math.Round(Shared.Content.MailMix.MisdeliveryPenaltyRatio * 1000.0) / 1000);
+
         private const double Dt = 1.0 / 30.0;
 
         private sealed class Session
@@ -296,8 +301,8 @@ namespace PerformativeMail.Net.Tests
             for (int i = 0; i < 14; i++) s.Frame(interact: true);
             s.Frame(interact: false);
             s.Run(15);
-            Assert.Equal(-15, s.Server.World.Economy.Wallet); // 30 ¢ × 0.5
-            Assert.Equal(-15, s.World.Global.Wallet);
+            Assert.Equal(-SmallMisdelivery(), s.Server.World.Economy.Wallet); // one Small Package × 0.5
+            Assert.Equal(-SmallMisdelivery(), s.World.Global.Wallet);
             Assert.Contains(s.Feed.Entries, e => e.Bad && e.Text.StartsWith("You misdelivered 1 Small Package"));
         }
 
@@ -323,7 +328,7 @@ namespace PerformativeMail.Net.Tests
             for (int i = 0; i < 90; i++) Frame(interact: true); // 3 s held
             Frame(interact: false);
             s.Run(15);
-            Assert.Equal(-15, s.Server.World.Economy.Wallet); // one Small Package, 30 g × 0.5
+            Assert.Equal(-SmallMisdelivery(), s.Server.World.Economy.Wallet); // one Small Package × 0.5
             int left = 0;
             foreach (var e in s.World.Hotbar.Entries) if (e.Stack.Kind == StackKind.Mail) left++;
             Assert.Equal(2, left);
@@ -333,7 +338,7 @@ namespace PerformativeMail.Net.Tests
             for (int i = 0; i < 20; i++) Frame(interact: true);
             Frame(interact: false);
             s.Run(15);
-            Assert.Equal(-30, s.Server.World.Economy.Wallet);
+            Assert.Equal(-2 * SmallMisdelivery(), s.Server.World.Economy.Wallet);
         }
 
         [Fact]
@@ -437,7 +442,7 @@ namespace PerformativeMail.Net.Tests
             for (int i = 0; i < 45; i++) s.Frame(interact: false);
             s.Run(10);
 
-            Assert.Equal(3 * 8 + 70, s.Server.World.Economy.Wallet);
+            Assert.Equal(3 * Shared.Content.MailKind("letter").BaseValue + Shared.Content.MailKind("medium").BaseValue, s.Server.World.Economy.Wallet);
             Assert.Equal(0, s.Interaction.Prompt.MatchingStacks);
             Assert.Equal(1, s.World.Hotbar.EntryCount);
             Assert.Equal(0, s.World.Inventory.EntryCount);
@@ -459,7 +464,7 @@ namespace PerformativeMail.Net.Tests
 
             var s = new Session();
             Assert.StartsWith("Shift 1   DELIVERY 0", HudText.ShiftAndPhase(s.World));
-            Assert.Equal("quota 0 / 600 g", HudText.Quota(s.World.Global));
+            Assert.Equal($"quota 0 / {ShiftSchedule.Quota(Shared.Content.Balance, 1, 1)} g", HudText.Quota(s.World.Global));
         }
 
         [Fact]

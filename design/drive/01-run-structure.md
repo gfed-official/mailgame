@@ -89,7 +89,7 @@ Both `baseQuota(N)` and `playerScale(n)` are evaluated with deterministic intege
 quota(shift, n) = round(baseQuota(shift) × playerScale(n)) × stampMultiplier  // integer ¢
 
 baseQuota(shift):
-  shift 1..5 = [600, 1100, 1570, 2240, 3200]                                  // tunable (shifts 1–2 unchanged; shift 5 −20% vs original 4000)
+  shift 1..5 = [480, 860, 1190, 1700, 2360]                                   // tunable (slower curve 2026-12-09, lowered with the parcel cut to a third)
   shift N>5  = round(baseQuota(N - 1) × baseQuotaGrowthPermille / 1000)       // +16%/shift (1160‰), cap 100,000,000
 
 playerScale(n)  = n ^ 0.65                 // sublinear: 1→1.00, 2→1.57, 4→2.46, 8→3.86  

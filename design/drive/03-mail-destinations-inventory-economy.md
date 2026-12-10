@@ -12,10 +12,10 @@ Sizes and stack limits are from the design doc. Postcards and Cursed mail are ad
 | :-: | :-: | :-: | :-: | :-: | :-: |  
 | Postcard | 1x1 | 40 | 4 | Light | Bulk filler; introduced shift 2 |  
 | Letter | 1x1 | 20 | 8 | Light | Baseline item |  
-| Small Package | 1x2 | 1 | 30 | Light | Fits in a backpack column |  
-| Medium Package | 2x2 | 1 | 70 | Medium | 4 fit in base inventory |  
-| Large Package | 2x4 | 1 | 160 | Heavy | Player carries at 85% speed |  
-| Cargo | 5x8 | 1 | 600 | Bulk | Cannot be carried by hand; vehicle, belt, or boat only. Business Dock destination |  
+| Small Package | 1x2 | 1 | 10 | Light | Fits in a backpack column |  
+| Medium Package | 2x2 | 1 | 23 | Medium | 4 fit in base inventory |  
+| Large Package | 2x4 | 1 | 53 | Heavy | Player carries at 85% speed |  
+| Cargo | 5x8 | 1 | 200 | Bulk | Cannot be carried by hand; vehicle, belt, or boat only. Business Dock destination |  
 | Cursed Mail (modifier) | inherits | inherits | ×1.5 | inherits | Postage Stamp only; misdelivery spawns a mini-raid |
 
 value on a spawned item is baseValue × distanceMultiplier × shiftMultiplier, where distanceMultiplier = 1 + 0.25 × (district index of destination − 1) and shiftMultiplier = 1 + 0.1 × (shift − 1). Farther, later mail is worth more; this rewards reaching new districts.

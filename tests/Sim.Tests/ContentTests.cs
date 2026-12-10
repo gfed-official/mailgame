@@ -92,11 +92,11 @@ namespace PerformativeMail.Sim.Tests
         }
 
         [Theory]
-        [InlineData(1, 1, 600)]
-        [InlineData(1, 3, 1225)]
-        [InlineData(1, 4, 1477)]
-        [InlineData(1, 8, 2318)]
-        [InlineData(5, 1, 3200)]
+        [InlineData(1, 1, 480)]
+        [InlineData(1, 3, 980)]
+        [InlineData(1, 4, 1182)]
+        [InlineData(1, 8, 1855)]
+        [InlineData(5, 1, 2360)]
         public void QuotaFollowsChapter01Formula(int shift, int players, int expected)
         {
             Assert.Equal(expected, QuotaFormula.Quota(TestContent.Db.Balance, shift, players));

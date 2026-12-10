@@ -4876,6 +4876,16 @@ Evan: *"Also add a setting for FPS cap"*.
 - [x] **Client-only, no protocol change.**
 - [x] **Tests**: `SettingsTests.FpsCap_DefaultsToUnlimited_PersistsAcrossReload_AndRejectsUnknownValues`, `SettingsTests.FpsCapChoices_CycleInOrderAndWrap`.
 - [x] **Harness**: `--fps-cap-shot [--fps-cap-check] --settings=FILE --shots=DIR` (`FpsCapShotDriver.cs`) opens Settings, presses `>` once and measures the real frame rate against the wall clock.
+### 34. Parcels pay about a third; the quota is lowered to match (Evan 2026-12-09)
+
+Evan: *"also non-letter mail needs to generate less gold"*, and chose **"A third (10 / 23 / 53 / 200)"**.
+
+- [x] **Mail values (`content/mail/kinds.json`)**: Small Package 30 → **10**, Medium 70 → **23**, Large 160 → **53**, Cargo 600 → **200**. Postcard 4 and Letter 8 unchanged.
+- [x] **Quota (`content/balance.json`)**: `baseQuota` [600, 1100, 1570, 2240, 3200] → **[480, 860, 1190, 1700, 2360]**, growth 1160 permille kept. The spawn budget is a value budget (`quota × spawnOverhead`), so the spawned gold is the same share of the quota whatever the piece prices; what changes is the gold per piece. Each shift's quota is scaled by the drop in gold per piece of that shift's spawned mix (0.79 / 0.78 / 0.76 / 0.76 / 0.74), so meeting the quota takes about as many pieces as before (within ±1.5%; a new behavior test, `EndlessRunTests.ParcelCut_KeepsThePiecesNeededToMeetQuota_AboutTheSame`). Shift 1 is 480 rather than the pure 470 because at 470 the solo delivery bot and the PO box test missed shift 1.
+- [x] **Side effects (reported, not redesigned)**: cargo comes earlier (solo from shift 7 → 4, 2 players from 5 → 4); the spawned mix shifts toward packages (about 2–3× as many package pieces); misdelivery penalties for parcels fall to about a third (small 15 → 5, medium 35 → 11, large 80 → 26, truncated); cannon ammo (a Small Package) costs 10 instead of 30 in opportunity; Lost Parcels and Bulk Drop pay a third; shop and blueprint prices are unchanged in gold while income falls about a fifth to a quarter.
+- [x] **Protocol**: schema stays `m5.9`, but the content hash changes, so server and clients must run the same content.
+- [x] **Tests**: old quota and parcel pins updated, or derived from content; `ParcelValueShotDriver` (`--parcel-shot` / `--parcel-guest`) for the two-client check.
+- [x] **Spec**: design docs 01 §3.1, 03 (kinds table), 09 (HUD mock), 11 §3, §3.1, §4.1, §5, §6; design choice **#241**.
 
 ## How to build and check
 
@@ -7274,6 +7284,7 @@ See "Commands" at the bottom (filled in as the tooling lands).
 240. **FPS cap choices and default.** Choice: the Settings screen offers Unlimited, 30, 60, 120, 144, 240 as a
    `< value >` picker; the default is Unlimited, which is what the client did before. The cap is client-only and is not
    applied in headless runs or the dedicated server.
+241. **Parcels pay about a third, and the quota follows the gold per piece (Evan 2026-12-09).** Evan asked that non-letter mail generate less gold and picked "A third (10 / 23 / 53 / 200)". Choice: `baseValue` small 10, medium 23, large 53, cargo 200; postcards and letters unchanged. The quota is lowered so a shift stays about as hard: because the spawn budget is in value, the expected income per unit of piece handling is the gold per piece of the spawned mix (count-average over the value-share mix), and `baseQuota` is scaled by the new/old ratio of that per shift: [480, 860, 1190, 1700, 2360] (shift 1 set to 480, not 470, so the solo bot still clears it), growth +16% kept. An alternative that counted inventory grid cells instead of pieces gave a bigger cut (0.52–0.66) and was not used.
 
 ## Commands
 
