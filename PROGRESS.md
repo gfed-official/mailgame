@@ -4866,7 +4866,7 @@ Implements Evan's request (2026-12-09): *"Also remove build limits (trucks per p
 - [x] **Shot driver**: `--nolimits-shot` / `--nolimits-guest` (`NoLimitsShotDriver`) — two clients, shift 2, 3 Mail Trucks bought and 2 Vehicle Depots built by the host.
 - [x] **Docs**: `design/drive/04-automation.md` §3.2 depot clause updated. Design choice **#239**. No ADR mandates these caps.
 
-### 32. FPS cap setting (Evan 2026-12-10)
+### 33. FPS cap setting (Evan 2026-12-10)
 
 Evan: *"Also add a setting for FPS cap"*.
 
@@ -7271,7 +7271,7 @@ See "Commands" at the bottom (filled in as the tooling lands).
     auto-rebuild. Kept: `NoParking` (physical free spot by the counter), all placement rules and costs, `AlreadyHired`
     (one NPC driver per depot per shift: a hire rule, not a build limit), perk caps. `OnePerCarrier` and `DepotLimit` stay
     in the `OpResult` byte enum unused so nothing is renumbered; protocol stays `m5.9`.
-239. **FPS cap choices and default.** Choice: the Settings screen offers Unlimited, 30, 60, 120, 144, 240 as a
+240. **FPS cap choices and default.** Choice: the Settings screen offers Unlimited, 30, 60, 120, 144, 240 as a
    `< value >` picker; the default is Unlimited, which is what the client did before. The cap is client-only and is not
    applied in headless runs or the dedicated server.
 
