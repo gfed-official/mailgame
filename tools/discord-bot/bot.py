@@ -19,7 +19,7 @@ from suggest_core import (
     Suggestion,
     WebhookPoster,
     build_payload,
-    find_by_name,
+    find_by_name_or_id,
     long_enough,
 )
 
@@ -56,13 +56,17 @@ class Viralinator(discord.Bot):
             self.poster = WebhookPoster(
                 self.session, self.config.webhook_url, self.config.webhook_secret
             )
-        if not self.config.webhook_configured:
+        if self.config.webhook_configured:
+            log.info("Webhook configured: /suggest logging on")
+        else:
             log.warning("WEBHOOK_URL/WEBHOOK_SECRET not set: /suggest logging disabled")
         if self.config.voice_transcribe:
             log.warning(
                 "VOICE_TRANSCRIBE=1 requested but not implemented yet; ignoring"
             )
-        if self.autojoin_task is None or self.autojoin_task.done():
+        if not self.config.autojoin_enabled:
+            log.info("Auto-join off (AUTOJOIN_GUILD/AUTOJOIN_CHANNEL not both set)")
+        elif self.autojoin_task is None or self.autojoin_task.done():
             self.autojoin_task = asyncio.create_task(self.autojoin())
 
     async def on_guild_join(self, guild: discord.Guild) -> None:
@@ -71,7 +75,7 @@ class Viralinator(discord.Bot):
     async def autojoin(self) -> None:
         cfg = self.config
         while True:
-            guild = find_by_name(self.guilds, cfg.autojoin_guild)
+            guild = find_by_name_or_id(self.guilds, cfg.autojoin_guild)
             if guild is None:
                 log.info(
                     "Guild %r not visible yet; retrying in %ss",
@@ -79,7 +83,7 @@ class Viralinator(discord.Bot):
                     AUTOJOIN_RETRY_SECONDS,
                 )
             else:
-                channel = find_by_name(guild.voice_channels, cfg.autojoin_channel)
+                channel = find_by_name_or_id(guild.voice_channels, cfg.autojoin_channel)
                 if channel is None:
                     log.warning(
                         "Voice channel %r not found in %r; retrying in %ss",

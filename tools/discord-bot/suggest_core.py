@@ -44,9 +44,13 @@ class Config:
     webhook_url: str | None = field(repr=False)
     webhook_secret: str | None = field(repr=False)
     state_dir: Path
-    autojoin_guild: str
-    autojoin_channel: str
+    autojoin_guild: str | None
+    autojoin_channel: str | None
     voice_transcribe: bool
+
+    @property
+    def autojoin_enabled(self) -> bool:
+        return bool(self.autojoin_guild and self.autojoin_channel)
 
     @property
     def webhook_configured(self) -> bool:
@@ -76,8 +80,8 @@ class Config:
             webhook_url=url,
             webhook_secret=secret,
             state_dir=Path(env.get("STATE_DIR") or DEFAULT_STATE_DIR).expanduser(),
-            autojoin_guild=env.get("AUTOJOIN_GUILD", "").strip() or "Swift Soundboard",
-            autojoin_channel=env.get("AUTOJOIN_CHANNEL", "").strip() or "General",
+            autojoin_guild=env.get("AUTOJOIN_GUILD", "").strip() or None,
+            autojoin_channel=env.get("AUTOJOIN_CHANNEL", "").strip() or None,
             voice_transcribe=env.get("VOICE_TRANSCRIBE", "0").strip() == "1",
         )
 
@@ -97,10 +101,16 @@ def parse_env_file(text: str) -> dict[str, str]:
     return values
 
 
-def find_by_name(items, name: str):
-    """First item whose .name matches case-insensitively (whitespace-trimmed)."""
-    wanted = name.strip().casefold()
-    return next((i for i in items if i.name.strip().casefold() == wanted), None)
+def find_by_name_or_id(items, wanted: str):
+    """First item whose numeric .id equals `wanted`, or whose .name matches it
+    case-insensitively."""
+    wanted = wanted.strip()
+    if wanted.isdigit():
+        found = next((i for i in items if i.id == int(wanted)), None)
+        if found is not None:
+            return found
+    key = wanted.casefold()
+    return next((i for i in items if i.name.strip().casefold() == key), None)
 
 
 class OptOutStore:

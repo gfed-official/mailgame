@@ -10,7 +10,7 @@ from suggest_core import (
     SlidingWindowRateLimiter,
     Suggestion,
     build_payload,
-    find_by_name,
+    find_by_name_or_id,
     long_enough,
     match_trigger,
 )
@@ -35,8 +35,7 @@ def test_config_reads_token_file_first(env, tmp_path):
     cfg = Config.from_env({**env, "DISCORD_TOKEN_FILE": str(token)})
     assert cfg.discord_token == "file-token"
     assert cfg.webhook_configured
-    assert cfg.autojoin_guild == "Swift Soundboard"
-    assert cfg.autojoin_channel == "General"
+    assert cfg.autojoin_enabled is False
     assert cfg.voice_transcribe is False
 
 
@@ -74,14 +73,23 @@ def test_config_loads_bot_env_file_with_process_env_winning(env, tmp_path):
     assert cfg.autojoin_channel == "General"
 
 
-def test_find_by_name_is_case_insensitive():
-    class Named:
-        def __init__(self, name):
-            self.name = name
+def test_autojoin_needs_both_guild_and_channel(env):
+    assert Config.from_env({**env, "AUTOJOIN_GUILD": "x"}).autojoin_enabled is False
+    cfg = Config.from_env({**env, "AUTOJOIN_GUILD": "x", "AUTOJOIN_CHANNEL": "y"})
+    assert cfg.autojoin_enabled is True
 
-    guilds = [Named("Other"), Named("SWIFT SOUNDBOARD")]
-    assert find_by_name(guilds, "Swift Soundboard") is guilds[1]
-    assert find_by_name(guilds, "general") is None
+
+def test_find_by_name_or_id():
+    class Item:
+        def __init__(self, id, name):
+            self.id, self.name = id, name
+
+    guilds = [Item(1, "Other"), Item(1234, "SWIFT SOUNDBOARD")]
+    assert find_by_name_or_id(guilds, "Swift Soundboard") is guilds[1]
+    assert find_by_name_or_id(guilds, "1234") is guilds[1]
+    assert find_by_name_or_id(guilds, " other ") is guilds[0]
+    assert find_by_name_or_id(guilds, "general") is None
+    assert find_by_name_or_id(guilds, "999") is None
 
 
 def test_config_repr_hides_secrets(env):

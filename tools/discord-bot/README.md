@@ -7,7 +7,7 @@ webhook. It runs on py-cord.
 
 | Feature | State |
 | --- | --- |
-| Auto-join the `AUTOJOIN_CHANNEL` voice channel in `AUTOJOIN_GUILD` on startup | live |
+| Auto-join the `AUTOJOIN_CHANNEL` voice channel in `AUTOJOIN_GUILD` on startup | live, off unless both are set |
 | Guild nickname `🔴 Viralinator 6000 (listening for suggestions)` | live when the bot has Change Nickname; otherwise skipped with a warning |
 | Consent notice in the voice channel's text chat | live |
 | `/suggest`, `/listen`, `/stop`, `/optout`, `/optin` | live |
@@ -18,15 +18,17 @@ Gemini calls.
 
 ## Behaviour
 
-- On startup the bot looks for the guild named `AUTOJOIN_GUILD` (default
-  `Swift Soundboard`) and its voice channel `AUTOJOIN_CHANNEL` (default `General`),
-  both by name, case-insensitively. It logs the guilds it can see and retries every 30 s until the bot has been invited. It joins with
+- Auto-join is off unless both `AUTOJOIN_GUILD` and `AUTOJOIN_CHANNEL` are set. When
+  they are, the bot finds the guild and its voice channel by numeric ID or by name,
+  case-insensitively (e.g. `Swift Soundboard` matches `SWIFT SOUNDBOARD`). It retries
+  every 30 s until the guild and channel are visible, then joins with
   `self_deaf=False`, sets its guild nickname, and posts this notice in the voice
   channel's text chat:
 
   > 🔴 Viralinator 6000 is listening for suggestions. Say 'suggestion: …' or
   > 'hey viralinator …'. /optout to exclude yourself. No audio is stored.
 
+- The bot always logs the guilds it can see (name and ID) on ready.
 - `/listen` joins the caller's voice channel. `/stop` leaves.
 - `/optout` and `/optin` add or remove you from a persisted ignore list
   (`$STATE_DIR/optout.json`, written atomically). Voice from users on the list will be
@@ -57,8 +59,8 @@ Gemini calls.
 | `DISCORD_TOKEN_FILE` | `~/.config/mailgame-discord/token` | File holding the bot token (mode 600). `DISCORD_TOKEN` env is a fallback. |
 | `WEBHOOK_URL`, `WEBHOOK_SECRET` | unset | Both or neither. From the process env or `BOT_ENV_FILE`. |
 | `BOT_ENV_FILE` | `~/.config/mailgame-discord/bot.env` | Optional KEY=VALUE file (mode 600); process env wins |
-| `AUTOJOIN_GUILD` | `Swift Soundboard` | Guild name to auto-join |
-| `AUTOJOIN_CHANNEL` | `General` | Voice channel name to auto-join |
+| `AUTOJOIN_GUILD` | unset | Guild name or ID to auto-join (needs `AUTOJOIN_CHANNEL` too) |
+| `AUTOJOIN_CHANNEL` | unset | Voice channel name or ID to auto-join |
 | `STATE_DIR` | `~/.local/state/mailgame-discord` | Opt-out list location |
 | `VOICE_TRANSCRIBE` | `0` | Voice transcription (not implemented yet) |
 | `GEMINI_KEY_FILE` | `~/.config/mailgame-discord/gemini_key` | Gemini API key file, for voice |
