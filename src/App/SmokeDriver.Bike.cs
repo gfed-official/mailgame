@@ -17,7 +17,7 @@ namespace PerformativeMail.App
     public partial class SmokeDriver
     {
         private int _bikeStep, _bikeFrames, _bikeVisits;
-        /// <summary>The Land kit's bike stood by the counter already: the card is refused and that one is ridden.</summary>
+        /// <summary>The Land kit's bike stood by the counter already: that one is ridden, and none is bought.</summary>
         private bool _kitBike;
         private float _bikeTopSpeed;
         private Action? _bikeTick;
@@ -66,8 +66,9 @@ namespace PerformativeMail.App
                     _kitBike = Bikes(world).Count() == 1;
                     if (_kitBike)
                     {
-                        // One carrier, and the team's kit gave them a bike: the card says so and sells none.
-                        Check(world.ShopState(card) == Sim.Inventory.OpResult.OnePerCarrier, $"with the kit's bike by the counter the Bike's card says \"{HudText.ShopNote(world, card)}\"");
+                        // The team's kit gave them a bike; with no build limit the card still sells another, but this
+                        // visit rides the kit's one, so nothing is bought here.
+                        Check(world.ShopState(card) == Sim.Inventory.OpResult.Ok, $"with the kit's bike by the counter the Bike's card says \"{HudText.ShopNote(world, card)}\"");
                     }
                     else
                     {

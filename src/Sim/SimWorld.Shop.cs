@@ -114,10 +114,6 @@ namespace PerformativeMail.Sim
             verdict = ShopRules.ServiceCheck(def, Run.Phase, Run.Shift, ShiftCount, (int)MathF.Ceiling(PostOfficeHp), (int)PostOfficeMaxHp);
             if (verdict != OpResult.Ok) return verdict;
             if (def.Requires != null && !_shopOwned.Contains(def.Requires)) return OpResult.NeedsBlueprint;
-            int same = 0;
-            foreach (var v in _vehicles) if (v.Def == def.Vehicle) same++;
-            verdict = ShopRules.VehicleCheck(def, same, PresentCount);
-            if (verdict != OpResult.Ok) return verdict;
             int price = ShopRules.Price(def, special, ShopRules.DiscountPermille(Content.Balance));
             if (Economy.Wallet < price) return OpResult.CantAfford;
             if (def.Kind == ShopKind.Vehicle && (def.Vehicle == null || AddVehicle(def.Vehicle, player.Id) == null)) return OpResult.NoParking;

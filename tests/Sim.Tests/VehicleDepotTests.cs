@@ -70,15 +70,11 @@ namespace PerformativeMail.Sim.Tests
             var built = world.Constructs.At(16, 23)!;
             Assert.Same(built, world.Constructs.At(Bx, Bz));
             Assert.Equal(9, Enumerable.Range(0, 9).Select(built.TileAt).Distinct().Count());
-            // Solo: one is all.
+            // No build limit (Evan 2026-12-09): a solo carrier builds a second depot.
             SimDriver.Teleport(host, BuildRules.TileCentre(10), BuildRules.TileCentre(21));
             SimDriver.StepTicks(world, 12);
-            Assert.Equal(OpResult.DepotLimit, Place(world, host, DepotDef, 6, 20, East));
-
-            // Three carriers: two.
-            var (team, lead) = InPrep(players: 3);
-            Assert.Equal(OpResult.Ok, Place(team, lead, DepotDef, Bx, Bz, East));
-            Assert.Equal(2, team.VehicleDepotLimit);
+            Assert.Equal(OpResult.Ok, Place(world, host, DepotDef, 6, 20, East));
+            Assert.Equal(2, world.Constructs.All.Count(c => c.Def.IsVehicleDepot));
         }
 
         [Fact]

@@ -85,8 +85,11 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Buy(0, Db.ShopItem("mail_truck").Index)));
             var truck = world.Vehicles.Single(v => v.Def == Truck);
             Assert.Equal(300f, truck.Fuel);
-            // One of each kind for a solo carrier.
-            Assert.Equal(OpResult.OnePerCarrier, SimDriver.Request(world, host, SimRequest.Buy(0, Db.ShopItem("mail_truck").Index)));
+            // No build limit (Evan 2026-12-09): a solo carrier buys more trucks.
+            world.Economy.AddLoot(3000);
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Buy(0, Db.ShopItem("mail_truck").Index)));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Buy(0, Db.ShopItem("mail_truck").Index)));
+            Assert.Equal(3, world.Vehicles.Count(v => v.Def == Truck));
         }
 
         [Fact]
