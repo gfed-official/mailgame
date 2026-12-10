@@ -6,6 +6,7 @@ import asyncio
 import difflib
 import json
 import logging
+import math
 import os
 import re
 import tempfile
@@ -29,6 +30,11 @@ REQUEST_TIMEOUT_SECONDS = 10.0
 DEFAULT_TOKEN_FILE = "~/.config/mailgame-discord/token"
 DEFAULT_BOT_ENV_FILE = "~/.config/mailgame-discord/bot.env"
 DEFAULT_STATE_DIR = "~/.local/state/mailgame-discord"
+DEFAULT_GEMINI_KEY_FILE = "~/.config/mailgame-discord/gemini_key"
+DEFAULT_TRANSCRIBE_MODEL = "gemini-3.5-transcribe"
+DEFAULT_TEXT_MODEL = "gemini-3.5-flash-lite"
+DEFAULT_SILENCE_SECONDS = 0.8
+DEFAULT_MAX_UTTERANCE_SECONDS = 30.0
 TRIGGERS = (("suggestion",), ("hey", "viralinator"))
 FILLERS = frozenset({"um", "uh", "er", "erm", "okay", "ok", "so", "oh"})
 TRIGGER_RATIO = 0.85
@@ -36,6 +42,29 @@ TRIGGER_RATIO = 0.85
 
 class ConfigError(Exception):
     pass
+
+
+def load_gemini_key(path: Path) -> str:
+    """Read and strip the Gemini API key file; fail fast without exposing its value."""
+    if not path.is_file():
+        raise ConfigError(f"Gemini key file is missing: {path}")
+    key = path.read_text().strip()
+    if not key:
+        raise ConfigError(f"Gemini key file is empty: {path}")
+    return key
+
+
+def _parse_positive_float(env: Mapping[str, str], name: str, default: float) -> float:
+    raw = env.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = float(raw)
+    except ValueError as exc:
+        raise ConfigError(f"{name} must be a number > 0, got {raw!r}") from exc
+    if not math.isfinite(value) or value <= 0:
+        raise ConfigError(f"{name} must be > 0, got {raw!r}")
+    return value
 
 
 @dataclass(frozen=True)
@@ -47,6 +76,14 @@ class Config:
     autojoin_guild: str | None
     autojoin_channel: str | None
     voice_transcribe: bool
+    gemini_key_file: Path = field(
+        default_factory=lambda: Path(DEFAULT_GEMINI_KEY_FILE).expanduser()
+    )
+    gemini_key: str | None = field(default=None, repr=False)
+    transcribe_model: str = DEFAULT_TRANSCRIBE_MODEL
+    text_model: str = DEFAULT_TEXT_MODEL
+    silence_seconds: float = DEFAULT_SILENCE_SECONDS
+    max_utterance_seconds: float = DEFAULT_MAX_UTTERANCE_SECONDS
 
     @property
     def autojoin_enabled(self) -> bool:
@@ -75,6 +112,11 @@ class Config:
         secret = env.get("WEBHOOK_SECRET", "").strip() or None
         if bool(url) != bool(secret):
             raise ConfigError("Set both WEBHOOK_URL and WEBHOOK_SECRET, or neither")
+        voice_transcribe = env.get("VOICE_TRANSCRIBE", "0").strip() == "1"
+        gemini_key_file = Path(
+            env.get("GEMINI_KEY_FILE") or DEFAULT_GEMINI_KEY_FILE
+        ).expanduser()
+        gemini_key = load_gemini_key(gemini_key_file) if voice_transcribe else None
         return cls(
             discord_token=token,
             webhook_url=url,
@@ -82,7 +124,18 @@ class Config:
             state_dir=Path(env.get("STATE_DIR") or DEFAULT_STATE_DIR).expanduser(),
             autojoin_guild=env.get("AUTOJOIN_GUILD", "").strip() or None,
             autojoin_channel=env.get("AUTOJOIN_CHANNEL", "").strip() or None,
-            voice_transcribe=env.get("VOICE_TRANSCRIBE", "0").strip() == "1",
+            voice_transcribe=voice_transcribe,
+            gemini_key_file=gemini_key_file,
+            gemini_key=gemini_key,
+            transcribe_model=env.get("GEMINI_TRANSCRIBE_MODEL", "").strip()
+            or DEFAULT_TRANSCRIBE_MODEL,
+            text_model=env.get("GEMINI_TEXT_MODEL", "").strip() or DEFAULT_TEXT_MODEL,
+            silence_seconds=_parse_positive_float(
+                env, "SILENCE_SECONDS", DEFAULT_SILENCE_SECONDS
+            ),
+            max_utterance_seconds=_parse_positive_float(
+                env, "MAX_UTTERANCE_SECONDS", DEFAULT_MAX_UTTERANCE_SECONDS
+            ),
         )
 
 

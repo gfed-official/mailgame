@@ -22,6 +22,7 @@ def env(tmp_path):
     return {
         "DISCORD_TOKEN_FILE": str(tmp_path / "missing-token"),
         "BOT_ENV_FILE": str(tmp_path / "missing-bot.env"),
+        "GEMINI_KEY_FILE": str(tmp_path / "missing-gemini-key"),
         "DISCORD_TOKEN": "env-token",
         "WEBHOOK_URL": "https://webhook.invalid/hook",
         "WEBHOOK_SECRET": "secret",

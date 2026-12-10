@@ -24,7 +24,7 @@ if ! id -u "$APP_USER" >/dev/null 2>&1; then
 fi
 
 install -d -m 755 "$APP_DIR"
-install -m 644 "$SRC_DIR/bot.py" "$SRC_DIR/suggest_core.py" "$SRC_DIR/requirements.txt" "$APP_DIR/"
+install -m 644 "$SRC_DIR/bot.py" "$SRC_DIR/suggest_core.py" "$SRC_DIR/voice_core.py" "$SRC_DIR/requirements.txt" "$APP_DIR/"
 
 if [[ ! -x "$APP_DIR/.venv/bin/python" ]]; then
   python3 -m venv "$APP_DIR/.venv"

@@ -11,6 +11,7 @@ WorkingDirectory=/opt/mailgame-discord
 EnvironmentFile=/etc/mailgame-discord.env
 Environment=PYTHONUNBUFFERED=1
 Environment=DISCORD_TOKEN_FILE=/etc/mailgame-discord/token
+Environment=GEMINI_KEY_FILE=/etc/mailgame-discord/gemini_key
 Environment=STATE_DIR=/var/lib/mailgame-discord
 StateDirectory=mailgame-discord
 StateDirectoryMode=0700
