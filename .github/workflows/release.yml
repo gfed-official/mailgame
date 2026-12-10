@@ -284,7 +284,8 @@ jobs:
     name: Attach macOS build to existing release (mac_tag)
     runs-on: ubuntu-latest
     needs: [build]
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.mac_tag != '' }}
+    # !cancelled() because validate is skipped on mac_tag runs, and an implicit success() would skip this job too.
+    if: ${{ !cancelled() && needs.build.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.mac_tag != '' }}
     permissions:
       contents: write
     steps:
