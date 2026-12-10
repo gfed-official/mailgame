@@ -16,10 +16,16 @@ namespace PerformativeMail.Client.Meta
         public const float MinSensitivity = 0.2f, MaxSensitivity = 3.0f, DefaultSensitivity = 1.0f;
         public const float MinVolume = 0.0f, MaxVolume = 1.0f, DefaultVolume = 1.0f;
 
+        /// <summary>Frames-per-second caps the Settings screen offers, in cycle order; 0 is Unlimited (the default).</summary>
+        public static readonly int[] FpsCapChoices = { 0, 30, 60, 120, 144, 240 };
+        public const int DefaultFpsCap = 0;
+
         public float MouseSensitivity = DefaultSensitivity;
         public bool InvertY;
         public float MasterVolume = DefaultVolume;
         public bool Fullscreen;
+        /// <summary>Client frame-rate cap for <c>Engine.MaxFps</c>; 0 is Unlimited.</summary>
+        public int FpsCap = DefaultFpsCap;
 
         public static GameSettings Defaults() => new GameSettings();
 
@@ -29,6 +35,7 @@ namespace PerformativeMail.Client.Meta
             InvertY = false;
             MasterVolume = DefaultVolume;
             Fullscreen = false;
+            FpsCap = DefaultFpsCap;
         }
 
         public GameSettings Clone() => new GameSettings
@@ -37,6 +44,7 @@ namespace PerformativeMail.Client.Meta
             InvertY = InvertY,
             MasterVolume = MasterVolume,
             Fullscreen = Fullscreen,
+            FpsCap = FpsCap,
         };
 
         /// <summary>Clamps every numeric field into its legal range and replaces NaN/Infinity with defaults.</summary>
@@ -48,7 +56,20 @@ namespace PerformativeMail.Client.Meta
             MasterVolume = float.IsFinite(MasterVolume)
                 ? Math.Clamp(MasterVolume, MinVolume, MaxVolume)
                 : DefaultVolume;
+            if (Array.IndexOf(FpsCapChoices, FpsCap) < 0) FpsCap = DefaultFpsCap;
         }
+
+        /// <summary>The choice after <paramref name="current"/> in <see cref="FpsCapChoices"/> (wraps; unknown values go to Unlimited).</summary>
+        public static int NextFpsCap(int current, int direction = 1)
+        {
+            int i = Array.IndexOf(FpsCapChoices, current);
+            int n = FpsCapChoices.Length;
+            if (i < 0) return DefaultFpsCap;
+            return FpsCapChoices[((i + direction) % n + n) % n];
+        }
+
+        /// <summary>"Unlimited" for 0, otherwise the number, e.g. "30".</summary>
+        public static string FpsCapLabel(int fpsCap) => fpsCap <= 0 ? "Unlimited" : fpsCap.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
         public string ToJson()
         {
@@ -62,6 +83,7 @@ namespace PerformativeMail.Client.Meta
                 w.WriteBoolean("invertY", InvertY);
                 w.WriteNumber("masterVolume", MathF.Round(MasterVolume, 3));
                 w.WriteBoolean("fullscreen", Fullscreen);
+                w.WriteNumber("fpsCap", FpsCap);
                 w.WriteEndObject();
             }
             return Encoding.UTF8.GetString(stream.ToArray());
@@ -86,6 +108,7 @@ namespace PerformativeMail.Client.Meta
                 settings.InvertY = Bool(root, "invertY", false);
                 settings.MasterVolume = Float(root, "masterVolume", DefaultVolume);
                 settings.Fullscreen = Bool(root, "fullscreen", false);
+                settings.FpsCap = Int(root, "fpsCap", DefaultFpsCap);
                 settings.Clamp();
                 return settings;
             }
@@ -95,6 +118,12 @@ namespace PerformativeMail.Client.Meta
         {
             if (!obj.TryGetProperty(name, out var v) || v.ValueKind != JsonValueKind.Number) return fallback;
             return v.TryGetSingle(out float n) && float.IsFinite(n) ? n : fallback;
+        }
+
+        private static int Int(JsonElement obj, string name, int fallback)
+        {
+            if (!obj.TryGetProperty(name, out var v) || v.ValueKind != JsonValueKind.Number) return fallback;
+            return v.TryGetInt32(out int n) ? n : fallback;
         }
 
         private static bool Bool(JsonElement obj, string name, bool fallback)

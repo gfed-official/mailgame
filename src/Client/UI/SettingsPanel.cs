@@ -20,12 +20,17 @@ namespace PerformativeMail.Client.UI
         private HSlider _volume = null!;
         private Label _volumeValue = null!;
         private CheckButton _fullscreen = null!;
+        private Label _fpsCapValue = null!;
         private Label _notice = null!;
         private bool _syncing;
 
-        /// <summary>Applies audio volume and fullscreen mode to Godot immediately (skipped safely in headless mode).</summary>
+        /// <summary>
+        /// Applies audio volume, fullscreen mode and the FPS cap to Godot immediately (skipped safely in headless mode).
+        /// The dedicated server never gets here: <c>Boot</c> hands "--server" to <c>DedicatedServerNode</c> first, which keeps its own 120.
+        /// </summary>
         public static void ApplyRuntime(GameSettings settings, bool allowWindowMode = true)
         {
+            ApplyFpsCap(settings.FpsCap, DisplayServer.GetName() == "headless");
             if (AudioServer.BusCount > 0)
             {
                 bool muted = settings.MasterVolume <= 0.001f;
@@ -37,6 +42,18 @@ namespace PerformativeMail.Client.UI
                 var want = settings.Fullscreen ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Windowed;
                 if (DisplayServer.WindowGetMode() != want) DisplayServer.WindowSetMode(want);
             }
+        }
+
+        /// <summary>
+        /// Sets <c>Engine.MaxFps</c> to the chosen cap (0 = Unlimited). Headless runs are left alone, and bots
+        /// (60) and --perf-capture (uncapped) set their own value after boot.
+        /// VSync is not touched: Godot's frame limiter sleeps on top of VSync, so a cap below the refresh rate
+        /// still holds with VSync on, and there is no VSync setting in the game.
+        /// </summary>
+        public static void ApplyFpsCap(int fpsCap, bool headless)
+        {
+            if (headless) return;
+            if (Engine.MaxFps != fpsCap) Engine.MaxFps = fpsCap;
         }
 
         public void Setup(SettingsTracker tracker, Action onBack, bool allowWindowMode = true)
@@ -77,6 +94,23 @@ namespace PerformativeMail.Client.UI
             // Fullscreen
             _fullscreen = MakeToggle("FullscreenToggle");
             rows.AddChild(MakeRow("Fullscreen", _fullscreen));
+
+            // FPS cap: < value > cycling Unlimited, 30, 60, 120, 144, 240
+            var fpsPrev = MenuStyle.MakeButton("FpsCapPrev", "<", MenuButtonTone.Secondary, 14, 30f);
+            fpsPrev.CustomMinimumSize = new Vector2(36f, 30f);
+            _fpsCapValue = Hud.MakeLabel("FpsCapValue", 15, HorizontalAlignment.Center);
+            _fpsCapValue.CustomMinimumSize = new Vector2(90f, 0f);
+            _fpsCapValue.Modulate = Palette.Gold;
+            var fpsNext = MenuStyle.MakeButton("FpsCapNext", ">", MenuButtonTone.Secondary, 14, 30f);
+            fpsNext.CustomMinimumSize = new Vector2(36f, 30f);
+            var fpsPicker = new HBoxContainer { Name = "FpsCapPicker", SizeFlagsHorizontal = SizeFlags.ExpandFill, Alignment = BoxContainer.AlignmentMode.End };
+            fpsPicker.AddThemeConstantOverride("separation", 8);
+            fpsPicker.AddChild(fpsPrev);
+            fpsPicker.AddChild(_fpsCapValue);
+            fpsPicker.AddChild(fpsNext);
+            rows.AddChild(MakeRow("FPS cap", fpsPicker));
+            fpsPrev.Pressed += () => CycleFpsCap(-1);
+            fpsNext.Pressed += () => CycleFpsCap(1);
 
             _notice = Hud.MakeLabel("SaveNotice", 13, HorizontalAlignment.Center);
             _notice.Modulate = Palette.Mismatch;
@@ -128,6 +162,12 @@ namespace PerformativeMail.Client.UI
             RefreshFromTracker();
         }
 
+        private void CycleFpsCap(int direction)
+        {
+            _tracker.Update(s => s.FpsCap = GameSettings.NextFpsCap(s.FpsCap, direction));
+            ApplyFpsCap(_tracker.Settings.FpsCap, DisplayServer.GetName() == "headless");
+        }
+
         private void OnSettingsChanged(GameSettings _) => RefreshFromTracker();
 
         public void RefreshFromTracker()
@@ -143,6 +183,7 @@ namespace PerformativeMail.Client.UI
             _volumeValue.Text = string.Create(CultureInfo.InvariantCulture, $"{Mathf.RoundToInt(s.MasterVolume * 100f)}%");
             _fullscreen.ButtonPressed = s.Fullscreen;
             _fullscreen.Text = s.Fullscreen ? "On" : "Off";
+            _fpsCapValue.Text = GameSettings.FpsCapLabel(s.FpsCap);
             _notice.Visible = _tracker.SaveProblem != null;
             if (_tracker.SaveProblem != null) _notice.Text = $"Could not save settings: {_tracker.SaveProblem}";
             _syncing = false;
