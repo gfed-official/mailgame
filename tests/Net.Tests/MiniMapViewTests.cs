@@ -371,18 +371,25 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(expectedTx, view.TargetPx, 2);
             Assert.Equal(expectedTy, view.TargetPy, 2);
 
-            // Moving without recomputeRoute only re-projects existing guide points around the new centre.
+            // Moving without recomputeRoute keeps guide.Points untouched, re-projects existing waypoints,
+            // and anchors the first clipped segment at the live window centre (size/2, size/2) so the route never lags the arrow.
             var startBeforeMove = guide.Points[0];
             float targetPxBefore = view.TargetPx;
             me.Move.X = 36f;
+            me.Move.Z = 28.5f;
             Run(15);
             view.Update(world, localYawRadians: 0f, guide: guide, heldSlot: nearSlot, recomputeRoute: false);
             Assert.Equal(startBeforeMove, guide.Points[0]);
+            Assert.NotEmpty(view.RouteSegments);
+            float half = MiniMapView.WidgetSize * 0.5f;
+            Assert.Equal(half, view.RouteSegments[0].X0, 2);
+            Assert.Equal(half, view.RouteSegments[0].Y0, 2);
             Assert.True(view.TargetPx > targetPxBefore + 5f); // player moved 2 m west -> target shifted +6 px east
 
             // Recompute refreshes the guide's start point to the new position.
             view.Update(world, localYawRadians: 0f, guide: guide, heldSlot: nearSlot, recomputeRoute: true);
             Assert.Equal(world.Local.X, guide.Points[0].X, 2);
+            Assert.Equal(world.Local.Z, guide.Points[0].Z, 2);
 
             // Mail for an out-of-window house (10 Larch Lane, mailbox at (80, 31)): clipped route & pinned marker.
             Assert.True(sim.Give(me.Hotbar, ItemStack.OfMail(new MailItem { Id = 881002, Kind = letter.Index, Address = house10.MailAddress, Value = 8, SpawnShift = 1, DeadlineShift = 1 })));

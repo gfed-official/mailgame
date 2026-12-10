@@ -368,7 +368,9 @@ namespace PerformativeMail.Client
             var points = guide.Points;
             for (int i = 0; i + 1 < points.Count; i++)
             {
-                var a = points[i];
+                // Anchor the first segment at the live local player position so the route never lags the
+                // centre arrow between throttled MapGuide recomputations (without mutating guide.Points).
+                var a = i == 0 ? (X: cx, Z: cz) : points[i];
                 var b = points[i + 1];
                 if (!SegmentOverlapsWindow(a.X, a.Z, b.X, b.Z, cx, cz, r)) continue;
                 var (x0, y0) = WorldToPixel(a.X, a.Z, cx, cz, r, sizePx);
