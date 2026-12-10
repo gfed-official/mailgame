@@ -60,7 +60,7 @@ namespace PerformativeMail.Sim.Tests
         }
 
         [Fact]
-        public void ItIsBuiltWithTheBlueprint_OnePerTwoCarriers()
+        public void ItIsBuiltWithTheBlueprint_AsManyAsTheTeamBuilds()
         {
             var (none, h0) = InPrep(blueprint: false);
             Assert.Equal(OpResult.NeedsBlueprint, Place(none, h0, DepotDef, Bx, Bz, East));
