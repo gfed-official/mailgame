@@ -37,6 +37,7 @@ namespace PerformativeMail.App
                 case 0:
                     if (_frames < 30) return;
                     GD.Print($"[fpscap] boot: stored fps cap {GameSettings.FpsCapLabel(Settings.Settings.FpsCap)}, Engine.MaxFps {Engine.MaxFps}, vsync {DisplayServer.WindowGetVsyncMode()}");
+                    Menu.OpenSettings();
                     if (CheckOnly)
                     {
                         if (Settings.Settings.FpsCap != 30) _failures.Add($"stored fps cap is {Settings.Settings.FpsCap}, expected 30");
@@ -44,7 +45,6 @@ namespace PerformativeMail.App
                         StartMeasure(2);
                         return;
                     }
-                    Menu.OpenSettings();
                     _phase = 1;
                     _frames = 0;
                     return;

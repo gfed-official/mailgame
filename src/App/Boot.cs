@@ -222,7 +222,7 @@ namespace PerformativeMail.App
                     var fpsDriver = new FpsCapShotDriver { Name = "FpsCapShotDriver", ShotDir = _shots, CheckOnly = _fpsCapCheck, Settings = _settings, Menu = _menuController!, Panel = _menuPanel! };
                     AddChild(fpsDriver);
                 }
-                if (_menuShots && _shots != null)
+                if (_menuShots && _shots != null && !_fpsCapShot)
                 {
                     var shotDriver = new MenuShotDriver { Name = "MenuShotDriver" };
                     shotDriver.Setup(_shots, _menuController!, _menuPanel!, () => _session, () => _screen);

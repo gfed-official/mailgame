@@ -155,7 +155,7 @@ namespace PerformativeMail.Net.Tests
             Assert.NotNull(store.Json);
             Assert.Equal(0.5f, GameSettings.FromJson(store.Json!).MasterVolume, 3);
         }
-    
+
         [Fact]
         public void FpsCap_DefaultsToUnlimited_PersistsAcrossReload_AndRejectsUnknownValues()
         {
