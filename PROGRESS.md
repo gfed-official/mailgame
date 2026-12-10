@@ -4852,7 +4852,7 @@ Evan, playing v0.2.0 on the live server: *"The mail truck does not give money fo
 - [x] **No protocol change (stays `m5.9`)**: `DeliveredEvent` already carries a player; the server alone decides and pays, so clients on v0.2.0 see it with a server update only.
 - [x] **Tests**: `TruckPayTests` (stopped truck pays host and wallet, rolling truck or far from a box pays nothing, a truck between two houses serves both, never guesses) and `DriverTests.TheDriversDeliveriesPayIntoTheWallet_AndTheShiftEarnings` (the driver's path already paid; now pinned). Two-client `--truckpay-shot` / `--truckpay-guest` (`TruckPayShotDriver.cs`): a loaded truck at 3 and 4 Larch Lane, host at the wheel, 0 g to 56 g seen on both clients.
 - [x] **Spec**: `design/drive/04-automation.md` §3.1 and design choice **#238**.
-### 31. Build count limits removed (branch nolimits)
+### 32. Build count limits removed (branch nolimits)
 
 Implements Evan's request (2026-12-09): *"Also remove build limits (trucks per player etc)"*.
 
@@ -4864,7 +4864,7 @@ Implements Evan's request (2026-12-09): *"Also remove build limits (trucks per p
 - [x] **HUD**: shop card note for vehicles "One for each carrier   ·   parked by the counter" is now "Parked by the counter"; the refusal texts for `OnePerCarrier` / `DepotLimit` are removed.
 - [x] **Tests**: `VehicleTests` (third and fourth bike for two carriers), `TruckTests` (three trucks for a solo carrier), `BoatTests` (second rowboat), `VehicleDepotTests` (second depot solo), `VehicleFlowTests` note, `SmokeDriver.Bike` (kit bike no longer refuses the card).
 - [x] **Shot driver**: `--nolimits-shot` / `--nolimits-guest` (`NoLimitsShotDriver`) — two clients, shift 2, 3 Mail Trucks bought and 2 Vehicle Depots built by the host.
-- [x] **Docs**: `design/drive/04-automation.md` §3.2 depot clause updated. Design choice **#238**. No ADR mandates these caps.
+- [x] **Docs**: `design/drive/04-automation.md` §3.2 depot clause updated. Design choice **#239**. No ADR mandates these caps.
 
 ## How to build and check
 
@@ -7254,7 +7254,7 @@ See "Commands" at the bottom (filled in as the tooling lands).
    a guess), and the carrier is credited. No hire is needed; a hired driver's route houses stay the driver's. Server-side
    only, no wire change.
 
-238. **No build count limits (Evan 2026-12-09).** Evan's words: *"Also remove build limits (trucks per player etc)"*.
+239. **No build count limits (Evan 2026-12-09).** Evan's words: *"Also remove build limits (trucks per player etc)"*.
     Removed: (a) the counter's and the build placement's "one of each kind of vehicle for each carrier" (`OnePerCarrier`);
     (b) "one Vehicle Depot per two carriers rounded up" (doc 04 §3.2; `DepotLimit`), including ruin rebuilds and the insured
     auto-rebuild. Kept: `NoParking` (physical free spot by the counter), all placement rules and costs, `AlreadyHired`
