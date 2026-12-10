@@ -189,6 +189,30 @@ namespace PerformativeMail.Sim.Tests
         }
 
         [Fact]
+        public void TheDriversDeliveriesPayIntoTheWallet_AndTheShiftEarnings()
+        {
+            var (world, host, depot, truck) = Setup();
+            var far = world.Map.Houses.OrderByDescending(h => h.MailboxX).First();
+            Assert.Equal(OpResult.Ok, SetStop(world, host, 0, new MailFilter(FilterKind.Address, far.Id)));
+            Load(world, truck, far, 3);
+            Assert.Equal(OpResult.Ok, Hire(world, host));
+            ToDelivery(world, host);
+            int wallet = world.Economy.Wallet, earned = world.Economy.ShiftEarnings;
+            var d = world.DriverAt(depot)!;
+            var paid = new List<DeliveredEvent>();
+            for (int i = 0; i < 120 * Tps && d.Delivered < 3; i++)
+            {
+                world.Events.Clear();
+                world.Step();
+                paid.AddRange(world.Events.OfType<DeliveredEvent>());
+            }
+            Assert.Equal(3, paid.Count);
+            Assert.All(paid, e => Assert.True(e.Paid > 0, "a truck delivery pays"));
+            Assert.Equal(wallet + paid.Sum(e => (int)e.Paid), world.Economy.Wallet);
+            Assert.Equal(earned + paid.Sum(e => (int)e.Paid), world.Economy.ShiftEarnings);
+        }
+
+        [Fact]
         public void RaidersNearTheRoute_SendTheDriverHome()
         {
             var (world, host, depot, truck) = Setup();
