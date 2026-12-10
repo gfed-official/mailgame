@@ -40,6 +40,21 @@ namespace PerformativeMail.Client
             return null;
         }
 
+        private static void CollectCarried(WorldMap map, GridContainer? container, HashSet<AddressId> carried)
+        {
+            if (container == null || container.EntryCount == 0) return;
+            for (int y = 0; y < container.Rows; y++)
+            {
+                for (int x = 0; x < container.Cols; x++)
+                {
+                    var e = container.EntryAt(x, y);
+                    if (e != null && e.X == x && e.Y == y && e.Stack.Kind == StackKind.Mail)
+                        // By the destination's own address: an apartment's or a bank's mail is for one of its units.
+                        carried.Add(map.FindDestination(e.Stack.Address)?.Address ?? e.Stack.Address);
+                }
+            }
+        }
+
         public void Update(ClientWorld world, int heldSlot)
         {
             Target = null;
@@ -47,11 +62,9 @@ namespace PerformativeMail.Client
             _points.Clear();
             Carried.Clear();
             if (!world.HasLocal) return;
-            foreach (var container in new[] { world.Hotbar, world.Inventory, world.ActiveBackpack })
-                if (container != null)
-                foreach (var e in container.Entries)
-                    // By the destination's own address: an apartment's or a bank's mail is for one of its units.
-                    if (e.Stack.Kind == StackKind.Mail) Carried.Add(world.Map.FindDestination(e.Stack.Address)?.Address ?? e.Stack.Address);
+            CollectCarried(world.Map, world.Hotbar, Carried);
+            CollectCarried(world.Map, world.Inventory, Carried);
+            CollectCarried(world.Map, world.ActiveBackpack, Carried);
 
             var held = MailInHand(world, heldSlot);
             if (held == null) return;

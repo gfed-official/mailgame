@@ -63,6 +63,20 @@ namespace PerformativeMail.Client
         }
     }
 
+    /// <summary>A guide route segment clipped to the minimap window, projected to widget pixels.</summary>
+    public readonly struct MiniMapRouteSegment
+    {
+        public readonly float X0, Y0, X1, Y1;
+
+        public MiniMapRouteSegment(float x0, float y0, float x1, float y1)
+        {
+            X0 = x0;
+            Y0 = y0;
+            X1 = x1;
+            Y1 = y1;
+        }
+    }
+
     /// <summary>
     /// Clipped source (town texture texels) and destination (minimap widget pixels) rectangles so the
     /// minimap stays centred on the local player even near map edges without sampling outside the town texture.
@@ -105,6 +119,8 @@ namespace PerformativeMail.Client
         public const float DotPadPx = 5f;
         /// <summary>Minimum interval between redraws (~15 Hz).</summary>
         public const double RedrawIntervalSeconds = 1.0 / 15.0;
+        /// <summary>Minimum interval between guide route recomputations (&lt;= 4 Hz).</summary>
+        public const double RouteIntervalSeconds = 0.25;
 
         public float RadiusM { get; set; } = DefaultRadiusM;
         public float CentreX { get; private set; }
@@ -117,10 +133,16 @@ namespace PerformativeMail.Client
         public float PostOfficePy { get; private set; }
         public MiniMapSlice Slice { get; private set; }
         public int MailHousesCount { get; private set; }
+        public bool TargetVisible { get; private set; }
+        public bool TargetInWindow { get; private set; }
+        public bool TargetPinned => TargetVisible && !TargetInWindow;
+        public float TargetPx { get; private set; }
+        public float TargetPy { get; private set; }
 
         public List<MiniMapPlayer> Others { get; } = new List<MiniMapPlayer>();
         public List<MiniMapHouse> Houses { get; } = new List<MiniMapHouse>();
         public List<MiniMapBelt> Belts { get; } = new List<MiniMapBelt>();
+        public List<MiniMapRouteSegment> RouteSegments { get; } = new List<MiniMapRouteSegment>(32);
 
         private readonly List<MapBelt> _rawBelts = new List<MapBelt>();
         private readonly Dictionary<ushort, int> _mailHouses = new Dictionary<ushort, int>();
@@ -195,6 +217,73 @@ namespace PerformativeMail.Client
         }
 
         /// <summary>
+        /// Clips a 2D line segment to the axis-aligned rectangle [<paramref name="minX"/>, <paramref name="maxX"/>] ×
+        /// [<paramref name="minY"/>, <paramref name="maxY"/>] using the Liang-Barsky algorithm.
+        /// Returns false if the segment lies completely outside the rectangle.
+        /// </summary>
+        public static bool ClipSegment(
+            float x0, float y0, float x1, float y1,
+            float minX, float minY, float maxX, float maxY,
+            out float cx0, out float cy0, out float cx1, out float cy1)
+        {
+            cx0 = cy0 = cx1 = cy1 = 0f;
+            if (maxX < minX || maxY < minY) return false;
+
+            float dx = x1 - x0;
+            float dy = y1 - y0;
+            float t0 = 0f, t1 = 1f;
+
+            if (!ClipEdge(-dx, x0 - minX, ref t0, ref t1)) return false;
+            if (!ClipEdge( dx, maxX - x0, ref t0, ref t1)) return false;
+            if (!ClipEdge(-dy, y0 - minY, ref t0, ref t1)) return false;
+            if (!ClipEdge( dy, maxY - y0, ref t0, ref t1)) return false;
+
+            cx0 = Math.Clamp(x0 + t0 * dx, minX, maxX);
+            cy0 = Math.Clamp(y0 + t0 * dy, minY, maxY);
+            cx1 = Math.Clamp(x0 + t1 * dx, minX, maxX);
+            cy1 = Math.Clamp(y0 + t1 * dy, minY, maxY);
+            return true;
+        }
+
+        private static bool ClipEdge(float p, float q, ref float t0, ref float t1)
+        {
+            if (p == 0f) return q >= 0f;
+            float r = q / p;
+            if (p < 0f)
+            {
+                if (r > t1) return false;
+                if (r > t0) t0 = r;
+            }
+            else
+            {
+                if (r < t0) return false;
+                if (r < t1) t1 = r;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Projects a target world position to minimap pixels and reports whether it lies inside the window.
+        /// Targets outside the window are pinned to the inner frame via <see cref="ClampToInner"/>.
+        /// </summary>
+        public static (float Px, float Py, bool InWindow) ProjectTarget(
+            float wx, float wz, float centreX, float centreZ, float radiusM, float sizePx, float padPx = DotPadPx)
+        {
+            bool inWindow = InWindow(wx, wz, centreX, centreZ, radiusM);
+            var (px, py) = WorldToPixel(wx, wz, centreX, centreZ, radiusM, sizePx);
+            if (!inWindow)
+                (px, py) = ClampToInner(px, py, sizePx, padPx);
+            return (px, py, inWindow);
+        }
+
+        /// <summary>
+        /// True when the minimap should recompute its <see cref="MapGuide"/> route: either forced
+        /// (e.g. panel just became visible) or at least <paramref name="intervalSeconds"/> have elapsed.
+        /// </summary>
+        public static bool ShouldRecomputeRoute(double elapsedSeconds, bool force, double intervalSeconds = RouteIntervalSeconds) =>
+            force || elapsedSeconds >= intervalSeconds;
+
+        /// <summary>
         /// Computes the clipped town-texture source rect (in texels) and widget destination rect (in pixels)
         /// for an un-clamped window centred on (centreX, centreZ).
         /// </summary>
@@ -229,8 +318,76 @@ namespace PerformativeMail.Client
                 dstH: (vz1 - vz0) * ppm);
         }
 
+        /// <summary>Clears the projected route segments and target marker state without mutating any shared <see cref="MapGuide"/>.</summary>
+        public void ClearRoute()
+        {
+            RouteSegments.Clear();
+            TargetVisible = false;
+            TargetInWindow = false;
+            TargetPx = 0f;
+            TargetPy = 0f;
+        }
+
+        /// <summary>
+        /// Updates the minimap's clipped route segments and target mailbox marker from <paramref name="guide"/>.
+        /// When <paramref name="recomputeRoute"/> is true, refreshes <paramref name="guide"/> from
+        /// <paramref name="world"/> and <paramref name="heldSlot"/> first; otherwise re-projects the guide's
+        /// existing waypoints around the local player's current position.
+        /// </summary>
+        public void UpdateRoute(ClientWorld world, MapGuide? guide, int heldSlot, bool recomputeRoute, float sizePx = WidgetSize)
+        {
+            if (!world.HasLocal || guide == null)
+            {
+                ClearRoute();
+                return;
+            }
+
+            if (recomputeRoute)
+                guide.Update(world, heldSlot);
+
+            RouteSegments.Clear();
+            var target = guide.Target;
+            if (target == null)
+            {
+                TargetVisible = false;
+                TargetInWindow = false;
+                TargetPx = 0f;
+                TargetPy = 0f;
+                return;
+            }
+
+            float cx = world.Local.X;
+            float cz = world.Local.Z;
+            float r = RadiusM;
+            var (tpx, tpy, inWindow) = ProjectTarget(target.MailboxX, target.MailboxZ, cx, cz, r, sizePx);
+            TargetVisible = true;
+            TargetInWindow = inWindow;
+            TargetPx = tpx;
+            TargetPy = tpy;
+
+            var points = guide.Points;
+            for (int i = 0; i + 1 < points.Count; i++)
+            {
+                var a = points[i];
+                var b = points[i + 1];
+                if (!SegmentOverlapsWindow(a.X, a.Z, b.X, b.Z, cx, cz, r)) continue;
+                var (x0, y0) = WorldToPixel(a.X, a.Z, cx, cz, r, sizePx);
+                var (x1, y1) = WorldToPixel(b.X, b.Z, cx, cz, r, sizePx);
+                if (!ClipSegment(x0, y0, x1, y1, 0f, 0f, sizePx, sizePx, out float cx0, out float cy0, out float cx1, out float cy1)) continue;
+                if (MathF.Abs(cx1 - cx0) < 1e-4f && MathF.Abs(cy1 - cy0) < 1e-4f) continue;
+                RouteSegments.Add(new MiniMapRouteSegment(cx0, cy0, cx1, cy1));
+            }
+        }
+
         /// <summary>Rebuilds the minimap's projected elements from <paramref name="world"/> with no per-frame collection allocations.</summary>
-        public void Update(ClientWorld world, float localYawRadians, float sizePx = WidgetSize, int texelsPerTile = 4)
+        public void Update(
+            ClientWorld world,
+            float localYawRadians,
+            float sizePx = WidgetSize,
+            int texelsPerTile = 4,
+            MapGuide? guide = null,
+            int heldSlot = 0,
+            bool recomputeRoute = false)
         {
             Others.Clear();
             Houses.Clear();
@@ -241,6 +398,7 @@ namespace PerformativeMail.Client
             {
                 Slice = default;
                 PostOfficeInWindow = false;
+                ClearRoute();
                 return;
             }
 
@@ -292,6 +450,8 @@ namespace PerformativeMail.Client
                 (mx, my) = ClampToInner(mx, my, sizePx, DotPadPx);
                 Others.Add(new MiniMapPlayer(p.Id, p.Slot, mx, my, p.Away, p.Dead));
             }
+
+            UpdateRoute(world, guide, heldSlot, recomputeRoute, sizePx);
         }
     }
 }
