@@ -37,8 +37,8 @@ env:
   GODOT_VERSION: "4.7.2"
   APPIMAGETOOL_VERSION: "1.9.1"
   # rcodesign (apple-codesign) ad-hoc signs the macOS app on Linux.
-  RCODESIGN_VERSION: "0.29.0"
-  RCODESIGN_SHA256: "dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002"
+  APPLE_CODESIGN_VERSION: "0.29.0"
+  APPLE_CODESIGN_SHA256: "dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002"
 
 jobs:
   validate:
@@ -146,11 +146,11 @@ jobs:
         with:
           path: ~/.cache/appimagetool
           key: appimagetool-${{ env.APPIMAGETOOL_VERSION }}-x86_64
-      - name: Install rcodesign ${{ env.RCODESIGN_VERSION }} (macOS ad-hoc signing)
+      - name: Install rcodesign ${{ env.APPLE_CODESIGN_VERSION }} (macOS ad-hoc signing)
         if: matrix.platform == 'macos'
         run: |
-          curl -fsSL -o /tmp/rcodesign.tgz "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign/${RCODESIGN_VERSION}/apple-codesign-${RCODESIGN_VERSION}-x86_64-unknown-linux-musl.tar.gz"
-          echo "${RCODESIGN_SHA256}  /tmp/rcodesign.tgz" | sha256sum -c -
+          curl -fsSL -o /tmp/rcodesign.tgz "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign/${APPLE_CODESIGN_VERSION}/apple-codesign-${APPLE_CODESIGN_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+          echo "${APPLE_CODESIGN_SHA256}  /tmp/rcodesign.tgz" | sha256sum -c -
           mkdir -p "$HOME/.cache/rcodesign"
           tar -xzf /tmp/rcodesign.tgz -C "$HOME/.cache/rcodesign" --strip-components=1
           "$HOME/.cache/rcodesign/rcodesign" --version
@@ -281,7 +281,7 @@ jobs:
   # workflow_dispatch with mac_tag: attach the macOS build to an existing release and refresh its
   # SHA256SUMS.txt (existing lines are kept; any older macOS line is replaced).
   publish-macos:
-    name: Attach macOS build to ${{ inputs.mac_tag }}
+    name: Attach macOS build to existing release (mac_tag)
     runs-on: ubuntu-latest
     needs: [build]
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.mac_tag != '' }}
