@@ -27,6 +27,7 @@ RATE_WINDOW_SECONDS = 3600.0
 RETRY_DELAYS = (1.0, 2.0, 4.0)  # 4 attempts total
 REQUEST_TIMEOUT_SECONDS = 10.0
 DEFAULT_TOKEN_FILE = "~/.config/mailgame-discord/token"
+DEFAULT_BOT_ENV_FILE = "~/.config/mailgame-discord/bot.env"
 DEFAULT_STATE_DIR = "~/.local/state/mailgame-discord"
 TRIGGERS = (("suggestion",), ("hey", "viralinator"))
 FILLERS = frozenset({"um", "uh", "er", "erm", "okay", "ok", "so", "oh"})
@@ -53,6 +54,10 @@ class Config:
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> Config:
+        """Process env wins over BOT_ENV_FILE (default ~/.config/mailgame-discord/bot.env)."""
+        env_file = Path(env.get("BOT_ENV_FILE") or DEFAULT_BOT_ENV_FILE).expanduser()
+        file_vals = parse_env_file(env_file.read_text()) if env_file.is_file() else {}
+        env = {**file_vals, **{k: v for k, v in env.items() if v.strip()}}
         token_file = Path(
             env.get("DISCORD_TOKEN_FILE") or DEFAULT_TOKEN_FILE
         ).expanduser()
@@ -75,6 +80,27 @@ class Config:
             autojoin_channel=env.get("AUTOJOIN_CHANNEL", "").strip() or "General",
             voice_transcribe=env.get("VOICE_TRANSCRIBE", "0").strip() == "1",
         )
+
+
+def parse_env_file(text: str) -> dict[str, str]:
+    """KEY=VALUE lines; blank lines, comments and optional `export ` are ignored."""
+    values = {}
+    for raw in text.splitlines():
+        line = raw.strip().removeprefix("export ").strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        values[key.strip()] = value
+    return values
+
+
+def find_by_name(items, name: str):
+    """First item whose .name matches case-insensitively (whitespace-trimmed)."""
+    wanted = name.strip().casefold()
+    return next((i for i in items if i.name.strip().casefold() == wanted), None)
 
 
 class OptOutStore:

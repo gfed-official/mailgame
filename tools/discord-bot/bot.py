@@ -19,6 +19,7 @@ from suggest_core import (
     Suggestion,
     WebhookPoster,
     build_payload,
+    find_by_name,
     long_enough,
 )
 
@@ -49,6 +50,7 @@ class Viralinator(discord.Bot):
 
     async def on_ready(self) -> None:
         log.info("%s logged in as user id %s", BOT_NAME, self.user.id)
+        log.info("Guilds: %s", [(g.name, g.id) for g in self.guilds])
         if self.config.webhook_configured and self.poster is None:
             self.session = aiohttp.ClientSession()
             self.poster = WebhookPoster(
@@ -64,12 +66,12 @@ class Viralinator(discord.Bot):
             self.autojoin_task = asyncio.create_task(self.autojoin())
 
     async def on_guild_join(self, guild: discord.Guild) -> None:
-        log.info("Joined guild %r", guild.name)
+        log.info("Joined guild %r (%s)", guild.name, guild.id)
 
     async def autojoin(self) -> None:
         cfg = self.config
         while True:
-            guild = discord.utils.get(self.guilds, name=cfg.autojoin_guild)
+            guild = find_by_name(self.guilds, cfg.autojoin_guild)
             if guild is None:
                 log.info(
                     "Guild %r not visible yet; retrying in %ss",
@@ -77,9 +79,7 @@ class Viralinator(discord.Bot):
                     AUTOJOIN_RETRY_SECONDS,
                 )
             else:
-                channel = discord.utils.get(
-                    guild.voice_channels, name=cfg.autojoin_channel
-                )
+                channel = find_by_name(guild.voice_channels, cfg.autojoin_channel)
                 if channel is None:
                     log.warning(
                         "Voice channel %r not found in %r; retrying in %ss",
@@ -121,6 +121,11 @@ class Viralinator(discord.Bot):
 
     async def set_nickname(self, guild: discord.Guild) -> None:
         if guild.me.nick == NICKNAME:
+            return
+        if not guild.me.guild_permissions.change_nickname:
+            log.warning(
+                "No Change Nickname permission in %r; skipping nickname", guild.name
+            )
             return
         try:
             await guild.me.edit(nick=NICKNAME)

@@ -10,6 +10,7 @@ from suggest_core import (
     SlidingWindowRateLimiter,
     Suggestion,
     build_payload,
+    find_by_name,
     long_enough,
     match_trigger,
 )
@@ -20,6 +21,7 @@ def env(tmp_path):
     # Point every file path at tmp_path so tests never read real secrets.
     return {
         "DISCORD_TOKEN_FILE": str(tmp_path / "missing-token"),
+        "BOT_ENV_FILE": str(tmp_path / "missing-bot.env"),
         "DISCORD_TOKEN": "env-token",
         "WEBHOOK_URL": "https://webhook.invalid/hook",
         "WEBHOOK_SECRET": "secret",
@@ -53,6 +55,33 @@ def test_config_webhook_optional_but_paired(env):
     assert Config.from_env(env).webhook_configured is False
     with pytest.raises(ConfigError, match="both"):
         Config.from_env({**env, "WEBHOOK_URL": "https://webhook.invalid/hook"})
+
+
+def test_config_loads_bot_env_file_with_process_env_winning(env, tmp_path):
+    env_file = tmp_path / "bot.env"
+    env_file.write_text(
+        "# comment\nWEBHOOK_URL=https://file.invalid/hook\n"
+        "export WEBHOOK_SECRET='file-secret'\nAUTOJOIN_CHANNEL=Lobby\n"
+    )
+    del env["WEBHOOK_URL"], env["WEBHOOK_SECRET"]
+    cfg = Config.from_env({**env, "BOT_ENV_FILE": str(env_file)})
+    assert cfg.webhook_url == "https://file.invalid/hook"
+    assert cfg.webhook_secret == "file-secret"
+    assert cfg.autojoin_channel == "Lobby"
+    cfg = Config.from_env(
+        {**env, "BOT_ENV_FILE": str(env_file), "AUTOJOIN_CHANNEL": "General"}
+    )
+    assert cfg.autojoin_channel == "General"
+
+
+def test_find_by_name_is_case_insensitive():
+    class Named:
+        def __init__(self, name):
+            self.name = name
+
+    guilds = [Named("Other"), Named("SWIFT SOUNDBOARD")]
+    assert find_by_name(guilds, "Swift Soundboard") is guilds[1]
+    assert find_by_name(guilds, "general") is None
 
 
 def test_config_repr_hides_secrets(env):

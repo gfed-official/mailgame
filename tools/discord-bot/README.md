@@ -8,7 +8,7 @@ webhook. It runs on py-cord.
 | Feature | State |
 | --- | --- |
 | Auto-join the `AUTOJOIN_CHANNEL` voice channel in `AUTOJOIN_GUILD` on startup | live |
-| Guild nickname `🔴 Viralinator 6000 (listening for suggestions)` | live (needs Change Nickname) |
+| Guild nickname `🔴 Viralinator 6000 (listening for suggestions)` | live when the bot has Change Nickname; otherwise skipped with a warning |
 | Consent notice in the voice channel's text chat | live |
 | `/suggest`, `/listen`, `/stop`, `/optout`, `/optin` | live |
 | Voice transcription (Gemini) and spoken suggestions | work in progress, off (`VOICE_TRANSCRIBE=0`) |
@@ -20,7 +20,7 @@ Gemini calls.
 
 - On startup the bot looks for the guild named `AUTOJOIN_GUILD` (default
   `Swift Soundboard`) and its voice channel `AUTOJOIN_CHANNEL` (default `General`),
-  both by name. It retries every 30 s until the bot has been invited. It joins with
+  both by name, case-insensitively. It logs the guilds it can see and retries every 30 s until the bot has been invited. It joins with
   `self_deaf=False`, sets its guild nickname, and posts this notice in the voice
   channel's text chat:
 
@@ -55,7 +55,8 @@ Gemini calls.
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `DISCORD_TOKEN_FILE` | `~/.config/mailgame-discord/token` | File holding the bot token (mode 600). `DISCORD_TOKEN` env is a fallback. |
-| `WEBHOOK_URL`, `WEBHOOK_SECRET` | unset | Both or neither. Env only. |
+| `WEBHOOK_URL`, `WEBHOOK_SECRET` | unset | Both or neither. From the process env or `BOT_ENV_FILE`. |
+| `BOT_ENV_FILE` | `~/.config/mailgame-discord/bot.env` | Optional KEY=VALUE file (mode 600); process env wins |
 | `AUTOJOIN_GUILD` | `Swift Soundboard` | Guild name to auto-join |
 | `AUTOJOIN_CHANNEL` | `General` | Voice channel name to auto-join |
 | `STATE_DIR` | `~/.local/state/mailgame-discord` | Opt-out list location |
