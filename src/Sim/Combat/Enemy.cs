@@ -133,6 +133,9 @@ namespace PerformativeMail.Sim.Combat
     /// <summary>What an enemy left on the ground (doc 05 §2.2): coins and item drops, taken by walking up.</summary>
     public sealed class LootBundle
     {
+        /// <summary>Sentinel <see cref="EnemyKind"/> for Free-for-All Small Package ammo pickups (reuses Loot wire events).</summary>
+        public const byte AmmoPickupKind = byte.MaxValue;
+
         public uint Id;
         public float X, Z;
         public byte EnemyKind;
@@ -142,6 +145,10 @@ namespace PerformativeMail.Sim.Combat
         /// <summary>Not before this tick: the drop is seen to fall first, and a full inventory is not retried every tick.</summary>
         public uint PickupTick;
         public uint DespawnTick;
+        /// <summary>Free-for-All pickup slot index; -1 for regular enemy loot.</summary>
+        public int FfaPickupSlot = -1;
+
+        public bool IsAmmoPickup => EnemyKind == AmmoPickupKind;
     }
 
     /// <summary>A glowing perk pickup dropped on enemy death (doc 01 §2.5, doc 05 §2.2), taken by walking over it.</summary>

@@ -26,10 +26,10 @@ namespace PerformativeMail.Sim.Run
         public const int Endless = 0;
 
         /// <summary>Pre-match countdown duration in Free-for-All (s), reusing <see cref="RunPhase.Prep"/>.</summary>
-        public const double FfaCountdownSeconds = 5.0;
+        public static double FfaCountdownSeconds(ContentDb content) => content.Balance.GetDouble("ffaCountdownSeconds");
 
-        /// <summary>Match duration in Free-for-All (8 min), reusing <see cref="RunPhase.Delivery"/>.</summary>
-        public const double FfaMatchSeconds = 480.0;
+        /// <summary>Match duration in Free-for-All (s), reusing <see cref="RunPhase.Delivery"/>.</summary>
+        public static double FfaMatchSeconds(ContentDb content) => content.Balance.GetDouble("ffaMatchSeconds");
 
         /// <summary>True when <paramref name="mode"/> is Free-for-All.</summary>
         public static bool IsFfa(RunMode mode) => mode == RunMode.Ffa;

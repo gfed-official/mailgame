@@ -637,7 +637,7 @@ namespace PerformativeMail.Client
                 {
                     "FREE-FOR-ALL",
                     "Every carrier for themselves on the Small Island",
-                    $"Match length: {(int)(RunModes.FfaMatchSeconds / 60)} minutes, no mail, no raids, no XP",
+                    $"Match length: {(int)(world.Content.Balance.GetDouble("ffaMatchSeconds") / 60)} minutes, no mail, no raids, no XP",
                     $"{HelpKey} close",
                 };
             }
@@ -1265,6 +1265,7 @@ namespace PerformativeMail.Client
         {
             if (!world.LocalProtected) return "";
             int s = (int)Math.Ceiling(world.ProtectedSecondsLeft);
+            if (RunModes.IsFfa(world.Global.Mode)) return s > 0 ? $"PROTECTED   ·   {s} s" : "PROTECTED";
             if (s > 0) return $"PROTECTED   ·   {s} s, or until you hit a raider";
             return world.LocalAtPark ? "PROTECTED at the mailbox   ·   until you walk off or hit a raider" : "PROTECTED in the yard   ·   until you leave it or hit a raider";
         }

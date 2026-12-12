@@ -48,6 +48,7 @@ namespace PerformativeMail.Client
         private readonly List<Card> _cards = new List<Card>();
         /// <summary>Whose loot lies where: the taken event no longer says, and the bundle is gone by then.</summary>
         private readonly Dictionary<uint, string> _owners = new Dictionary<uint, string>();
+        private readonly HashSet<uint> _ammoPickups = new HashSet<uint>();
         private double _age;
 
         public void Update(double dt)
@@ -71,24 +72,44 @@ namespace PerformativeMail.Client
             switch (ev)
             {
                 case LootDroppedEvent e:
-                    _owners[e.LootId] = HudText.EnemyName(world.Content, e.EnemyKind, e.Mega);
+                    if (e.EnemyKind == LootBundle.AmmoPickupKind)
+                    {
+                        _ammoPickups.Add(e.LootId);
+                        _owners[e.LootId] = "Ammo Pickup";
+                    }
+                    else _owners[e.LootId] = HudText.EnemyName(world.Content, e.EnemyKind, e.Mega);
                     break;
                 case LootGoneEvent e:
                     _owners.Remove(e.LootId);
+                    _ammoPickups.Remove(e.LootId);
                     break;
                 case PhaseChangedEvent e when e.Phase == RunPhase.Lobby:
                     _owners.Clear();
+                    _ammoPickups.Clear();
                     Clear();
                     break;
                 case LootTakenEvent e:
                 {
                     string? owner = _owners.TryGetValue(e.LootId, out string? name) ? name : null;
-                    if (e.Gone) _owners.Remove(e.LootId);
+                    bool isAmmo = _ammoPickups.Contains(e.LootId) || (e.Coins == 0 && RunModes.IsFfa(world.Global.Mode));
+                    if (e.Gone)
+                    {
+                        _owners.Remove(e.LootId);
+                        _ammoPickups.Remove(e.LootId);
+                    }
                     if (e.Player != world.LocalId || (e.Coins == 0 && e.Items.Count == 0)) break;
                     if (owner != null) Title = owner;
+                    else if (isAmmo) Title = "Ammo Pickup";
                     if (e.Coins > 0) Add(true, 0, CoinsName, e.Coins, e.Coins);
                     foreach (var item in e.Items)
                     {
+                        if (isAmmo)
+                        {
+                            if (item.Item >= world.Content.MailKinds.Count) continue;
+                            var mailDef = world.Content.MailKinds[item.Item];
+                            Add(false, item.Item, mailDef.Name, item.Count, 0);
+                            continue;
+                        }
                         if (item.Item >= world.Content.Items.Count) continue;
                         var def = world.Content.Items[item.Item];
                         Add(false, item.Item, def.Name, item.Count, def.SellPrice * item.Count);

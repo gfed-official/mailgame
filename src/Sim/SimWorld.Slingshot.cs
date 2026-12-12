@@ -35,6 +35,7 @@ namespace PerformativeMail.Sim
             float yaw = PlayerInput.YawToRadians(p.Move.Yaw);
             float fx = -MathF.Sin(yaw), fz = -MathF.Cos(yaw);
             Enemy? hit = null;
+            Player? hitPlayer = null;
             float best = float.MaxValue;
             foreach (var e in _enemies)
             {
@@ -42,14 +43,26 @@ namespace PerformativeMail.Sim
                 float t = SlingRules.Along(p.Move.X, p.Move.Z, fx, fz, sling.ShotRange, ex, ez, e.Radius);
                 if (t >= 0f && t < best) { best = t; hit = e; }
             }
-            float reach = hit != null ? best : sling.ShotRange;
+            if (RunModes.IsFfa(Run.Mode))
+            {
+                for (int i = 0; i < _players.Count; i++)
+                {
+                    var target = _players[i];
+                    if (ReferenceEquals(target, p) || target.Dead || target.Away || Protected(target)) continue;
+                    float t = SlingRules.Along(p.Move.X, p.Move.Z, fx, fz, sling.ShotRange, target.Move.X, target.Move.Z, _move.Radius);
+                    if (t >= 0f && t < best) { best = t; hit = null; hitPlayer = target; }
+                }
+            }
+            float reach = hit != null || hitPlayer != null ? best : sling.ShotRange;
             var ev = new SlingshotFiredEvent
             {
                 Player = p.Id, FromX = p.Move.X, FromZ = p.Move.Z, ToX = p.Move.X + fx * reach, ToZ = p.Move.Z + fz * reach,
-                Hit = hit == null ? SlingHit.None : hit.Def.Airborne ? SlingHit.Air : SlingHit.Ground, Loaded = (byte)p.SlingLoaded,
+                Hit = hit != null ? (hit.Def.Airborne ? SlingHit.Air : SlingHit.Ground) : hitPlayer != null ? SlingHit.Ground : SlingHit.None,
+                Loaded = (byte)p.SlingLoaded,
             };
             Events.Add(ev);
             if (hit != null) DamageEnemy(hit, sling.ShotDamage, p);
+            else if (hitPlayer != null) DamagePlayer(hitPlayer, sling.ShotDamage, attacker: p);
         }
     }
 }

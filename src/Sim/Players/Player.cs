@@ -81,6 +81,8 @@ namespace PerformativeMail.Sim.Players
         public float Hp;
         public float MaxHp;
         public uint LastDamageTick;
+        /// <summary>Free-for-All: attacking player whose blow last damaged this player (cleared on respawn, lobby, or attacker leave).</summary>
+        public EntityId LastAttacker;
         /// <summary>HP still to come from what they ate (Berries heal over seconds), and how much of it per tick.</summary>
         public float HealPool;
         public float HealPerTick;

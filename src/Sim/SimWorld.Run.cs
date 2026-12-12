@@ -151,6 +151,7 @@ namespace PerformativeMail.Sim
             BuildFactory();
             foreach (var p in _players)
             {
+                p.LastAttacker = EntityId.None;
                 p.Deliveries = 0;
                 p.Misdeliveries = 0;
                 p.Earned = 0;
@@ -164,6 +165,12 @@ namespace PerformativeMail.Sim
                 p.RepairingPostOffice = false;
                 p.RepairOwed = 0f;
                 p.RepairPaid.Clear();
+            }
+            if (RunModes.IsFfa(Run.Mode))
+            {
+                _ffaRespawnSeq = 0;
+                _ffaAmmoMailSeq = 0;
+                EnsureFfaPoints();
             }
         }
 
@@ -196,7 +203,7 @@ namespace PerformativeMail.Sim
             {
                 ClearCombat();
                 Run.Quota = 0;
-                EnterPhase(RunPhase.Prep, RunModes.FfaCountdownSeconds);
+                EnterPhase(RunPhase.Prep, RunModes.FfaCountdownSeconds(Content));
                 return;
             }
             var b = Content.Balance;
@@ -220,7 +227,10 @@ namespace PerformativeMail.Sim
                 Run.PlayerCount = Math.Max(1, PresentCount);
                 Run.Quota = 0;
                 Spawner.EndShift();
-                EnterPhase(RunPhase.Delivery, RunModes.FfaMatchSeconds);
+                EnsureFfaPoints();
+                PlaceFfaMatchPlayers();
+                SpawnFfaPickups();
+                EnterPhase(RunPhase.Delivery, RunModes.FfaMatchSeconds(Content));
                 return;
             }
             var b = Content.Balance;
@@ -393,6 +403,7 @@ namespace PerformativeMail.Sim
                 p.Hp = p.MaxHp;
                 StopHealing(p);
                 p.LastDamageTick = 0;
+                p.LastAttacker = EntityId.None;
                 p.RespawnTick = 0;
                 EndProtection(p);
                 SeatPosition(p.Slot, out float sx, out float sz);
@@ -433,6 +444,8 @@ namespace PerformativeMail.Sim
             LastMailForecast = null;
             ClearShop();
             ResetCombatRng();
+            _ffaRespawnSeq = 0;
+            _ffaAmmoMailSeq = 0;
             RegrowNodes(all: true);
             _dockNextTick.Clear();
             _runConstructsLost = 0;
