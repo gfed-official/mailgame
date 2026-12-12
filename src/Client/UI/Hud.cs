@@ -957,6 +957,26 @@ namespace PerformativeMail.Client.UI
                 _overlayText = string.Join("\n", howTo);
                 return;
             }
+            if (source is RunResults ffaResults && RunModes.IsFfa(world.Global.Mode))
+            {
+                var ffaLines = HudText.ResultsLines(world, ffaResults);
+                for (int i = 0; i < ffaLines.Count; i++)
+                {
+                    var label = i == 0
+                        ? MakeDisplayLabel($"Line{i}", 28, HorizontalAlignment.Center)
+                        : MakeLabel($"Line{i}", 18, HorizontalAlignment.Center);
+                    label.Text = ffaLines[i];
+                    if (i == 0) label.Modulate = CardTitle;
+                    else if (ffaLines[i].EndsWith(HudText.FfaWinnerTag, StringComparison.Ordinal)) label.Modulate = Palette.Gold;
+                    else if (ffaLines[i].EndsWith(HudText.FfaTiedTag, StringComparison.Ordinal)) label.Modulate = Palette.Amber;
+                    _overlayLines.AddChild(label);
+                    if (i != 0) FitCardLine(label, 18);
+                }
+                AddSummaryActions(world, isPayday: false, canShop: false);
+                _overlayText = string.Join("\n", ffaLines);
+                StepOverlay(0f);
+                return;
+            }
             var lines = source is ShiftSummary summary
                 ? HudText.SummaryLines(world, summary)
                 : HudText.ResultsLines(world, (RunResults)source, Profile?.Profile, Profile?.LastGain);

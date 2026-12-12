@@ -408,11 +408,20 @@ namespace PerformativeMail.Client
                     break;
                 case RunPhase.Results:
                     Add(RunModes.IsFfa(world.Global.Mode)
-                        ? "Match over"
+                        ? FfaResultsFeedLine(world)
                         : e.Outcome == RunOutcome.Victory ? "Practice complete" : "The run is over",
                         bad: !RunModes.IsFfa(world.Global.Mode) && e.Outcome != RunOutcome.Victory);
                     break;
             }
+        }
+
+        private static string FfaResultsFeedLine(ClientWorld world)
+        {
+            var r = world.Results;
+            if (r == null) return "Match over";
+            return r.Winner.IsNone
+                ? "Match over — Draw"
+                : $"Match over — {HudText.PlayerName(world, r.Winner)} wins";
         }
 
         private void AddDelivery(ClientWorld world, EntityId player, ushort destId, ushort kind, int amount, bool bad, DeliveryMachine machine = DeliveryMachine.Hand)

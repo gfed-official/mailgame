@@ -543,6 +543,10 @@ namespace PerformativeMail.Sim.Content
                     ctx.Error("'ffaCountdownSeconds' must be > 0");
                 if (db.Balance.Has("ffaMatchSeconds") && db.Balance.GetDouble("ffaMatchSeconds") <= 0)
                     ctx.Error("'ffaMatchSeconds' must be > 0");
+                if (db.Balance.Has("ffaSuddenDeathSeconds") && db.Balance.GetDouble("ffaSuddenDeathSeconds") <= 0)
+                    ctx.Error("'ffaSuddenDeathSeconds' must be > 0");
+                if (db.Balance.Has("ffaKillLimit") && db.Balance.GetInt("ffaKillLimit") < 1)
+                    ctx.Error("'ffaKillLimit' must be >= 1");
                 if (db.Balance.Has("ffaRespawnSeconds") && db.Balance.GetDouble("ffaRespawnSeconds") <= 0)
                     ctx.Error("'ffaRespawnSeconds' must be > 0");
                 if (db.Balance.Has("ffaProtectionSeconds") && db.Balance.GetDouble("ffaProtectionSeconds") < 0)
@@ -1750,7 +1754,8 @@ namespace PerformativeMail.Sim.Content
             "buildRange", "serverBuildRange", "deconstructHoldSeconds", "deconstructRefundPrep", "deconstructRefundDelivery",
             "beltPushMultiplier", "beltPushSeconds", "pipeSpeed", "pipeSpacing", "pipeOutletRate", "pipeOutletCapacity",
             "npcSpeedRatio", "npcHireShiftSolo", "npcHireShiftGroup", "npcDepartWaitSeconds", "npcStopReach", "npcFleeRadius",
-            "ffaCountdownSeconds", "ffaMatchSeconds", "ffaRespawnSeconds", "ffaProtectionSeconds",
+            "ffaCountdownSeconds", "ffaMatchSeconds", "ffaSuddenDeathSeconds", "ffaKillLimit",
+            "ffaRespawnSeconds", "ffaProtectionSeconds",
             "ffaPickupCount", "ffaPickupRespawnSeconds", "ffaPickupAmmo", "ffaStartAmmo",
         };
 

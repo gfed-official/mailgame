@@ -945,7 +945,7 @@ namespace PerformativeMail.Client
         public static List<string> ResultsLines(ClientWorld world, RunResults r, MetaProfile? profile, ProfileGain? gain)
         {
             var lines = ResultsLinesCore(world, r, profile, gain);
-            if (profile == null || gain == null) return lines;
+            if (RunModes.IsFfa(world.Global.Mode) || profile == null || gain == null) return lines;
             int perRank = RankXpPerRank(world.Content);
             string rank = Rank(profile, perRank);
             lines.Add(gain.Value.RankAfter > gain.Value.RankBefore ? $"RANK UP!   {rank}" : rank);
@@ -979,10 +979,59 @@ namespace PerformativeMail.Client
             return parts.Count == 0 ? "× the stamps" : parts.Count == 1 ? $"× {total} {parts[0].Substring(0, parts[0].LastIndexOf(' '))}" : $"× {total} ({string.Join(" × ", parts)})";
         }
 
+        public const string FfaWinnerTag = "WINNER";
+        public const string FfaTiedTag = "TIED";
+
+        /// <summary>
+        /// Ranked Free-for-All standings for the Results panel: players sorted by kills descending,
+        /// with a stable tiebreak by result order (server join order), then entity id.
+        /// Marks the winner with <see cref="FfaWinnerTag"/>, or marks tied top leaders with
+        /// <see cref="FfaTiedTag"/> when the match ended in a draw.
+        /// </summary>
+        public static List<string> FfaRankingLines(ClientWorld world, RunResults r)
+        {
+            var lines = new List<string>(r.Players.Count);
+            if (r.Players.Count == 0) return lines;
+            var ranked = new List<(PlayerResult Row, int Order)>(r.Players.Count);
+            for (int i = 0; i < r.Players.Count; i++) ranked.Add((r.Players[i], i));
+            ranked.Sort((a, b) =>
+            {
+                int cmp = b.Row.Kills.CompareTo(a.Row.Kills);
+                if (cmp != 0) return cmp;
+                cmp = a.Order.CompareTo(b.Order);
+                return cmp != 0 ? cmp : a.Row.Player.Value.CompareTo(b.Row.Player.Value);
+            });
+            ushort topKills = ranked[0].Row.Kills;
+            bool isDraw = r.Winner.IsNone;
+            int rank = 1;
+            for (int i = 0; i < ranked.Count; i++)
+            {
+                var row = ranked[i].Row;
+                if (i > 0 && row.Kills < ranked[i - 1].Row.Kills) rank = i + 1;
+                string kills = row.Kills == 1 ? "1 kill" : $"{row.Kills.ToString(CultureInfo.InvariantCulture)} kills";
+                string tag = !isDraw && row.Player == r.Winner
+                    ? $"{Dot}{FfaWinnerTag}"
+                    : isDraw && row.Kills == topKills
+                        ? $"{Dot}{FfaTiedTag}"
+                        : "";
+                lines.Add($"#{rank.ToString(CultureInfo.InvariantCulture)}  {PlayerName(world, row.Player)}{Dot}{kills}{tag}");
+            }
+            return lines;
+        }
+
         public static List<string> ResultsLines(ClientWorld world, RunResults r) => ResultsLinesCore(world, r, null, null);
 
         private static List<string> ResultsLinesCore(ClientWorld world, RunResults r, MetaProfile? profile, ProfileGain? gain)
         {
+            if (RunModes.IsFfa(world.Global.Mode))
+            {
+                var ffaLines = new List<string> { ResultsHeadline(world, r) };
+                ffaLines.AddRange(FfaRankingLines(world, r));
+                string ffaMode = ModeLine(world);
+                if (ffaMode.Length > 0) ffaLines.Add(ffaMode);
+                ffaLines.Add(SeedLine(world));
+                return ffaLines;
+            }
             var lines = new List<string>
             {
                 ResultsHeadline(world, r),
@@ -1031,7 +1080,10 @@ namespace PerformativeMail.Client
         /// </summary>
         public static string ResultsHeadline(ClientWorld world, RunResults r)
         {
-            if (RunModes.IsFfa(world.Global.Mode)) return "MATCH OVER — Free-for-All";
+            if (RunModes.IsFfa(world.Global.Mode))
+                return r.Winner.IsNone
+                    ? "Draw — Free-for-All"
+                    : $"{PlayerName(world, r.Winner)} wins the Free-for-All";
             int played = r.LastShift - r.FirstShift + 1;
             string span = played == 1 ? $"shift {r.LastShift}" : $"shifts {r.FirstShift}–{r.LastShift}";
             if (r.Outcome == RunOutcome.PostOfficeLost) return $"RUN OVER — the Post Office fell in shift {r.LastShift}";

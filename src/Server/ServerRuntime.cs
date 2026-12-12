@@ -33,6 +33,8 @@ namespace PerformativeMail.Server
             public int SnapshotCount;
             /// <summary>The wallet in the last global block sent to this client.</summary>
             public int WalletSent = int.MinValue;
+            /// <summary>Sudden-death flag in the last global block sent to this client.</summary>
+            public bool SuddenDeathSent;
             /// <summary>Doc 06 §4.2: the newest snapshot it has decoded, and the newest with enemies in it (0: none).</summary>
             public uint AckTick, EnemyAckTick;
             public readonly List<SimEvent> Outbox = new List<SimEvent>();
@@ -788,10 +790,14 @@ namespace PerformativeMail.Server
                 _snapshot.OwnSpeedMult = player.SpeedMult;
                 _snapshot.OwnHp = player.Hp;
                 _snapshot.HasEnemies = c.SnapshotCount % EnemiesEverySnapshots == 0;
-                // Money spent or taken at the shop's counter is on the cards at once, not a third of a second later.
-                _snapshot.HasGlobal = c.SnapshotCount++ % GlobalEverySnapshots == 0 || global.Wallet != c.WalletSent;
+                // Money spent or taken at the shop's counter and FFA sudden death are on clients at once, not a third of a second later.
+                _snapshot.HasGlobal = c.SnapshotCount++ % GlobalEverySnapshots == 0 || global.Wallet != c.WalletSent || global.SuddenDeath != c.SuddenDeathSent;
                 _snapshot.Global = global;
-                if (_snapshot.HasGlobal) c.WalletSent = global.Wallet;
+                if (_snapshot.HasGlobal)
+                {
+                    c.WalletSent = global.Wallet;
+                    c.SuddenDeathSent = global.SuddenDeath;
+                }
                 // Delta-coded against what it says it has (doc 06 §4.2), whole while it has nothing we still keep.
                 _snapshot.PlayerBase = Baseline(c.AckTick, out var pb) ? pb.Players : null;
                 _snapshot.PlayerBaseTick = _snapshot.PlayerBase != null ? c.AckTick : 0;

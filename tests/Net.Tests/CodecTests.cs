@@ -247,6 +247,7 @@ namespace PerformativeMail.Net.Tests
                     Results = new RunResults
                     {
                         Outcome = RunOutcome.QuotaMissed, ShiftsCompleted = 3, FirstShift = 2, LastShift = 5, QuotaWaived = true, TotalEarned = 4321, Score = 4321, Deliveries = 70000, Misdeliveries = 9, ConstructsLost = 12,
+                        Winner = player,
                         Players = { new PlayerResult { Player = player, Deliveries = 41, Misdeliveries = 4, Earned = -15, Xp = 505, Kills = 17, Built = 23, Damage = 4567 } },
                     },
                 },
@@ -262,7 +263,7 @@ namespace PerformativeMail.Net.Tests
                 new LootTakenEvent { LootId = 9001, Player = player, Coins = 120, Items = { new LootItem { Item = 4, Count = 5 } }, Gone = true },
                 new LootGoneEvent { LootId = 9002 },
                 new RaidChangedEvent { Raid = RaidState.Warning, Tick = 4500 },
-                new PlayerDiedEvent { Player = player, RespawnTick = 4800, Killer = 1 },
+                new PlayerDiedEvent { Player = player, RespawnTick = 4800, Killer = 1, KillerPlayer = new EntityId(EntityClass.Player, 7) },
                 new PlayerRespawnedEvent { Player = player, ProtectedUntilTick = 4950 },
                 new PlayerParkedEvent { Destination = 517 },
                 new BagDroppedEvent { ContainerId = 77, Owner = player, X = 50.25f, Z = 28.5f, DespawnTick = 5400 },
@@ -422,7 +423,7 @@ namespace PerformativeMail.Net.Tests
             var results = ((RunResultsEvent)back[11]).Results;
             Assert.Equal((RunOutcome.QuotaMissed, 3, 4321, 4321, 70000, 9),
                 (results.Outcome, results.ShiftsCompleted, results.TotalEarned, results.Score, results.Deliveries, results.Misdeliveries));
-            Assert.Equal((2, 5, true), (results.FirstShift, results.LastShift, results.QuotaWaived));
+            Assert.Equal((2, 5, true, player), (results.FirstShift, results.LastShift, results.QuotaWaived, results.Winner));
             var row = Assert.Single(results.Players);
             Assert.Equal((player, 41, 4, -15, 505), (row.Player, row.Deliveries, row.Misdeliveries, row.Earned, row.Xp));
             Assert.Equal(((ushort)17, (ushort)23, 4567, 12), (row.Kills, row.Built, row.Damage, results.ConstructsLost));
@@ -447,7 +448,7 @@ namespace PerformativeMail.Net.Tests
             var raid = (RaidChangedEvent)back[19];
             Assert.Equal((RaidState.Warning, 4500u), (raid.Raid, raid.Tick));
             var fell = (PlayerDiedEvent)back[20];
-            Assert.Equal((player, 4800u, (byte)1), (fell.Player, fell.RespawnTick, fell.Killer));
+            Assert.Equal((player, 4800u, (byte)1, new EntityId(EntityClass.Player, 7)), (fell.Player, fell.RespawnTick, fell.Killer, fell.KillerPlayer));
             var stood = (PlayerRespawnedEvent)back[21];
             Assert.Equal((player, 4950u), (stood.Player, stood.ProtectedUntilTick));
             Assert.Equal((ushort)517, ((PlayerParkedEvent)back[22]).Destination);
@@ -789,7 +790,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void PickBeltItemAndAddressFilterConfigure_RoundTripOnM58Protocol()
         {
-            Assert.Equal("m5.10", Protocol.Version);
+            Assert.Equal("m5.11", Protocol.Version);
 
             var pick = SimRequest.PickBeltItem(77, 14, 22);
             var w = new NetWriter();
@@ -808,7 +809,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void GlobalCodec_RoundTripsEveryRunModeAndPlaytestBit_OnM510Protocol()
         {
-            Assert.Equal("m5.10", Protocol.Version);
+            Assert.Equal("m5.11", Protocol.Version);
 
             foreach (RunMode mode in Enum.GetValues<RunMode>())
             {
@@ -816,29 +817,80 @@ namespace PerformativeMail.Net.Tests
                 {
                     foreach (bool quotaWaived in new[] { false, true })
                     {
-                        var g = new GlobalState
+                        foreach (bool suddenDeath in new[] { false, true })
                         {
-                            Shift = 1,
-                            Phase = RunPhase.Delivery,
-                            PhaseEndTick = 14400,
-                            Quota = 0,
-                            Host = new EntityId(EntityClass.Player, 1),
-                            ClockStopped = clockStopped,
-                            QuotaWaived = quotaWaived,
-                            Mode = mode,
-                            DailyDay = mode == RunMode.Daily ? (ushort)20784 : (ushort)0,
-                        };
-                        var w = new NetWriter();
-                        GlobalCodec.Write(w, g);
-                        byte[] bytes = w.ToArray();
-                        // Playtest/mode bits byte sits at offset 33 in GlobalCodec (u8+u8+u32+i32+i32+i32+u8+u16+u16+u16+u8+u32+u8+i8+i8 = 33).
-                        byte expectedBits = (byte)((clockStopped ? 1 : 0) | (quotaWaived ? 2 : 0)
-                            | (mode == RunMode.Practice ? 4 : 0) | (mode == RunMode.Daily ? 8 : 0) | (mode == RunMode.Ffa ? 16 : 0));
-                        Assert.Equal(expectedBits, bytes[33]);
-                        var back = GlobalCodec.Read(new NetReader(bytes));
-                        Assert.Equal(g, back);
+                            var g = new GlobalState
+                            {
+                                Shift = 1,
+                                Phase = RunPhase.Delivery,
+                                PhaseEndTick = 14400,
+                                Quota = 0,
+                                Host = new EntityId(EntityClass.Player, 1),
+                                ClockStopped = clockStopped,
+                                QuotaWaived = quotaWaived,
+                                Mode = mode,
+                                DailyDay = mode == RunMode.Daily ? (ushort)20784 : (ushort)0,
+                                SuddenDeath = suddenDeath,
+                            };
+                            var w = new NetWriter();
+                            GlobalCodec.Write(w, g);
+                            byte[] bytes = w.ToArray();
+                            // Playtest/mode/sudden-death bits byte sits at offset 33 in GlobalCodec (u8+u8+u32+i32+i32+i32+u8+u16+u16+u16+u8+u32+u8+i8+i8 = 33).
+                            byte expectedBits = (byte)((clockStopped ? 1 : 0) | (quotaWaived ? 2 : 0)
+                                | (mode == RunMode.Practice ? 4 : 0) | (mode == RunMode.Daily ? 8 : 0) | (mode == RunMode.Ffa ? 16 : 0)
+                                | (suddenDeath ? 32 : 0));
+                            Assert.Equal(expectedBits, bytes[33]);
+                            var back = GlobalCodec.Read(new NetReader(bytes));
+                            Assert.Equal(g, back);
+                        }
                     }
                 }
+            }
+        }
+
+        [Fact]
+        public void FfaScoringMessages_RoundTripOnM511Protocol()
+        {
+            Assert.Equal("m5.11", Protocol.Version);
+
+            var victim = new EntityId(EntityClass.Player, 2);
+            var killer = new EntityId(EntityClass.Player, 1);
+
+            // PlayerDiedEvent with KillerPlayer set (FFA knockout) and with EntityId.None (co-op / environment).
+            foreach (var killerPlayer in new[] { killer, EntityId.None })
+            {
+                var died = new PlayerDiedEvent { Player = victim, RespawnTick = 900, Killer = 0, KillerPlayer = killerPlayer };
+                var w = new NetWriter();
+                EventsMsg.Write(w, new List<SimEvent> { died });
+                var back = Assert.IsType<PlayerDiedEvent>(EventsMsg.Read(Body(w, MsgType.Events)).Single());
+                Assert.Equal((victim, 900u, (byte)0, killerPlayer), (back.Player, back.RespawnTick, back.Killer, back.KillerPlayer));
+            }
+
+            // RunResultsEvent with explicit winner and with EntityId.None (draw).
+            foreach (var winner in new[] { killer, EntityId.None })
+            {
+                var ev = new RunResultsEvent
+                {
+                    Results = new RunResults
+                    {
+                        Outcome = RunOutcome.Victory,
+                        FirstShift = 1,
+                        LastShift = 1,
+                        Winner = winner,
+                        Players =
+                        {
+                            new PlayerResult { Player = killer, Kills = 20, Xp = 0 },
+                            new PlayerResult { Player = victim, Kills = 14, Xp = 0 },
+                        },
+                    },
+                };
+                var w = new NetWriter();
+                EventsMsg.Write(w, new List<SimEvent> { ev });
+                var back = Assert.IsType<RunResultsEvent>(EventsMsg.Read(Body(w, MsgType.Events)).Single()).Results;
+                Assert.Equal(winner, back.Winner);
+                Assert.Equal(2, back.Players.Count);
+                Assert.Equal((killer, (ushort)20, 0), (back.Players[0].Player, back.Players[0].Kills, back.Players[0].Xp));
+                Assert.Equal((victim, (ushort)14, 0), (back.Players[1].Player, back.Players[1].Kills, back.Players[1].Xp));
             }
         }
     }

@@ -375,14 +375,21 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(0u, server.World.Spawner.MailSpawnedTotal);
             Assert.Equal(Sim.Combat.RaidState.None, server.World.Raid);
 
-            // End match via stopped-clock ContinueRun -> straight to Results (no Payday), no XP / profile gain.
+            // End match via stopped-clock ContinueRun: tied 0-0 enters sudden death first, then second ContinueRun ends as a draw -> Results (no Payday), no XP / profile gain.
+            Assert.NotEqual(0u, host.PressGo());
+            Pump(15);
+            Assert.Equal(RunPhase.Delivery, host.World.Global.Phase);
+            Assert.True(host.World.Global.SuddenDeath);
+            Assert.True(guest.World.Global.SuddenDeath);
             Assert.NotEqual(0u, host.PressGo());
             Pump(15);
             Assert.Equal(RunPhase.Results, host.World.Global.Phase);
             Assert.Equal(RunPhase.Results, guest.World.Global.Phase);
+            Assert.False(host.World.Global.SuddenDeath);
             Assert.Null(server.World.Run.LastSummary);
             Assert.NotNull(host.World.Results);
-            Assert.All(host.World.Results!.Players, r => Assert.Equal(0, r.Xp));
+            Assert.Equal(EntityId.None, host.World.Results!.Winner);
+            Assert.All(host.World.Results.Players, r => Assert.Equal(0, r.Xp));
             Assert.Null(tracker.LastGain);
             Assert.Equal((480, 0, 0), (profile.RankXp, profile.Runs, profile.Wins));
             Assert.Empty(Looks.Earned(host.World.Results, RunMode.Ffa, 0b111, profile));

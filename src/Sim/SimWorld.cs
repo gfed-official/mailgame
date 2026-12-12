@@ -89,6 +89,8 @@ namespace PerformativeMail.Sim
         public RunMode Mode;
         /// <summary>The Daily Seed's UTC day (<see cref="RunModes.Day"/>), 0 for another run.</summary>
         public ushort DailyDay;
+        /// <summary>Free-for-All: match clock expired in a tie and sudden death is live.</summary>
+        public bool SuddenDeath;
     }
 
     /// <summary>
@@ -345,6 +347,7 @@ namespace PerformativeMail.Sim
             EventStreet = (byte)(FestivalStreet + 1),
             Mode = Run.Mode,
             DailyDay = Run.DailyDay,
+            SuddenDeath = Run.SuddenDeath,
         };
 
         // --- tick -----------------------------------------------------------------------------

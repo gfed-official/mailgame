@@ -136,6 +136,8 @@
 
   "ffaCountdownSeconds": 5,
   "ffaMatchSeconds": 480,
+  "ffaSuddenDeathSeconds": 60,
+  "ffaKillLimit": 20,
   "ffaRespawnSeconds": 3,
   "ffaProtectionSeconds": 2,
   "ffaPickupCount": 12,
