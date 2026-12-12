@@ -132,5 +132,14 @@
   "deathBagDespawnSeconds": 30,
   "worldItemDespawnSeconds": 300,
   "interestRadius": 150,
-  "maxPlayers": 8
+  "maxPlayers": 8,
+
+  "ffaCountdownSeconds": 5,
+  "ffaMatchSeconds": 480,
+  "ffaRespawnSeconds": 3,
+  "ffaProtectionSeconds": 2,
+  "ffaPickupCount": 12,
+  "ffaPickupRespawnSeconds": 15,
+  "ffaPickupAmmo": 3,
+  "ffaStartAmmo": 2
 }

@@ -189,8 +189,8 @@ namespace PerformativeMail.Sim.Tests
             Assert.False(RunModes.HasRaids(RunMode.Ffa));
             Assert.False(RunModes.HasRunEvents(RunMode.Ffa));
             Assert.False(RunModes.AwardsXp(RunMode.Ffa));
-            Assert.Equal(5.0, RunModes.FfaCountdownSeconds);
-            Assert.Equal(480.0, RunModes.FfaMatchSeconds);
+            Assert.Equal(5.0, RunModes.FfaCountdownSeconds(Db));
+            Assert.Equal(480.0, RunModes.FfaMatchSeconds(Db));
 
             // Stamps are disallowed in FFA.
             Assert.Equal(OpResult.NotAllowed, SimDriver.Request(world, host, SimRequest.SetStamps(0, Mask("rush_hour")), keepEvents: true));
@@ -228,7 +228,7 @@ namespace PerformativeMail.Sim.Tests
             // Client reports world drawn -> transitions to 5 s countdown (reusing RunPhase.Prep).
             Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.WorldDrawn(0), keepEvents: true));
             Assert.Equal(RunPhase.Prep, world.Run.Phase);
-            Assert.Equal(world.Tick + SimConstants.SecondsToTicks(RunModes.FfaCountdownSeconds), world.Run.PhaseEndTick);
+            Assert.Equal(world.Tick + SimConstants.SecondsToTicks(RunModes.FfaCountdownSeconds(Db)), world.Run.PhaseEndTick);
             Assert.Equal(0, world.Run.Quota);
             Assert.Null(world.LastForecast);
             Assert.Null(world.LastMailForecast);
@@ -243,7 +243,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(RunPhase.Prep, world.Run.Phase);
             SimDriver.StepTicks(world, 1);
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
-            uint matchTicks = SimConstants.SecondsToTicks(RunModes.FfaMatchSeconds);
+            uint matchTicks = SimConstants.SecondsToTicks(RunModes.FfaMatchSeconds(Db));
             Assert.Equal(world.Tick + matchTicks, world.Run.PhaseEndTick);
             Assert.Equal(0, world.Run.Quota);
             Assert.Equal(0u, world.RaidStartTick);

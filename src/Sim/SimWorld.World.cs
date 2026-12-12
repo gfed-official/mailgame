@@ -121,6 +121,8 @@ namespace PerformativeMail.Sim
             Nodes = new NodeField(Content, Map);
             Constructs = new ConstructField(Map);
             ResetCombatRng();
+            InvalidateFfaPoints();
+            if (RunModes.IsFfa(Run.Mode)) EnsureFfaPoints();
             ClearPerks();
             ClearShop();
 

@@ -113,7 +113,9 @@ namespace PerformativeMail.Client
                 case EnemyDiedEvent e when !e.Killer.IsNone: AddKill(world, e); break;
                 case RaidChangedEvent e: OnRaid(world, e.Raid); break;
                 case PlayerDiedEvent e:
-                    Add($"{Who(world, e.Player)} went down to {HudText.WithArticle(HudText.EnemyName(world.Content, e.Killer, false))}", bad: true);
+                    Add(RunModes.IsFfa(world.Global.Mode)
+                        ? (e.Player == world.LocalId ? "You were knocked out" : $"{Who(world, e.Player)} was knocked out")
+                        : $"{Who(world, e.Player)} went down to {HudText.WithArticle(HudText.EnemyName(world.Content, e.Killer, false))}", bad: true);
                     break;
                 case PlayerRespawnedEvent e:
                     Add(e.Player == world.LocalId ? "You are back on your feet" : $"{Who(world, e.Player)} is back on their feet");
@@ -396,7 +398,7 @@ namespace PerformativeMail.Client
                     break;
                 case RunPhase.Prep:
                     Add(RunModes.IsFfa(world.Global.Mode)
-                        ? $"Free-for-All: match starts in {(int)RunModes.FfaCountdownSeconds} s"
+                        ? $"Free-for-All: match starts in {(int)world.Content.Balance.GetDouble("ffaCountdownSeconds")} s"
                         : $"Shift {e.Shift}: get ready — the quota will be about {HudText.Gold(e.Quota)}");
                     break;
                 case RunPhase.Delivery:

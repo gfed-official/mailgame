@@ -92,7 +92,7 @@ namespace PerformativeMail.Sim
                 if (p.Away && Tick >= p.AwayUntilTick) _awayScratch.Add(p);
             foreach (var p in _awayScratch)
             {
-                DropBag(p);
+                if (!RunModes.IsFfa(Run.Mode)) DropBag(p);
                 RemovePlayer(p.Id);
             }
         }

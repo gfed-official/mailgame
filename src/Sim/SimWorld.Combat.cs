@@ -38,6 +38,9 @@ namespace PerformativeMail.Sim
             public readonly uint ProtectionTicks, ProvokedTicks;
             public readonly float RaidStandoff, LeashMult, WaitDistance, YardRadius;
             public readonly int MaxAttackers;
+            public readonly float FfaRespawnSeconds;
+            public readonly uint FfaProtectionTicks, FfaPickupRespawnTicks;
+            public readonly int FfaPickupCount, FfaPickupAmmo, FfaStartAmmo;
 
             public CombatTuning(Balance b)
             {
@@ -87,6 +90,12 @@ namespace PerformativeMail.Sim
                 LeashMult = b.GetFloat("enemyLeashMult");
                 MaxAttackers = b.GetInt("maxAttackersPerCarrier");
                 WaitDistance = b.GetFloat("attackerWaitMetres");
+                FfaRespawnSeconds = b.GetFloat("ffaRespawnSeconds");
+                FfaProtectionTicks = SimConstants.SecondsToTicks(b.GetDouble("ffaProtectionSeconds"));
+                FfaPickupCount = Math.Max(1, b.GetInt("ffaPickupCount"));
+                FfaPickupRespawnTicks = Math.Max(1u, SimConstants.SecondsToTicks(b.GetDouble("ffaPickupRespawnSeconds")));
+                FfaPickupAmmo = Math.Clamp(b.GetInt("ffaPickupAmmo"), 1, byte.MaxValue);
+                FfaStartAmmo = Math.Max(0, b.GetInt("ffaStartAmmo"));
             }
         }
 
@@ -184,6 +193,7 @@ namespace PerformativeMail.Sim
             StepEnemies();
             StepTurrets();
             StepLoot();
+            StepFfaPickups();
             StepPerkDrops();
             StepBags();
             RecordEnemyPositions();
@@ -215,12 +225,20 @@ namespace PerformativeMail.Sim
 
         /// <summary>
         /// Hurts a carrier; at 0 HP they are down until the respawn and what they carried lies in
-        /// a bag where they fell (doc 05 §1.1).
+        /// a bag where they fell (doc 05 §1.1). In Free-for-All, knockouts respawn quickly with no
+        /// death bag and report through <see cref="OnFfaKnockout"/>.
         /// </summary>
-        public void DamagePlayer(Player p, float damage, byte enemyKind = 0)
+        public void DamagePlayer(Player p, float damage, byte enemyKind = 0, Player? attacker = null)
         {
             if (p.Dead || p.Away || damage <= 0f || Protected(p) || GodMode) return;
+            if (attacker != null && ReferenceEquals(attacker, p)) return;
+            bool ffa = RunModes.IsFfa(Run.Mode);
             p.LastDamageTick = Tick;
+            if (ffa && attacker != null)
+            {
+                p.LastAttacker = attacker.Id;
+                EndProtection(attacker);
+            }
             p.Hp -= damage;
             if (p.Hp > 0f) return;
             p.Hp = 0f;
@@ -232,6 +250,15 @@ namespace PerformativeMail.Sim
             {
                 p.Move.X = ax;
                 p.Move.Z = az;
+            }
+            if (ffa)
+            {
+                p.RespawnTick = Tick + Math.Max(1u, SimConstants.SecondsToTicks(_combat.FfaRespawnSeconds));
+                CloseExternal(p, notify: true);
+                Events.Add(new PlayerDiedEvent { Player = p.Id, RespawnTick = p.RespawnTick, Killer = enemyKind });
+                ClearFfaCarriedAmmo(p);
+                OnFfaKnockout(p, attacker ?? GetPlayer(p.LastAttacker));
+                return;
             }
             p.RespawnTick = Tick + Math.Max(1, SimConstants.SecondsToTicks(StatFor(p, Stat.RespawnSeconds, _combat.RespawnSeconds)));
             CloseExternal(p, notify: true);
@@ -245,16 +272,27 @@ namespace PerformativeMail.Sim
         /// Back on their feet at the Post Office. In a fight they stand up protected (nit 17):
         /// nothing hurts them and no raider goes for them for a few seconds, and after those for
         /// as long as they stay in the yard — until they hurt a raider themselves.
+        /// In Free-for-All, they respawn away from living players with fixed spawn protection and no yard carry-over.
         /// </summary>
         private void Respawn(Player p, bool protect = true)
         {
-            SeatPosition(p.Slot, out float x, out float z);
+            bool ffa = RunModes.IsFfa(Run.Mode);
+            float x, z;
+            if (ffa) PickFfaSpawn(p, out x, out z);
+            else SeatPosition(p.Slot, out x, out z);
             p.Move = new PlayerMoveState { X = x, Z = z, Y = Map.HeightAt(x, z), Grounded = true, Yaw = p.Move.Yaw };
             p.Hp = p.MaxHp;
             p.LastDamageTick = 0;
-            p.ProtectedUntilTick = protect ? Tick + _combat.ProtectionTicks : 0;
-            p.ProtectedInYard = protect;
+            p.LastAttacker = EntityId.None;
+            p.ProtectedUntilTick = protect ? Tick + (ffa ? _combat.FfaProtectionTicks : _combat.ProtectionTicks) : 0;
+            p.ProtectedInYard = protect && !ffa;
+            p.ProtectedAtPark = false;
             Events.Add(new PlayerRespawnedEvent { Player = p.Id, ProtectedUntilTick = p.ProtectedUntilTick });
+            if (ffa)
+            {
+                if (protect && Run.Phase == RunPhase.Delivery) GiveFfaAmmo(p, _combat.FfaStartAmmo);
+                return;
+            }
             // What they carried lies in the bag where they fell.
             GivePlaytestPackages(p);
             GivePlaytestMaterials(p);
@@ -347,6 +385,25 @@ namespace PerformativeMail.Sim
                 hits++;
                 DamageEnemy(e, pickaxe ? damage * e.Def.PickaxeMult : damage, p);
             }
+            if (RunModes.IsFfa(Run.Mode))
+            {
+                float body = _move.Radius + MeleeHitSlack;
+                for (int i = _players.Count - 1; i >= 0; i--)
+                {
+                    var target = _players[i];
+                    if (ReferenceEquals(target, p) || target.Dead || target.Away || Protected(target)) continue;
+                    float dx = target.Move.X - p.Move.X, dz = target.Move.Z - p.Move.Z;
+                    float dist = MathF.Sqrt(dx * dx + dz * dz);
+                    if (dist > _combat.HammerRange + body) continue;
+                    if (dist > body)
+                    {
+                        float angle = MathF.Acos(Math.Clamp((dx * fx + dz * fz) / dist, -1f, 1f));
+                        if (angle > _combat.HammerHalfArc + MathF.Asin(body / dist)) continue;
+                    }
+                    hits++;
+                    DamagePlayer(target, damage, attacker: p);
+                }
+            }
             Events.Add(new AttackEvent
             {
                 Player = p.Id, Weapon = Weapon.Hammer, X = p.Move.X, Z = p.Move.Z, Yaw = p.Move.Yaw, Hits = (byte)Math.Min(hits, 255),
@@ -425,6 +482,18 @@ namespace PerformativeMail.Sim
                         float touch = e.Radius + ShotRadius, fuse = e.Radius + _combat.CannonFuseRadius;
                         if (distSq <= touch * touch || (distSq <= fuse * fuse && dx * s.DirX + dz * s.DirZ <= 0f)) { done = true; break; }
                     }
+                    if (!done && RunModes.IsFfa(Run.Mode))
+                    {
+                        float touch = _move.Radius + ShotRadius, fuse = _move.Radius + _combat.CannonFuseRadius;
+                        float touchSq = touch * touch, fuseSq = fuse * fuse;
+                        for (int k = 0; k < _players.Count; k++)
+                        {
+                            var target = _players[k];
+                            if (target.Id == s.Owner || target.Dead || target.Away || Protected(target)) continue;
+                            float dx = target.Move.X - s.X, dz = target.Move.Z - s.Z, distSq = dx * dx + dz * dz;
+                            if (distSq <= touchSq || (distSq <= fuseSq && dx * s.DirX + dz * s.DirZ <= 0f)) { done = true; break; }
+                        }
+                    }
                 }
                 if (!done) continue;
                 _shots.RemoveAt(i);
@@ -448,6 +517,20 @@ namespace PerformativeMail.Sim
                 }
                 hits++;
                 DamageEnemy(e, _combat.CannonDamage, owner);
+            }
+            if (RunModes.IsFfa(Run.Mode))
+            {
+                float reach = _combat.CannonBlastRadius + _move.Radius;
+                float reachSq = reach * reach;
+                for (int i = _players.Count - 1; i >= 0; i--)
+                {
+                    var target = _players[i];
+                    if (ReferenceEquals(target, owner) || target.Dead || target.Away || Protected(target)) continue;
+                    float dx = target.Move.X - x, dz = target.Move.Z - z;
+                    if (dx * dx + dz * dz > reachSq) continue;
+                    hits++;
+                    DamagePlayer(target, _combat.CannonDamage, attacker: owner);
+                }
             }
             Events.Add(new BlastEvent { X = x, Z = z, Hits = (byte)Math.Min(hits, 255) });
         }
@@ -496,6 +579,8 @@ namespace PerformativeMail.Sim
             }
             foreach (var s in _shots)
                 if (s.Owner == player) s.Owner = EntityId.None;
+            foreach (var p in _players)
+                if (p.LastAttacker == player) p.LastAttacker = EntityId.None;
             DisownBags(player);
         }
 
@@ -1329,6 +1414,7 @@ namespace PerformativeMail.Sim
             _enemyBombs.Clear();
             foreach (var bundle in _loot) Events.Add(new LootGoneEvent { LootId = bundle.Id });
             _loot.Clear();
+            ClearFfaPickups();
             ClearPerkDrops();
             ReturnAllBags();
             _raidWarnTick = _raidStartTick = _fleeEndTick = 0;
@@ -1401,7 +1487,7 @@ namespace PerformativeMail.Sim
             for (int i = _loot.Count - 1; i >= 0; i--)
             {
                 var bundle = _loot[i];
-                if (Tick >= bundle.DespawnTick)
+                if (!bundle.IsAmmoPickup && Tick >= bundle.DespawnTick)
                 {
                     _loot.RemoveAt(i);
                     Events.Add(new LootGoneEvent { LootId = bundle.Id });
@@ -1410,6 +1496,11 @@ namespace PerformativeMail.Sim
                 if (Tick < bundle.PickupTick) continue;
                 var p = NearestLivingPlayer(bundle.X, bundle.Z, _combat.LootPickupRange);
                 if (p == null) continue;
+                if (bundle.IsAmmoPickup)
+                {
+                    TakeAmmoPickup(i, bundle, p);
+                    continue;
+                }
 
                 var taken = new LootTakenEvent { LootId = bundle.Id, Player = p.Id, Coins = (ushort)bundle.Coins };
                 Economy.AddLoot(bundle.Coins);

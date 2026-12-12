@@ -539,6 +539,25 @@ namespace PerformativeMail.Sim.Content
                     ctx.Error("'enemyArrowSpeed' must be > 0");
                 if (db.Balance.Has("enemyBombFallSeconds") && db.Balance.GetDouble("enemyBombFallSeconds") <= 0)
                     ctx.Error("'enemyBombFallSeconds' must be > 0");
+                if (db.Balance.Has("ffaCountdownSeconds") && db.Balance.GetDouble("ffaCountdownSeconds") <= 0)
+                    ctx.Error("'ffaCountdownSeconds' must be > 0");
+                if (db.Balance.Has("ffaMatchSeconds") && db.Balance.GetDouble("ffaMatchSeconds") <= 0)
+                    ctx.Error("'ffaMatchSeconds' must be > 0");
+                if (db.Balance.Has("ffaRespawnSeconds") && db.Balance.GetDouble("ffaRespawnSeconds") <= 0)
+                    ctx.Error("'ffaRespawnSeconds' must be > 0");
+                if (db.Balance.Has("ffaProtectionSeconds") && db.Balance.GetDouble("ffaProtectionSeconds") < 0)
+                    ctx.Error("'ffaProtectionSeconds' must be >= 0");
+                if (db.Balance.Has("ffaPickupCount") && db.Balance.GetInt("ffaPickupCount") < 1)
+                    ctx.Error("'ffaPickupCount' must be >= 1");
+                if (db.Balance.Has("ffaPickupRespawnSeconds") && db.Balance.GetDouble("ffaPickupRespawnSeconds") <= 0)
+                    ctx.Error("'ffaPickupRespawnSeconds' must be > 0");
+                if (db.Balance.Has("ffaPickupAmmo"))
+                {
+                    int ammo = db.Balance.GetInt("ffaPickupAmmo");
+                    if (ammo < 1 || ammo > byte.MaxValue) ctx.Error("'ffaPickupAmmo' must be in 1..255");
+                }
+                if (db.Balance.Has("ffaStartAmmo") && db.Balance.GetInt("ffaStartAmmo") < 0)
+                    ctx.Error("'ffaStartAmmo' must be >= 0");
                 if (values.TryGetValue("baseQuota", out var bq) && bq.Length == 0) ctx.Error("'baseQuota' must not be empty");
                 if (values.TryGetValue("baseQuotaGrowthPermille", out var bqg) && bqg.Length == 1 && bqg[0] < 1000)
                     ctx.Error("'baseQuotaGrowthPermille' must be >= 1000");
@@ -1731,6 +1750,8 @@ namespace PerformativeMail.Sim.Content
             "buildRange", "serverBuildRange", "deconstructHoldSeconds", "deconstructRefundPrep", "deconstructRefundDelivery",
             "beltPushMultiplier", "beltPushSeconds", "pipeSpeed", "pipeSpacing", "pipeOutletRate", "pipeOutletCapacity",
             "npcSpeedRatio", "npcHireShiftSolo", "npcHireShiftGroup", "npcDepartWaitSeconds", "npcStopReach", "npcFleeRadius",
+            "ffaCountdownSeconds", "ffaMatchSeconds", "ffaRespawnSeconds", "ffaProtectionSeconds",
+            "ffaPickupCount", "ffaPickupRespawnSeconds", "ffaPickupAmmo", "ffaStartAmmo",
         };
 
         private static IEnumerable<JsonElement> ReadArray(JsonCtx ctx, string? text)

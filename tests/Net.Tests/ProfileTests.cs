@@ -368,7 +368,7 @@ namespace PerformativeMail.Net.Tests
             Assert.StartsWith("FREE-FOR-ALL   COUNTDOWN", HudText.ShiftAndPhase(host.World));
 
             // Countdown finishes after 5 s into match (Delivery); no mail, no raid.
-            Pump((int)SimConstants.SecondsToTicks(RunModes.FfaCountdownSeconds) + 10);
+            Pump((int)SimConstants.SecondsToTicks(RunModes.FfaCountdownSeconds(Shared.Content)) + 10);
             Assert.Equal(RunPhase.Delivery, host.World.Global.Phase);
             Assert.Equal(RunPhase.Delivery, guest.World.Global.Phase);
             Assert.StartsWith("FREE-FOR-ALL   MATCH", HudText.ShiftAndPhase(host.World));
@@ -394,7 +394,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(RunMode.Ffa, host.World.Global.Mode);
 
             Assert.NotEqual(0u, host.StartRun());
-            Pump((int)SimConstants.SecondsToTicks(RunModes.FfaCountdownSeconds) + 25);
+            Pump((int)SimConstants.SecondsToTicks(RunModes.FfaCountdownSeconds(Shared.Content)) + 25);
             Assert.Equal(RunPhase.Delivery, host.World.Global.Phase);
             Assert.NotEqual(0u, host.RestartRun());
             Pump(15);

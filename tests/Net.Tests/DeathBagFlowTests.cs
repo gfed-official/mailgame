@@ -8,6 +8,7 @@ using PerformativeMail.Sim.Core;
 using PerformativeMail.Sim.Inventory;
 using PerformativeMail.Sim.Mail;
 using PerformativeMail.Sim.Players;
+using PerformativeMail.Sim.Run;
 using Xunit;
 
 namespace PerformativeMail.Net.Tests
@@ -278,6 +279,91 @@ namespace PerformativeMail.Net.Tests
             Assert.True(s.RunUntil(() => bo.World.Bags.Count == 0, 32));
             Assert.Equal(0u, bo.World.OpenContainerId);
             Assert.Contains("An unclaimed bag is gone: 1 item of mail went back to the Intake", bo.FeedLines);
+        }
+
+        [Fact]
+        public void InFreeForAll_KnockoutDropsNoBagOverTheNetwork_AndPickupsGiveCannonAmmo()
+        {
+            var hub = new LoopbackHub();
+            var server = new ServerRuntime(Shared.Content, new SimSettings { Seed = 19, Raids = false, StartingKits = false }, hub);
+            var ada = new ClientRuntime(Shared.Content, hub.CreateClient(), "Ada");
+            var bo = new ClientRuntime(Shared.Content, hub.CreateClient(), "Bo");
+            var adaFeed = new EventFeed();
+            var boFeed = new EventFeed();
+            var adaCards = new LootCards();
+            bool sawBagDropped = false;
+            void Wire(ClientRuntime c, EventFeed f, LootCards? cards = null)
+            {
+                c.EventReceived += e =>
+                {
+                    if (e is BagDroppedEvent) sawBagDropped = true;
+                    f.OnEvent(c.World!, e);
+                    cards?.OnEvent(c.World!, e);
+                };
+            }
+            Wire(ada, adaFeed, adaCards);
+            Wire(bo, boFeed);
+            void Run(int ticks) { for (int i = 0; i < ticks; i++) { ada.Tick(); bo.Tick(); server.Tick(); } }
+
+            Run(12);
+            Assert.NotEqual(0u, ada.ToggleFfa());
+            Run(15);
+            Assert.NotEqual(0u, ada.StartRun());
+            Run((int)SimConstants.SecondsToTicks(RunModes.FfaCountdownSeconds(Shared.Content)) + 15);
+            Assert.Equal(RunPhase.Delivery, ada.World!.Global.Phase);
+            Assert.Equal(RunPhase.Delivery, bo.World!.Global.Phase);
+
+            // Both clients see all FFA Small Package pickups on the ground and start with starting ammo.
+            int pickupCount = Shared.Content.Balance.GetInt("ffaPickupCount");
+            int startAmmo = Shared.Content.Balance.GetInt("ffaStartAmmo");
+            int pickupAmmo = Shared.Content.Balance.GetInt("ffaPickupAmmo");
+            Assert.Equal(pickupCount, ada.World.Loot.Count);
+            Assert.Equal(pickupCount, bo.World.Loot.Count);
+            Assert.Equal(startAmmo, ada.CannonAmmo);
+            Assert.Equal(startAmmo, bo.CannonAmmo);
+
+            // Ada walks over a pickup and gains Small Packages usable by the cannon; LootCards titles it cleanly.
+            var simAda = server.World.GetPlayer(ada.World.LocalId)!;
+            var simBo = server.World.GetPlayer(bo.World.LocalId)!;
+            var pickup = ada.World.Loot.Values.First();
+            simAda.Move.X = pickup.X;
+            simAda.Move.Z = pickup.Z;
+            Run(6);
+            Assert.Equal(startAmmo + pickupAmmo, ada.CannonAmmo);
+            Assert.Equal(pickupCount - 1, ada.World.Loot.Count);
+            Assert.Equal(pickupCount - 1, bo.World.Loot.Count);
+            Assert.True(adaCards.Visible);
+            Assert.Equal("Ammo Pickup", adaCards.Title);
+            Assert.Equal("Small Package", adaCards.Cards[0].Name);
+
+            // Knock Bo out while carrying ammo: NO death bag on server or either client, NO BagDroppedEvent,
+            // carried ammo is lost, feed says knocked out, and Bo respawns after 3 s away from Ada with 2 s protection.
+            simAda.Move.X = 50f;
+            simAda.Move.Z = 28f;
+            simBo.Move.X = 54f;
+            simBo.Move.Z = 28f;
+            Run(6);
+            server.World.DamagePlayer(simBo, 200f, attacker: simAda);
+            Run(6);
+
+            Assert.True(bo.World.Local.Dead);
+            Assert.False(sawBagDropped);
+            Assert.Empty(server.World.Bags);
+            Assert.Empty(ada.World.Bags);
+            Assert.Empty(bo.World.Bags);
+            Assert.Equal(0, bo.CannonAmmo);
+            Assert.Contains("You were knocked out", boFeed.Entries.Select(e => e.Text));
+            Assert.Contains("Bo was knocked out", adaFeed.Entries.Select(e => e.Text));
+
+            // Respawn after 3 s away from Ada, protected for 2 s.
+            for (int i = 0; i < 4 * 30 && bo.World.Local.Dead; i++) Run(1);
+            Assert.False(bo.World.Local.Dead);
+            Run(4);
+            Assert.True(bo.World.LocalProtected);
+            Assert.StartsWith("PROTECTED   ·   ", HudText.Protected(bo.World));
+            float dx = simBo.Move.X - simAda.Move.X, dz = simBo.Move.Z - simAda.Move.Z;
+            Assert.True(dx * dx + dz * dz > 20f * 20f, $"Bo respawned too close to Ada ({System.MathF.Sqrt(dx * dx + dz * dz):F1} m)");
+            Assert.Equal(0, ada.ContainerDesyncs + ada.BadPackets + bo.ContainerDesyncs + bo.BadPackets);
         }
     }
 }

@@ -151,6 +151,7 @@ namespace PerformativeMail.Sim
         private float _minInsertHold;
         private int _weightLight, _weightMedium, _weightHeavy;
         private float _weightPerPoint, _weightFloor;
+        private MailKindDef? _cannonAmmoKind;
         private uint _nextContainerId = 1;
 
         public SimWorld(ContentDb content, SimSettings? settings = null)
@@ -193,6 +194,9 @@ namespace PerformativeMail.Sim
             // implausibly fast (MinDeliverIntervalTicks).
             _minInsertHold = 0.4f;
             foreach (var t in Content.DestinationTypes) _minInsertHold = Math.Min(_minInsertHold, t.ManualInsertHold);
+            _cannonAmmoKind = null;
+            foreach (var k in Content.MailKinds)
+                if (k.CannonAmmo) { _cannonAmmoKind = k; break; }
         }
 
         /// <summary>
@@ -255,6 +259,7 @@ namespace PerformativeMail.Sim
             backpack.Viewers.Add(id);
 
             var player = new Player(id, name, slot, hotbar.Container, inventory.Container, backpack.Container);
+            if (RunModes.IsFfa(Run.Mode) && Run.Phase == RunPhase.Delivery) PickFfaSpawn(player, out px, out pz);
             player.Move = new PlayerMoveState
             {
                 X = px, Z = pz, Y = Map.HeightAt(px, pz), Grounded = true, Yaw = PlayerInput.QuantizeYaw(Map.PostOffice.SpawnYaw),
@@ -268,6 +273,7 @@ namespace PerformativeMail.Sim
             Events.Add(new PlayerJoinedEvent { Player = id, Name = name, Slot = slot });
             // Doc 06 §6: who joins in Prep spawns with the starting kit's personal items.
             if (Run.Phase != RunPhase.Lobby) GivePersonalKit(player);
+            if (RunModes.IsFfa(Run.Mode) && Run.Phase == RunPhase.Delivery) GiveFfaAmmo(player, _combat.FfaStartAmmo);
             if (_players.Count != 1) SetPaused(false);
             return player;
         }
@@ -283,12 +289,13 @@ namespace PerformativeMail.Sim
             if (player == null) return;
             CloseExternal(player, notify: false);
             LetGoOfTurret(player);
+            bool hasEconomy = RunModes.HasMailEconomy(Run.Mode);
             foreach (var c in new[] { player.Hotbar, player.Inventory, player.Backpack })
             {
-                ReturnMailToIntake(c);
+                if (hasEconomy) ReturnMailToIntake(c);
                 _containers.Remove(c.Id);
             }
-            CommitContainer(Intake.Id);
+            if (hasEconomy) CommitContainer(Intake.Id);
             _players.Remove(player);
             UpdateHost();
             _requests.RemoveAll(r => r.Player == id);
