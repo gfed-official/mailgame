@@ -30,7 +30,7 @@ Tools double as weapons; dedicated weapons come from the shop. All melee is a 0.
 | Slingshot | 12 | 0.8 s | 25 m | Shop 200 ¢; uses Stone as ammo (1 Stone = 5 shots) |  
 | Package Cannon | 40 AoE r=2 m | 2 s | 30 m | Shop 600 ¢ + blueprint; fires a Small Package from inventory (the package is destroyed; misdelivery penalty does not apply, but the mail is lost) |
 
-Friendly fire is off. Players cannot damage constructs with weapons (deconstruct instead).
+Friendly fire is off in co-op (see §8 for Free-for-All). Players cannot damage constructs with weapons (deconstruct instead).
 
 ## 2. Enemy roster
 
@@ -164,4 +164,44 @@ When the Cursed Mail stamp is active, 10% of mail carries the Cursed flag (glowi
 
 ## 7. Free Play notes
 
-In Free Play raids follow the day/night cycle (one raid per night after night 2) and the budget scales with total constructs built rather than shift number. Everything else in this chapter applies unchanged.  
+In Free Play raids follow the day/night cycle (one raid per night after night 2) and the budget scales with total constructs built rather than shift number. Everything else in this chapter applies unchanged.
+
+## 8. Mail Cannon Free-for-All combat
+
+In `RunMode.Ffa` (chapter 01 §10), enemies and raids are disabled and player weapons damage rival carriers. Co-op friendly fire remains strictly off (`M3AssertionTests.NoFriendlyFire_TheHammerTheCannonAndTheSlingshotHurtNoCarrier`).
+
+### 8.1 Player damage, weapons, and protection
+
+Carriers keep baseline 100 HP and standard regeneration (2 HP/s after 5 s without damage).
+
+| Weapon | FFA damage | Delivery & rules |
+| :-: | :-: | :-: |
+| Package Cannon (`AltAttack`, RMB / LT) | **40** AoE | Blast radius `2.0 m` (+ player radius `0.4 m`), `2.0 s` cooldown, `30 m` range, `40 m/s` projectile speed. In FFA, shells also detonate on living, non-protected enemy players on direct touch (`0.4 + 0.35 = 0.75 m`) or proximity fuse (`0.4 + 1.2 = 1.6 m` as the shell passes), never on the shooter. Three hits knock out a full-HP player (`100 -> 60 -> 20 -> 0`). |
+| Hammer / Mail Bat (`Attack`, LMB / RT) | **25** | Current `hammerDamage` value; `0.7 s` cooldown, `2.5 m` range (+ melee body slack), `60°` arc. |
+| Slingshot (held `Attack`) | **12** | Current `shoots.damage` value; server-side hitscan, `0.8 s` cooldown, `25 m` range (consumes Stone ammo if carried). |
+
+- **No self-damage**: a carrier's own cannon blast, hammer swing, or slingshot shot never damages themselves (`ReferenceEquals(attacker, p)` is ignored).
+- **Spawn protection**: a protected player (`Protected(p)`) takes no weapon damage and does not trigger enemy cannon shell detonation. Dealing damage to another player immediately ends the attacker's own active spawn protection (`EndProtection(attacker)`).
+
+### 8.2 Ammo pickups
+
+- **Starting ammo**: every present player receives `ffaStartAmmo` (**2** Small Packages) placed into hotbar/inventory/backpack at match start (`Delivery`) and on every FFA respawn during `Delivery`.
+- **World pickups**: `ffaPickupCount` (**12**) deterministic, spread-out Small Package pickup slots are precomputed on reachable walkable land (`RngStream(seed, "ffa")`), kept clear of FFA spawn points (`lootPickupRange + 1.5 m`).
+- **Collection and respawn**: walking over an active pickup collects up to `ffaPickupAmmo` (**3**) Small Packages (`LootBundle.AmmoPickupKind`, no despawn while sitting on the ground). Once a slot is emptied, it respawns after `ffaPickupRespawnSeconds` (**15 s**).
+
+### 8.3 Knockout and respawn
+
+- **No death bag**: knocking out a carrier clears all carried mail/ammo (`ClearFfaCarriedAmmo`) and drops no death bag (disconnected/away cleanup also drops no bag in FFA).
+- **Fast respawn away from others**: knocked-out carriers respawn after `ffaRespawnSeconds` (**3 s**) at the precomputed FFA spawn point (out of 16 spread-out land points, avoiding construct-blocked tiles when possible) that maximises minimum distance to all other living, non-away players (`PickFfaSpawn`).
+- **Spawn protection**: respawned carriers stand up with 100 HP, `ffaStartAmmo` (2 Small Packages), and `ffaProtectionSeconds` (**2 s**) of fixed spawn protection with **no Post Office yard carry-over** (`ProtectedInYard = false`).
+
+### 8.4 Trade kills and kill credit
+
+`ResolveFfaKiller(victim, attacker)` attributes every FFA knockout during `Delivery`:
+
+- **Direct attacker (trade kill)**: an explicit `attacker` passed with the lethal blow — such as a cannon shell already in flight — still credits its owner even if the owner died or respawned before impact, as long as the same player instance is still in the match and not `Away`.
+- **Disconnected or away owner**: if the owner disconnected or went `Away` before the shell lands, no kill is credited (`ForgetInCombat` clears in-flight `Shot.Owner` and `Player.LastAttacker`, and `ResolveFfaKiller` rejects `Away` or absent players).
+- **Fallback credit**: when a lethal blow carries no direct attacker (`attacker == null`), fallback credit via `Player.LastAttacker` requires a **living**, present, non-away player other than the victim.
+- **No self/environmental credit**: suicides and unattributed environmental deaths emit `KillerPlayer = EntityId.None` and increment nobody's score.
+
+See chapter 01 §10 for match flow, balance keys, sudden death, protocol (`m5.10`/`m5.11`), and the two-client `--ffa-shot` / `--ffa-guest` driver command line.

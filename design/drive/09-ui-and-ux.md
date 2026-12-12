@@ -115,6 +115,21 @@ Run Over banner (stating the cause and shift reached, e.g. "RUN OVER — quota m
 
 Resume, Settings, Invite, **Restart to Lobby** (visible only during a run, hidden in the Lobby; enabled only for the lobby host — non-hosts see it disabled with the hint `"Only the host can restart"`; opens a confirmation dialog before ending the run cleanly and returning all connected players to the Lobby with lobby settings and connections kept), and Leave run / Leave lobby (with confirmation; during a run explains inventory is dropped after 120 s). Does not pause in multiplayer; pauses the server in solo (confirming Restart unpauses cleanly).
 
+### 2.13 Free-for-All HUD and overlays
+
+In `RunMode.Ffa` (chapter 01 §10, chapter 05 §8), co-op economy widgets are hidden and replaced with competitive match HUD elements:
+
+- **Lobby**: the world plate reads `"Free-for-All · mail cannon"`; host mode keys show `[I] FFA` / `[I] leave FFA`; Postage Stamp picker and gold readout are hidden; **How to play** (`[H]`) summarises FFA match length and the `[Tab]` / `[I]` split.
+- **Top-left plate**: uses a widened compact stack (`Phase` and `TimeBar` only; team gold wallet, earn pop, quota text/bar, and shift tally are hidden). Reads:
+  - `FREE-FOR-ALL   COUNTDOWN mm:ss` during the 5 s `Prep` countdown (hint reminds players `hold [Tab] for scores · [I] inventory`),
+  - `FREE-FOR-ALL   MATCH mm:ss  ·  X / 20 kills` during `Delivery` (local kill tally out of `ffaKillLimit`),
+  - `FREE-FOR-ALL   SUDDEN DEATH mm:ss  ·  X / 20 kills` (amber urgency, bar reset for the 60 s overtime) during sudden death,
+  - `RESULTS   MATCH OVER` on the Results screen.
+- **Kill feed**: FFA knockouts post to the bottom-left event feed naming killer and victim, with local-player variants: `"You knocked out <victim>"` (green), `"<killer> knocked out you"` (red), `"<killer> knocked out <victim>"` (neutral), plus suicide (`"You knocked yourself out"` / `"<victim> knocked themselves out"`) and unattributed knockout (`"You were knocked out"` / `"<victim> was knocked out"`) lines.
+- **Tab-held live ranking overlay**: during FFA match phases (`Prep` and `Delivery`), holding **Tab** (when no blocking panel, pause menu, or map is open) displays the live scoreboard overlay (`FREE-FOR-ALL` / `FREE-FOR-ALL   SUDDEN DEATH`, `First to 20 kills` / `Sudden death   ·   next sole leader wins`, players sorted by kills descending with stable join-order tiebreak and local player tagged `(you)` in gold, footer `Release [Tab] to close  ·  [I] inventory`) and hides the crosshair while held. *Known limit*: a client that reconnects by account mid-match only counts kills seen after rejoining until authoritative Results arrives (`Welcome` carries no kill counts; fixing it requires protocol `m5.12`).
+- **Respawn countdown & protection banner**: while knocked out in FFA, the top-centre banner ticks down whole seconds (`"KNOCKED OUT  ·  back in 3"` → `2` → `1`) and hands off on respawn to `"PROTECTED   ·   2 s"` → `1 s` (no yard carry-over text).
+- **Results screen**: shows `"<Winner> wins the Free-for-All"` (or `"Draw — Free-for-All"`), authoritative ranked standings (`#1  <Name>  ·  N kills  ·  WINNER`, or `TIED` for tied leaders on a draw), `"Free-for-All · mail cannon"`, the seed copy line, and host actions (`Play again (same seed)`, `New seed`, `Back to lobby`). No XP gain is displayed, and all three co-op Results readouts stay hidden on FFA Results: the **Post Office HP tracker** (`HudText.PostOfficeTracker` returns `""` for `RunMode.Ffa` + `RunPhase.Results`), the bottom-right **Postal Rank tracker** (`HudText.RankTracker` returns `""` for `RunMode.Ffa` + `RunPhase.Results`, while still showing in the FFA Lobby and in all co-op modes), and the top-left **gold readout** (`HudText.Wallet` / `_wallet`, hidden across all FFA phases via `!RunModes.HasMailEconomy`). Co-op modes (Normal, Practice, Daily) and non-Results phases are unchanged.
+
 ## 3. Interaction flows
 
 ### 3.1 Manual delivery
@@ -146,7 +161,8 @@ Warning banner + horn + compass marker (15 s). Constructs under attack pulse on 
 | Interact / deliver / belt push & pick | E (hold to deliver or push belt; tap on belt to take mail) | X (hold / tap) |  
 | Deliver all matching | F | Hold X longer (1 s) |  
 | Attack / use tool | LMB | RT |  
-| Inventory / Build catalog (in Build mode) | Tab | Y |  
+| Inventory / Build catalog (in Build mode) | Tab (`I` in FFA match phases) | Y |  
+| FFA live scoreboard (hold, FFA match phases) | Tab | — |  
 | Map | M | View |  
 | Build mode (+ catalog) | B | LB |  
 | Rotate (build / inventory) | R | RB |  
@@ -154,6 +170,8 @@ Warning banner + horn + compass marker (15 s). Constructs under attack pulse on 
 | Ping | Middle mouse (hold for wheel) | RS click |  
 | Chat | Enter | Menu (radial emotes) |  
 | Pause menu | Esc | Menu |
+
+**FFA `Tab` / `[I]` split**: during Free-for-All match phases (`Prep` countdown and `Delivery`), holding **Tab** (`InputActions.Scoreboard`) shows the live ranking overlay and keyboard Inventory / Build catalog toggling moves to **I** (`InputActions.FfaInventory`; gamepad **Y** still opens Inventory / Build catalog, and Build catalog hints update to `[I] all buildings` / `[I / Esc] close`). Everywhere else — Lobby, Results, and all co-op modes — **Tab** remains the Inventory / Build catalog key as before. (In the Lobby, host-only **I** toggles Free-for-All mode without conflicting with FFA match Inventory.)
 
 ## 5. Accessibility
 

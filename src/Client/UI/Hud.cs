@@ -7,6 +7,7 @@ using PerformativeMail.Client.Meta;
 using PerformativeMail.Client.Presentation;
 using PerformativeMail.Sim;
 using PerformativeMail.Sim.Combat;
+using PerformativeMail.Sim.Content;
 using PerformativeMail.Sim.Core;
 using PerformativeMail.Sim.Inventory;
 using PerformativeMail.Sim.Run;
@@ -88,8 +89,10 @@ namespace PerformativeMail.Client.UI
         public string PlaytestTagText => _playtestTag.Visible ? _playtestTag.Text : "";
         /// <summary>The big PAUSED line while a solo run is paused, else empty.</summary>
         public string PausedText => _paused.Visible ? _paused.Text : "";
-        /// <summary>The Postal Rank line (Lobby and Results only), else empty.</summary>
+        /// <summary>The Postal Rank line (between runs, except Free-for-All Results), else empty.</summary>
         public string RankText => _rank.Visible ? _rank.Text : "";
+        /// <summary>Whether the bottom-right Postal Rank tracker is visible (hidden during runs and on Free-for-All Results).</summary>
+        public bool RankVisible => _rank.Visible;
         /// <summary>The line across the view: the raid warning, or the countdown while down; else empty.</summary>
         public string BannerText => _banner.Visible ? _banner.Text : "";
         /// <summary>The number beside the health bar.</summary>
@@ -385,6 +388,11 @@ namespace PerformativeMail.Client.UI
         private bool _walletCacheValid;
         private RunMode _walletCacheMode;
         private int _walletCacheAmount;
+        private bool _rankCacheValid, _rankCacheHasProfile;
+        private RunMode _rankCacheMode;
+        private RunPhase _rankCachePhase;
+        private int _rankCacheXp;
+        private ContentDb? _rankCacheContent;
         private bool _downCacheValid, _downCacheDead;
         private RunMode _downCacheMode;
         private int _downCacheSec;
@@ -393,6 +401,7 @@ namespace PerformativeMail.Client.UI
         private RunMode _protCacheMode;
         private int _protCacheSec;
         private string _protCacheText = "";
+        private string _postOfficeCache = "";
         private bool _clockSuddenDeath;
 
         public Hud()
@@ -784,8 +793,25 @@ namespace PerformativeMail.Client.UI
             _wallet.Modulate = global.Wallet < 0 ? Palette.Mismatch : Palette.Gold;
             if (!showWallet) _earnPop.Visible = false;
             NoteWallet(global.Wallet, between || !showWallet);
-            _rank.Visible = Profile != null && between;
-            if (_rank.Visible) _rank.Text = HudText.Rank(Profile!.Profile, HudText.RankXpPerRank(world.Content));
+            bool hasProfile = Profile != null;
+            int rankXp = hasProfile ? Profile!.Profile.RankXp : -1;
+            if (!_rankCacheValid
+                || _rankCacheHasProfile != hasProfile
+                || _rankCacheXp != rankXp
+                || _rankCacheMode != global.Mode
+                || _rankCachePhase != global.Phase
+                || !ReferenceEquals(_rankCacheContent, world.Content))
+            {
+                _rankCacheValid = true;
+                _rankCacheHasProfile = hasProfile;
+                _rankCacheXp = rankXp;
+                _rankCacheMode = global.Mode;
+                _rankCachePhase = global.Phase;
+                _rankCacheContent = world.Content;
+                string rankText = HudText.RankTracker(world, Profile?.Profile);
+                if (_rank.Text != rankText) _rank.Text = rankText;
+            }
+            _rank.Visible = _rank.Text.Length > 0;
             bool lobby = global.Phase == RunPhase.Lobby;
             _world.Visible = _kit.Visible = _stamps.Visible = lobby;
             _look.Visible = lobby && Looks != null;
@@ -808,11 +834,16 @@ namespace PerformativeMail.Client.UI
             _raid.Visible = _raid.Text.Length > 0;
             _bag.Text = HudText.BagTracker(world);
             _bag.Visible = _bag.Text.Length > 0;
-            _postOffice.Text = HudText.PostOfficeTracker(world);
-            _postOffice.Visible = _postOffice.Text.Length > 0;
+            string poText = HudText.PostOfficeTracker(world);
+            if (_postOfficeCache != poText)
+            {
+                _postOfficeCache = poText;
+                _postOffice.Text = poText;
+            }
+            _postOffice.Visible = poText.Length > 0;
             var poRow = (TrackerRow)_postOffice.GetParent();
             poRow.Bar = _postOffice.Visible && world.PostOfficeMaxHp > 0 ? Mathf.Clamp(world.PostOfficeHp / (float)world.PostOfficeMaxHp, 0f, 1f) : -1f;
-            poRow.Pulse = _postOffice.Visible && _postOffice.Text.EndsWith(HudText.UnderAttackTag, StringComparison.Ordinal);
+            poRow.Pulse = _postOffice.Visible && poText.EndsWith(HudText.UnderAttackTag, StringComparison.Ordinal);
             foreach (var row in _trackerRows) row.Visible = !world.ShopOpen;
             // The card's lines first, so that its first frame is dodged too (PROGRESS §5h's known first frame).
             RefreshOverlay(world);

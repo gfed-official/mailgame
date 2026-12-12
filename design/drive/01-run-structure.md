@@ -212,4 +212,72 @@ Arcade runs are endless: there is no Victory state or fixed final shift. Practic
 
 ## 9. Free Play differences (for reference)
 
-Free Play uses the same state machine with: no Payday fail, no perk drops (replaced by the tech tree), Delivery of unbounded length with a day/night cycle, raids on a night schedule, persistent saves, and the full map archetypes including Land. Everything else in this spec applies.  
+Free Play uses the same state machine with: no Payday fail, no perk drops (replaced by the tech tree), Delivery of unbounded length with a day/night cycle, raids on a night schedule, persistent saves, and the full map archetypes including Land. Everything else in this spec applies.
+
+## 10. Mail Cannon Free-for-All
+
+Mail Cannon Free-for-All (`RunMode.Ffa`) is a separate competitive mode on the **Small Island** (`small_island`) where every carrier fights for themselves using the existing mail cannon (plus melee/slingshot; see chapter 05 §8). Co-op modes (Normal, Practice, Daily) are unchanged.
+
+### 10.1 Lobby pick and phase flow
+
+- **Lobby selection**: only the lobby host can toggle Free-for-All, using `[I]` (`InputActions.Ffa`). Toggling FFA on locks the archetype to **Small Island** with no Postage Stamps and updates the Lobby world plate to `"Free-for-All · mail cannon"` (mode keys switch from `[I] FFA` to `[I] leave FFA`; pressing `[I]` again leaves FFA and rolls a normal seed).
+- **Phase flow**:
+  ```
+  Lobby -> Generating -> Prep (5 s countdown) -> Delivery (8 min match) -> Results -> Lobby
+  Any non-Lobby phase -> Lobby (host Restart to Lobby from Pause menu; clean return without Results, keeping lobby settings and connections)
+  ```
+  - `Prep` is reused as a fixed 5 s pre-match countdown (`ffaCountdownSeconds`); players cannot ready up to skip it (`SetReady` returns `WrongPhase`).
+  - `Delivery` is reused as the 8-minute match (`ffaMatchSeconds = 480 s`). When `Delivery` begins, players are placed at spread-out FFA spawn points with starting cannon ammo, Small Package ammo pickups spawn around the island, and brand-new joins are closed (`AcceptsPlayers == false`; only disconnected players reconnecting by account within the disconnect grace period may return).
+- **Turned off in FFA**: no mail spawning or delivery (`HasMailEconomy == false`), no quota, no team wallet/gold, no PO shop, no enemy raids (`HasRaids == false`), no random run events (`HasRunEvents == false`), no `Payday` phase, no Postal Rank XP (`AwardsXp == false`), and no death bags.
+
+### 10.2 Scoring, kill limit, sudden death, and draw
+
+- **Scoring**: every credited knockout increments the killer's `FfaKills` by 1 (never negative). Suicides and unattributed environmental deaths credit no kill.
+- **Trade kill**: a cannon shell already in flight still credits its owner if the owner died or respawned before the shell landed, provided the owner is still in the match and not `Away`; a disconnected or away owner receives no credit. Fallback credit via `Player.LastAttacker` (when a lethal blow has no explicit attacker) still requires a living, present, non-away player.
+- **Kill limit**: reaching `ffaKillLimit` (20 kills) as sole leader ends the match immediately (`EndFfaMatch`), transitioning to `Results` with `RunOutcome.Victory` and `Winner = leader`.
+- **Time-up and sudden death**: when the 8-minute match clock expires, a sole leader wins immediately. If two or more players are tied for the highest kill count, the match stays in `Delivery`, sets `Global.SuddenDeath = true`, and extends the phase clock by `ffaSuddenDeathSeconds` (60 s). During sudden death, the first kill that establishes a sole leader wins immediately.
+- **Draw**: if a top-score tie still stands when sudden death expires (or no sole leader exists), the match ends in a draw (`RunOutcome.Victory`, `Results.Winner = EntityId.None`).
+- **Results**: displays the winner (or Draw) and authoritative per-player kill ranking (`PlayerResult.Kills`), awards 0 XP, and returns to the Lobby when the host continues (or restarts on the same/new seed).
+
+### 10.3 Balance keys (`content/balance.json`)
+
+| Key | Value | Purpose |
+| :-: | :-: | :-: |
+| `ffaCountdownSeconds` | `5` | Pre-match countdown duration in `Prep` (s) |
+| `ffaMatchSeconds` | `480` | Match length in `Delivery` (8 min, s) |
+| `ffaSuddenDeathSeconds` | `60` | Sudden-death overtime extension on a top-score tie (s) |
+| `ffaKillLimit` | `20` | First-to kill target that wins the match immediately |
+| `ffaRespawnSeconds` | `3` | Knockout respawn delay (s) |
+| `ffaProtectionSeconds` | `2` | Post-respawn spawn protection duration (s; no yard carry-over) |
+| `ffaPickupCount` | `12` | Spread-out Small Package ammo pickup slots around the island |
+| `ffaPickupRespawnSeconds` | `15` | Per-slot respawn time after a pickup is collected (s) |
+| `ffaPickupAmmo` | `3` | Small Packages granted per ammo pickup |
+| `ffaStartAmmo` | `2` | Small Packages granted on match start and each respawn |
+
+### 10.4 Protocol and known limit
+
+- **`m5.10`**: `Global` mode/playtest bitfield adds mode bit `16` (`RunMode.Ffa`).
+- **`m5.11`**: `PlayerDied` adds `u32 killerPlayer`; `Results` adds `u32 winner` (`EntityId.None` on draw or non-FFA); `Global` bitfield adds `suddenDeath` bit `32`.
+- **Known limit — mid-match reconnect tally**: a client that disconnects and reconnects by account into an active FFA `Delivery` phase counts only kills observed after rejoining until `Results` arrives (when authoritative `PlayerResult.Kills` replaces the local tally), because `Welcome` carries no per-player kill counts. Syncing pre-reconnect kill tallies in `Welcome` requires protocol `m5.12`.
+
+### 10.5 Two-client verification driver (`--ffa-shot` / `--ffa-guest`)
+
+`src/App/FfaShotDriver.cs` drives a live two-client FFA match over loopback ENet, verifying Lobby pick (`"Free-for-All · mail cannon"`), Generating -> countdown -> match start, three real mail-cannon hits (`100 -> 60 -> 20 -> KO`), kill feed, 3 s respawn countdown and 2 s spawn protection, score plate, Tab-held live scoreboard, and Results (including winner ranking and hidden Post Office HP tracker, Postal Rank tracker, and gold readout), saving screenshots and crops to `--shots=<DIR>`.
+
+Build first, then launch host and guest against a free UDP port (e.g. under Xvfb or a desktop display):
+
+```bash
+~/.dotnet/dotnet build PerformativeMail.csproj -nodeReuse:false -v quiet -nologo
+
+# Host (--ffa-shot implies --playtest-no-timer; pass it explicitly if desired):
+godot --path . --rendering-driver opengl3 --resolution 1280x720 --position 0,0 -- \
+  --ffa-shot --playtest-no-timer --port=24961 --wait-players=2 --shots=/path/to/shots \
+  --name=Alice --profile=/tmp/ffa-alice.json --settings=/tmp/ffa-set-a.json
+
+# Guest (launch once the host is listening):
+godot --path . --rendering-driver opengl3 --resolution 1280x720 --position 1600,0 -- \
+  --ffa-guest --join=127.0.0.1:24961 --shots=/path/to/shots \
+  --name=Bob --profile=/tmp/ffa-bob.json --settings=/tmp/ffa-set-b.json
+```
+
+Both processes exit `0` printing `FFA SHOTS OK` (host) and `FFA GUEST OK` (guest).
