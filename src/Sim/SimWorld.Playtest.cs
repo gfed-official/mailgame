@@ -77,14 +77,16 @@ namespace PerformativeMail.Sim
             player.PlaytestWallet = Math.Clamp(startWallet, 0, PlaytestMask.MaxWallet);
             // Asked for in a run under way, the money is there at once.
             if (RunModes.HasMailEconomy(Run.Mode) && Run.Phase != RunPhase.Lobby && Run.Phase != RunPhase.Results) Economy.TopUp(player.PlaytestWallet);
-            int clampedShift = Math.Min(player.PlaytestShift, RunModes.MaxStartShift(Content, Run.Mode));
-            if (Run.Phase == RunPhase.Prep && !RunModes.IsFfa(Run.Mode) && clampedShift > Run.Shift)
+            int playtestShift = RunModes.IsFfa(Run.Mode)
+                ? Math.Min(player.PlaytestShift, RunModes.MaxStartShift(Content, Run.Mode))
+                : player.PlaytestShift;
+            if (Run.Phase == RunPhase.Prep && !RunModes.IsFfa(Run.Mode) && playtestShift > Run.Shift)
             {
-                Run.Shift = clampedShift;
+                Run.Shift = playtestShift;
                 BeginPrep();
             }
             // While the run is being set up, its first shift is still to come.
-            if (Run.Phase == RunPhase.Generating && clampedShift > Run.Shift) Run.Shift = clampedShift;
+            if (Run.Phase == RunPhase.Generating && playtestShift > Run.Shift) Run.Shift = playtestShift;
             if ((player.Playtest & PlaytestFlags.RaidNow) != 0 && Run.Phase == RunPhase.Delivery && Raid == RaidState.None) ScheduleRaid();
             if ((player.Playtest & PlaytestFlags.AtMailbox) != 0) ParkAtMailbox(player);
             GivePlaytestPackages(player);

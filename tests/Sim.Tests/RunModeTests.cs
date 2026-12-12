@@ -324,5 +324,66 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(world.Spawner.MailSpawnedTotal > 0);
             Assert.Equal((RunPhase.Prep, 2), (world.Run.Phase, world.Run.Shift));
         }
+
+        [Fact]
+        public void Practice_SetPlaytestStartShiftAboveTwo_HonoursShiftInGeneratingAndPrep_WhileFfaCapsAtOne()
+        {
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Generating = true, Raids = true, RunEvents = true, UtcNow = () => Today });
+            var host = world.AddPlayer("host")!;
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetWorld(0, 0, 0, RunMode.Practice), keepEvents: true));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0), keepEvents: true));
+            Assert.Equal((RunPhase.Generating, 1), (world.Run.Phase, world.Run.Shift));
+
+            // During Generating, Practice honours player.PlaytestShift directly (past its 2-shift count), as before FFA.
+            world.SetPlaytest(host, PlaytestFlags.None, startShift: 4);
+            Assert.Equal((RunPhase.Generating, 4), (world.Run.Phase, world.Run.Shift));
+
+            // Transition to Prep keeps shift 4; SetPlaytest during Prep raises it further and re-runs BeginPrep.
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.WorldDrawn(0), keepEvents: true));
+            Assert.Equal((RunPhase.Prep, 4), (world.Run.Phase, world.Run.Shift));
+            world.SetPlaytest(host, PlaytestFlags.None, startShift: 5);
+            Assert.Equal((RunPhase.Prep, 5), (world.Run.Phase, world.Run.Shift));
+            Assert.Equal(ShiftSchedule.Quota(Db.Balance, 5, 1), world.Run.Quota);
+
+            // In FFA, SetPlaytest during Generating or Prep still caps at 1.
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.RestartRun(0), keepEvents: true));
+            world.SetPlaytest(host, PlaytestFlags.None, startShift: 0);
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetWorld(0, 0, 0, RunMode.Ffa), keepEvents: true));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0), keepEvents: true));
+            Assert.Equal((RunPhase.Generating, 1), (world.Run.Phase, world.Run.Shift));
+            world.SetPlaytest(host, PlaytestFlags.None, startShift: 5);
+            Assert.Equal((RunPhase.Generating, 1), (world.Run.Phase, world.Run.Shift));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.WorldDrawn(0), keepEvents: true));
+            Assert.Equal((RunPhase.Prep, 1), (world.Run.Phase, world.Run.Shift));
+            world.SetPlaytest(host, PlaytestFlags.None, startShift: 6);
+            Assert.Equal((RunPhase.Prep, 1), (world.Run.Phase, world.Run.Shift));
+        }
+
+        [Fact]
+        public void RaidFloor_WalksRaidersInDuringPracticeDelivery_ButNotDuringFfaDelivery()
+        {
+            var world = new SimWorld(Db, new SimSettings { Seed = 7, Raids = true, RaidersAlive = 5, UtcNow = () => Today });
+            var host = world.AddPlayer("host")!;
+            host.MaxHp = host.Hp = 100000f;
+
+            // Practice Delivery keeps the --playtest-raiders floor active.
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetWorld(0, 0, 0, RunMode.Practice), keepEvents: true));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0), keepEvents: true));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true), keepEvents: true));
+            Assert.Equal(RunPhase.Delivery, world.Run.Phase);
+            SimDriver.StepTicks(world, 15);
+            Assert.Equal(5, world.Enemies.Count);
+
+            // FFA Delivery skips the raid floor even when Settings.RaidersAlive > 0.
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.RestartRun(0), keepEvents: true));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetWorld(0, 0, 0, RunMode.Ffa), keepEvents: true));
+            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0), keepEvents: true));
+            SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Delivery, 10);
+            Assert.Equal(RunPhase.Delivery, world.Run.Phase);
+            int spawnedBeforeFfa = world.EnemiesSpawnedTotal;
+            SimDriver.StepTicks(world, 15);
+            Assert.Empty(world.Enemies);
+            Assert.Equal(spawnedBeforeFfa, world.EnemiesSpawnedTotal);
+        }
     }
 }
