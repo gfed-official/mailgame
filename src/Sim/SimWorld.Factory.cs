@@ -200,7 +200,7 @@ namespace PerformativeMail.Sim
         /// </summary>
         private void StepRaidFloor()
         {
-            if (Run.Phase != RunPhase.Delivery || !RunModes.HasRaids(Run.Mode) || _enemies.Count >= Settings.RaidersAlive || Map.SpawnEdges.Count == 0) return;
+            if (Run.Phase != RunPhase.Delivery || RunModes.IsFfa(Run.Mode) || _enemies.Count >= Settings.RaidersAlive || Map.SpawnEdges.Count == 0) return;
             var def = Content.Enemy(FloorKinds[_floorRaider % FloorKinds.Length]);
             int n = _floorRaider++;
             // The raid's two ways in by turns (its first alone before it is chosen, or with only one).
