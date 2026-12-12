@@ -360,6 +360,47 @@ namespace PerformativeMail.Client
         public int LocalLootCoins { get; internal set; }
 
         /// <summary>
+        /// Live per-player Free-for-All kill counts tallied client-side from <see cref="PlayerDiedEvent.KillerPlayer"/>
+        /// (reset on Welcome, WorldChanged, and Lobby/Prep/Delivery-start; replaced by authoritative
+        /// <see cref="PlayerResult.Kills"/> at Results). Because wire m5.11 carries no mid-match kill snapshot in
+        /// Welcome, a client reconnecting mid-match via Account (new joins mid-Delivery are rejected by
+        /// <see cref="SimWorld.AcceptsPlayers"/>) only counts kills seen after rejoining until Results.
+        /// </summary>
+        private readonly Dictionary<EntityId, int> _ffaKills = new Dictionary<EntityId, int>();
+        public IReadOnlyDictionary<EntityId, int> FfaKills => _ffaKills;
+        /// <summary>Bumped whenever <see cref="FfaKills"/> changes, resets, or is replaced by authoritative Results.</summary>
+        public int FfaKillsRevision { get; private set; }
+        /// <summary>Live Free-for-All kills tallied for <paramref name="player"/> in the current match.</summary>
+        public int FfaKillsOf(EntityId player) => _ffaKills.TryGetValue(player, out int kills) ? kills : 0;
+        /// <summary>Live Free-for-All kills tallied for the local player in the current match.</summary>
+        public int LocalFfaKills => FfaKillsOf(LocalId);
+
+        internal void RecordFfaKill(EntityId killer)
+        {
+            if (killer.IsNone) return;
+            _ffaKills.TryGetValue(killer, out int current);
+            if (current < int.MaxValue) _ffaKills[killer] = current + 1;
+            FfaKillsRevision++;
+        }
+
+        internal void ResetFfaKills()
+        {
+            if (_ffaKills.Count > 0) _ffaKills.Clear();
+            FfaKillsRevision++;
+        }
+
+        internal void ApplyFfaResults(RunResults results)
+        {
+            _ffaKills.Clear();
+            for (int i = 0; i < results.Players.Count; i++)
+            {
+                var row = results.Players[i];
+                _ffaKills[row.Player] = row.Kills;
+            }
+            FfaKillsRevision++;
+        }
+
+        /// <summary>
         /// Confirmed mirrors of the containers this client is allowed to see: body containers plus the
         /// open one. They change only by server deltas and are hash-checked on every version.
         /// </summary>
@@ -435,6 +476,7 @@ namespace PerformativeMail.Client
             PerkDrops.Clear();
             Enemies.Clear();
             EnemyWindups.Clear();
+            ResetFfaKills();
         }
 
         /// <summary>Seconds until a bag is gone and its mail back in the Intake.</summary>

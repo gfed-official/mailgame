@@ -11,7 +11,7 @@ namespace PerformativeMail.Client
     public static class TopCorner
     {
         /// <summary>How wide the corner's lines are, px; the plate reaches <see cref="PlatePad"/> past them each side.</summary>
-        public const float Width = 250f, PlatePad = 10f;
+        public const float Width = 250f, FfaMatchWidth = 400f, PlatePad = 10f;
         public const int PhaseSize = 14, PhaseMinSize = 10, WalletSize = 18, QuotaSize = 12, EarnPopSize = 15;
         /// <summary>The hint's largest and smallest font size, px: it shrinks to fit its room on the top row.</summary>
         public const int HintSize = 18, HintMinSize = 13;
@@ -24,20 +24,30 @@ namespace PerformativeMail.Client
         /// <summary>The plate's top and foot, px down from the safe margin, with the quota rows or without (between runs).</summary>
         public static (float Top, float Bottom) Plate(bool quota) => (-12f, quota ? QuotaBar.Bottom + 6f : Wallet.Bottom + 6f);
 
+        /// <summary>The plate's top and foot, px down from the safe margin, closing up when the wallet or clock row is hidden (FFA).</summary>
+        public static (float Top, float Bottom) Plate(bool quota, bool wallet, bool clock = true) =>
+            wallet ? Plate(quota) : (-12f, (clock ? Clock.Bottom : Phase.Bottom) + 6f);
+
         /// <summary>The hint's row on top, px down from the safe margin.</summary>
         public static readonly (float Top, float Bottom) Hint = (-4f, 24f);
 
         /// <summary>The plate's right edge on screen, px.</summary>
-        public static float PlateRight(float margin) => margin + Width + PlatePad;
+        public static float PlateRight(float margin) => PlateRight(margin, Width);
+
+        /// <summary>The plate's right edge on screen, px, for a plate of width <paramref name="width"/>.</summary>
+        public static float PlateRight(float margin, float width) => margin + width + PlatePad;
 
         /// <summary>
         /// How wide the centred hint may be on a screen <paramref name="width"/> across: clear of the plate on the left
         /// and of <paramref name="right"/> (the screen's safe edge, or the trackers while they stand from the top right).
         /// </summary>
-        public static float HintRoom(float width, float margin, float right)
+        public static float HintRoom(float width, float margin, float right) => HintRoom(width, margin, right, Width);
+
+        /// <summary>Same as <see cref="HintRoom(float, float, float)"/> with an explicit top-plate width.</summary>
+        public static float HintRoom(float width, float margin, float right, float plateWidth)
         {
             float mid = width * 0.5f;
-            float half = Math.Min(mid - PlateRight(margin) - HintGap, right - HintGap - mid);
+            float half = Math.Min(mid - PlateRight(margin, plateWidth) - HintGap, right - HintGap - mid);
             return Math.Max(0f, 2f * half);
         }
 

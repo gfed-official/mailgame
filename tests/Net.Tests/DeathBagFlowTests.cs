@@ -352,8 +352,8 @@ namespace PerformativeMail.Net.Tests
             Assert.Empty(ada.World.Bags);
             Assert.Empty(bo.World.Bags);
             Assert.Equal(0, bo.CannonAmmo);
-            Assert.Contains("You were knocked out", boFeed.Entries.Select(e => e.Text));
-            Assert.Contains("Bo was knocked out", adaFeed.Entries.Select(e => e.Text));
+            Assert.Contains("Ada knocked out you", boFeed.Entries.Select(e => e.Text));
+            Assert.Contains("You knocked out Bo", adaFeed.Entries.Select(e => e.Text));
 
             // Respawn after 3 s away from Ada, protected for 2 s.
             for (int i = 0; i < 4 * 30 && bo.World.Local.Dead; i++) Run(1);

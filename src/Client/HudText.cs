@@ -97,7 +97,12 @@ namespace PerformativeMail.Client
             string clock = world.PhaseHasClock ? " " + Clock(world.PhaseSecondsLeft) : "";
             if (world.ClockStopped) clock += " " + ClockStoppedTag;
             if (RunModes.IsFfa(g.Mode))
-                return $"FREE-FOR-ALL   {(g.Phase == RunPhase.Prep ? "COUNTDOWN" : "MATCH")}{clock}";
+            {
+                if (g.Phase == RunPhase.Prep) return $"FREE-FOR-ALL   COUNTDOWN{clock}";
+                string state = g.SuddenDeath ? "SUDDEN DEATH" : "MATCH";
+                string score = $"{world.LocalFfaKills.ToString(CultureInfo.InvariantCulture)} / {RunModes.FfaKillLimit(world.Content).ToString(CultureInfo.InvariantCulture)} kills";
+                return $"FREE-FOR-ALL   {state}{clock}{Dot}{score}";
+            }
             int count = ShiftCount(world);
             string shift = count > 0
                 ? $"Shift {g.Shift} / {count}"
@@ -568,7 +573,7 @@ namespace PerformativeMail.Client
                         : $"Building {WorldName(world.Map)}";
                 case RunPhase.Prep:
                     if (RunModes.IsFfa(g.Mode))
-                        return $"Match starts in {Clock(world.PhaseSecondsLeft)}";
+                        return $"Match starts in {Clock(world.PhaseSecondsLeft)}   ·   hold {ScoreboardKey} for scores   ·   {FfaInventoryKey} inventory";
                     return world.LocalReady
                         ? $"Ready {ready} / {players} — the shift starts when everyone is   ·   {GoKey} not ready"
                         : $"Mailboxes open when the shift starts   ·   {GoKey} ready ({ready} / {players})";
@@ -638,6 +643,7 @@ namespace PerformativeMail.Client
                     "FREE-FOR-ALL",
                     "Every carrier for themselves on the Small Island",
                     $"Match length: {(int)(world.Content.Balance.GetDouble("ffaMatchSeconds") / 60)} minutes, no mail, no raids, no XP",
+                    $"Hold {ScoreboardKey} for scores   ·   {FfaInventoryKey} inventory",
                     $"{HelpKey} close",
                 };
             }
@@ -981,6 +987,95 @@ namespace PerformativeMail.Client
 
         public const string FfaWinnerTag = "WINNER";
         public const string FfaTiedTag = "TIED";
+        /// <summary>Key held during Free-for-All matches to show the live scoreboard overlay.</summary>
+        public const string ScoreboardKey = "[Tab]";
+        /// <summary>Key that opens/closes the inventory panel during Free-for-All matches (Tab holds the scoreboard).</summary>
+        public const string FfaInventoryKey = "[I]";
+        /// <summary>Marker beside the local player's name on the live Free-for-All scoreboard.</summary>
+        public const string FfaLocalTag = "(you)";
+
+        /// <summary>True during Free-for-All countdown or active match, when Tab holds the live scoreboard and [I] opens Inventory.</summary>
+        public static bool IsFfaMatchPhase(ClientWorld? world) =>
+            world != null && RunModes.IsFfa(world.Global.Mode)
+            && (world.Global.Phase == RunPhase.Prep || world.Global.Phase == RunPhase.Delivery);
+
+        private static readonly Comparison<(ClientPlayer Player, int Kills)> FfaLiveRankOrder = (a, b) =>
+        {
+            int cmp = b.Kills.CompareTo(a.Kills);
+            if (cmp != 0) return cmp;
+            cmp = a.Player.Slot.CompareTo(b.Player.Slot);
+            return cmp != 0 ? cmp : a.Player.Id.Value.CompareTo(b.Player.Id.Value);
+        };
+
+        /// <summary>
+        /// Live Free-for-All standings sorted by tallied kills descending, with a stable tiebreak by player slot
+        /// (join order) then entity id. Marks the local player with <see cref="FfaLocalTag"/>.
+        /// </summary>
+        public static List<string> FfaLiveRankingLines(ClientWorld world)
+        {
+            var lines = new List<string>(world.Players.Count);
+            var scratch = new List<(ClientPlayer Player, int Kills)>(world.Players.Count);
+            AppendFfaLiveRankingLines(world, lines, scratch);
+            return lines;
+        }
+
+        /// <summary>Appends live Free-for-All ranking lines to <paramref name="output"/> reusing <paramref name="scratch"/>.</summary>
+        public static void AppendFfaLiveRankingLines(ClientWorld world, List<string> output, List<(ClientPlayer Player, int Kills)> scratch)
+        {
+            scratch.Clear();
+            foreach (var p in world.Players.Values) scratch.Add((p, world.FfaKillsOf(p.Id)));
+            if (scratch.Count == 0) return;
+            scratch.Sort(FfaLiveRankOrder);
+            int rank = 1;
+            for (int i = 0; i < scratch.Count; i++)
+            {
+                var (p, k) = scratch[i];
+                if (i > 0 && k < scratch[i - 1].Kills) rank = i + 1;
+                string who = p.Id == world.LocalId ? $"{p.Name} {FfaLocalTag}" : p.Name;
+                string kills = k == 1 ? "1 kill" : $"{k.ToString(CultureInfo.InvariantCulture)} kills";
+                output.Add($"#{rank.ToString(CultureInfo.InvariantCulture)}  {who}{Dot}{kills}");
+            }
+        }
+
+        /// <summary>Full lines for the Tab-held live Free-for-All scoreboard overlay (title, subtitle, ranked players, footer).</summary>
+        public static List<string> FfaScoreboardLines(ClientWorld world)
+        {
+            var lines = new List<string>(world.Players.Count + 3);
+            var scratch = new List<(ClientPlayer Player, int Kills)>(world.Players.Count);
+            FillFfaScoreboardLines(world, lines, scratch);
+            return lines;
+        }
+
+        /// <summary>Allocation-conscious overload of <see cref="FfaScoreboardLines(ClientWorld)"/> that reuses caller lists.</summary>
+        public static void FillFfaScoreboardLines(ClientWorld world, List<string> output, List<(ClientPlayer Player, int Kills)> scratch)
+        {
+            output.Clear();
+            output.Add(world.Global.SuddenDeath ? "FREE-FOR-ALL   SUDDEN DEATH" : "FREE-FOR-ALL");
+            output.Add(world.Global.SuddenDeath
+                ? "Sudden death   ·   next sole leader wins"
+                : $"First to {RunModes.FfaKillLimit(world.Content).ToString(CultureInfo.InvariantCulture)} kills");
+            AppendFfaLiveRankingLines(world, output, scratch);
+            output.Add($"Release {ScoreboardKey} to close{Dot}{FfaInventoryKey} inventory");
+        }
+
+        /// <summary>
+        /// Event feed line for a Free-for-All knockout from <see cref="PlayerDiedEvent"/>:
+        /// killer vs victim (with "You"/"you" variants for the local player), suicide, or environmental/uncredited death.
+        /// </summary>
+        public static string FfaKnockout(ClientWorld world, PlayerDiedEvent e)
+        {
+            bool victimLocal = e.Player == world.LocalId;
+            string victim = world.Players.TryGetValue(e.Player, out var vp) ? vp.Name : "Someone";
+            if (e.KillerPlayer.IsNone)
+                return victimLocal ? "You were knocked out" : $"{victim} was knocked out";
+            if (e.KillerPlayer == e.Player)
+                return victimLocal ? "You knocked yourself out" : $"{victim} knocked themselves out";
+            bool killerLocal = e.KillerPlayer == world.LocalId;
+            string killer = world.Players.TryGetValue(e.KillerPlayer, out var kp) ? kp.Name : "Someone";
+            if (killerLocal) return $"You knocked out {victim}";
+            if (victimLocal) return $"{killer} knocked out you";
+            return $"{killer} knocked out {victim}";
+        }
 
         /// <summary>
         /// Ranked Free-for-All standings for the Results panel: players sorted by kills descending,
@@ -1114,8 +1209,8 @@ namespace PerformativeMail.Client
             }
         }
 
-        /// <summary>The team's gold, the top plate's big number: "4700 g".</summary>
-        public static string Wallet(in GlobalState g) => Gold(g.Wallet);
+        /// <summary>The team's gold, the top plate's big number: "4700 g"; empty in Free-for-All.</summary>
+        public static string Wallet(in GlobalState g) => RunModes.HasMailEconomy(g.Mode) ? Gold(g.Wallet) : "";
 
         /// <summary>What the wallet just did, beside it for a moment: "+17 g", "−5 g".</summary>
         public static string EarnPop(int delta) => delta >= 0 ? $"+{Gold(delta)}" : $"−{Gold(-delta)}";
@@ -1301,11 +1396,13 @@ namespace PerformativeMail.Client
             }
         }
 
-        /// <summary>While the local player is down: how long until they stand up at the Post Office.</summary>
+        /// <summary>While the local player is down: how long until they stand up at the Post Office (or respawn in FFA).</summary>
         public static string Down(ClientWorld world)
         {
             if (!world.HasLocal || !world.Local.Dead) return "";
             int s = (int)Math.Ceiling(world.RespawnSecondsLeft);
+            if (RunModes.IsFfa(world.Global.Mode))
+                return s > 0 ? $"KNOCKED OUT{Dot}back in {s.ToString(CultureInfo.InvariantCulture)}" : "KNOCKED OUT";
             return s > 0 ? $"DOWN   ·   back on your feet in {s}" : "DOWN";
         }
 
@@ -1715,9 +1812,13 @@ namespace PerformativeMail.Client
 
         /// <summary>Hint line near the recipe bar pointing to the full Build catalog (doc 09 §2.7).</summary>
         public const string BuildCatalogBarHint = "[Tab] all buildings";
+        public const string FfaBuildCatalogBarHint = FfaInventoryKey + " all buildings";
+        public static string BuildCatalogBarHintFor(ClientWorld? world) => IsFfaMatchPhase(world) ? FfaBuildCatalogBarHint : BuildCatalogBarHint;
 
         /// <summary>Short header hint inside the Build catalog screen.</summary>
         public const string BuildCatalogKeys = "[Click / Enter] select  ·  [1-0] quick pick  ·  [Tab / Esc] close  ·  [B] exit build";
+        public const string FfaBuildCatalogKeys = "[Click / Enter] select  ·  [1-0] quick pick  ·  [I / Esc] close  ·  [B] exit build";
+        public static string BuildCatalogKeysFor(ClientWorld? world) => IsFfaMatchPhase(world) ? FfaBuildCatalogKeys : BuildCatalogKeys;
 
         /// <summary>State line on a Build catalog card for <paramref name="state"/> from <see cref="ClientWorld.RecipeState"/>.</summary>
         public static string CatalogState(RecipeDef recipe, OpResult state) => state switch
@@ -2767,7 +2868,7 @@ namespace PerformativeMail.Client
         /// ·   Misdelivered 2   ·   Backlog 3   ·   Complaint 1"; nothing between runs.
         /// </summary>
         public static string ShiftTally(in GlobalState g) =>
-            g.Phase is RunPhase.Lobby or RunPhase.Generating or RunPhase.Results ? "" : $"{Tally(g)}   ·   {Status(g)}";
+            !RunModes.HasMailEconomy(g.Mode) || g.Phase is RunPhase.Lobby or RunPhase.Generating or RunPhase.Results ? "" : $"{Tally(g)}   ·   {Status(g)}";
 
         /// <summary>What the two triggers do, beside the hotbar while there is something to hit.</summary>
         /// <summary>Doc 05 §1.2: the Slingshot in the hand, its shots (five a Stone), and the cannon still on the other button.</summary>

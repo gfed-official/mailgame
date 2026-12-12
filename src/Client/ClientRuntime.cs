@@ -1408,6 +1408,10 @@ namespace PerformativeMail.Client
                     }
                     world.Global = g;
                     world.GlobalTick = e.Tick;
+                    // FFA live kill tally resets on Lobby, Prep, or Delivery start — never on the sudden-death transition (which stays in Delivery).
+                    if (e.Phase is RunPhase.Lobby or RunPhase.Prep
+                        || (e.Phase == RunPhase.Delivery && world.PreviousPhase != RunPhase.Delivery))
+                        world.ResetFfaKills();
                     // Every phase change clears the Ready flags (the snapshots confirm it a moment later).
                     foreach (var p in world.Players.Values) p.Ready = false;
                     if (e.Phase == RunPhase.Lobby)
@@ -1693,6 +1697,7 @@ namespace PerformativeMail.Client
                     break;
                 case RunResultsEvent e:
                     world.Results = e.Results;
+                    if (RunModes.IsFfa(world.Global.Mode)) world.ApplyFfaResults(e.Results);
                     break;
                 case AttackEvent e:
                     if (world.Players.TryGetValue(e.Player, out var attacker))
@@ -1760,6 +1765,8 @@ namespace PerformativeMail.Client
                 case PlayerDiedEvent e:
                     if (world.Players.TryGetValue(e.Player, out var fallen)) fallen.RespawnTick = e.RespawnTick;
                     if (e.Player == world.LocalId) world.LocalRespawnTick = e.RespawnTick;
+                    if (RunModes.IsFfa(world.Global.Mode) && !e.KillerPlayer.IsNone && e.KillerPlayer != e.Player)
+                        world.RecordFfaKill(e.KillerPlayer);
                     break;
                 case PlayerRespawnedEvent e:
                     if (e.Player == world.LocalId) world.LocalProtectedUntilTick = e.ProtectedUntilTick;

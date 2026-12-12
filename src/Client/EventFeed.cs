@@ -113,9 +113,16 @@ namespace PerformativeMail.Client
                 case EnemyDiedEvent e when !e.Killer.IsNone: AddKill(world, e); break;
                 case RaidChangedEvent e: OnRaid(world, e.Raid); break;
                 case PlayerDiedEvent e:
-                    Add(RunModes.IsFfa(world.Global.Mode)
-                        ? (e.Player == world.LocalId ? "You were knocked out" : $"{Who(world, e.Player)} was knocked out")
-                        : $"{Who(world, e.Player)} went down to {HudText.WithArticle(HudText.EnemyName(world.Content, e.Killer, false))}", bad: true);
+                    if (RunModes.IsFfa(world.Global.Mode))
+                    {
+                        bool scoredKill = !e.KillerPlayer.IsNone && e.KillerPlayer == world.LocalId && e.Player != world.LocalId;
+                        bool localVictim = e.Player == world.LocalId;
+                        Add(HudText.FfaKnockout(world, e), bad: localVictim, good: scoredKill);
+                    }
+                    else
+                    {
+                        Add($"{Who(world, e.Player)} went down to {HudText.WithArticle(HudText.EnemyName(world.Content, e.Killer, false))}", bad: true);
+                    }
                     break;
                 case PlayerRespawnedEvent e:
                     Add(e.Player == world.LocalId ? "You are back on your feet" : $"{Who(world, e.Player)} is back on their feet");

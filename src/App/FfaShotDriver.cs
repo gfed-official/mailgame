@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using Godot;
 using PerformativeMail.Client;
+using PerformativeMail.Client.InputHandling;
 using PerformativeMail.Client.UI;
 using PerformativeMail.Sim;
 using PerformativeMail.Sim.Combat;
@@ -62,11 +63,17 @@ namespace PerformativeMail.App
             Hit2Flush,
             FireHit3,
             WaitKo,
+            FeedShot,
+            FeedFlush,
             WaitRespawn,
             RespawnShot,
             RespawnFlush,
             ScoreCheck,
             ScoreFlush,
+            PlateShot,
+            PlateFlush,
+            TabShot,
+            TabFlush,
             EndMatch,
             WaitResults,
             ResultsFlush,
@@ -81,7 +88,8 @@ namespace PerformativeMail.App
             WaitHit1,
             Hit1Flush,
             WaitKo,
-            KoFlush,
+            WaitRespawnCountdown,
+            CountdownFlush,
             WaitRespawn,
             RespawnFlush,
             WaitResults,
@@ -141,6 +149,7 @@ namespace PerformativeMail.App
 
         private PlayerDiedEvent? _guestDiedEvent;
         private PlayerRespawnedEvent? _guestRespawnEvent;
+        private string _guestInitialKoBanner = "";
         private float _guestPlacedHostX, _guestPlacedHostZ, _guestPlacedX, _guestPlacedZ;
 
         public void Setup(GameSession session, GameScreen screen)
@@ -158,9 +167,22 @@ namespace PerformativeMail.App
             }
         }
 
+        public override void _Ready() => GetTree().ProcessFrame += CheckHudBounds;
+
         public override void _ExitTree()
         {
+            if (IsInsideTree() && GetTree() != null) GetTree().ProcessFrame -= CheckHudBounds;
             if (_session?.Client != null) _session.Client.EventReceived -= OnClientEvent;
+        }
+
+        private void CheckHudBounds()
+        {
+            bool done = Guest ? _guestStep == GuestStep.Done : _hostStep == HostStep.Done;
+            var world = _session?.Client.World;
+            if (done || world == null || !world.HasLocal || _screen == null || !_screen.IsInsideTree()
+                || _screen.World.Map != world.Map || _screen.Hud == null || !_screen.Hud.IsInsideTree())
+                return;
+            if (_screen.Hud.GetParent() is Node uiLayer) _hudBounds.Check(uiLayer, _failures);
         }
 
         private void OnClientEvent(SimEvent ev)
@@ -559,27 +581,69 @@ namespace PerformativeMail.App
                     if (++_settled < 2) return;
                     _screen.Hud.Refresh();
                     int failStart = _failures.Count;
+                    string hostName = HudText.PlayerName(world, world.Global.Host);
+                    string expectedGuestFeed = $"{hostName} knocked out you";
                     Check(world.Local.Dead, "guest expected Local.Dead == true on KO");
                     Check(MathF.Abs(world.LocalHp) < 0.01f, $"guest KO expected LocalHp == 0, got {world.LocalHp:0.##}");
                     Check(_screen.Hud.HealthText == "0", $"guest KO expected HUD HealthText \"0\", got \"{_screen.Hud.HealthText}\"");
-                    Check(_screen.Hud.BannerText.StartsWith("DOWN", StringComparison.Ordinal),
-                        $"guest KO expected DOWN banner, got \"{_screen.Hud.BannerText}\"");
+                    Check(_screen.Hud.BannerText.StartsWith("KNOCKED OUT", StringComparison.Ordinal)
+                        && _screen.Hud.BannerText.Contains("back in", StringComparison.Ordinal),
+                        $"guest KO expected KNOCKED OUT countdown banner, got \"{_screen.Hud.BannerText}\"");
+                    Check(!_screen.Hud.WalletVisible && _screen.Hud.WalletText.Length == 0,
+                        $"guest KO expected wallet hidden in FFA, got visible={_screen.Hud.WalletVisible} text=\"{_screen.Hud.WalletText}\"");
+                    Check(_screen.Hud.FeedText.Contains(expectedGuestFeed, StringComparison.Ordinal),
+                        $"guest KO expected feed \"{expectedGuestFeed}\", got \"{_screen.Hud.FeedText}\"");
                     Check(_guestDiedEvent.Player == world.LocalId,
                         $"guest KO PlayerDiedEvent.Player was {_guestDiedEvent.Player}, expected {world.LocalId}");
                     Check(_guestDiedEvent.KillerPlayer == world.Global.Host && !_guestDiedEvent.KillerPlayer.IsNone,
                         $"guest KO PlayerDiedEvent.KillerPlayer was {_guestDiedEvent.KillerPlayer}, expected host {world.Global.Host}");
+                    Check(world.FfaKillsOf(world.Global.Host) == 1 && world.LocalFfaKills == 0,
+                        $"guest KO live kill tally mismatch: host={world.FfaKillsOf(world.Global.Host)} local={world.LocalFfaKills}");
                     if (_failures.Count == failStart)
                     {
                         GD.Print(string.Format(CultureInfo.InvariantCulture,
-                            "[ffa] guest-ko OK localHp={0:0.#} dead={1} killer={2} banner=\"{3}\"",
-                            world.LocalHp, world.Local.Dead, _guestDiedEvent.KillerPlayer, _screen.Hud.BannerText));
+                            "[ffa] guest-ko OK localHp={0:0.#} dead={1} killer={2} banner=\"{3}\" feed=\"{4}\"",
+                            world.LocalHp, world.Local.Dead, _guestDiedEvent.KillerPlayer, _screen.Hud.BannerText, expectedGuestFeed));
                     }
-                    SaveShot("ffa-guest-ko", ViewportCrop(0.12f, 0.14f, 0.76f, 0.24f));
-                    AdvanceGuest(GuestStep.KoFlush);
+                    _guestInitialKoBanner = _screen.Hud.BannerText;
+                    SaveShot("ffa-guest-ko", ViewportCrop(0.12f, 0.05f, 0.76f, 0.22f));
+                    AdvanceGuest(GuestStep.WaitRespawnCountdown);
                     return;
                 }
 
-                case GuestStep.KoFlush:
+                case GuestStep.WaitRespawnCountdown:
+                {
+                    if (!world.Local.Dead)
+                    {
+                        FailGuestNow($"guest respawned before respawn-countdown shot (initial=\"{_guestInitialKoBanner}\")");
+                        return;
+                    }
+                    _screen.Hud.Refresh();
+                    string banner = _screen.Hud.BannerText;
+                    bool ticked = banner != _guestInitialKoBanner && banner.Contains("back in", StringComparison.Ordinal);
+                    bool fallback = world.RespawnSecondsLeft <= 1.35 && banner.Contains("back in", StringComparison.Ordinal);
+                    if (!ticked && !fallback) return;
+                    int failStart = _failures.Count;
+                    Check(banner.StartsWith("KNOCKED OUT", StringComparison.Ordinal),
+                        $"respawn-countdown expected KNOCKED OUT banner, got \"{banner}\"");
+                    Check(banner.Contains("back in", StringComparison.Ordinal),
+                        $"respawn-countdown expected \"back in\" countdown, got \"{banner}\"");
+                    Check(!_screen.Hud.WalletVisible && _screen.Hud.WalletText.Length == 0,
+                        $"respawn-countdown expected wallet hidden in FFA, got visible={_screen.Hud.WalletVisible} text=\"{_screen.Hud.WalletText}\"");
+                    Check(FontCheck.MissingGlyphs(_screen.Hud).Length == 0,
+                        $"respawn-countdown missing HUD glyphs: {FontCheck.MissingGlyphs(_screen.Hud)}");
+                    if (_failures.Count == failStart)
+                    {
+                        GD.Print(string.Format(CultureInfo.InvariantCulture,
+                            "[ffa] respawn-countdown OK initial=\"{0}\" banner=\"{1}\" secondsLeft={2:0.00} walletVisible={3}",
+                            _guestInitialKoBanner, banner, world.RespawnSecondsLeft, _screen.Hud.WalletVisible));
+                    }
+                    SaveShot("ffa-respawn-countdown", ViewportCrop(0.12f, 0.05f, 0.76f, 0.22f));
+                    AdvanceGuest(GuestStep.CountdownFlush);
+                    return;
+                }
+
+                case GuestStep.CountdownFlush:
                     if (_frames < 2) return;
                     WriteSignal("ffa-guest-ko-done");
                     AdvanceGuest(GuestStep.WaitRespawn);
@@ -606,7 +670,7 @@ namespace PerformativeMail.App
                             "[ffa] guest-respawn OK localHp={0:0.#} protected={1} protectedUntil={2} banner=\"{3}\" pos=({4:0.00},{5:0.00})",
                             world.LocalHp, world.LocalProtected, world.LocalProtectedUntilTick, _screen.Hud.BannerText, world.Local.X, world.Local.Z));
                     }
-                    SaveShot("ffa-guest-respawn", ViewportCrop(0.18f, 0.14f, 0.64f, 0.24f));
+                    SaveShot("ffa-guest-respawn", ViewportCrop(0.18f, 0.05f, 0.64f, 0.22f));
                     AdvanceGuest(GuestStep.RespawnFlush);
                     return;
                 }
@@ -742,6 +806,8 @@ namespace PerformativeMail.App
                         $"expected FFA lobby plate \"Free-for-All · mail cannon\", got \"{_screen.Hud.WorldText}\"");
                     Check(_screen.Hud.ModeKeysText.Contains("[I] leave FFA", StringComparison.Ordinal),
                         $"expected ModeKeysText to contain \"[I] leave FFA\", got \"{_screen.Hud.ModeKeysText}\"");
+                    Check(!_screen.Hud.WalletVisible && _screen.Hud.WalletText.Length == 0,
+                        $"lobby expected wallet hidden in FFA, got visible={_screen.Hud.WalletVisible} text=\"{_screen.Hud.WalletText}\"");
                     Check(FontCheck.MissingGlyphs(_screen.Hud).Length == 0,
                         $"lobby missing HUD glyphs: {FontCheck.MissingGlyphs(_screen.Hud)}");
                     if (_failures.Count == failStart)
@@ -790,11 +856,15 @@ namespace PerformativeMail.App
                         $"expected FFA spawns/pickups > 0, got spawns={server.FfaSpawnCount} pickups={server.FfaPickupCount}");
                     Check(_screen.Hud.PhaseText.StartsWith("FREE-FOR-ALL", StringComparison.Ordinal),
                         $"expected FREE-FOR-ALL match HUD phase text, got \"{_screen.Hud.PhaseText}\"");
+                    Check(_screen.Hud.PhaseText.Contains("0 / 20", StringComparison.Ordinal),
+                        $"expected match start HUD phase text to contain \"0 / 20\", got \"{_screen.Hud.PhaseText}\"");
+                    Check(!_screen.Hud.WalletVisible && _screen.Hud.WalletText.Length == 0,
+                        $"match start expected wallet hidden in FFA, got visible={_screen.Hud.WalletVisible} text=\"{_screen.Hud.WalletText}\"");
                     if (_failures.Count == failStart)
                     {
-                        GD.Print($"[ffa] match OK phase={world.Global.Phase} mode={world.Global.Mode} sawGenerating={_sawGenerating} sawCountdown={_sawCountdown} clockStopped={world.ClockStopped} spawns={server.FfaSpawnCount} pickups={server.FfaPickupCount} phaseText=\"{_screen.Hud.PhaseText}\"");
+                        GD.Print($"[ffa] match OK phase={world.Global.Phase} mode={world.Global.Mode} sawGenerating={_sawGenerating} sawCountdown={_sawCountdown} clockStopped={world.ClockStopped} spawns={server.FfaSpawnCount} pickups={server.FfaPickupCount} phaseText=\"{_screen.Hud.PhaseText}\" walletVisible={_screen.Hud.WalletVisible}");
                     }
-                    SaveShot("ffa-match", ViewportCrop(0f, 0f, 0.42f, 0.24f));
+                    SaveShot("ffa-match", ViewportCrop(0f, 0f, 0.48f, 0.20f));
                     AdvanceHost(HostStep.MatchFlush);
                     return;
                 }
@@ -1040,6 +1110,8 @@ namespace PerformativeMail.App
                     Check(_hostDiedEvent.RespawnTick == _expectedRespawnTick,
                         $"ko PlayerDiedEvent.RespawnTick was {_hostDiedEvent.RespawnTick}, expected {_expectedRespawnTick}");
                     Check(server.Bags.Count == 0, $"FFA knockout dropped {server.Bags.Count} death bags, expected 0");
+                    Check(world.LocalFfaKills == 1 && world.FfaKillsOf(guestPlayer.Id) == 0,
+                        $"ko expected live client kills host=1 guest=0, got host={world.LocalFfaKills} guest={world.FfaKillsOf(guestPlayer.Id)}");
                     if (_failures.Count == failStart)
                     {
                         GD.Print(string.Format(CultureInfo.InvariantCulture,
@@ -1047,9 +1119,39 @@ namespace PerformativeMail.App
                             _hostDiedEvent.Player, _hostDiedEvent.KillerPlayer, guestPlayer.Hp, guestPlayer.Dead, _koTick, _expectedRespawnTick, server.Bags.Count));
                     }
                     SaveShot("ffa-ko", ViewportCrop(0f, 0.30f, 0.72f, 0.62f));
-                    AdvanceHost(HostStep.WaitRespawn);
+                    AdvanceHost(HostStep.FeedShot);
                     return;
                 }
+
+                case HostStep.FeedShot:
+                {
+                    if (guestPlayer == null) { FailHostNow("guest player missing at feed shot"); return; }
+                    if (++_settled < 1) return;
+                    _screen.Hud.Refresh();
+                    string expectedFeed = $"You knocked out {guestPlayer.Name}";
+                    string feedText = _screen.Hud.FeedText;
+                    int failStart = _failures.Count;
+                    Check(feedText.Contains(expectedFeed, StringComparison.Ordinal),
+                        $"feed expected \"{expectedFeed}\", got \"{feedText}\"");
+                    Check(_session.Feed.Entries.Any(e => e.Text == expectedFeed && e.Good && !e.Bad),
+                        $"EventFeed missing green kill entry \"{expectedFeed}\"");
+                    Check(!_screen.Hud.WalletVisible && _screen.Hud.WalletText.Length == 0,
+                        $"feed expected wallet hidden in FFA, got visible={_screen.Hud.WalletVisible} text=\"{_screen.Hud.WalletText}\"");
+                    Check(FontCheck.MissingGlyphs(_screen.Hud).Length == 0,
+                        $"feed missing HUD glyphs: {FontCheck.MissingGlyphs(_screen.Hud)}");
+                    if (_failures.Count == failStart)
+                    {
+                        GD.Print($"[ffa] feed OK killer={hostPlayer.Name} victim={guestPlayer.Name} line=\"{expectedFeed}\" feed=\"{feedText.Replace('\n', '|')}\"");
+                    }
+                    SaveShot("ffa-feed", ViewportCrop(0f, 0.62f, 0.54f, 0.38f));
+                    AdvanceHost(HostStep.FeedFlush);
+                    return;
+                }
+
+                case HostStep.FeedFlush:
+                    if (_frames < 2) return;
+                    AdvanceHost(HostStep.WaitRespawn);
+                    return;
 
                 case HostStep.WaitRespawn:
                 {
@@ -1127,13 +1229,105 @@ namespace PerformativeMail.App
                     {
                         GD.Print($"[ffa] score OK hostKills={hostPlayer.FfaKills} guestKills={guestPlayer.FfaKills} clientSawKiller={_hostDiedEvent!.KillerPlayer} victim={_hostDiedEvent.Player}");
                     }
-                    SaveShot("ffa-score", ViewportCrop(0f, 0f, 0.45f, 0.25f));
+                    SaveShot("ffa-score", ViewportCrop(0f, 0f, 0.48f, 0.20f));
                     AdvanceHost(HostStep.ScoreFlush);
                     return;
                 }
 
                 case HostStep.ScoreFlush:
                     if (_frames < FlushFrames) return;
+                    AdvanceHost(HostStep.PlateShot);
+                    return;
+
+                case HostStep.PlateShot:
+                {
+                    if (++_settled < 2) return;
+                    _screen.Hud.Refresh();
+                    var stack = _screen.Hud.TopStack;
+                    var plate = _screen.Hud.TopPlate.GetGlobalRect();
+                    int failStart = _failures.Count;
+                    Check(_screen.Hud.PhaseText.StartsWith("FREE-FOR-ALL   MATCH", StringComparison.Ordinal),
+                        $"plate expected FREE-FOR-ALL MATCH text, got \"{_screen.Hud.PhaseText}\"");
+                    Check(_screen.Hud.PhaseText.Contains("1 / 20", StringComparison.Ordinal),
+                        $"plate expected \"1 / 20\" kill score, got \"{_screen.Hud.PhaseText}\"");
+                    Check(!_screen.Hud.WalletVisible && _screen.Hud.WalletText.Length == 0 && _screen.Hud.EarnPopText.Length == 0,
+                        $"plate expected wallet/earnPop hidden in FFA, got walletVisible={_screen.Hud.WalletVisible} wallet=\"{_screen.Hud.WalletText}\" pop=\"{_screen.Hud.EarnPopText}\"");
+                    Check(stack.Length == 2 && stack[0].Name == "Phase" && stack[1].Name == "TimeBar",
+                        $"plate expected TopStack [Phase, TimeBar], got [{string.Join(", ", stack.Select(c => c.Name.ToString()))}]");
+                    for (int i = 0; i + 1 < stack.Length; i++)
+                    {
+                        Rect2 upper = stack[i].GetGlobalRect(), lower = stack[i + 1].GetGlobalRect();
+                        Check(upper.End.Y + 2f <= lower.Position.Y, $"plate HUD {stack[i].Name} touches {stack[i + 1].Name}");
+                    }
+                    for (int i = 0; i < stack.Length; i++)
+                    {
+                        var rect = stack[i].GetGlobalRect();
+                        Check(plate.Encloses(rect), $"plate HUD {stack[i].Name} at {rect} is not inside TopPlate {plate}");
+                        Check(rect.Size.X >= stack[i].GetCombinedMinimumSize().X && rect.Size.Y >= stack[i].GetCombinedMinimumSize().Y,
+                            $"plate HUD {stack[i].Name} size {rect.Size} smaller than minimum {stack[i].GetCombinedMinimumSize()}");
+                    }
+                    Check(FontCheck.MissingGlyphs(_screen.Hud).Length == 0,
+                        $"plate missing HUD glyphs: {FontCheck.MissingGlyphs(_screen.Hud)}");
+                    if (_failures.Count == failStart)
+                    {
+                        GD.Print($"[ffa] plate OK phaseText=\"{_screen.Hud.PhaseText}\" walletVisible={_screen.Hud.WalletVisible} stack=[{string.Join(",", stack.Select(c => c.Name.ToString()))}] plate=({plate.Position.X:0},{plate.Position.Y:0},{plate.Size.X:0}x{plate.Size.Y:0})");
+                    }
+                    SaveShot("ffa-plate", ViewportCrop(0f, 0f, 0.48f, 0.20f));
+                    AdvanceHost(HostStep.PlateFlush);
+                    return;
+                }
+
+                case HostStep.PlateFlush:
+                    if (_frames < FlushFrames) return;
+                    AdvanceHost(HostStep.TabShot);
+                    return;
+
+                case HostStep.TabShot:
+                {
+                    if (guestPlayer == null) { FailHostNow("guest player missing at Tab scoreboard shot"); return; }
+                    // Hold the live FFA scoreboard via the exact same held flag driven by InputActions.Scoreboard (Tab).
+                    _screen.Hud.ScoreboardHeld = true;
+                    _screen.Hud.Refresh();
+                    if (!_screen.Hud.Overlay.Visible || ++_settled < 4) return;
+                    var liveRanking = HudText.FfaLiveRankingLines(world);
+                    string expectedRank1 = $"#1  {hostPlayer.Name} {HudText.FfaLocalTag}{HudText.Dot}1 kill";
+                    string expectedRank2 = $"#2  {guestPlayer.Name}{HudText.Dot}0 kills";
+                    var card = _screen.Hud.Overlay.GetGlobalRect();
+                    var plate = _screen.Hud.TopPlate.GetGlobalRect();
+                    int failStart = _failures.Count;
+                    Check(InputMap.HasAction(InputActions.Scoreboard), "InputActions.Scoreboard was not registered");
+                    Check(InputMap.HasAction(InputActions.FfaInventory), "InputActions.FfaInventory was not registered");
+                    Check(_screen.Hud.Overlay.Visible, "tab scoreboard overlay was not visible while ScoreboardHeld == true");
+                    Check(!_screen.Hud.CrosshairShown, "crosshair stayed visible over Tab scoreboard overlay");
+                    Check(!_screen.Hud.WalletVisible, "wallet unexpectedly visible during Tab scoreboard");
+                    Check(liveRanking.Count == 2, $"tab scoreboard expected 2 ranking lines, got {liveRanking.Count}");
+                    if (liveRanking.Count >= 2)
+                    {
+                        Check(liveRanking[0] == expectedRank1, $"tab rank1 expected \"{expectedRank1}\", got \"{liveRanking[0]}\"");
+                        Check(liveRanking[1] == expectedRank2, $"tab rank2 expected \"{expectedRank2}\", got \"{liveRanking[1]}\"");
+                        Check(_screen.Hud.OverlayText.Contains(expectedRank1, StringComparison.Ordinal),
+                            $"tab overlay missing rank1 \"{expectedRank1}\"; got \"{_screen.Hud.OverlayText}\"");
+                        Check(_screen.Hud.OverlayText.Contains(expectedRank2, StringComparison.Ordinal),
+                            $"tab overlay missing rank2 \"{expectedRank2}\"; got \"{_screen.Hud.OverlayText}\"");
+                    }
+                    Check(!card.Intersects(plate), $"tab overlay {card} overlaps TopPlate {plate}");
+                    Check(FontCheck.MissingGlyphs(_screen.Hud).Length == 0,
+                        $"tab overlay missing HUD glyphs: {FontCheck.MissingGlyphs(_screen.Hud)}");
+                    if (_screen.Hud.GetParent() is Node uiLayer) _hudBounds.Check(uiLayer, _failures);
+                    if (_failures.Count == failStart)
+                    {
+                        GD.Print($"[ffa] tab OK overlayVisible={_screen.Hud.Overlay.Visible} rank1=\"{liveRanking[0]}\" rank2=\"{liveRanking[1]}\"");
+                    }
+                    SaveShot("ffa-tab", ControlCrop(_screen.Hud.Overlay));
+                    AdvanceHost(HostStep.TabFlush);
+                    return;
+                }
+
+                case HostStep.TabFlush:
+                    if (_frames < FlushFrames) return;
+                    _screen.Hud.ScoreboardHeld = false;
+                    _screen.Hud.Refresh();
+                    Check(!_screen.Hud.Overlay.Visible, "tab scoreboard stayed visible after releasing ScoreboardHeld");
                     _continueSent = false;
                     AdvanceHost(HostStep.EndMatch);
                     return;

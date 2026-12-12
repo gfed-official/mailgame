@@ -257,6 +257,7 @@ namespace PerformativeMail.App
             _input.BuildCatalogOpen = () => BuildCatalog.Visible;
             _input.Setup(client, session.Interaction, Mouse, session.Build);
             _input.InventoryToggled += () => _inventoryOpen = !_inventoryOpen;
+            _input.ScoreboardChanged += held => Hud.ScoreboardHeld = held;
             _input.BuildCatalogOpened += OpenBuildCatalog;
             _input.BuildCatalogToggled += ToggleBuildCatalog;
             _input.BuildCatalogClosed += CloseBuildCatalog;

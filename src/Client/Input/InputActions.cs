@@ -20,6 +20,10 @@ namespace PerformativeMail.Client.InputHandling
         public const string DeliverAll = "deliver_all";
         /// <summary>Inventory panel (doc 09 §4: Tab / pad Y); while Build mode is active, opens/closes the Build catalog instead.</summary>
         public const string Inventory = "inventory";
+        /// <summary>Hold in Free-for-All match phases to show the live scoreboard overlay (Tab).</summary>
+        public const string Scoreboard = "scoreboard";
+        /// <summary>Inventory panel key during Free-for-All match phases where Tab holds the live scoreboard (I).</summary>
+        public const string FfaInventory = "ffa_inventory";
         public const string Pause = "pause";
         /// <summary>Start the run / ready / continue. Doc 09 §4 has no key for it; R is Rotate and Enter is Chat there, so G ("go").</summary>
         public const string Go = "go";
@@ -75,6 +79,8 @@ namespace PerformativeMail.Client.InputHandling
             BindKey(Interact, Key.E);
             BindKey(DeliverAll, Key.F);
             BindKey(Inventory, Key.Tab);
+            BindKey(Scoreboard, Key.Tab);
+            BindKey(FfaInventory, Key.I);
             BindKey(Pause, Key.Escape);
             BindKey(Go, Key.G);
             BindKey(Rotate, Key.R);

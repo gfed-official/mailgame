@@ -34,6 +34,7 @@ namespace PerformativeMail.Client.UI
         private BuildThumbnails _thumbnails = null!;
         private PanelContainer _cardPanel = null!;
         private Label _countLabel = null!;
+        private Label _keysHint = null!;
         private ScrollContainer _scroll = null!;
         private HFlowContainer _categoryList = null!;
         private Label _footerName = null!;
@@ -145,10 +146,10 @@ namespace PerformativeMail.Client.UI
             _countLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             header.AddChild(_countLabel);
 
-            var keysHint = Hud.MakeLabel("KeysHint", 13, HorizontalAlignment.Right);
-            keysHint.Text = HudText.BuildCatalogKeys;
-            keysHint.Modulate = Palette.Amber;
-            header.AddChild(keysHint);
+            _keysHint = Hud.MakeLabel("KeysHint", 13, HorizontalAlignment.Right);
+            _keysHint.Text = HudText.BuildCatalogKeys;
+            _keysHint.Modulate = Palette.Amber;
+            header.AddChild(_keysHint);
 
             var closeButton = MenuStyle.MakeButton("CloseButton", "Close", MenuButtonTone.Secondary, 14, 30f);
             closeButton.FocusMode = FocusModeEnum.None;
@@ -230,6 +231,8 @@ namespace PerformativeMail.Client.UI
             if (_build == null || !_build.Active || _client?.World == null) return;
             RebuildIfNeeded(_client.World);
             QueueThumbnails(_client.World);
+            string keysText = HudText.BuildCatalogKeysFor(_client.World);
+            if (_keysHint.Text != keysText) _keysHint.Text = keysText;
             Visible = true;
             RefreshCards(_client.World);
             var initial = _build.Recipe ?? (_cards.Count > 0 ? _cards[0].Recipe : null);
@@ -297,8 +300,11 @@ namespace PerformativeMail.Client.UI
         {
             if (!Visible || PauseMenuOpen?.Invoke() == true) return;
 
-            // Handle Tab / pad Y before Godot GUI focus navigation consumes Tab as ui_focus_next.
-            if (ev.IsActionPressed(InputActions.Inventory))
+            // Handle Tab / pad Y (or I in FFA match phases where Tab holds the scoreboard) before GUI focus navigation consumes Tab.
+            bool closeByInventoryKey = HudText.IsFfaMatchPhase(_client?.World)
+                ? ev.IsActionPressed(InputActions.FfaInventory) || (ev.IsActionPressed(InputActions.Inventory) && !(ev is InputEventKey))
+                : ev.IsActionPressed(InputActions.Inventory);
+            if (closeByInventoryKey)
             {
                 Close();
                 GetViewport()?.SetInputAsHandled();
