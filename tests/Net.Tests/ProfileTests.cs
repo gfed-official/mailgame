@@ -7,7 +7,9 @@ using PerformativeMail.Client.Meta;
 using PerformativeMail.Server;
 using PerformativeMail.Server.Transport;
 using PerformativeMail.Sim;
+using PerformativeMail.Sim.Core;
 using PerformativeMail.Sim.Run;
+using PerformativeMail.Sim.World;
 using Xunit;
 
 namespace PerformativeMail.Net.Tests
@@ -253,13 +255,13 @@ namespace PerformativeMail.Net.Tests
             var tracker = new ProfileTracker(client, profile, store);
             for (int i = 0; i < 10; i++) { client.Tick(); server.Tick(); }
             var world = client.World!;
-            Assert.Equal("[P] practice   ·   [O] daily   ·   [Ctrl+V] a seed", HudText.ModeKeys(world));
+            Assert.Equal("[P] practice · [O] daily · [I] FFA · [Ctrl+V] a seed", HudText.ModeKeys(world));
             Assert.NotEqual(0u, client.TogglePractice());
             for (int i = 0; i < 10; i++) { client.Tick(); server.Tick(); }
             world = client.World!;
             Assert.Equal(RunMode.Practice, world.Global.Mode);
             Assert.Equal("Practice · 2 shifts, no raid, no XP", HudText.WorldTracker(world));
-            Assert.Equal("[P] leave practice   ·   [O] daily   ·   [Ctrl+V] a seed", HudText.ModeKeys(world));
+            Assert.Equal("[P] leave practice · [O] daily · [I] FFA · [Ctrl+V] a seed", HudText.ModeKeys(world));
             Assert.Equal("", HudText.StampPick(world, 0, 3));
             Assert.Equal(0u, client.ToggleStamp());
 
@@ -317,11 +319,94 @@ namespace PerformativeMail.Net.Tests
                 Assert.StartsWith("Daily 2026-11-27 · PM1-SMALL-", HudText.WorldTracker(w));
                 Assert.Equal("Stamps: Rush Hour, Heavy Load   ·   score ×1.21", HudText.StampsTracker(w));
             }
-            Assert.Equal("[P] practice   ·   [O] leave the daily   ·   [Ctrl+V] a seed", HudText.ModeKeys(host.World!));
+            Assert.Equal("[P] practice · [O] leave daily · [I] FFA · [Ctrl+V] a seed", HudText.ModeKeys(host.World!));
             Assert.Equal(0u, host.ToggleStamp());
             Assert.NotEqual(0u, host.ToggleDaily());
             for (int i = 0; i < 20; i++) { host.Tick(); guest.Tick(); server.Tick(); }
             Assert.Equal((RunMode.Normal, (byte)0), (guest.World!.Global.Mode, guest.World.Global.Stamps));
+            Assert.Equal(0, host.ContainerDesyncs + host.BadPackets + guest.ContainerDesyncs + guest.BadPackets);
+        }
+
+        [Fact]
+        public void FreeForAll_ReachesClients_ShowsHudPlate_AwardsNoXp_AndRestartsToLobby()
+        {
+            var hub = new LoopbackHub();
+            var server = new ServerRuntime(Shared.Content, new SimSettings { Seed = 17, Generating = true, Raids = true, RunEvents = true }, hub);
+            var host = new ClientRuntime(Shared.Content, hub.CreateClient(), "Ada", playtest: PlaytestFlags.NoTimer);
+            var guest = new ClientRuntime(Shared.Content, hub.CreateClient(), "Bob");
+            var store = new MemoryProfileStore();
+            var profile = MetaProfile.Create("Ada");
+            profile.RankXp = 480;
+            var tracker = new ProfileTracker(host, profile, store);
+            void Pump(int ticks) { for (int i = 0; i < ticks; i++) { host.Tick(); guest.Tick(); server.Tick(); } }
+
+            Pump(15);
+            // Guest cannot toggle FFA; host can.
+            Assert.Equal(0u, guest.ToggleFfa());
+            Assert.NotEqual(0u, host.ToggleFfa());
+            Pump(20);
+            foreach (var w in new[] { host.World!, guest.World! })
+            {
+                Assert.Equal(RunMode.Ffa, w.Global.Mode);
+                Assert.Equal(WorldGenerator.SmallIsland, w.Map.Id);
+                Assert.Equal(17u, w.Seed);
+                Assert.Equal((byte)0, w.Global.Stamps);
+                Assert.Equal((ushort)0, w.Global.DailyDay);
+                Assert.Equal("Free-for-All · mail cannon", HudText.WorldTracker(w));
+                Assert.Equal("Free-for-All · mail cannon", HudText.ModeLine(w));
+            }
+            Assert.Equal("[P] practice · [O] daily · [I] leave FFA · [Ctrl+V] a seed", HudText.ModeKeys(host.World!));
+            Assert.Equal(0u, host.ToggleStamp());
+
+            // Start FFA -> Generating -> 5 s countdown (Prep) -> match (Delivery).
+            Assert.NotEqual(0u, host.PressGo());
+            Pump(20);
+            Assert.Equal(RunPhase.Prep, host.World!.Global.Phase);
+            Assert.Equal(RunPhase.Prep, guest.World!.Global.Phase);
+            Assert.Equal(0u, host.PressGo()); // fixed countdown cannot be readied through
+            Assert.Equal("", HudText.Quota(host.World.Global));
+            Assert.StartsWith("FREE-FOR-ALL   COUNTDOWN", HudText.ShiftAndPhase(host.World));
+
+            // Countdown finishes after 5 s into match (Delivery); no mail, no raid.
+            Pump((int)SimConstants.SecondsToTicks(RunModes.FfaCountdownSeconds) + 10);
+            Assert.Equal(RunPhase.Delivery, host.World.Global.Phase);
+            Assert.Equal(RunPhase.Delivery, guest.World.Global.Phase);
+            Assert.StartsWith("FREE-FOR-ALL   MATCH", HudText.ShiftAndPhase(host.World));
+            Assert.Equal(0u, server.World.Spawner.MailSpawnedTotal);
+            Assert.Equal(Sim.Combat.RaidState.None, server.World.Raid);
+
+            // End match via stopped-clock ContinueRun -> straight to Results (no Payday), no XP / profile gain.
+            Assert.NotEqual(0u, host.PressGo());
+            Pump(15);
+            Assert.Equal(RunPhase.Results, host.World.Global.Phase);
+            Assert.Equal(RunPhase.Results, guest.World.Global.Phase);
+            Assert.Null(server.World.Run.LastSummary);
+            Assert.NotNull(host.World.Results);
+            Assert.All(host.World.Results!.Players, r => Assert.Equal(0, r.Xp));
+            Assert.Null(tracker.LastGain);
+            Assert.Equal((480, 0, 0), (profile.RankXp, profile.Runs, profile.Wins));
+            Assert.Empty(Looks.Earned(host.World.Results, RunMode.Ffa, 0b111, profile));
+
+            // Continue back to Lobby preserves FFA; start again and RestartRun mid-match returns to Lobby cleanly.
+            Assert.NotEqual(0u, host.PressGo());
+            Pump(15);
+            Assert.Equal(RunPhase.Lobby, host.World.Global.Phase);
+            Assert.Equal(RunMode.Ffa, host.World.Global.Mode);
+
+            Assert.NotEqual(0u, host.StartRun());
+            Pump((int)SimConstants.SecondsToTicks(RunModes.FfaCountdownSeconds) + 25);
+            Assert.Equal(RunPhase.Delivery, host.World.Global.Phase);
+            Assert.NotEqual(0u, host.RestartRun());
+            Pump(15);
+            Assert.Equal(RunPhase.Lobby, host.World.Global.Phase);
+            Assert.Equal(RunPhase.Lobby, guest.World.Global.Phase);
+            Assert.Equal(RunMode.Ffa, guest.World.Global.Mode);
+
+            // Pressing ToggleFfa again leaves FFA back to Normal.
+            Assert.NotEqual(0u, host.ToggleFfa());
+            Pump(20);
+            Assert.Equal(RunMode.Normal, host.World.Global.Mode);
+            Assert.Equal(RunMode.Normal, guest.World.Global.Mode);
             Assert.Equal(0, host.ContainerDesyncs + host.BadPackets + guest.ContainerDesyncs + guest.BadPackets);
         }
 

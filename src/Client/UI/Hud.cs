@@ -666,8 +666,9 @@ namespace PerformativeMail.Client.UI
             _timeBar.Visible = world.PhaseHasClock;
             _timeBar.Value = _clockTotal > 0.0 ? (float)(left / _clockTotal) : 0f;
             _timeBar.Fill = urgency;
-            _quota.Visible = !between;
-            _quotaBar.Visible = !between;
+            bool showQuota = !between && RunModes.HasMailEconomy(global.Mode);
+            _quota.Visible = showQuota;
+            _quotaBar.Visible = showQuota;
             _quotaBar.Value = global.Quota > 0 ? global.ShiftEarnings / (float)global.Quota : 0f;
             _quotaBar.Fill = global.ShiftEarnings >= global.Quota && global.Phase != RunPhase.Prep ? Palette.Match : QuotaColour;
 
@@ -729,7 +730,7 @@ namespace PerformativeMail.Client.UI
             // The e5be644 playtest's N11: the shop's head stands where the hint does; under it, the hint waits.
             _hint.Visible = !(panel is { } covering && _hint.Text.Length > 0 && TextBox(_hint).Overlaps(covering));
             FitHint();
-            LayoutTop(quota: !between, hintLow: _hintLow, tag: playtest);
+            LayoutTop(quota: showQuota, hintLow: _hintLow, tag: playtest);
             _playtestTag.Text = playtest ? hint : "";
             _playtestTag.Visible = playtest;
             _paused.Visible = (world.Paused || lost) && !pauseMenuUp;

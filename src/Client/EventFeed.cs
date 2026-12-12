@@ -394,9 +394,22 @@ namespace PerformativeMail.Client
                         ? "Host restarted the run"
                         : "Back in the lobby");
                     break;
-                case RunPhase.Prep: Add($"Shift {e.Shift}: get ready — the quota will be about {HudText.Gold(e.Quota)}"); break;
-                case RunPhase.Delivery: Add($"Shift {e.Shift} has started: deliver {HudText.Gold(e.Quota)} of mail"); break;
-                case RunPhase.Results: Add(e.Outcome == RunOutcome.Victory ? "Practice complete" : "The run is over", bad: e.Outcome != RunOutcome.Victory); break;
+                case RunPhase.Prep:
+                    Add(RunModes.IsFfa(world.Global.Mode)
+                        ? $"Free-for-All: match starts in {(int)RunModes.FfaCountdownSeconds} s"
+                        : $"Shift {e.Shift}: get ready — the quota will be about {HudText.Gold(e.Quota)}");
+                    break;
+                case RunPhase.Delivery:
+                    Add(RunModes.IsFfa(world.Global.Mode)
+                        ? "Free-for-All match started!"
+                        : $"Shift {e.Shift} has started: deliver {HudText.Gold(e.Quota)} of mail");
+                    break;
+                case RunPhase.Results:
+                    Add(RunModes.IsFfa(world.Global.Mode)
+                        ? "Match over"
+                        : e.Outcome == RunOutcome.Victory ? "Practice complete" : "The run is over",
+                        bad: !RunModes.IsFfa(world.Global.Mode) && e.Outcome != RunOutcome.Victory);
+                    break;
             }
         }
 

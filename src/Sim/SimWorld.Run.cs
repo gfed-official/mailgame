@@ -45,11 +45,19 @@ namespace PerformativeMail.Sim
                     if (Tick >= Run.PhaseEndTick || AllReady()) BeginShift();
                     break;
                 case RunPhase.Prep:
-                    if (Tick >= Run.PhaseEndTick || AllReady()) BeginDelivery();
+                    if (RunModes.IsFfa(Run.Mode))
+                    {
+                        if (Tick >= Run.PhaseEndTick) BeginDelivery();
+                    }
+                    else if (Tick >= Run.PhaseEndTick || AllReady()) BeginDelivery();
                     break;
                 case RunPhase.Delivery:
                     if (ClockStopped) HoldShiftClock();
-                    else if (Tick >= Run.PhaseEndTick) BeginPayday();
+                    else if (Tick >= Run.PhaseEndTick)
+                    {
+                        if (RunModes.IsFfa(Run.Mode)) EndFfaMatch();
+                        else BeginPayday();
+                    }
                     break;
                 case RunPhase.Payday:
                     if (Tick >= Run.PhaseEndTick) EndPayday();
@@ -127,7 +135,7 @@ namespace PerformativeMail.Sim
             Run.LastSummary = null;
             Run.Results = null;
             Economy.Reset();
-            Economy.TopUp(StartWallet);
+            if (RunModes.HasMailEconomy(Run.Mode)) Economy.TopUp(StartWallet);
             ResetCombatRng();
             ResetRunEvents();
             _runConstructsLost = 0;
@@ -161,6 +169,12 @@ namespace PerformativeMail.Sim
 
         private void BeginShift()
         {
+            if (RunModes.IsFfa(Run.Mode))
+            {
+                if (Settings.QuickStart) BeginDelivery();
+                else BeginPrep();
+                return;
+            }
             RegrowNodes(all: false);
             RollShopSpecials();
             BeginShiftEvents();
@@ -178,6 +192,13 @@ namespace PerformativeMail.Sim
 
         private void BeginPrep()
         {
+            if (RunModes.IsFfa(Run.Mode))
+            {
+                ClearCombat();
+                Run.Quota = 0;
+                EnterPhase(RunPhase.Prep, RunModes.FfaCountdownSeconds);
+                return;
+            }
             var b = Content.Balance;
             ClearCombat();
             RaiseInsuredRuins();
@@ -193,6 +214,15 @@ namespace PerformativeMail.Sim
 
         private void BeginDelivery()
         {
+            if (RunModes.IsFfa(Run.Mode))
+            {
+                ClearCombat();
+                Run.PlayerCount = Math.Max(1, PresentCount);
+                Run.Quota = 0;
+                Spawner.EndShift();
+                EnterPhase(RunPhase.Delivery, RunModes.FfaMatchSeconds);
+                return;
+            }
             var b = Content.Balance;
             ClearCombat();
             // Doc 06 §6: who is away does not count from here on, and nobody is counted again before the next shift.
@@ -290,6 +320,15 @@ namespace PerformativeMail.Sim
             }
         }
 
+        /// <summary>
+        /// Ends a Free-for-All match directly into Results without entering Payday.
+        /// Single match-end hook for FFA-003 to extend with ranking, winner outcome, and kill-limit termination.
+        /// </summary>
+        private void EndFfaMatch()
+        {
+            BeginResults(RunOutcome.Victory);
+        }
+
         private void BeginResults(RunOutcome outcome)
         {
             var b = Content.Balance;
@@ -308,8 +347,8 @@ namespace PerformativeMail.Sim
                 Misdeliveries = Economy.TotalMisdeliveries,
                 ConstructsLost = _runConstructsLost,
             };
-            // Doc 09 §6: a practice run "does not award XP".
-            int xp = Run.Mode == RunMode.Practice ? 0 : StampedXp(ShiftSchedule.Xp(b, Run.ShiftsCompleted, Economy.TotalDeliveries, _players.Count));
+            // Doc 09 §6: a practice run (and Free-for-All) "does not award XP".
+            int xp = !RunModes.AwardsXp(Run.Mode) ? 0 : StampedXp(ShiftSchedule.Xp(b, Run.ShiftsCompleted, Economy.TotalDeliveries, _players.Count));
             foreach (var p in _players)
             {
                 results.Players.Add(new PlayerResult
@@ -454,6 +493,8 @@ namespace PerformativeMail.Sim
             if (Run.Phase != RunPhase.Lobby && Run.Phase != RunPhase.Generating && Run.Phase != RunPhase.Prep) return OpResult.WrongPhase;
             // Sent by the client by itself once its world is drawn: in Prep it would mean a Ready nobody pressed.
             if (r.Count == SimRequest.WorldDrawnCount && Run.Phase != RunPhase.Generating) return OpResult.WrongPhase;
+            // Free-for-All reuses Prep as a fixed 5 s pre-match countdown.
+            if (Run.Phase == RunPhase.Prep && RunModes.IsFfa(Run.Mode)) return OpResult.WrongPhase;
             player.Ready = r.Count != 0;
             return OpResult.Ok;
         }
@@ -466,7 +507,11 @@ namespace PerformativeMail.Sim
             bool payday = Run.Phase == RunPhase.Payday;
             if (Run.Phase != RunPhase.Results && !payday && !stoppedShift) return OpResult.WrongPhase;
             if (player.Id != Run.Host) return OpResult.NotHost;
-            if (stoppedShift) BeginPayday();
+            if (stoppedShift)
+            {
+                if (RunModes.IsFfa(Run.Mode)) EndFfaMatch();
+                else BeginPayday();
+            }
             else if (payday) EndPayday();
             else ReturnToLobby();
             return OpResult.Ok;

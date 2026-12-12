@@ -51,6 +51,8 @@ namespace PerformativeMail.Sim
                 case RunMode.Daily:
                     ushort day = RunModes.Day(Settings.UtcNow());
                     return EnterMode(RunMode.Daily, WorldGenerator.SmallIsland, RunModes.DailySeed(day), RunModes.DailyStamps(Content), day);
+                case RunMode.Ffa:
+                    return EnterMode(RunMode.Ffa, WorldGenerator.SmallIsland, r.EntryId != 0 ? r.EntryId : Settings.Seed, 0, 0);
                 case RunMode.Normal:
                     break;
                 default:
@@ -82,8 +84,9 @@ namespace PerformativeMail.Sim
         }
 
         /// <summary>
-        /// Doc 09 §6's practice run (the test street, the practice seed, no stamps) or doc 01 §5.3's Daily Seed (the Small
-        /// Island from the UTC day's seed, the daily stamps whatever the host's rank).
+        /// Doc 09 §6's practice run (the test street, the practice seed, no stamps), doc 01 §5.3's Daily Seed (the Small
+        /// Island from the UTC day's seed, the daily stamps whatever the host's rank), or Free-for-All (the Small Island,
+        /// no stamps).
         /// </summary>
         private OpResult EnterMode(RunMode mode, string mapId, uint seed, byte stamps, ushort day)
         {

@@ -436,7 +436,7 @@ namespace PerformativeMail.Sim
 
         private void StepMail()
         {
-            if (Run.Phase != RunPhase.Delivery) return;
+            if (Run.Phase != RunPhase.Delivery || !RunModes.HasMailEconomy(Run.Mode)) return;
             uint before = Spawner.MailSpawnedTotal;
             int backlogComplaint = 0;
             int spawned = Spawner.Step(Tick, ref backlogComplaint);

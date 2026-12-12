@@ -639,7 +639,7 @@ namespace PerformativeMail.Client
         private readonly List<ShopItemDef> _shelf = new List<ShopItemDef>();
 
         /// <summary>The counter serves right now: the map has one, and it is Prep or Payday.</summary>
-        public bool ShopServes => Map.PostOffice.HasShop && ShopRules.IsOpen(Global.Phase);
+        public bool ShopServes => RunModes.HasMailEconomy(Global.Mode) && Map.PostOffice.HasShop && ShopRules.IsOpen(Global.Phase);
 
         /// <summary>
         /// What lies on the counter this shift: the fixed stock in the order of the catalogue, then

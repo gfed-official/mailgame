@@ -45,13 +45,13 @@ namespace PerformativeMail.Client.Meta
             get
             {
                 var world = _client.World;
-                if (world == null || !world.HasLocal || world.Global.Phase != RunPhase.Delivery || world.Local.Dead) return null;
+                if (world == null || !world.HasLocal || !RunModes.HasMailEconomy(world.Global.Mode) || world.Global.Phase != RunPhase.Delivery || world.Local.Dead) return null;
                 // A first run's (doc 09 §6); a playtest's forced tips come in any shift.
                 if (!_forced && (_profile.Profile.Runs > 0 || world.Global.Shift != 1)) return null;
                 bool carrying = Carrying(world);
                 if (carrying) Done(Intake);
-                // Raids start next shift: only where a next shift has one (not a practice run, not the last shift).
-                bool raidsNext = world.Global.Shift == 1 && world.Global.Mode != RunMode.Practice && !HudText.IsLastShift(world, 1);
+                // Raids start next shift: only where a next shift has one (not a practice run or FFA, not the last shift).
+                bool raidsNext = world.Global.Shift == 1 && RunModes.HasRaids(world.Global.Mode) && !HudText.IsLastShift(world, 1);
                 bool late = world.PhaseSecondsLeft <= RaidsTipSeconds && !world.ClockStopped;
                 if (raidsNext && !IsDone(Raids) && (late || (IsDone(Intake) && IsDone(Address) && IsDone(Belt))))
                 {

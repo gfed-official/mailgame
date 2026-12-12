@@ -90,10 +90,14 @@ namespace PerformativeMail.Client
             {
                 case RunPhase.Lobby: return "LOBBY";
                 case RunPhase.Generating: return "GENERATING";
-                case RunPhase.Results: return g.Outcome == RunOutcome.Victory && g.Mode == RunMode.Practice ? "RESULTS   PRACTICE DONE" : "RESULTS   RUN OVER";
+                case RunPhase.Results:
+                    if (RunModes.IsFfa(g.Mode)) return "RESULTS   MATCH OVER";
+                    return g.Outcome == RunOutcome.Victory && g.Mode == RunMode.Practice ? "RESULTS   PRACTICE DONE" : "RESULTS   RUN OVER";
             }
             string clock = world.PhaseHasClock ? " " + Clock(world.PhaseSecondsLeft) : "";
             if (world.ClockStopped) clock += " " + ClockStoppedTag;
+            if (RunModes.IsFfa(g.Mode))
+                return $"FREE-FOR-ALL   {(g.Phase == RunPhase.Prep ? "COUNTDOWN" : "MATCH")}{clock}";
             int count = ShiftCount(world);
             string shift = count > 0
                 ? $"Shift {g.Shift} / {count}"
@@ -182,30 +186,33 @@ namespace PerformativeMail.Client
 
         /// <summary>
         /// The Lobby's world plate: "Small Island · PM1-SMALL-0000002A"; for the practice run (doc 09 §6) "Practice · 2
-        /// shifts, no raid, no XP", for the Daily Seed (doc 01 §5.3) "Daily 2026-11-27 · PM1-SMALL-…".
+        /// shifts, no raid, no XP", for the Daily Seed (doc 01 §5.3) "Daily 2026-11-27 · PM1-SMALL-…", for Free-for-All
+        /// "Free-for-All · mail cannon".
         /// </summary>
         public static string WorldTracker(ClientWorld world) => world.Global.Mode switch
         {
             RunMode.Practice => $"Practice · {ShiftCount(world)} shifts, no raid, no XP",
             RunMode.Daily => $"Daily {RunModes.DayText(world.Global.DailyDay)} · {SeedString(world.Map.Id, world.Seed)}",
+            RunMode.Ffa => "Free-for-All · mail cannon",
             _ => $"{WorldName(world.Map)} · {SeedString(world.Map.Id, world.Seed)}",
         };
 
-        /// <summary>The host's keys for the practice run and the Daily Seed in the Lobby. Doc 09 §4 has none; P and O.</summary>
-        public const string PracticeKey = "[P]", DailyKey = "[O]";
+        /// <summary>The host's keys for the practice run, the Daily Seed and Free-for-All in the Lobby. Doc 09 §4 has none; P, O and I.</summary>
+        public const string PracticeKey = "[P]", DailyKey = "[O]", FfaKey = "[I]";
 
-        /// <summary>"[P] practice   ·   [O] daily   ·   [Ctrl+V] a seed", the key of the run chosen now saying it leaves it.</summary>
+        /// <summary>"[P] practice · [O] daily · [I] FFA · [Ctrl+V] a seed", the key of the run chosen now saying it leaves it.</summary>
         public static string ModeKeys(ClientWorld world) =>
-            $"{PracticeKey} {(world.Global.Mode == RunMode.Practice ? "leave practice" : "practice")}   ·   {DailyKey} {(world.Global.Mode == RunMode.Daily ? "leave the daily" : "daily")}   ·   {PasteKey} a seed";
+            $"{PracticeKey} {(world.Global.Mode == RunMode.Practice ? "leave practice" : "practice")} · {DailyKey} {(world.Global.Mode == RunMode.Daily ? "leave daily" : "daily")} · {FfaKey} {(world.Global.Mode == RunMode.Ffa ? "leave FFA" : "FFA")} · {PasteKey} a seed";
 
         /// <summary>The host's paste of a seed string in the Lobby.</summary>
         public const string PasteKey = "[Ctrl+V]";
 
-        /// <summary>The Results' line of a practice run or a Daily Seed; empty for another run.</summary>
+        /// <summary>The Results' line of a practice run, a Daily Seed or Free-for-All; empty for another run.</summary>
         public static string ModeLine(ClientWorld world) => world.Global.Mode switch
         {
             RunMode.Practice => "Practice run   ·   no XP",
             RunMode.Daily => $"Daily Seed of {RunModes.DayText(world.Global.DailyDay)}",
+            RunMode.Ffa => "Free-for-All · mail cannon",
             _ => "",
         };
 
@@ -231,7 +238,9 @@ namespace PerformativeMail.Client
                 string who = p.Id == world.LocalId ? $"{p.Name} (you)" : p.Name;
                 lines.Add(p.Ready ? $"{who}   ·   ready" : $"{who}   ·   building the world…");
             }
-            lines.Add($"The first Prep starts when everyone has the world, in {Clock(world.PhaseSecondsLeft)} at the latest");
+            lines.Add(RunModes.IsFfa(world.Global.Mode)
+                ? $"The match countdown starts when everyone has the world, in {Clock(world.PhaseSecondsLeft)} at the latest"
+                : $"The first Prep starts when everyone has the world, in {Clock(world.PhaseSecondsLeft)} at the latest");
             return lines;
         }
 
@@ -558,6 +567,8 @@ namespace PerformativeMail.Client
                         ? $"The world is ready here   ·   waiting for {players - ready} of {players}"
                         : $"Building {WorldName(world.Map)}";
                 case RunPhase.Prep:
+                    if (RunModes.IsFfa(g.Mode))
+                        return $"Match starts in {Clock(world.PhaseSecondsLeft)}";
                     return world.LocalReady
                         ? $"Ready {ready} / {players} — the shift starts when everyone is   ·   {GoKey} not ready"
                         : $"Mailboxes open when the shift starts   ·   {GoKey} ready ({ready} / {players})";
@@ -583,6 +594,10 @@ namespace PerformativeMail.Client
                         ? $"{PlayAgainKey} practise again   ·   {SummaryCloseKeys} back to the lobby"
                         : $"{PlayAgainKey} play again (same seed)   ·   {SeedKey} new seed   ·   {SummaryCloseKeys} back to the lobby";
                 case RunPhase.Delivery when world.ClockStopped:
+                    if (RunModes.IsFfa(g.Mode))
+                        return world.IsHost
+                            ? $"Playtest: the match clock is stopped   ·   {GoKey} ends the match"
+                            : $"Playtest: the match clock is stopped   ·   {host} ends the match";
                     return world.IsHost
                         ? $"Playtest: the shift clock is stopped   ·   {GoKey} ends the shift"
                         : $"Playtest: the shift clock is stopped   ·   {host} ends the shift";
@@ -616,6 +631,16 @@ namespace PerformativeMail.Client
         /// <summary>The Lobby's "How to play" card (doc 09 §6): the shift loop in a few lines, its title first.</summary>
         public static List<string> HowToPlayLines(ClientWorld world)
         {
+            if (RunModes.IsFfa(world.Global.Mode))
+            {
+                return new List<string>
+                {
+                    "FREE-FOR-ALL",
+                    "Every carrier for themselves on the Small Island",
+                    $"Match length: {(int)(RunModes.FfaMatchSeconds / 60)} minutes, no mail, no raids, no XP",
+                    $"{HelpKey} close",
+                };
+            }
             int shifts = ShiftCount(world);
             return new List<string>
             {
@@ -1006,6 +1031,7 @@ namespace PerformativeMail.Client
         /// </summary>
         public static string ResultsHeadline(ClientWorld world, RunResults r)
         {
+            if (RunModes.IsFfa(world.Global.Mode)) return "MATCH OVER — Free-for-All";
             int played = r.LastShift - r.FirstShift + 1;
             string span = played == 1 ? $"shift {r.LastShift}" : $"shifts {r.FirstShift}–{r.LastShift}";
             if (r.Outcome == RunOutcome.PostOfficeLost) return $"RUN OVER — the Post Office fell in shift {r.LastShift}";
@@ -1025,6 +1051,7 @@ namespace PerformativeMail.Client
         /// </summary>
         public static string Quota(in GlobalState g)
         {
+            if (RunModes.IsFfa(g.Mode)) return "";
             switch (g.Phase)
             {
                 case RunPhase.Lobby:

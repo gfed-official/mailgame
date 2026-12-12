@@ -48,7 +48,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void ProtocolVersionIsBumped_AndAllWindupKindsRoundTrip()
         {
-            Assert.Equal("m5.9", Protocol.Version);
+            Assert.Equal("m5.10", Protocol.Version);
             foreach (EnemyWindupKind kind in System.Enum.GetValues<EnemyWindupKind>())
             {
                 var ev = new EnemyWindupEvent

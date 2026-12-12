@@ -336,7 +336,11 @@ namespace PerformativeMail.Client
             bool fresh = _afterResults == 2;
             _afterResults = 0;
             if (world.Global.Phase != RunPhase.Lobby) return;
-            if (fresh) NewSeed();
+            if (fresh)
+            {
+                if (world.Global.Mode == RunMode.Ffa) Send(SimRequest.SetWorld(0, 0, (uint)_seedDice.Next(1, int.MaxValue), RunMode.Ffa));
+                else NewSeed();
+            }
             StartRun();
         }
         public uint SetPaused(bool paused) => Send(SimRequest.SetPaused(0, paused));
@@ -460,6 +464,11 @@ namespace PerformativeMail.Client
         public uint ToggleDaily() =>
             World?.Global.Mode == RunMode.Daily ? NewSeed()
             : CanChooseWorld ? Send(SimRequest.SetWorld(0, 0, 0, RunMode.Daily)) : 0;
+
+        /// <summary>Host, Lobby: Free-for-All mail cannon match (Small Island, no stamps, no XP), or back from it to Normal on a seed drawn at random.</summary>
+        public uint ToggleFfa() =>
+            World?.Global.Mode == RunMode.Ffa ? NewSeed()
+            : CanChooseWorld ? Send(SimRequest.SetWorld(0, 0, 0, RunMode.Ffa)) : 0;
 
         /// <summary>
         /// Host, Lobby: a seed string pasted (doc 01 §5.3, "PM1-SMALL-7F3A9C21-CM.DR"): its world, its seed and its
@@ -841,7 +850,7 @@ namespace PerformativeMail.Client
             switch (world.Global.Phase)
             {
                 case RunPhase.Lobby: return world.IsHost ? StartRun() : SetReady(!world.LocalReady);
-                case RunPhase.Prep: return SetReady(!world.LocalReady);
+                case RunPhase.Prep: return RunModes.IsFfa(world.Global.Mode) ? 0 : SetReady(!world.LocalReady);
                 // A stopped clock never runs out, so the host ends the shift by hand.
                 case RunPhase.Delivery: return world.ClockStopped && world.IsHost && !world.Paused && _continuePending == 0 ? SendContinue() : 0;
                 case RunPhase.Payday: return DismissSummary();

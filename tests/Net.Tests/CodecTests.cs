@@ -789,7 +789,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void PickBeltItemAndAddressFilterConfigure_RoundTripOnM58Protocol()
         {
-            Assert.Equal("m5.9", Protocol.Version);
+            Assert.Equal("m5.10", Protocol.Version);
 
             var pick = SimRequest.PickBeltItem(77, 14, 22);
             var w = new NetWriter();
@@ -803,6 +803,43 @@ namespace PerformativeMail.Net.Tests
             EventsMsg.Write(ew, new System.Collections.Generic.List<SimEvent> { ev });
             var evBack = (ConstructConfiguredEvent)EventsMsg.Read(Body(ew, MsgType.Events)).Single();
             Assert.Equal(addr, Sim.Automation.MailFilter.Decode(evBack.Filters[0]));
+        }
+
+        [Fact]
+        public void GlobalCodec_RoundTripsEveryRunModeAndPlaytestBit_OnM510Protocol()
+        {
+            Assert.Equal("m5.10", Protocol.Version);
+
+            foreach (RunMode mode in Enum.GetValues<RunMode>())
+            {
+                foreach (bool clockStopped in new[] { false, true })
+                {
+                    foreach (bool quotaWaived in new[] { false, true })
+                    {
+                        var g = new GlobalState
+                        {
+                            Shift = 1,
+                            Phase = RunPhase.Delivery,
+                            PhaseEndTick = 14400,
+                            Quota = 0,
+                            Host = new EntityId(EntityClass.Player, 1),
+                            ClockStopped = clockStopped,
+                            QuotaWaived = quotaWaived,
+                            Mode = mode,
+                            DailyDay = mode == RunMode.Daily ? (ushort)20784 : (ushort)0,
+                        };
+                        var w = new NetWriter();
+                        GlobalCodec.Write(w, g);
+                        byte[] bytes = w.ToArray();
+                        // Playtest/mode bits byte sits at offset 33 in GlobalCodec (u8+u8+u32+i32+i32+i32+u8+u16+u16+u16+u8+u32+u8+i8+i8 = 33).
+                        byte expectedBits = (byte)((clockStopped ? 1 : 0) | (quotaWaived ? 2 : 0)
+                            | (mode == RunMode.Practice ? 4 : 0) | (mode == RunMode.Daily ? 8 : 0) | (mode == RunMode.Ffa ? 16 : 0));
+                        Assert.Equal(expectedBits, bytes[33]);
+                        var back = GlobalCodec.Read(new NetReader(bytes));
+                        Assert.Equal(g, back);
+                    }
+                }
+            }
         }
     }
 }

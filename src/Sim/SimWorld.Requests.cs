@@ -219,8 +219,8 @@ namespace PerformativeMail.Sim
         /// </summary>
         private OpResult DeliverOp(Player player, in SimRequest r)
         {
-            // Deliveries earn money in Delivery (doc 01 §1 phase table); outside it the mailboxes are shut.
-            if (Run.Phase != RunPhase.Delivery) return OpResult.WrongPhase;
+            // Deliveries earn money in Delivery (doc 01 §1 phase table); outside it (or in FFA) the mailboxes are shut.
+            if (Run.Phase != RunPhase.Delivery || !RunModes.HasMailEconomy(Run.Mode)) return OpResult.WrongPhase;
             var dest = Map.GetDestination(r.DestId);
             if (dest == null) return OpResult.UnknownDestination;
             if (!_containers.TryGetValue(r.Container, out var info)) return OpResult.UnknownContainer;

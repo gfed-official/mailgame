@@ -197,8 +197,9 @@ namespace PerformativeMail.Sim
             new SimRequest { RequestId = reqId, Kind = RequestKind.Refuel, EntryId = vehicle };
 
         /// <summary>
-        /// Host, Lobby: a world of SimWorld.WorldChoices from a seed. A practice run or the Daily Seed (<paramref name="mode"/>)
-        /// brings its own world, seed and stamps, and the choice and seed are not read.
+        /// Host, Lobby: a world of SimWorld.WorldChoices from a seed. Practice and Daily (<paramref name="mode"/>)
+        /// bring their own world, seed and stamps; Free-for-All plays the Small Island with <paramref name="seed"/> if nonzero
+        /// (else the current seed) and no stamps.
         /// </summary>
         public static SimRequest SetWorld(uint reqId, int choice, uint seed, Run.RunMode mode = Run.RunMode.Normal) =>
             new SimRequest { RequestId = reqId, Kind = RequestKind.SetWorld, Count = (ushort)choice, EntryId = seed, X = (ushort)mode };
