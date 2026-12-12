@@ -299,6 +299,7 @@ namespace PerformativeMail.Client.InputHandling
             else if (ev.IsActionPressed(InputActions.StampToggle) && !UiOpen) _client.ToggleStamp();
             else if (ev.IsActionPressed(InputActions.Practice) && !UiOpen) _client.TogglePractice();
             else if (ev.IsActionPressed(InputActions.Daily) && !UiOpen) _client.ToggleDaily();
+            else if (ev.IsActionPressed(InputActions.Ffa) && !UiOpen) _client.ToggleFfa();
             else if (ev.IsActionPressed(InputActions.Help)) HelpPressed?.Invoke();
             else if (ev.IsActionPressed(InputActions.UniformLook) && !UiOpen) LookPressed?.Invoke(PerformativeMail.Sim.Content.CosmeticKind.Uniform);
             else if (ev.IsActionPressed(InputActions.CapLook) && !UiOpen) LookPressed?.Invoke(PerformativeMail.Sim.Content.CosmeticKind.Cap);

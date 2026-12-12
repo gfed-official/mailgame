@@ -58,6 +58,7 @@ namespace PerformativeMail.Sim
         private void StepMailWaiting()
         {
             if (Tick % MailWaitingTicks != 0) return;
+            if (!RunModes.HasMailEconomy(Run.Mode) && _waitingSent.Count == 0) return;
             if (Run.Phase != RunPhase.Prep && Run.Phase != RunPhase.Delivery && _waitingSent.Count == 0) return;
             var now = MailWaiting();
             bool same = now.Count == _waitingSent.Count;

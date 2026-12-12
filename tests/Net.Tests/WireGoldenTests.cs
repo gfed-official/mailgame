@@ -155,6 +155,9 @@ namespace PerformativeMail.Net.Tests
         }
 
         // What the codec of c8a7691 wrote (printed by Print_TheHashes below).
+        // m5.10 (FFA-001): only Global (42 B) and Welcome (512 B) hashes changed because adding RunMode.Ffa (= 3)
+        // and GlobalCodec bit 16 changed the RunMode enum count from 3 to 4 in Filler (wire sizes and all other
+        // messages/events are byte-for-byte unchanged; Protocol.Schema text bumped to m5.10).
         private static readonly string[] Golden =
         {
             "AttackEvent=17:89262512",
@@ -235,12 +238,12 @@ namespace PerformativeMail.Net.Tests
             "VehicleRemovedEvent=5:413f48bd",
             "VehiclesClearedEvent=1:72d84ddf",
             "WorldChangedEvent=26:0a3701d8",
-            "Global=42:efb9dfd2",
+            "Global=42:71cbe39e",
             "Hello=24:a4df17c2",
             "Inputs=30:57c86d0a",
             "Reject=2:d3e50810",
             "Request=28:95a5f099",
-            "Welcome=512:8f313aa1",
+            "Welcome=512:71d6a92d",
         };
 
         [Fact]

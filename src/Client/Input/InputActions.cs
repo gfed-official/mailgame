@@ -47,8 +47,8 @@ namespace PerformativeMail.Client.InputHandling
         public const string Stamps = "stamps";
         /// <summary>Host, Lobby: the stamp at the <see cref="Stamps"/> key's pointer on or off. Y.</summary>
         public const string StampToggle = "stamp_toggle";
-        /// <summary>Host, Lobby: the practice run (doc 09 §6) and the Daily Seed (doc 01 §5.3) on or off. Doc 09 §4 has no keys for them; P and O.</summary>
-        public const string Practice = "practice", Daily = "daily";
+        /// <summary>Host, Lobby: the practice run (doc 09 §6), the Daily Seed (doc 01 §5.3), and Free-for-All on or off. Doc 09 §4 has no keys for them; P, O and I.</summary>
+        public const string Practice = "practice", Daily = "daily", Ffa = "ffa";
         /// <summary>The Lobby's "How to play" card, and in a run the onboarding tip put away (doc 09 §6). Doc 09 §4 has no key for it; H.</summary>
         public const string Help = "help";
         /// <summary>Lobby: the next uniform and the next cap open to the profile (doc 10 §8). Doc 09 §4 has no keys for them; U and J.</summary>
@@ -92,6 +92,7 @@ namespace PerformativeMail.Client.InputHandling
             BindKey(StampToggle, Key.Y);
             BindKey(Practice, Key.P);
             BindKey(Daily, Key.O);
+            BindKey(Ffa, Key.I);
             BindKey(Help, Key.H);
             BindKey(UniformLook, Key.U);
             BindKey(CapLook, Key.J);

@@ -92,7 +92,7 @@ namespace PerformativeMail.Sim
         /// <summary>At most one event for this shift: none before shift 2, in the debug world or with events off.</summary>
         private RunEventDef? RollEvent()
         {
-            if (!Settings.RunEvents || Run.Mode == RunMode.Practice || Map.Debug != null || Run.Shift < 2 || Content.RunEvents.Count == 0) return null;
+            if (!Settings.RunEvents || !RunModes.HasRunEvents(Run.Mode) || Map.Debug != null || Run.Shift < 2 || Content.RunEvents.Count == 0) return null;
             var rng = _eventRng ??= new RngStream(Settings.Seed, "waves.events");
             var open = new List<RunEventDef>();
             int total = 0;
@@ -164,7 +164,7 @@ namespace PerformativeMail.Sim
         /// <summary>Every tick: an event of Delivery whose moment has come, and the wildfire burning.</summary>
         private void StepRunEvents()
         {
-            if (Run.Phase != RunPhase.Delivery) return;
+            if (Run.Phase != RunPhase.Delivery || !RunModes.HasRunEvents(Run.Mode)) return;
             if (_eventFireTick != 0 && Tick >= _eventFireTick && ShiftEvent is { } e)
             {
                 _eventFireTick = 0;
@@ -381,7 +381,7 @@ namespace PerformativeMail.Sim
                 if (clean) paid = Economy.PayEventBonus((int)Math.Round(Economy.ShiftEarnings * watch.Param("bonus")));
                 Events.Add(new RunEventEvent { Event = watch.Index, Shift = (byte)Run.Shift, Stage = clean ? RunEventStage.Paid : RunEventStage.Fizzled, Amount = paid });
             }
-            if (!Settings.RunEvents || Run.Mode == RunMode.Practice || Map.Debug != null || IsLastShift(Run.Shift)) return paid;
+            if (!Settings.RunEvents || !RunModes.HasRunEvents(Run.Mode) || Map.Debug != null || IsLastShift(Run.Shift)) return paid;
             foreach (var e in Content.RunEvents)
             {
                 if (e.Trigger != RunEventTrigger.Complaint) continue;

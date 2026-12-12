@@ -13,9 +13,11 @@ namespace PerformativeMail.Sim.Run
         Practice = 1,
         /// <summary>Doc 01 §5.3: the Small Island from the UTC date's seed, with a fixed stamp set.</summary>
         Daily = 2,
+        /// <summary>Free-for-All mail cannon match on the Small Island: 5 s countdown, 8 min match, no mail, no raids, no XP.</summary>
+        Ffa = 3,
     }
 
-    /// <summary>The practice run's and the Daily Seed's numbers, as the server and the clients reckon them.</summary>
+    /// <summary>The practice run's, Daily Seed's and Free-for-All's numbers, as the server and the clients reckon them.</summary>
     public static class RunModes
     {
         private static readonly DateTime Epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -23,12 +25,37 @@ namespace PerformativeMail.Sim.Run
         /// <summary>Returned by <see cref="ShiftCount"/> for endless modes (Arcade Normal and Daily).</summary>
         public const int Endless = 0;
 
+        /// <summary>Pre-match countdown duration in Free-for-All (s), reusing <see cref="RunPhase.Prep"/>.</summary>
+        public const double FfaCountdownSeconds = 5.0;
+
+        /// <summary>Match duration in Free-for-All (8 min), reusing <see cref="RunPhase.Delivery"/>.</summary>
+        public const double FfaMatchSeconds = 480.0;
+
+        /// <summary>True when <paramref name="mode"/> is Free-for-All.</summary>
+        public static bool IsFfa(RunMode mode) => mode == RunMode.Ffa;
+
+        /// <summary>True for co-op mail runs (Normal, Practice, Daily); false for Free-for-All (no mail, quota, shop or payday).</summary>
+        public static bool HasMailEconomy(RunMode mode) => mode != RunMode.Ffa;
+
+        /// <summary>True for modes that spawn night raids (Normal and Daily; false for Practice and Free-for-All).</summary>
+        public static bool HasRaids(RunMode mode) => mode != RunMode.Practice && mode != RunMode.Ffa;
+
+        /// <summary>True for modes that roll random run events (Normal and Daily; false for Practice and Free-for-All).</summary>
+        public static bool HasRunEvents(RunMode mode) => mode != RunMode.Practice && mode != RunMode.Ffa;
+
+        /// <summary>True for modes that award Postal Rank XP and profile progression (Normal and Daily; false for Practice and Free-for-All).</summary>
+        public static bool AwardsXp(RunMode mode) => mode != RunMode.Practice && mode != RunMode.Ffa;
+
         /// <summary>
-        /// Fixed shift limit of a run mode: <c>practiceShifts</c> (2) for Practice, <see cref="Endless"/> (0) for
-        /// endless Arcade runs (Normal and Daily; Evan 2026-12-05, design choice 214).
+        /// Fixed shift limit of a run mode: <c>practiceShifts</c> (2) for Practice, 1 for a single-match Free-for-All,
+        /// and <see cref="Endless"/> (0) for endless Arcade runs (Normal and Daily; Evan 2026-12-05, design choice 214).
         /// </summary>
-        public static int ShiftCount(ContentDb content, RunMode mode) =>
-            mode == RunMode.Practice ? Math.Clamp(content.Balance.GetInt("practiceShifts"), 1, ShiftSchedule.MaxShift) : Endless;
+        public static int ShiftCount(ContentDb content, RunMode mode) => mode switch
+        {
+            RunMode.Practice => Math.Clamp(content.Balance.GetInt("practiceShifts"), 1, ShiftSchedule.MaxShift),
+            RunMode.Ffa => 1,
+            _ => Endless,
+        };
 
         /// <summary>Whether this mode runs endlessly without a fixed final shift.</summary>
         public static bool IsEndless(ContentDb content, RunMode mode) => ShiftCount(content, mode) <= 0;

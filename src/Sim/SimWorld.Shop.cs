@@ -94,7 +94,7 @@ namespace PerformativeMail.Sim
         {
             var po = Map.PostOffice;
             if (!po.HasShop) return OpResult.BadRequest;
-            if (!ShopRules.IsOpen(Run.Phase)) return OpResult.WrongPhase;
+            if (!RunModes.HasMailEconomy(Run.Mode) || !ShopRules.IsOpen(Run.Phase)) return OpResult.WrongPhase;
             if (ShopRules.ServesAnywhere(Run.Phase)) return OpResult.Ok;
             if (!player.WasWithin(po.ShopX, po.ShopZ, _serverShopRange, _rewindTicks)) return OpResult.OutOfRange;
             return OpResult.Ok;

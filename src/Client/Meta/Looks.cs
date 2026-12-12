@@ -51,7 +51,7 @@ namespace PerformativeMail.Client.Meta
         public static List<string> Earned(RunResults results, RunMode mode, byte stamps, MetaProfile profile)
         {
             var earned = new List<string>();
-            if (mode == RunMode.Practice) return earned;
+            if (!RunModes.AwardsXp(mode)) return earned;
             void Add(string id, bool ok)
             {
                 if (ok && !profile.Achievements.Contains(id)) earned.Add(id);

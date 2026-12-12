@@ -83,10 +83,10 @@ namespace PerformativeMail.Client.Meta
             if (world == null) return;
             switch (ev)
             {
-                case DeliveredEvent e when e.Player == world.LocalId && world.Global.Mode != RunMode.Practice:
+                case DeliveredEvent e when e.Player == world.LocalId && RunModes.AwardsXp(world.Global.Mode):
                     Profile.Deliveries++;
                     break;
-                case MisdeliveredEvent e when e.Player == world.LocalId && world.Global.Mode != RunMode.Practice:
+                case MisdeliveredEvent e when e.Player == world.LocalId && RunModes.AwardsXp(world.Global.Mode):
                     Profile.Misdeliveries++;
                     break;
                 case ShiftSummaryEvent _:
@@ -109,8 +109,8 @@ namespace PerformativeMail.Client.Meta
                 if (p.Player == world.LocalId) xp = p.Xp;
             // Not in the results: this player was not part of the run.
             if (xp < 0) return;
-            // Doc 09 §6: a practice run gives no XP, and is not counted among the runs either (design choice 165).
-            if (world.Global.Mode == RunMode.Practice) { LastGain = null; return; }
+            // Doc 09 §6: a practice run (and Free-for-All) gives no XP, and is not counted among the runs either (design choice 165).
+            if (!RunModes.AwardsXp(world.Global.Mode)) { LastGain = null; return; }
 
             int perRank = HudText.RankXpPerRank(world.Content);
             int before = Profile.Rank(perRank);

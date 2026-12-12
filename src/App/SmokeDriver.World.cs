@@ -47,7 +47,7 @@ namespace PerformativeMail.App
                     _worldHash = _worldHashStreet = world.Map.MapHash;
                     _worldSeed = server.Settings.Seed;
                     _worldStamps = server.Stamps;
-                    Check(hud.ModeKeysText == "[P] practice   ·   [O] daily   ·   [Ctrl+V] a seed", $"the host's practice / daily plate reads \"{hud.ModeKeysText}\"");
+                    Check(hud.ModeKeysText == "[P] practice · [O] daily · [I] FFA · [Ctrl+V] a seed", $"the host's practice / daily / FFA plate reads \"{hud.ModeKeysText}\"");
                     string want = $"Test Street (M0) · {HudText.SeedString("test_street", server.Settings.Seed)}";
                     Check(hud.WorldText == want, $"in the Lobby the world plate reads \"{hud.WorldText}\", not \"{want}\"");
                     Check(hud.KitText == "Kit: Land   ·   [K]", $"in the Lobby the kit plate reads \"{hud.KitText}\"");
@@ -125,7 +125,7 @@ namespace PerformativeMail.App
                         $"with the Daily Seed the server is in {server.Run.Mode} with stamps {server.Stamps}");
                     Check(world.Seed == RunModes.DailySeed(RunModes.Day(DateTime.UtcNow)) && hud.WorldText.StartsWith($"Daily {day} · PM1-SMALL-", StringComparison.Ordinal),
                         $"with the Daily Seed the world plate reads \"{hud.WorldText}\" (seed {world.Seed})");
-                    Check(hud.StampsText == HudText.StampsTracker(world) && hud.StampPickText.Length == 0 && hud.ModeKeysText.EndsWith("[O] leave the daily   ·   [Ctrl+V] a seed", StringComparison.Ordinal),
+                    Check(hud.StampsText == HudText.StampsTracker(world) && hud.StampPickText.Length == 0 && hud.ModeKeysText == "[P] practice · [O] leave daily · [I] FFA · [Ctrl+V] a seed",
                         $"with the Daily Seed the plates read \"{hud.StampsText}\", \"{hud.StampPickText}\", \"{hud.ModeKeysText}\"");
                     Shot("lobby-daily");
                     // Doc 09 §6: the practice run, on the test street from its seed.
