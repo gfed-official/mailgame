@@ -12,10 +12,11 @@ using Xunit;
 namespace PerformativeMail.Sim.Tests
 {
     /// <summary>
-    /// Story FFA-003: Free-for-All kill scoring, killer resolution (direct attacker, LastAttacker fallback,
-    /// suicide/environment/dead/away exclusion), PlayerDiedEvent.KillerPlayer, kill-limit termination,
-    /// match-clock sole-leader win, sudden death tie-breaking and timeout draw, stopped-clock Continue,
-    /// score reset across matches, co-op invariance, and zero per-tick allocations during sudden death.
+    /// Story FFA-003: Free-for-All kill scoring, killer resolution (direct attacker including dead
+    /// explicit-attacker trade kills, living LastAttacker fallback, suicide/environment/dead-fallback/
+    /// away/removed exclusion), PlayerDiedEvent.KillerPlayer, kill-limit termination, match-clock
+    /// sole-leader win, sudden death tie-breaking and timeout draw, stopped-clock Continue, score
+    /// reset across matches, co-op invariance, and zero per-tick allocations during sudden death.
     /// </summary>
     public class FfaScoreTests
     {
@@ -62,6 +63,51 @@ namespace PerformativeMail.Sim.Tests
                 if (left > 0) SimDriver.StepTicks(world, left);
                 Assert.False(world.Protected(p));
             }
+        }
+
+        private static void FindOpenEastLine(PerformativeMail.Sim.World.WorldMap map, int tilesNeeded, out float x, out float z)
+        {
+            const float tile = SimConstants.TileSize;
+            for (int tz = 2; tz < map.Rows - 2; tz++)
+            {
+                int run = 0;
+                for (int tx = 2; tx < map.Cols - 2; tx++)
+                {
+                    if (map.GetTile(tx, tz) == PerformativeMail.Sim.World.TileType.Street && !map.IsNavBlocked(tx, tz))
+                    {
+                        if (++run >= tilesNeeded)
+                        {
+                            int startTx = tx - tilesNeeded + 1;
+                            x = (startTx + 0.5f) * tile;
+                            z = (tz + 0.5f) * tile;
+                            return;
+                        }
+                    }
+                    else run = 0;
+                }
+            }
+            throw new InvalidOperationException("No open east street line found");
+        }
+
+        private static void ParkOffLine(SimWorld world, Player p, float lineZ)
+        {
+            for (int i = 0; i < world.FfaSpawnCount; i++)
+            {
+                var pt = world.GetFfaSpawnPoint(i);
+                if (MathF.Abs(pt.Z - lineZ) > 6f) { SimDriver.Teleport(p, pt.X, pt.Z); return; }
+            }
+            SimDriver.Teleport(p, world.Map.PostOffice.SpawnPadX, world.Map.PostOffice.SpawnPadZ);
+        }
+
+        private static void FireCannonEast(SimWorld world, Player shooter)
+        {
+            world.QueueInput(shooter.Id, new PlayerInput
+            {
+                Seq = shooter.LastQueuedSeq + 1,
+                Yaw = PlayerInput.QuantizeYaw(-MathF.PI / 2f),
+                Buttons = InputButtons.AltAttack,
+            });
+            world.Step();
         }
 
         // --- balance keys & validation ----------------------------------------------------------
@@ -143,18 +189,7 @@ namespace PerformativeMail.Sim.Tests
             ReadyToFight(world, ada);
             ReadyToFight(world, bob);
 
-            // 4. Direct lethal call with a dead attacker also scores nothing.
-            world.DamagePlayer(ada, 200f);
-            Assert.True(ada.Dead);
-            world.Events.Clear();
-            world.DamagePlayer(bob, 200f, attacker: ada);
-            Assert.True(bob.Dead);
-            Assert.Equal(0, ada.FfaKills);
-            Assert.Equal(EntityId.None, Assert.Single(world.Events.OfType<PlayerDiedEvent>()).KillerPlayer);
-            ReadyToFight(world, ada);
-            ReadyToFight(world, bob);
-
-            // 5. Disconnected (Away) attacker scores nothing.
+            // 4. Disconnected (Away) attacker scores nothing, both via LastAttacker fallback and direct call.
             world.DamagePlayer(bob, 40f, attacker: cy);
             Assert.True(world.Disconnect(cy.Id));
             Assert.True(cy.Away);
@@ -163,6 +198,218 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(bob.Dead);
             Assert.Equal(0, cy.FfaKills);
             Assert.Equal(EntityId.None, Assert.Single(world.Events.OfType<PlayerDiedEvent>()).KillerPlayer);
+            ReadyToFight(world, bob);
+
+            world.Events.Clear();
+            world.DamagePlayer(bob, 200f, attacker: cy);
+            Assert.True(bob.Dead);
+            Assert.Equal(0, cy.FfaKills);
+            Assert.Equal(EntityId.None, Assert.Single(world.Events.OfType<PlayerDiedEvent>()).KillerPlayer);
+            ReadyToFight(world, bob);
+
+            // 5. Removed (no longer in _players) explicit attacker scores nothing, even if Bob had a living LastAttacker.
+            world.DamagePlayer(bob, 20f, attacker: ada);
+            world.RemovePlayer(cy.Id);
+            world.Events.Clear();
+            world.DamagePlayer(bob, 200f, attacker: cy);
+            Assert.True(bob.Dead);
+            Assert.Equal((0, 0, 0), (ada.FfaKills, bob.FfaKills, cy.FfaKills));
+            Assert.Equal(EntityId.None, Assert.Single(world.Events.OfType<PlayerDiedEvent>()).KillerPlayer);
+        }
+
+        // --- trade kills (dead / respawned / removed cannon owner) ------------------------------
+
+        [Fact]
+        public void CannonTradeKill_OwnerKnockedOutBeforeShellLands_CreditsOwnerAndIsSafeForDeadAttacker()
+        {
+            var (world, ps) = NewFfaMatch(seed: 105, names: new[] { "ada", "bob", "cy" });
+            var ada = ps[0];
+            var bob = ps[1];
+            var cy = ps[2];
+
+            FindOpenEastLine(world.Map, 12, out float sx, out float sz);
+            SimDriver.Teleport(ada, sx, sz);
+            SimDriver.Teleport(bob, sx + 16f, sz);
+            ParkOffLine(world, cy, sz);
+            bob.Hp = 20f;
+
+            // Ada fires a cannon shell east toward Bob; shell is now in flight.
+            FireCannonEast(world, ada);
+            var shot = Assert.Single(world.Shots);
+            Assert.Equal(ada.Id, shot.Owner);
+            Assert.False(bob.Dead);
+
+            // Before the shell lands, Bob knocks out Ada; Ada's in-flight shell stays alive.
+            world.DamagePlayer(ada, 200f, attacker: bob);
+            Assert.True(ada.Dead);
+            Assert.Equal(1, bob.FfaKills);
+            uint adaRespawnTick = ada.RespawnTick;
+            Assert.Single(world.Shots);
+
+            // Step until the shell lands while Ada is still dead -> trade kill credited to Ada.
+            world.Events.Clear();
+            for (int i = 0; i < SimConstants.TickRate && world.Shots.Count > 0; i++) world.Step();
+
+            Assert.Empty(world.Shots);
+            Assert.True(bob.Dead);
+            Assert.True(ada.Dead);
+            Assert.False(world.Protected(ada)); // EndProtection on dead attacker does not throw or re-protect
+            Assert.Equal(adaRespawnTick, ada.RespawnTick);
+            Assert.Equal((1, 1, 0), (ada.FfaKills, bob.FfaKills, cy.FfaKills));
+            var died = Assert.Single(world.Events.OfType<PlayerDiedEvent>());
+            Assert.Equal((bob.Id, ada.Id), (died.Player, died.KillerPlayer));
+
+            // Ada still respawns on schedule with normal FFA protection afterwards.
+            int toRespawn = (int)(adaRespawnTick - world.Tick);
+            Assert.True(toRespawn > 0);
+            SimDriver.StepTicks(world, toRespawn);
+            Assert.False(ada.Dead);
+            Assert.True(world.Protected(ada));
+        }
+
+        [Fact]
+        public void CannonTradeKill_OwnerRespawnsBeforeShellLands_CreditsOwner()
+        {
+            var (world, ps) = NewFfaMatch(seed: 106, names: new[] { "ada", "bob" });
+            var ada = ps[0];
+            var bob = ps[1];
+
+            FindOpenEastLine(world.Map, 12, out float sx, out float sz);
+            SimDriver.Teleport(ada, sx, sz);
+            SimDriver.Teleport(bob, sx + 18f, sz);
+            bob.Hp = 20f;
+
+            // Ada fires a cannon shell, then gets knocked out while it is in flight.
+            FireCannonEast(world, ada);
+            Assert.Single(world.Shots);
+            world.DamagePlayer(ada, 200f, attacker: bob);
+            Assert.True(ada.Dead);
+            Assert.Equal(1, bob.FfaKills);
+
+            // Advance Ada's respawn tick so Ada respawns before the shell reaches Bob.
+            ada.RespawnTick = world.Tick + 2;
+            SimDriver.StepTicks(world, 2);
+            Assert.False(ada.Dead);
+            Assert.Single(world.Shots);
+            Assert.False(bob.Dead);
+
+            // Shell lands after Ada has respawned -> still credits Ada (and never self-damages Ada).
+            world.Events.Clear();
+            for (int i = 0; i < SimConstants.TickRate && world.Shots.Count > 0; i++) world.Step();
+
+            Assert.Empty(world.Shots);
+            Assert.True(bob.Dead);
+            Assert.Equal(ada.MaxHp, ada.Hp);
+            Assert.Equal((1, 1), (ada.FfaKills, bob.FfaKills));
+            var died = Assert.Single(world.Events.OfType<PlayerDiedEvent>());
+            Assert.Equal((bob.Id, ada.Id), (died.Player, died.KillerPlayer));
+        }
+
+        [Fact]
+        public void CannonShellInFlight_OwnerRemovedOrDisconnectedBeforeLanding_CreditsNobody()
+        {
+            var (world, ps) = NewFfaMatch(seed: 108, names: new[] { "ada", "bob", "cy" });
+            var ada = ps[0];
+            var bob = ps[1];
+            var cy = ps[2];
+
+            FindOpenEastLine(world.Map, 12, out float sx, out float sz);
+            SimDriver.Teleport(ada, sx, sz);
+            SimDriver.Teleport(bob, sx + 16f, sz);
+            ParkOffLine(world, cy, sz);
+            bob.Hp = 20f;
+
+            // 1. Owner removed via RemovePlayer while shell is in flight -> Shot.Owner cleared -> nobody credited.
+            FireCannonEast(world, ada);
+            Assert.Equal(ada.Id, Assert.Single(world.Shots).Owner);
+            world.RemovePlayer(ada.Id);
+            Assert.Null(world.GetPlayer(ada.Id));
+            Assert.Equal(EntityId.None, Assert.Single(world.Shots).Owner);
+
+            world.Events.Clear();
+            for (int i = 0; i < SimConstants.TickRate && world.Shots.Count > 0; i++) world.Step();
+
+            Assert.Empty(world.Shots);
+            Assert.True(bob.Dead);
+            Assert.Equal((0, 0, 0), (ada.FfaKills, bob.FfaKills, cy.FfaKills));
+            var removedDied = Assert.Single(world.Events.OfType<PlayerDiedEvent>());
+            Assert.Equal((bob.Id, EntityId.None), (removedDied.Player, removedDied.KillerPlayer));
+
+            // 2. Owner disconnected (Away) while shell is in flight -> Away owner gets no credit.
+            ReadyToFight(world, bob);
+            SimDriver.Teleport(cy, sx, sz);
+            SimDriver.Teleport(bob, sx + 16f, sz);
+            bob.Hp = 20f;
+
+            FireCannonEast(world, cy);
+            Assert.Equal(cy.Id, Assert.Single(world.Shots).Owner);
+            Assert.True(world.Disconnect(cy.Id));
+            Assert.True(cy.Away);
+
+            world.Events.Clear();
+            for (int i = 0; i < SimConstants.TickRate && world.Shots.Count > 0; i++) world.Step();
+
+            Assert.Empty(world.Shots);
+            Assert.True(bob.Dead);
+            Assert.Equal((0, 0), (bob.FfaKills, cy.FfaKills));
+            var awayDied = Assert.Single(world.Events.OfType<PlayerDiedEvent>());
+            Assert.Equal((bob.Id, EntityId.None), (awayDied.Player, awayDied.KillerPlayer));
+        }
+
+        [Fact]
+        public void SuddenDeath_DeadNonLeaderTradeKillContinues_DeadLeaderTradeKillWins()
+        {
+            var fastDb = LoadWithBalance(s => s
+                .Replace("\"ffaMatchSeconds\": 480", "\"ffaMatchSeconds\": 20")
+                .Replace("\"ffaSuddenDeathSeconds\": 60", "\"ffaSuddenDeathSeconds\": 30"));
+            var (world, ps) = NewFfaMatch(fastDb, seed: 110, names: new[] { "ada", "bob", "cy" });
+            var ada = ps[0];
+            var bob = ps[1];
+            var cy = ps[2];
+
+            // Tie Ada=2, Bob=2, Cy=0 and enter sudden death.
+            for (int i = 0; i < 2; i++)
+            {
+                ReadyToFight(world, cy);
+                world.DamagePlayer(cy, 200f, attacker: ada);
+                ReadyToFight(world, cy);
+                world.DamagePlayer(cy, 200f, attacker: bob);
+            }
+            SimDriver.StepTicks(world, (int)(world.Run.PhaseEndTick - world.Tick));
+            Assert.True(world.Run.SuddenDeath);
+            Assert.Equal(RunPhase.Delivery, world.Run.Phase);
+
+            // Non-leader Cy dies then scores a direct trade kill -> Cy=1, still tied 2-2 at top -> sudden death continues.
+            ReadyToFight(world, ada);
+            ReadyToFight(world, bob);
+            ReadyToFight(world, cy);
+            world.DamagePlayer(cy, 200f); // environment
+            Assert.True(cy.Dead);
+            world.DamagePlayer(bob, 200f, attacker: cy);
+            Assert.Equal((2, 2, 1), (ada.FfaKills, bob.FfaKills, cy.FfaKills));
+            Assert.Equal(RunPhase.Delivery, world.Run.Phase);
+            Assert.True(world.Run.SuddenDeath);
+
+            // Tied leader Ada fires a shell, dies to environment (not Bob), shell lands on Cy -> Ada=3 sole leader -> wins!
+            ReadyToFight(world, cy);
+            FindOpenEastLine(world.Map, 12, out float sx, out float sz);
+            SimDriver.Teleport(ada, sx, sz);
+            SimDriver.Teleport(cy, sx + 16f, sz);
+            ParkOffLine(world, bob, sz);
+            cy.Hp = 20f;
+
+            FireCannonEast(world, ada);
+            Assert.Single(world.Shots);
+            world.DamagePlayer(ada, 200f);
+            Assert.True(ada.Dead);
+
+            for (int i = 0; i < SimConstants.TickRate && world.Run.Phase == RunPhase.Delivery; i++) world.Step();
+
+            Assert.Equal(RunPhase.Results, world.Run.Phase);
+            Assert.False(world.Run.SuddenDeath);
+            Assert.Equal(ada.Id, world.Run.Results!.Winner);
+            Assert.Equal((3, 2, 1), (ada.FfaKills, bob.FfaKills, cy.FfaKills));
+            Assert.Empty(world.Shots);
         }
 
         [Fact]

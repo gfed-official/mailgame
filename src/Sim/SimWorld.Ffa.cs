@@ -72,24 +72,31 @@ namespace PerformativeMail.Sim
         }
 
         /// <summary>
-        /// Resolves the living, present player credited with knocking out <paramref name="victim"/> in
+        /// Resolves the present player credited with knocking out <paramref name="victim"/> in
         /// Free-for-All, falling back to <see cref="Player.LastAttacker"/> when the lethal blow had no
-        /// direct attacker. Returns null outside active match play, on suicide, environmental death, or
-        /// when the attacker is dead, away, or no longer in the world.
+        /// direct attacker. An explicitly passed <paramref name="attacker"/> (e.g. a cannon shell in
+        /// flight) still gets credit while dead (trade kill) as long as the same player instance remains
+        /// in <see cref="_players"/> and is not <see cref="Player.Away"/>; credit via the
+        /// <see cref="Player.LastAttacker"/> fallback (<paramref name="attacker"/> == null) still
+        /// requires a living, present, non-away player. Returns null outside active match play, on
+        /// suicide, environmental death, or when the candidate is away, no longer in the world, or
+        /// (for fallback) dead.
         /// </summary>
         private Player? ResolveFfaKiller(Player victim, Player? attacker)
         {
             if (Run.Phase != RunPhase.Delivery || !RunModes.IsFfa(Run.Mode)) return null;
+            bool explicitAttacker = attacker != null;
             var candidate = attacker ?? GetPlayer(victim.LastAttacker);
             if (candidate == null || ReferenceEquals(candidate, victim) || candidate.Id == victim.Id) return null;
-            if (candidate.Dead || candidate.Away) return null;
+            if (candidate.Away || (!explicitAttacker && candidate.Dead)) return null;
             return ReferenceEquals(GetPlayer(candidate.Id), candidate) ? candidate : null;
         }
 
         /// <summary>
-        /// Single knockout hook for Free-for-All (FFA-003): credits a living attacker's
-        /// <see cref="Player.FfaKills"/> (never negative) and checks kill-limit or sudden-death
-        /// match termination through <see cref="EndFfaMatch"/>.
+        /// Single knockout hook for Free-for-All (FFA-003): credits the resolved attacker's
+        /// <see cref="Player.FfaKills"/> (never negative; includes dead explicit attackers for trade
+        /// kills) and checks kill-limit or sudden-death match termination through
+        /// <see cref="EndFfaMatch"/>.
         /// </summary>
         private void OnFfaKnockout(Player victim, Player? attacker)
         {

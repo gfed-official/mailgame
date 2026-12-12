@@ -236,7 +236,7 @@ namespace PerformativeMail.Sim
             if (attacker != null && ReferenceEquals(attacker, p)) return;
             bool ffa = RunModes.IsFfa(Run.Mode);
             p.LastDamageTick = Tick;
-            if (ffa && attacker != null)
+            if (ffa && attacker != null && ReferenceEquals(GetPlayer(attacker.Id), attacker))
             {
                 p.LastAttacker = attacker.Id;
                 EndProtection(attacker);
@@ -260,7 +260,7 @@ namespace PerformativeMail.Sim
                 CloseExternal(p, notify: true);
                 Events.Add(new PlayerDiedEvent { Player = p.Id, RespawnTick = p.RespawnTick, Killer = enemyKind, KillerPlayer = killer?.Id ?? EntityId.None });
                 ClearFfaCarriedAmmo(p);
-                OnFfaKnockout(p, killer);
+                OnFfaKnockout(p, attacker);
                 return;
             }
             p.RespawnTick = Tick + Math.Max(1, SimConstants.SecondsToTicks(StatFor(p, Stat.RespawnSeconds, _combat.RespawnSeconds)));
@@ -318,6 +318,7 @@ namespace PerformativeMail.Sim
             return dx * dx + dz * dz <= _combat.YardRadius * _combat.YardRadius;
         }
 
+        /// <summary>Clears any active respawn protection on <paramref name="p"/> (safe even if <paramref name="p"/> is dead).</summary>
         private static void EndProtection(Player p)
         {
             p.ProtectedUntilTick = 0;

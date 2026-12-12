@@ -52,5 +52,34 @@ namespace PerformativeMail.Net.Tests
             // A screen too narrow for any room.
             Assert.Equal(0f, TopCorner.HintRoom(500f, Margin, 500f - Margin));
         }
+
+        [Fact]
+        public void FfaCompactPlate_ClosesUpWithoutWalletGap_AndWideMatchPlateStaysClearAt720p()
+        {
+            // Non-FFA overload matches existing Plate(quota) exactly.
+            Assert.Equal(TopCorner.Plate(quota: true), TopCorner.Plate(quota: true, wallet: true));
+            Assert.Equal(TopCorner.Plate(quota: false), TopCorner.Plate(quota: false, wallet: true));
+
+            // FFA hides wallet + quota: plate closes up directly below the clock bar (match/countdown) or phase line (lobby/results).
+            var ffaMatch = TopCorner.Plate(quota: false, wallet: false, clock: true);
+            Assert.True(TopCorner.Clock.Bottom < ffaMatch.Bottom && ffaMatch.Bottom < TopCorner.Wallet.Bottom);
+            Assert.True(ffaMatch.Top <= TopCorner.Phase.Top);
+            Assert.True(Margin + ffaMatch.Top >= 8f);
+
+            var ffaLobby = TopCorner.Plate(quota: false, wallet: false, clock: false);
+            Assert.True(TopCorner.Phase.Bottom < ffaLobby.Bottom && ffaLobby.Bottom < ffaMatch.Bottom);
+
+            // Wide FFA match plate fits inside the left half at 1280x720 with margin for a centred hint.
+            float ffaRight = TopCorner.PlateRight(Margin, TopCorner.FfaMatchWidth);
+            Assert.True(ffaRight < 1280f * 0.4f, $"FFA match plate right edge {ffaRight} is too wide for 720p");
+            float room = TopCorner.HintRoom(1280f, Margin, 1280f - Margin, TopCorner.FfaMatchWidth);
+            Assert.True(room >= 350f, $"FFA hint room {room} px is too narrow at 720p");
+
+            // Longest sudden-death score line fits within TopCorner.FfaMatchWidth via PhaseFit.
+            const string longFfa = "FREE-FOR-ALL   SUDDEN DEATH 00:45  ·  19 / 20 kills";
+            int size = TopCorner.PhaseFit(s => longFfa.Length * s * 0.58f, TopCorner.FfaMatchWidth);
+            Assert.InRange(size, TopCorner.PhaseMinSize, TopCorner.PhaseSize);
+            Assert.True(longFfa.Length * size * 0.58f <= TopCorner.FfaMatchWidth);
+        }
     }
 }

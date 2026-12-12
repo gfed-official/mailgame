@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using Godot;
 using PerformativeMail.Client.Meta;
 using PerformativeMail.Client.Presentation;
 using PerformativeMail.Sim;
 using PerformativeMail.Sim.Combat;
+using PerformativeMail.Sim.Core;
 using PerformativeMail.Sim.Inventory;
 using PerformativeMail.Sim.Run;
 
@@ -35,6 +37,8 @@ namespace PerformativeMail.Client.UI
         public string PhaseText => _phase.Text;
         public string QuotaText => _quota.Text;
         public string WalletText => _wallet.Text;
+        /// <summary>Whether the top-left gold readout is visible (hidden in Free-for-All).</summary>
+        public bool WalletVisible => _wallet.Visible;
         public string PromptText => _card.Text;
         /// <summary>The line over the hotbar: what is in the hand.</summary>
         public string HeldText => _held.Visible ? _held.Text : "";
@@ -59,6 +63,22 @@ namespace PerformativeMail.Client.UI
         }
         /// <summary>The top of the event feed's first line.</summary>
         public float FeedTop => _feedLines[0].GetGlobalRect().Position.Y;
+        /// <summary>Visible non-empty event-feed lines currently drawn on screen, newline-separated.</summary>
+        public string FeedText
+        {
+            get
+            {
+                _feedTextSb.Clear();
+                for (int i = 0; i < _feedLines.Length; i++)
+                {
+                    var line = _feedLines[i];
+                    if (!line.Visible || line.Text.Length == 0 || line.SelfModulate.A <= 0.05f) continue;
+                    if (_feedTextSb.Length > 0) _feedTextSb.Append('\n');
+                    _feedTextSb.Append(line.Text);
+                }
+                return _feedTextSb.ToString();
+            }
+        }
         /// <summary>True while the map is up: the interact prompt keeps off it.</summary>
         public Func<bool>? MapOpen;
         /// <summary>Where the map is drawn while it is up: kept clear of world labels like the HUD's panels.</summary>
@@ -95,6 +115,8 @@ namespace PerformativeMail.Client.UI
         public TipTracker? Tips;
         /// <summary>The Lobby's "How to play" card is asked for (the help key); it shows while the run is in the Lobby.</summary>
         public bool HowToPlayOpen;
+        /// <summary>True while the Free-for-All scoreboard key (Tab) is held in FFA match phases (Prep / Delivery).</summary>
+        public bool ScoreboardHeld;
         /// <summary>The onboarding tip on the hint's line this frame, else empty.</summary>
         public string TipText { get; private set; } = "";
         /// <summary>The lines of the Payday summary / Results panel while it is shown, else empty.</summary>
@@ -338,8 +360,45 @@ namespace PerformativeMail.Client.UI
         private object? _overlaySource;
         private bool _overlayIsHost, _overlayShopServes;
         private RunMode _overlayMode;
+        private RunPhase _overlayPhase;
+        private bool _overlaySuddenDeath;
+        private EntityId _overlayLocalId;
+        private int _overlayFfaKillsRev = -1;
+        private int _overlayFfaPlayerCount = -1;
+        private ulong _overlayFfaPlayersHash;
+        private readonly List<string> _scoreboardLines = new List<string>();
+        private readonly List<(ClientPlayer Player, int Kills)> _scoreboardScratch = new List<(ClientPlayer Player, int Kills)>();
+        private readonly StringBuilder _overlaySb = new StringBuilder(256);
+        private readonly StringBuilder _feedTextSb = new StringBuilder(256);
         private Button? _overlayCloseButton;
         private string _overlayText = "";
+        private bool _phaseCacheValid;
+        private RunMode _phaseCacheMode;
+        private RunPhase _phaseCachePhase;
+        private byte _phaseCacheShift;
+        private RunOutcome _phaseCacheOutcome;
+        private bool _phaseCacheSuddenDeath, _phaseCacheHasClock, _phaseCacheClockStopped;
+        private int _phaseCacheClockSec, _phaseCacheFfaKills, _phaseCacheFfaLimit, _phaseCacheBestShift;
+        private float _phaseCacheFitWidth;
+        private Font? _phaseFitFont;
+        private readonly Func<int, float> _measurePhaseWidth;
+        private bool _walletCacheValid;
+        private RunMode _walletCacheMode;
+        private int _walletCacheAmount;
+        private bool _downCacheValid, _downCacheDead;
+        private RunMode _downCacheMode;
+        private int _downCacheSec;
+        private string _downCacheText = "";
+        private bool _protCacheValid, _protCacheActive, _protCacheAtPark;
+        private RunMode _protCacheMode;
+        private int _protCacheSec;
+        private string _protCacheText = "";
+        private bool _clockSuddenDeath;
+
+        public Hud()
+        {
+            _measurePhaseWidth = size => _phaseFitFont!.GetStringSize(_phase.Text, HorizontalAlignment.Left, -1, size).X;
+        }
         private ProgressBar _hold = null!;
         private MatchMark _mark = null!;
         private GridView _hotbar = null!;
@@ -644,29 +703,69 @@ namespace PerformativeMail.Client.UI
             if (world == null || !world.HasLocal) return;
             var global = world.Global;
             bool between = global.Phase == RunPhase.Lobby || global.Phase == RunPhase.Generating || global.Phase == RunPhase.Results;
-
-            _phase.Text = HudText.ShiftAndPhase(world, Profile?.Profile.BestShift ?? 0);
-            if (_phase.GetThemeFont("font") is { } phaseFont)
-            {
-                int fit = TopCorner.PhaseFit(s => phaseFont.GetStringSize(_phase.Text, HorizontalAlignment.Left, -1, s).X, TopCorner.Width);
-                _phase.AddThemeFontSizeOverride("font_size", fit);
-            }
+            bool isFfa = RunModes.IsFfa(global.Mode);
+            bool wideFfa = isFfa && global.Phase == RunPhase.Delivery;
+            float cornerWidth = wideFfa ? TopCorner.FfaMatchWidth : TopCorner.Width;
             double left = world.PhaseSecondsLeft;
+            int clockSec = world.PhaseHasClock ? (int)Math.Ceiling(Math.Max(0.0, left)) : -1;
+            int bestShift = Profile?.Profile.BestShift ?? 0;
+            int ffaKills = isFfa ? world.LocalFfaKills : 0;
+            int ffaLimit = isFfa ? RunModes.FfaKillLimit(world.Content) : 0;
+
+            if (!_phaseCacheValid
+                || _phaseCacheMode != global.Mode
+                || _phaseCachePhase != global.Phase
+                || _phaseCacheShift != global.Shift
+                || _phaseCacheOutcome != global.Outcome
+                || _phaseCacheSuddenDeath != global.SuddenDeath
+                || _phaseCacheHasClock != world.PhaseHasClock
+                || _phaseCacheClockStopped != world.ClockStopped
+                || _phaseCacheClockSec != clockSec
+                || _phaseCacheFfaKills != ffaKills
+                || _phaseCacheFfaLimit != ffaLimit
+                || _phaseCacheBestShift != bestShift
+                || _phaseCacheFitWidth != cornerWidth)
+            {
+                _phaseCacheValid = true;
+                _phaseCacheMode = global.Mode;
+                _phaseCachePhase = global.Phase;
+                _phaseCacheShift = global.Shift;
+                _phaseCacheOutcome = global.Outcome;
+                _phaseCacheSuddenDeath = global.SuddenDeath;
+                _phaseCacheHasClock = world.PhaseHasClock;
+                _phaseCacheClockStopped = world.ClockStopped;
+                _phaseCacheClockSec = clockSec;
+                _phaseCacheFfaKills = ffaKills;
+                _phaseCacheFfaLimit = ffaLimit;
+                _phaseCacheBestShift = bestShift;
+                _phaseCacheFitWidth = cornerWidth;
+                _phase.Text = HudText.ShiftAndPhase(world, bestShift);
+                if (_phase.GetThemeFont("font") is { } phaseFont)
+                {
+                    _phaseFitFont = phaseFont;
+                    int fit = TopCorner.PhaseFit(_measurePhaseWidth, cornerWidth);
+                    _phase.AddThemeFontSizeOverride("font_size", fit);
+                }
+            }
             bool timed = global.Phase == RunPhase.Delivery;
-            var urgency = timed && left < RedSeconds ? Palette.Mismatch : timed && left < AmberSeconds ? Palette.Amber : Colors.White;
+            var urgency = timed && left < RedSeconds ? Palette.Mismatch
+                : timed && (left < AmberSeconds || global.SuddenDeath) ? Palette.Amber
+                : Colors.White;
             _phase.Modulate = urgency;
-            // The clock as a bar: full when the phase began (or when this client first saw it).
-            if (global.Phase != _clockPhase || global.Shift != _clockShift)
+            // The clock as a bar: full when the phase began (or when this client first saw it, or when sudden death begins).
+            if (global.Phase != _clockPhase || global.Shift != _clockShift || global.SuddenDeath != _clockSuddenDeath)
             {
                 _clockPhase = global.Phase;
                 _clockShift = global.Shift;
+                _clockSuddenDeath = global.SuddenDeath;
                 _clockTotal = 0.0;
             }
             if (left > _clockTotal) _clockTotal = left;
             _timeBar.Visible = world.PhaseHasClock;
             _timeBar.Value = _clockTotal > 0.0 ? (float)(left / _clockTotal) : 0f;
             _timeBar.Fill = urgency;
-            bool showQuota = !between && RunModes.HasMailEconomy(global.Mode);
+            bool showWallet = RunModes.HasMailEconomy(global.Mode);
+            bool showQuota = !between && showWallet;
             _quota.Visible = showQuota;
             _quotaBar.Visible = showQuota;
             _quotaBar.Value = global.Quota > 0 ? global.ShiftEarnings / (float)global.Quota : 0f;
@@ -674,9 +773,17 @@ namespace PerformativeMail.Client.UI
 
             _quota.Text = HudText.Quota(global);
             _quota.Modulate = global.ShiftEarnings >= global.Quota ? Palette.Match : Colors.White;
-            _wallet.Text = HudText.Wallet(global);
+            _wallet.Visible = showWallet;
+            if (!_walletCacheValid || _walletCacheMode != global.Mode || _walletCacheAmount != global.Wallet)
+            {
+                _walletCacheValid = true;
+                _walletCacheMode = global.Mode;
+                _walletCacheAmount = global.Wallet;
+                _wallet.Text = HudText.Wallet(global);
+            }
             _wallet.Modulate = global.Wallet < 0 ? Palette.Mismatch : Palette.Gold;
-            NoteWallet(global.Wallet, between);
+            if (!showWallet) _earnPop.Visible = false;
+            NoteWallet(global.Wallet, between || !showWallet);
             _rank.Visible = Profile != null && between;
             if (_rank.Visible) _rank.Text = HudText.Rank(Profile!.Profile, HudText.RankXpPerRank(world.Content));
             bool lobby = global.Phase == RunPhase.Lobby;
@@ -729,8 +836,8 @@ namespace PerformativeMail.Client.UI
             if (TipText.Length > 0) _hint.Text = TipText;
             // The e5be644 playtest's N11: the shop's head stands where the hint does; under it, the hint waits.
             _hint.Visible = !(panel is { } covering && _hint.Text.Length > 0 && TextBox(_hint).Overlaps(covering));
-            FitHint();
-            LayoutTop(quota: showQuota, hintLow: _hintLow, tag: playtest);
+            FitHint(cornerWidth);
+            LayoutTop(quota: showQuota, hintLow: _hintLow, tag: playtest, wallet: showWallet, clock: world.PhaseHasClock, wideFfa: wideFfa);
             _playtestTag.Text = playtest ? hint : "";
             _playtestTag.Visible = playtest;
             _paused.Visible = (world.Paused || lost) && !pauseMenuUp;
@@ -748,8 +855,30 @@ namespace PerformativeMail.Client.UI
                 _hurtTick = world.LocalHurtTick;
                 _hurtFlash = 1f;
             }
-            string down = HudText.Down(world);
-            string safe = HudText.Protected(world);
+            bool dead = world.Local.Dead;
+            int downSec = dead ? (int)Math.Ceiling(world.RespawnSecondsLeft) : -1;
+            if (!_downCacheValid || _downCacheDead != dead || _downCacheMode != global.Mode || _downCacheSec != downSec)
+            {
+                _downCacheValid = true;
+                _downCacheDead = dead;
+                _downCacheMode = global.Mode;
+                _downCacheSec = downSec;
+                _downCacheText = HudText.Down(world);
+            }
+            string down = _downCacheText;
+            bool prot = world.LocalProtected;
+            int protSec = prot ? (int)Math.Ceiling(world.ProtectedSecondsLeft) : -1;
+            bool atPark = world.LocalAtPark;
+            if (!_protCacheValid || _protCacheActive != prot || _protCacheMode != global.Mode || _protCacheSec != protSec || _protCacheAtPark != atPark)
+            {
+                _protCacheValid = true;
+                _protCacheActive = prot;
+                _protCacheMode = global.Mode;
+                _protCacheSec = protSec;
+                _protCacheAtPark = atPark;
+                _protCacheText = HudText.Protected(world);
+            }
+            string safe = _protCacheText;
             string raidLine = HudText.RaidBanner(world);
             // Doc 10 §6: a run event's name for a few seconds as it begins, under everything more urgent.
             string eventLine = HudText.RunEventBanner(world);
@@ -875,6 +1004,11 @@ namespace PerformativeMail.Client.UI
         {
             _recipeBar.Visible = building;
             _catalogHint.Visible = building && !(BuildCatalog != null && BuildCatalog.Visible);
+            if (_catalogHint.Visible)
+            {
+                string catalogHint = HudText.BuildCatalogBarHintFor(world);
+                if (_catalogHint.Text != catalogHint) _catalogHint.Text = catalogHint;
+            }
             _hotbar.Visible = !building;
             if (!building)
             {
@@ -911,23 +1045,48 @@ namespace PerformativeMail.Client.UI
             }
         }
 
-        /// <summary>Payday shows the shift summary, Results the run results; the lines are rebuilt only when their source or host controls change.</summary>
+        /// <summary>Payday shows the shift summary, Results the run results, Tab in FFA the live scoreboard; rebuilt only when inputs change.</summary>
         private void RefreshOverlay(ClientWorld world)
         {
             if (world.Global.Phase != RunPhase.Lobby) HowToPlayOpen = false;
+            bool ffaMatch = HudText.IsFfaMatchPhase(world);
+            if (!ffaMatch) ScoreboardHeld = false;
+            bool blockingPanel = (Panel != null && Panel.Visible)
+                || (PausePanel != null && PausePanel.Visible)
+                || (BuildCatalog != null && BuildCatalog.Visible)
+                || MapOpen?.Invoke() == true;
             object? source = world.Global.Phase == RunPhase.Payday ? world.LastSummary
                 : world.Global.Phase == RunPhase.Results ? world.Results
                 : HowToPlayOpen ? HowToPlay
+                : (ScoreboardHeld && ffaMatch && !blockingPanel) ? FfaScoreboard
                 : null;
             // At Payday's counter the shop's cards stand where the summary does.
             _overlay.Visible = source != null && !world.ShopOpen;
             _overlay.MouseFilter = world.CanDismissSummary ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore;
             bool canShop = source is ShiftSummary s0 && !HudText.IsLastShift(world, s0.Shift) && (s0.QuotaMet || world.QuotaWaived) && world.ShopServes;
-            if (ReferenceEquals(source, _overlaySource) && _overlayIsHost == world.IsHost && _overlayMode == world.Global.Mode && _overlayShopServes == canShop) return;
+            ulong ffaPlayersHash = source == FfaScoreboard ? HashFfaPlayers(world) : 0UL;
+            if (ReferenceEquals(source, _overlaySource)
+                && _overlayIsHost == world.IsHost
+                && _overlayMode == world.Global.Mode
+                && _overlayShopServes == canShop
+                && (source != FfaScoreboard
+                    || (_overlayFfaKillsRev == world.FfaKillsRevision
+                        && _overlayFfaPlayerCount == world.Players.Count
+                        && _overlayFfaPlayersHash == ffaPlayersHash
+                        && _overlayPhase == world.Global.Phase
+                        && _overlaySuddenDeath == world.Global.SuddenDeath
+                        && _overlayLocalId == world.LocalId)))
+                return;
             _overlaySource = source;
             _overlayIsHost = world.IsHost;
             _overlayMode = world.Global.Mode;
             _overlayShopServes = canShop;
+            _overlayPhase = world.Global.Phase;
+            _overlaySuddenDeath = world.Global.SuddenDeath;
+            _overlayLocalId = world.LocalId;
+            _overlayFfaKillsRev = world.FfaKillsRevision;
+            _overlayFfaPlayerCount = world.Players.Count;
+            _overlayFfaPlayersHash = ffaPlayersHash;
 
             // Out of the box at once, not at the frame's end, so the card's size this frame is the new lines'.
             foreach (var child in _overlayLines.GetChildren())
@@ -942,6 +1101,31 @@ namespace PerformativeMail.Client.UI
             _stamp = null;
             _overlayAge = 0f;
             if (source == null) return;
+            if (source == FfaScoreboard)
+            {
+                HudText.FillFfaScoreboardLines(world, _scoreboardLines, _scoreboardScratch);
+                int last = _scoreboardLines.Count - 1;
+                _overlaySb.Clear();
+                for (int i = 0; i < _scoreboardLines.Count; i++)
+                {
+                    string lineText = _scoreboardLines[i];
+                    if (i > 0) _overlaySb.Append('\n');
+                    _overlaySb.Append(lineText);
+                    int size = i == 0 ? 28 : i == 1 ? 15 : i == last ? 13 : 18;
+                    var label = i == 0
+                        ? MakeDisplayLabel($"Line{i}", size, HorizontalAlignment.Center)
+                        : MakeLabel($"Line{i}", size, HorizontalAlignment.Center);
+                    label.Text = lineText;
+                    if (i == 0) label.Modulate = CardTitle;
+                    else if (i == 1) label.Modulate = world.Global.SuddenDeath ? Palette.Amber : MenuStyle.Muted;
+                    else if (i == last) label.Modulate = MenuStyle.Muted;
+                    else if (lineText.Contains(HudText.FfaLocalTag, StringComparison.Ordinal)) label.Modulate = Palette.Gold;
+                    _overlayLines.AddChild(label);
+                    if (i != 0) FitCardLine(label, size);
+                }
+                _overlayText = _overlaySb.ToString();
+                return;
+            }
             if (source == HowToPlay)
             {
                 // The Lobby's card (doc 09 §6): the title as on the Payday card, the loop in plain lines.
@@ -1102,6 +1286,23 @@ namespace PerformativeMail.Client.UI
 
         /// <summary>The overlay's source while it is the Lobby's "How to play" card.</summary>
         private static readonly object HowToPlay = new object();
+        /// <summary>The overlay's source while Tab is held in a Free-for-All match.</summary>
+        private static readonly object FfaScoreboard = new object();
+
+        /// <summary>Order-independent allocation-free hash of player identities/names/slots for live scoreboard cache checks.</summary>
+        private static ulong HashFfaPlayers(ClientWorld world)
+        {
+            ulong sum = 0UL;
+            foreach (var p in world.Players.Values)
+            {
+                ulong h = 14695981039346656037UL;
+                h = (h ^ p.Id.Value) * 1099511628211UL;
+                h = (h ^ p.Slot) * 1099511628211UL;
+                h = (h ^ (ulong)(uint)p.Name.GetHashCode(StringComparison.Ordinal)) * 1099511628211UL;
+                sum ^= h;
+            }
+            return sum;
+        }
         private static readonly Color StampGrey = new Color("b8c4d0");
         private static readonly Color CardTitle = new Color("f6f0e4");
         private static readonly Color FeedGood = new Color("a8f0b0");
@@ -1385,18 +1586,21 @@ namespace PerformativeMail.Client.UI
         private const float PromptRowTop = 40f, PromptRowHeight = 34f;
 
         /// <summary>
-        /// The corner's plate with its quota rows (in a run) or without (between runs), the hint on the top row or, when
-        /// its words fit there at no size, under the plate; the playtest's tag under the plate; the perk toast below the
-        /// hint; the banner and the Payday / Results card under all of them.
+        /// The corner's plate with its quota rows (in a run) or without (between runs, or compact in FFA without wallet),
+        /// the hint on the top row or, when its words fit there at no size, under the plate; the playtest's tag under the
+        /// plate; the perk toast below the hint; the banner and the Payday / Results card under all of them.
         /// </summary>
-        private void LayoutTop(bool quota, bool hintLow, bool tag = false)
+        private void LayoutTop(bool quota, bool hintLow, bool tag = false, bool wallet = true, bool clock = true, bool wideFfa = false)
         {
-            int layout = (quota ? 1 : 0) | (hintLow ? 2 : 0) | (tag ? 4 : 0);
+            int layout = (quota ? 1 : 0) | (hintLow ? 2 : 0) | (tag ? 4 : 0) | (wallet ? 8 : 0) | (clock ? 16 : 0) | (wideFfa ? 32 : 0);
             if (_topLayout == layout) return;
             _topLayout = layout;
             const float m = SafeMargin;
-            var (plateTop, plateBottom) = TopCorner.Plate(quota);
-            Place(_topPlate, 0f, 0f, m - TopCorner.PlatePad, m + plateTop, TopCorner.PlateRight(m), m + plateBottom);
+            float width = wideFfa ? TopCorner.FfaMatchWidth : TopCorner.Width;
+            _phase.OffsetRight = m + width;
+            _timeBar.OffsetRight = m + width;
+            var (plateTop, plateBottom) = TopCorner.Plate(quota, wallet, clock);
+            Place(_topPlate, 0f, 0f, m - TopCorner.PlatePad, m + plateTop, TopCorner.PlateRight(m, width), m + plateBottom);
             float hintTop = hintLow ? m + plateBottom + 6f : m + TopCorner.Hint.Top;
             float hintBottom = hintTop + TopCorner.Hint.Bottom - TopCorner.Hint.Top;
             Place(_hint, 0.5f, 0f, -520f, hintTop, 520f, hintBottom);
@@ -1424,14 +1628,14 @@ namespace PerformativeMail.Client.UI
         /// The hint's words shrink from 18 px to 13 until they fit the top row between the plate and the right edge (or
         /// the trackers while they stand from the top right); if not even then, the hint goes under the plate.
         /// </summary>
-        private void FitHint()
+        private void FitHint(float plateWidth = TopCorner.Width)
         {
             if (!IsInsideTree()) return;
             float width = GetViewportRect().Size.X;
             float right = TrackersFromTop && _trackersShown > 0 ? width - SafeMargin - TrackerWidth : width - SafeMargin;
             if (MiniMap != null && MiniMap.Visible)
                 right = Mathf.Min(right, width - SafeMargin - Mathf.Max(MiniMap.Size.X, MiniMap.CustomMinimumSize.X));
-            float room = TopCorner.HintRoom(width, SafeMargin, right);
+            float room = TopCorner.HintRoom(width, SafeMargin, right, plateWidth);
             if (_hint.Text == _hintFitText && room == _hintFitRoom) return;
             _hintFitText = _hint.Text;
             _hintFitRoom = room;

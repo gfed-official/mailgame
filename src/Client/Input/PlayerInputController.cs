@@ -17,6 +17,10 @@ namespace PerformativeMail.Client.InputHandling
 
         /// <summary>Raised when the inventory action is pressed and no external container is open.</summary>
         public event Action? InventoryToggled;
+        /// <summary>Raised when the Free-for-All scoreboard hold state changes (Tab held in FFA match phases).</summary>
+        public event Action<bool>? ScoreboardChanged;
+        /// <summary>True while the Free-for-All scoreboard action is actively held in an FFA match phase.</summary>
+        public bool ScoreboardHeld { get; private set; }
         /// <summary>Raised on pause/escape; the screen closes whatever is open.</summary>
         public event Action? Cancelled;
         /// <summary>Raised by the map key, and by Esc while the map is open.</summary>
@@ -197,7 +201,18 @@ namespace PerformativeMail.Client.InputHandling
                     break;
             }
 
-            if (ev.IsActionPressed(InputActions.Inventory))
+            bool ffaMatch = HudText.IsFfaMatchPhase(_client.World);
+            bool inventoryPressed = ffaMatch
+                ? ev.IsActionPressed(InputActions.FfaInventory)
+                    || (ev.IsActionPressed(InputActions.Inventory) && !(ev is InputEventKey))
+                : ev.IsActionPressed(InputActions.Inventory);
+            if (ffaMatch && ev is InputEventKey && ev.IsActionPressed(InputActions.Scoreboard))
+            {
+                // Tab holds the live FFA scoreboard (polled in Sample); consume so GUI focus navigation does not steal it.
+                GetViewport()?.SetInputAsHandled();
+                return;
+            }
+            if (inventoryPressed)
             {
                 if (BuildCatalogOpen?.Invoke() == true) BuildCatalogToggled?.Invoke();
                 else if (_client.World != null && _client.World.OpenContainerId != 0) _client.CloseContainer();
@@ -318,8 +333,17 @@ namespace PerformativeMail.Client.InputHandling
                 _placeQueued = false;
             }
             _wasPanelOpen = anyPanelOpen;
-            Ping?.Update(delta, !UiOpen && !Paused && Godot.Input.IsActionPressed(InputActions.Ping));
             bool suspended = Suspended?.Invoke() == true;
+            bool scoreboardHeld = HudText.IsFfaMatchPhase(_client.World)
+                && !anyPanelOpen && !suspended
+                && MapOpen?.Invoke() != true
+                && Godot.Input.IsActionPressed(InputActions.Scoreboard);
+            if (scoreboardHeld != ScoreboardHeld)
+            {
+                ScoreboardHeld = scoreboardHeld;
+                ScoreboardChanged?.Invoke(scoreboardHeld);
+            }
+            Ping?.Update(delta, !UiOpen && !Paused && Godot.Input.IsActionPressed(InputActions.Ping));
             var move = UiOpen || suspended
                 ? Vector2.Zero
                 : Godot.Input.GetVector(InputActions.MoveLeft, InputActions.MoveRight, InputActions.MoveForward, InputActions.MoveBack);
