@@ -1390,6 +1390,7 @@ namespace PerformativeMail.Client
                     world.PreviousPhase = world.Global.Phase;
                     var g = world.Global;
                     g.Shift = e.Shift; g.Phase = e.Phase; g.PhaseEndTick = e.PhaseEndTick; g.Quota = e.Quota; g.Outcome = e.Outcome;
+                    if (e.Phase != RunPhase.Delivery) g.SuddenDeath = false;
                     if (e.Phase == RunPhase.Lobby)
                     {
                         g.ShiftEarnings = 0;

@@ -158,6 +158,9 @@ namespace PerformativeMail.Net.Tests
         // m5.10 (FFA-001): only Global (42 B) and Welcome (512 B) hashes changed because adding RunMode.Ffa (= 3)
         // and GlobalCodec bit 16 changed the RunMode enum count from 3 to 4 in Filler (wire sizes and all other
         // messages/events are byte-for-byte unchanged; Protocol.Schema text bumped to m5.10).
+        // m5.11 (FFA-003): only PlayerDiedEvent (10 -> 14 B, +u32 killerPlayer), RunResultsEvent (75 -> 79 B,
+        // +u32 winner), Global (42 B, free bit 32 SuddenDeath in flags byte) and Welcome (512 B, embeds Global)
+        // changed; every other event and message is byte-for-byte unchanged.
         private static readonly string[] Golden =
         {
             "AttackEvent=17:89262512",
@@ -211,7 +214,7 @@ namespace PerformativeMail.Net.Tests
             "PipeCapsuleRemovedEvent=5:e46d3ca0",
             "PlayerAwayEvent=9:9147251b",
             "PlayerBackEvent=5:d8e9a0ff",
-            "PlayerDiedEvent=10:594a67f2",
+            "PlayerDiedEvent=14:5228b3a8",
             "PlayerJoinedEvent=10:1c1d7af0",
             "PlayerLeftEvent=5:88592756",
             "PlayerParkedEvent=3:65340136",
@@ -222,7 +225,7 @@ namespace PerformativeMail.Net.Tests
             "RequestResultEvent=6:670b2d53",
             "RuinEvent=13:d3006180",
             "RunEventEvent=9:facbdc19",
-            "RunResultsEvent=75:2b439400",
+            "RunResultsEvent=79:64ad5e98",
             "ShiftSummaryEvent=53:98e35f86",
             "ShopBoughtEvent=8:45acbccf",
             "ShopOfferEvent=5:bc5d01fa",
@@ -238,12 +241,12 @@ namespace PerformativeMail.Net.Tests
             "VehicleRemovedEvent=5:413f48bd",
             "VehiclesClearedEvent=1:72d84ddf",
             "WorldChangedEvent=26:0a3701d8",
-            "Global=42:71cbe39e",
+            "Global=42:8ec43d7e",
             "Hello=24:a4df17c2",
             "Inputs=30:57c86d0a",
             "Reject=2:d3e50810",
             "Request=28:95a5f099",
-            "Welcome=512:71d6a92d",
+            "Welcome=512:1096c54d",
         };
 
         [Fact]

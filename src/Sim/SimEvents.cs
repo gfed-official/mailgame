@@ -318,8 +318,10 @@ namespace PerformativeMail.Sim
         public uint RespawnTick;
         /// <summary>Enemy kind that did it.</summary>
         public byte Killer;
+        /// <summary>Free-for-All: player credited with the knockout; <see cref="EntityId.None"/> when none (co-op, suicide, or environment).</summary>
+        public EntityId KillerPlayer;
 
-        public override void Io(NetIo io) => io.Id(ref Player).U32(ref RespawnTick).U8(ref Killer);
+        public override void Io(NetIo io) => io.Id(ref Player).U32(ref RespawnTick).U8(ref Killer).Id(ref KillerPlayer);
     }
 
     public sealed class PlayerRespawnedEvent : SimEvent

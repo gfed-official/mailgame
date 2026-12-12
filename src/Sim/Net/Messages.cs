@@ -37,6 +37,7 @@ namespace PerformativeMail.Sim.Net
         /// changes the protocol hash and makes old builds fail the connect check (doc 06 §2).
         /// </summary>
         private const string Schema =
+            "m5.11;FFA scoring;PlayerDied:+u32 killerPlayer;Results:+u32 winner;Global:+suddenDeath bit 32;" +
             "m5.10;Free-for-All mode;Global:+mode bit 16 (Ffa);" +
             "m5.9;Honest enemy wind-up telegraphs;Ev:+enemyWindup;EnemyWindup:u32 enemy,u8 kind,u32 strikeTick,u8 windupTicks,f32 x,f32 z,f32 reach;EnemyWindupKinds:melee,heavy,ranged,fuse,bomb;" +
             "m5.8;Kinds:+pickBeltItem;" +
@@ -82,7 +83,7 @@ namespace PerformativeMail.Sim.Net
             "Results:u8 outcome,u8 shifts,u8 firstShift,u8 lastShift,u8 quotaWaived,i32 earned,i32 score,i32 deliveries,i32 misdeliveries,i32 constructsLost,u8 n,{u32 id,u16 deliveries,u16 misdeliveries,i32 earned,i32 xp,u16 kills,u16 built,i32 damage};" +
             "Entry:u32 id,u8 x,u8 y,u8 w,u8 h,u8 rot,u8 kind,u16 def,(mail:u32 addr,u8 unit,u16 n,{u32 id,u16 value,u8 spawn,u8 deadline,u8 flags,[priority:u32 due]}|item:i32 count);ContainerState:u32 id,u16 def,u8 extraRows,u32 version,u32 hash,u16 n,{entry};Forecast:u8 shift,u16 n,{u16 street,u16 count};RunEvent:u8 event,u8 shift,u8 stage,u8 street,i32 amount;RunEventStages:fired,ended,paid,fizzled,coming";
 
-        /// <summary>The newest schema step ("m5.10"): the protocol version a person reads; the hash is what is checked.</summary>
+        /// <summary>The newest schema step ("m5.11"): the protocol version a person reads; the hash is what is checked.</summary>
         public static string Version => Schema.Substring(0, Schema.IndexOf(';'));
 
         /// <summary>32-bit hash of the message schema plus the content data hash.</summary>
@@ -371,6 +372,7 @@ namespace PerformativeMail.Sim.Net
             g.ClockStopped = (bits & 1) != 0;
             g.QuotaWaived = (bits & 2) != 0;
             g.Mode = (bits & 4) != 0 ? RunMode.Practice : (bits & 8) != 0 ? RunMode.Daily : (bits & 16) != 0 ? RunMode.Ffa : RunMode.Normal;
+            g.SuddenDeath = (bits & 32) != 0;
             return g;
         }
 
@@ -382,7 +384,7 @@ namespace PerformativeMail.Sim.Net
             io.U8(ref g.Shift).E8(ref g.Phase).U32(ref g.PhaseEndTick).I32(ref g.Quota).I32(ref g.ShiftEarnings)
                 .I32(ref g.Wallet).U8(ref g.Complaint).U16(ref g.Backlog).U16(ref g.Deliveries).U16(ref g.Misdeliveries)
                 .E8(ref g.Outcome).Id(ref g.Host).E8(ref g.Raid).I8(ref g.RaidEdgeA).I8(ref g.RaidEdgeB);
-            byte bits = (byte)((g.ClockStopped ? 1 : 0) | (g.QuotaWaived ? 2 : 0) | (g.Mode == RunMode.Practice ? 4 : 0) | (g.Mode == RunMode.Daily ? 8 : 0) | (g.Mode == RunMode.Ffa ? 16 : 0));
+            byte bits = (byte)((g.ClockStopped ? 1 : 0) | (g.QuotaWaived ? 2 : 0) | (g.Mode == RunMode.Practice ? 4 : 0) | (g.Mode == RunMode.Daily ? 8 : 0) | (g.Mode == RunMode.Ffa ? 16 : 0) | (g.SuddenDeath ? 32 : 0));
             io.U8(ref bits);
             if (io.Reading) g = WithPlaytest(g, bits);
             io.U16(ref g.PostOfficeHp).U8(ref g.Stamps).U16(ref g.Events).U8(ref g.EventStreet).U16(ref g.DailyDay);

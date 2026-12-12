@@ -39,8 +39,8 @@ namespace PerformativeMail.Sim
             public readonly float RaidStandoff, LeashMult, WaitDistance, YardRadius;
             public readonly int MaxAttackers;
             public readonly float FfaRespawnSeconds;
-            public readonly uint FfaProtectionTicks, FfaPickupRespawnTicks;
-            public readonly int FfaPickupCount, FfaPickupAmmo, FfaStartAmmo;
+            public readonly uint FfaProtectionTicks, FfaPickupRespawnTicks, FfaSuddenDeathTicks;
+            public readonly int FfaPickupCount, FfaPickupAmmo, FfaStartAmmo, FfaKillLimit;
 
             public CombatTuning(Balance b)
             {
@@ -92,6 +92,8 @@ namespace PerformativeMail.Sim
                 WaitDistance = b.GetFloat("attackerWaitMetres");
                 FfaRespawnSeconds = b.GetFloat("ffaRespawnSeconds");
                 FfaProtectionTicks = SimConstants.SecondsToTicks(b.GetDouble("ffaProtectionSeconds"));
+                FfaSuddenDeathTicks = Math.Max(1u, SimConstants.SecondsToTicks(b.GetDouble("ffaSuddenDeathSeconds")));
+                FfaKillLimit = Math.Max(1, b.GetInt("ffaKillLimit"));
                 FfaPickupCount = Math.Max(1, b.GetInt("ffaPickupCount"));
                 FfaPickupRespawnTicks = Math.Max(1u, SimConstants.SecondsToTicks(b.GetDouble("ffaPickupRespawnSeconds")));
                 FfaPickupAmmo = Math.Clamp(b.GetInt("ffaPickupAmmo"), 1, byte.MaxValue);
@@ -253,11 +255,12 @@ namespace PerformativeMail.Sim
             }
             if (ffa)
             {
+                var killer = ResolveFfaKiller(p, attacker);
                 p.RespawnTick = Tick + Math.Max(1u, SimConstants.SecondsToTicks(_combat.FfaRespawnSeconds));
                 CloseExternal(p, notify: true);
-                Events.Add(new PlayerDiedEvent { Player = p.Id, RespawnTick = p.RespawnTick, Killer = enemyKind });
+                Events.Add(new PlayerDiedEvent { Player = p.Id, RespawnTick = p.RespawnTick, Killer = enemyKind, KillerPlayer = killer?.Id ?? EntityId.None });
                 ClearFfaCarriedAmmo(p);
-                OnFfaKnockout(p, attacker ?? GetPlayer(p.LastAttacker));
+                OnFfaKnockout(p, killer);
                 return;
             }
             p.RespawnTick = Tick + Math.Max(1, SimConstants.SecondsToTicks(StatFor(p, Stat.RespawnSeconds, _combat.RespawnSeconds)));
@@ -388,6 +391,7 @@ namespace PerformativeMail.Sim
             if (RunModes.IsFfa(Run.Mode))
             {
                 float body = _move.Radius + MeleeHitSlack;
+                var phaseBefore = Run.Phase;
                 for (int i = _players.Count - 1; i >= 0; i--)
                 {
                     var target = _players[i];
@@ -402,6 +406,7 @@ namespace PerformativeMail.Sim
                     }
                     hits++;
                     DamagePlayer(target, damage, attacker: p);
+                    if (Run.Phase != phaseBefore) break;
                 }
             }
             Events.Add(new AttackEvent
@@ -462,6 +467,8 @@ namespace PerformativeMail.Sim
             const float tile = SimConstants.TileSize;
             for (int i = _shots.Count - 1; i >= 0; i--)
             {
+                // A blast that ends an FFA match clears shots mid-step.
+                if (i >= _shots.Count) { i = _shots.Count; continue; }
                 var s = _shots[i];
                 float left = _combat.CannonStep;
                 bool done = false;
@@ -522,6 +529,7 @@ namespace PerformativeMail.Sim
             {
                 float reach = _combat.CannonBlastRadius + _move.Radius;
                 float reachSq = reach * reach;
+                var phaseBefore = Run.Phase;
                 for (int i = _players.Count - 1; i >= 0; i--)
                 {
                     var target = _players[i];
@@ -530,6 +538,7 @@ namespace PerformativeMail.Sim
                     if (dx * dx + dz * dz > reachSq) continue;
                     hits++;
                     DamagePlayer(target, _combat.CannonDamage, attacker: owner);
+                    if (Run.Phase != phaseBefore) break;
                 }
             }
             Events.Add(new BlastEvent { X = x, Z = z, Hits = (byte)Math.Min(hits, 255) });

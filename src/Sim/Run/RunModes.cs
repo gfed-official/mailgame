@@ -31,6 +31,12 @@ namespace PerformativeMail.Sim.Run
         /// <summary>Match duration in Free-for-All (s), reusing <see cref="RunPhase.Delivery"/>.</summary>
         public static double FfaMatchSeconds(ContentDb content) => content.Balance.GetDouble("ffaMatchSeconds");
 
+        /// <summary>Sudden-death overtime duration in Free-for-All (s) when the match clock expires in a tie.</summary>
+        public static double FfaSuddenDeathSeconds(ContentDb content) => content.Balance.GetDouble("ffaSuddenDeathSeconds");
+
+        /// <summary>First-to kill target in Free-for-All; reaching it wins the match immediately.</summary>
+        public static int FfaKillLimit(ContentDb content) => Math.Max(1, content.Balance.GetInt("ffaKillLimit"));
+
         /// <summary>True when <paramref name="mode"/> is Free-for-All.</summary>
         public static bool IsFfa(RunMode mode) => mode == RunMode.Ffa;
 

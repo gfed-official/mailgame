@@ -233,6 +233,7 @@ namespace PerformativeMail.Sim.Net
             s ??= new RunResults();
             io.E8(ref s.Outcome).U8(ref s.ShiftsCompleted).U8(ref s.FirstShift).U8(ref s.LastShift).Bool(ref s.QuotaWaived)
                 .I32(ref s.TotalEarned).I32(ref s.Score).I32(ref s.Deliveries).I32(ref s.Misdeliveries).I32(ref s.ConstructsLost)
+                .Id(ref s.Winner)
                 .List8(s.Players, PlayerResultIo);
             return s;
         }

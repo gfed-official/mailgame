@@ -113,6 +113,8 @@ namespace PerformativeMail.Sim.Players
         public uint CannonReadyTick;
         /// <summary>Run totals of the fight; cleared when a run starts.</summary>
         public int Kills;
+        /// <summary>Free-for-All knockouts scored in the current match; cleared at run setup, match start, and lobby.</summary>
+        public int FfaKills;
         public int LootCoins;
         /// <summary>Damage dealt to raiders and things built, this shift and this run (doc 01 §2.4's MVP callouts, doc 09 §2.11's run stats).</summary>
         public int ShiftDamage, Damage, ShiftBuilt, Built;

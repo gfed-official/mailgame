@@ -132,6 +132,7 @@ namespace PerformativeMail.Sim
             ResetPostOffice();
             Run.ShiftsCompleted = 0;
             Run.Outcome = RunOutcome.None;
+            Run.SuddenDeath = false;
             Run.LastSummary = null;
             Run.Results = null;
             Economy.Reset();
@@ -157,6 +158,7 @@ namespace PerformativeMail.Sim
                 p.Earned = 0;
                 p.ShiftDeliveries = 0;
                 p.Kills = 0;
+                p.FfaKills = 0;
                 p.LootCoins = 0;
                 p.Damage = 0;
                 p.Built = 0;
@@ -199,6 +201,7 @@ namespace PerformativeMail.Sim
 
         private void BeginPrep()
         {
+            Run.SuddenDeath = false;
             if (RunModes.IsFfa(Run.Mode))
             {
                 ClearCombat();
@@ -221,12 +224,14 @@ namespace PerformativeMail.Sim
 
         private void BeginDelivery()
         {
+            Run.SuddenDeath = false;
             if (RunModes.IsFfa(Run.Mode))
             {
                 ClearCombat();
                 Run.PlayerCount = Math.Max(1, PresentCount);
                 Run.Quota = 0;
                 Spawner.EndShift();
+                for (int i = 0; i < _players.Count; i++) _players[i].FfaKills = 0;
                 EnsureFfaPoints();
                 PlaceFfaMatchPlayers();
                 SpawnFfaPickups();
@@ -331,19 +336,55 @@ namespace PerformativeMail.Sim
         }
 
         /// <summary>
-        /// Ends a Free-for-All match directly into Results without entering Payday.
-        /// Single match-end hook for FFA-003 to extend with ranking, winner outcome, and kill-limit termination.
+        /// Single match-end entry point for Free-for-All (FFA-003):
+        /// - On a scored kill (<paramref name="timeUp"/> == false): ends immediately when a sole leader
+        ///   reaches <c>ffaKillLimit</c>, or during sudden death as soon as exactly one player holds the top score.
+        /// - On match/sudden-death time-up or playtest stopped-clock host Continue (<paramref name="timeUp"/> == true):
+        ///   a sole leader wins immediately; a tie among 2+ leaders enters sudden death (still <see cref="RunPhase.Delivery"/>,
+        ///   clock extended by <c>ffaSuddenDeathSeconds</c>); a tie still standing when sudden death expires ends as a draw
+        ///   (<see cref="RunResults.Winner"/> == <see cref="EntityId.None"/>).
         /// </summary>
-        private void EndFfaMatch()
+        private void EndFfaMatch(bool timeUp = true)
         {
-            BeginResults(RunOutcome.Victory);
+            if (Run.Phase != RunPhase.Delivery || !RunModes.IsFfa(Run.Mode)) return;
+            FindFfaLeaders(out var soleLeader, out int topScore, out int leaderCount);
+
+            if (!timeUp)
+            {
+                bool hitLimit = topScore >= _combat.FfaKillLimit && leaderCount == 1;
+                if ((hitLimit || Run.SuddenDeath) && soleLeader != null)
+                {
+                    Run.SuddenDeath = false;
+                    BeginResults(RunOutcome.Victory, soleLeader.Id);
+                }
+                return;
+            }
+
+            if (leaderCount == 1 && soleLeader != null)
+            {
+                Run.SuddenDeath = false;
+                BeginResults(RunOutcome.Victory, soleLeader.Id);
+                return;
+            }
+
+            if (leaderCount >= 2 && !Run.SuddenDeath)
+            {
+                Run.SuddenDeath = true;
+                Run.PhaseEndTick = Tick + _combat.FfaSuddenDeathTicks;
+                return;
+            }
+
+            Run.SuddenDeath = false;
+            BeginResults(RunOutcome.Victory, EntityId.None);
         }
 
-        private void BeginResults(RunOutcome outcome)
+        private void BeginResults(RunOutcome outcome, EntityId winner = default)
         {
             var b = Content.Balance;
             ClearCombat();
+            Run.SuddenDeath = false;
             Run.Outcome = outcome;
+            bool ffa = RunModes.IsFfa(Run.Mode);
             var results = new RunResults
             {
                 Outcome = outcome,
@@ -356,6 +397,7 @@ namespace PerformativeMail.Sim
                 Deliveries = Economy.TotalDeliveries,
                 Misdeliveries = Economy.TotalMisdeliveries,
                 ConstructsLost = _runConstructsLost,
+                Winner = ffa ? winner : EntityId.None,
             };
             // Doc 09 §6: a practice run (and Free-for-All) "does not award XP".
             int xp = !RunModes.AwardsXp(Run.Mode) ? 0 : StampedXp(ShiftSchedule.Xp(b, Run.ShiftsCompleted, Economy.TotalDeliveries, _players.Count));
@@ -364,7 +406,7 @@ namespace PerformativeMail.Sim
                 results.Players.Add(new PlayerResult
                 {
                     Player = p.Id, Deliveries = Clamp16(p.Deliveries), Misdeliveries = Clamp16(p.Misdeliveries), Earned = p.Earned, Xp = xp,
-                    Kills = Clamp16(p.Kills), Built = Clamp16(p.Built), Damage = p.Damage,
+                    Kills = Clamp16(ffa ? p.FfaKills : p.Kills), Built = Clamp16(p.Built), Damage = p.Damage,
                 });
             }
             Run.Results = results;
@@ -428,6 +470,7 @@ namespace PerformativeMail.Sim
                 p.Earned = 0;
                 p.ShiftDeliveries = 0;
                 p.Kills = 0;
+                p.FfaKills = 0;
                 p.LootCoins = 0;
                 p.ShiftDamage = 0;
                 p.Damage = 0;
@@ -460,6 +503,7 @@ namespace PerformativeMail.Sim
             Run.PlayerCount = 0;
             Run.ShiftsCompleted = 0;
             Run.Outcome = RunOutcome.None;
+            Run.SuddenDeath = false;
             Run.LastSummary = null;
             Run.Results = null;
             EnterPhase(RunPhase.Lobby, 0);

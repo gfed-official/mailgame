@@ -72,13 +72,58 @@ namespace PerformativeMail.Sim
         }
 
         /// <summary>
-        /// Single knockout hook for Free-for-All (FFA-003 extends this with scoring, kill feed, and
-        /// kill-limit termination). Called from <see cref="DamagePlayer"/> when a player is knocked out
-        /// in <see cref="RunMode.Ffa"/>.
+        /// Resolves the living, present player credited with knocking out <paramref name="victim"/> in
+        /// Free-for-All, falling back to <see cref="Player.LastAttacker"/> when the lethal blow had no
+        /// direct attacker. Returns null outside active match play, on suicide, environmental death, or
+        /// when the attacker is dead, away, or no longer in the world.
+        /// </summary>
+        private Player? ResolveFfaKiller(Player victim, Player? attacker)
+        {
+            if (Run.Phase != RunPhase.Delivery || !RunModes.IsFfa(Run.Mode)) return null;
+            var candidate = attacker ?? GetPlayer(victim.LastAttacker);
+            if (candidate == null || ReferenceEquals(candidate, victim) || candidate.Id == victim.Id) return null;
+            if (candidate.Dead || candidate.Away) return null;
+            return ReferenceEquals(GetPlayer(candidate.Id), candidate) ? candidate : null;
+        }
+
+        /// <summary>
+        /// Single knockout hook for Free-for-All (FFA-003): credits a living attacker's
+        /// <see cref="Player.FfaKills"/> (never negative) and checks kill-limit or sudden-death
+        /// match termination through <see cref="EndFfaMatch"/>.
         /// </summary>
         private void OnFfaKnockout(Player victim, Player? attacker)
         {
-            // Intentionally empty in FFA-002; FFA-003 implements scoring here.
+            var killer = ResolveFfaKiller(victim, attacker);
+            if (killer == null) return;
+            if (killer.FfaKills < int.MaxValue) killer.FfaKills++;
+            EndFfaMatch(timeUp: false);
+        }
+
+        /// <summary>
+        /// Scans <see cref="_players"/> without allocating to find the top FFA kill count and how many
+        /// players hold it. <paramref name="soleLeader"/> is non-null iff <paramref name="leaderCount"/> == 1.
+        /// </summary>
+        private void FindFfaLeaders(out Player? soleLeader, out int topScore, out int leaderCount)
+        {
+            soleLeader = null;
+            topScore = -1;
+            leaderCount = 0;
+            for (int i = 0; i < _players.Count; i++)
+            {
+                var p = _players[i];
+                int score = p.FfaKills;
+                if (score > topScore)
+                {
+                    topScore = score;
+                    soleLeader = p;
+                    leaderCount = 1;
+                }
+                else if (score == topScore)
+                {
+                    soleLeader = null;
+                    leaderCount++;
+                }
+            }
         }
 
         private void InvalidateFfaPoints()

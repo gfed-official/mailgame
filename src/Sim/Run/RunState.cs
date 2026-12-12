@@ -104,6 +104,8 @@ namespace PerformativeMail.Sim.Run
         public int Misdeliveries;
         /// <summary>What the team built that broke over the run.</summary>
         public int ConstructsLost;
+        /// <summary>Free-for-All winner; <see cref="EntityId.None"/> on a draw or in co-op modes.</summary>
+        public EntityId Winner;
         public readonly List<PlayerResult> Players = new List<PlayerResult>();
     }
 
@@ -133,6 +135,8 @@ namespace PerformativeMail.Sim.Run
         public RunMode Mode;
         /// <summary>The UTC day of a Daily Seed (<see cref="RunModes.Day"/>); 0 otherwise.</summary>
         public ushort DailyDay;
+        /// <summary>Free-for-All: true once the match clock expired in a tie and sudden death is live.</summary>
+        public bool SuddenDeath;
     }
 
     public static class QuotaFormula
