@@ -32,7 +32,8 @@ namespace PerformativeMail.Client
 
         /// <summary>
         /// The HUD's Post Office tracker (doc 05 §5): "Post Office   2920 / 3000 HP" while it is hurt in a
-        /// run, with "· under attack" for 3 s after a blow; empty while it is whole or between runs.
+        /// run, with "· under attack" for 3 s after a blow; empty while it is whole, between runs, or on the
+        /// Free-for-All Results screen.
         /// </summary>
         public const string PostOfficeUnderAttack = "The Post Office is under attack!";
         public const string PostOfficeFallen = "The Post Office has fallen";
@@ -41,6 +42,7 @@ namespace PerformativeMail.Client
         {
             var phase = world.Global.Phase;
             if (phase == RunPhase.Lobby || phase == RunPhase.Generating) return "";
+            if (phase == RunPhase.Results && RunModes.IsFfa(world.Global.Mode)) return "";
             int hp = world.PostOfficeHp, max = world.PostOfficeMaxHp;
             if (hp >= max && phase != RunPhase.Results) return "";
             string line = $"Post Office   {hp.ToString(CultureInfo.InvariantCulture)} / {max.ToString(CultureInfo.InvariantCulture)} HP";
@@ -965,6 +967,19 @@ namespace PerformativeMail.Client
         /// <summary>"Postal Rank 2   ·   120 / 500 XP": the rank and the XP earned towards the next one (doc 01 §5.1).</summary>
         public static string Rank(MetaProfile profile, int xpPerRank) =>
             $"Postal Rank {profile.Rank(xpPerRank)}   ·   {profile.XpIntoRank(xpPerRank)} / {xpPerRank} XP";
+
+        /// <summary>
+        /// The HUD's bottom-right Postal Rank tracker: shown between runs (Lobby, Generating, Results) when a
+        /// profile is loaded, except on the Free-for-All Results screen where no XP is awarded. Empty when hidden.
+        /// </summary>
+        public static string RankTracker(ClientWorld world, MetaProfile? profile)
+        {
+            if (profile == null) return "";
+            var phase = world.Global.Phase;
+            if (phase != RunPhase.Lobby && phase != RunPhase.Generating && phase != RunPhase.Results) return "";
+            if (phase == RunPhase.Results && RunModes.IsFfa(world.Global.Mode)) return "";
+            return Rank(profile, RankXpPerRank(world.Content));
+        }
 
         /// <summary>
         /// Doc 01 §6 / doc 09 §2.11: the stamps' multipliers, multiplied, on the Results' score line — "× 1.15 Cursed

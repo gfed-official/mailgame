@@ -19,7 +19,7 @@ using PerformativeMail.Sim.World;
 namespace PerformativeMail.App
 {
     /// <summary>
-    /// Flag-gated two-client verification and screenshot driver for Free-for-All (FFA-001..003).
+    /// Flag-gated two-client verification and screenshot driver for Free-for-All (FFA-001..005).
     /// Host (<c>--ffa-shot [--port=N --wait-players=2] --shots=DIR</c>):
     /// 1. waits for 2 players in Lobby, toggles FFA (<see cref="ClientRuntime.ToggleFfa"/>), verifies
     ///    the Lobby plate <c>"Free-for-All · mail cannon"</c> (<c>ffa-lobby.png</c>), starts the run
@@ -31,17 +31,20 @@ namespace PerformativeMail.App
     /// 3. fires the mail cannon through the real <see cref="InputButtons.AltAttack"/> input path three
     ///    times, asserting exact guest HP 100 -&gt; 60 (<c>ffa-hit1</c> / <c>ffa-guest-hit1</c>) -&gt; 20
     ///    (<c>ffa-hit2</c>) -&gt; knocked out (<c>ffa-ko</c> / <c>ffa-guest-ko</c>,
-    ///    <see cref="PlayerDiedEvent.KillerPlayer"/> == host);
+    ///    <see cref="PlayerDiedEvent.KillerPlayer"/> == host), plus kill feed (<c>ffa-feed</c>) and
+    ///    respawn countdown (<c>ffa-respawn-countdown</c>);
     /// 4. verifies guest respawn after <c>ffaRespawnSeconds</c> (3 s) with HP 100, spawn protection
     ///    (~2 s, <see cref="Player.ProtectedUntilTick"/>), at a precomputed FFA spawn point
     ///    (<c>ffa-respawn</c> / <c>ffa-guest-respawn</c>);
     /// 5. verifies kill credit (host <see cref="Player.FfaKills"/> == 1, guest 0, client saw
-    ///    <see cref="PlayerDiedEvent.KillerPlayer"/> == host) (<c>ffa-score</c>);
+    ///    <see cref="PlayerDiedEvent.KillerPlayer"/> == host), top plate (<c>ffa-score</c>, <c>ffa-plate</c>),
+    ///    and Tab-held live scoreboard (<c>ffa-tab</c>);
     /// 6. ends the match through stopped-clock host Continue (<see cref="ClientRuntime.PressGo"/> -&gt;
-    ///    <c>EndFfaMatch</c> time-up path) to <see cref="RunPhase.Results"/>, asserts winner == host and
-    ///    <see cref="HudText.FfaRankingLines"/> (<c>ffa-results</c> / <c>ffa-guest-results</c>).
+    ///    <c>EndFfaMatch</c> time-up path) to <see cref="RunPhase.Results"/>, asserts winner == host,
+    ///    <see cref="HudText.FfaRankingLines"/>, and hidden Post Office HP tracker, Postal Rank tracker,
+    ///    and gold readout (<c>ffa-results</c> / <c>ffa-guest-results</c>).
     /// Guest (<c>--ffa-guest --join=127.0.0.1:N --shots=DIR</c>) holds still facing the host and
-    /// captures/verifies the guest-side hit, KO, respawn, and Results views.
+    /// captures/verifies the guest-side hit, KO, respawn countdown, respawn, and Results views.
     /// </summary>
     public partial class FfaShotDriver : Node
     {
@@ -706,11 +709,30 @@ namespace PerformativeMail.App
                         Check(_screen.Hud.OverlayText.Contains(ranking[1], StringComparison.Ordinal),
                             $"guest overlay missing rank2 \"{ranking[1]}\"");
                     }
+                    Check(HudText.PostOfficeTracker(world).Length == 0,
+                        $"guest results expected empty PostOfficeTracker, got \"{HudText.PostOfficeTracker(world)}\"");
+                    Check(_screen.Hud.PostOfficeText.Length == 0 && _screen.Hud.PostOfficeBar < 0f,
+                        $"guest results expected Post Office tracker hidden, got text=\"{_screen.Hud.PostOfficeText}\" bar={_screen.Hud.PostOfficeBar:0.##}");
+                    Check(!_screen.Hud.TrackerTexts.Any(t => t.Contains("Post Office", StringComparison.Ordinal)),
+                        $"guest results TrackerTexts unexpectedly contained Post Office: [{string.Join(", ", _screen.Hud.TrackerTexts)}]");
+                    Check(_screen.Hud.Profile != null, "guest results expected loaded Profile on HUD");
+                    Check(HudText.RankTracker(world, _screen.Hud.Profile?.Profile).Length == 0,
+                        $"guest results expected empty RankTracker, got \"{HudText.RankTracker(world, _screen.Hud.Profile?.Profile)}\"");
+                    Check(!_screen.Hud.RankVisible && _screen.Hud.RankText.Length == 0,
+                        $"guest results expected Postal Rank tracker hidden, got visible={_screen.Hud.RankVisible} text=\"{_screen.Hud.RankText}\"");
+                    Check(!_screen.Hud.TrackerTexts.Any(t => t.Contains("Postal Rank", StringComparison.Ordinal)),
+                        $"guest results TrackerTexts unexpectedly contained Postal Rank: [{string.Join(", ", _screen.Hud.TrackerTexts)}]");
+                    Check(HudText.Wallet(world.Global).Length == 0,
+                        $"guest results expected empty Wallet, got \"{HudText.Wallet(world.Global)}\"");
+                    Check(!_screen.Hud.WalletVisible && _screen.Hud.WalletText.Length == 0 && _screen.Hud.EarnPopText.Length == 0,
+                        $"guest results expected gold readout hidden, got visible={_screen.Hud.WalletVisible} text=\"{_screen.Hud.WalletText}\" pop=\"{_screen.Hud.EarnPopText}\"");
+                    Check(!_screen.Hud.TopStack.Any(c => c.Name == "Wallet"),
+                        $"guest results TopStack unexpectedly contained Wallet: [{string.Join(", ", _screen.Hud.TopStack.Select(c => c.Name.ToString()))}]");
                     Check(FontCheck.MissingGlyphs(_screen.Hud).Length == 0,
                         $"guest results missing HUD glyphs: {FontCheck.MissingGlyphs(_screen.Hud)}");
                     if (_failures.Count == failStart)
                     {
-                        GD.Print($"[ffa] guest-results OK winner={r.Winner} ({hostName}) rank1=\"{ranking[0]}\" rank2=\"{ranking[1]}\"");
+                        GD.Print($"[ffa] guest-results OK winner={r.Winner} ({hostName}) rank1=\"{ranking[0]}\" rank2=\"{ranking[1]}\" postOfficeTracker=hidden rank=hidden gold=hidden");
                     }
                     SaveShot("ffa-guest-results", ControlCrop(_screen.Hud.Overlay));
                     AdvanceGuest(GuestStep.ResultsFlush);
@@ -808,6 +830,8 @@ namespace PerformativeMail.App
                         $"expected ModeKeysText to contain \"[I] leave FFA\", got \"{_screen.Hud.ModeKeysText}\"");
                     Check(!_screen.Hud.WalletVisible && _screen.Hud.WalletText.Length == 0,
                         $"lobby expected wallet hidden in FFA, got visible={_screen.Hud.WalletVisible} text=\"{_screen.Hud.WalletText}\"");
+                    Check(_screen.Hud.RankVisible && _screen.Hud.RankText.StartsWith("Postal Rank ", StringComparison.Ordinal),
+                        $"lobby expected Postal Rank tracker visible in FFA Lobby, got visible={_screen.Hud.RankVisible} text=\"{_screen.Hud.RankText}\"");
                     Check(FontCheck.MissingGlyphs(_screen.Hud).Length == 0,
                         $"lobby missing HUD glyphs: {FontCheck.MissingGlyphs(_screen.Hud)}");
                     if (_failures.Count == failStart)
@@ -1377,12 +1401,31 @@ namespace PerformativeMail.App
                         Check(_screen.Hud.OverlayText.Contains(ranking[1], StringComparison.Ordinal),
                             $"host overlay missing rank2 \"{ranking[1]}\"");
                     }
+                    Check(HudText.PostOfficeTracker(world).Length == 0,
+                        $"host results expected empty PostOfficeTracker, got \"{HudText.PostOfficeTracker(world)}\"");
+                    Check(_screen.Hud.PostOfficeText.Length == 0 && _screen.Hud.PostOfficeBar < 0f,
+                        $"host results expected Post Office tracker hidden, got text=\"{_screen.Hud.PostOfficeText}\" bar={_screen.Hud.PostOfficeBar:0.##}");
+                    Check(!_screen.Hud.TrackerTexts.Any(t => t.Contains("Post Office", StringComparison.Ordinal)),
+                        $"host results TrackerTexts unexpectedly contained Post Office: [{string.Join(", ", _screen.Hud.TrackerTexts)}]");
+                    Check(_screen.Hud.Profile != null, "host results expected loaded Profile on HUD");
+                    Check(HudText.RankTracker(world, _screen.Hud.Profile?.Profile).Length == 0,
+                        $"host results expected empty RankTracker, got \"{HudText.RankTracker(world, _screen.Hud.Profile?.Profile)}\"");
+                    Check(!_screen.Hud.RankVisible && _screen.Hud.RankText.Length == 0,
+                        $"host results expected Postal Rank tracker hidden, got visible={_screen.Hud.RankVisible} text=\"{_screen.Hud.RankText}\"");
+                    Check(!_screen.Hud.TrackerTexts.Any(t => t.Contains("Postal Rank", StringComparison.Ordinal)),
+                        $"host results TrackerTexts unexpectedly contained Postal Rank: [{string.Join(", ", _screen.Hud.TrackerTexts)}]");
+                    Check(HudText.Wallet(world.Global).Length == 0,
+                        $"host results expected empty Wallet, got \"{HudText.Wallet(world.Global)}\"");
+                    Check(!_screen.Hud.WalletVisible && _screen.Hud.WalletText.Length == 0 && _screen.Hud.EarnPopText.Length == 0,
+                        $"host results expected gold readout hidden, got visible={_screen.Hud.WalletVisible} text=\"{_screen.Hud.WalletText}\" pop=\"{_screen.Hud.EarnPopText}\"");
+                    Check(!_screen.Hud.TopStack.Any(c => c.Name == "Wallet"),
+                        $"host results TopStack unexpectedly contained Wallet: [{string.Join(", ", _screen.Hud.TopStack.Select(c => c.Name.ToString()))}]");
                     Check(FontCheck.MissingGlyphs(_screen.Hud).Length == 0,
                         $"host results missing HUD glyphs: {FontCheck.MissingGlyphs(_screen.Hud)}");
                     if (_screen.Hud.GetParent() is Node uiLayer) _hudBounds.Check(uiLayer, _failures);
                     if (_failures.Count == failStart)
                     {
-                        GD.Print($"[ffa] results OK winner={r.Winner} ({hostPlayer.Name}) rank1=\"{ranking[0]}\" rank2=\"{ranking[1]}\"");
+                        GD.Print($"[ffa] results OK winner={r.Winner} ({hostPlayer.Name}) rank1=\"{ranking[0]}\" rank2=\"{ranking[1]}\" postOfficeTracker=hidden rank=hidden gold=hidden");
                     }
                     SaveShot("ffa-results", ControlCrop(_screen.Hud.Overlay));
                     AdvanceHost(HostStep.ResultsFlush);

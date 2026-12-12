@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using PerformativeMail.Client;
+using PerformativeMail.Client.Meta;
 using PerformativeMail.Server;
 using PerformativeMail.Server.Transport;
 using PerformativeMail.Sim;
@@ -434,6 +435,170 @@ namespace PerformativeMail.Net.Tests
             Assert.StartsWith("DOWN   ·   back on your feet in ", HudText.Down(w));
             Assert.Contains("You went down to a Raider", feed.Entries.Select(e => e.Text));
             Assert.Equal(0, w.LocalFfaKills);
+        }
+
+        [Fact]
+        public void FfaResults_HidesPostOfficeRankAndGold_WhileOtherPhasesStayUnchanged()
+        {
+            var content = LoadWithBalance(s => s
+                .Replace("\"ffaCountdownSeconds\": 5", "\"ffaCountdownSeconds\": 1")
+                .Replace("\"ffaKillLimit\": 20", "\"ffaKillLimit\": 1"));
+
+            var profile = MetaProfile.Create("Alice");
+            profile.RankXp = 120;
+            string expectedRank = HudText.Rank(profile, HudText.RankXpPerRank(content));
+            Assert.Equal("Postal Rank 1   ·   120 / 500 XP", expectedRank);
+
+            // FFA: Post Office tracker hidden in Lobby/Prep/Delivery(whole)/Results (non-Results damaged unchanged);
+            // Postal Rank tracker stays shown in Lobby and Generating, hidden in Prep/Delivery/Results;
+            // gold readout stays hidden across all FFA phases (including Results).
+            var ffaHub = new LoopbackHub();
+            var ffaServer = new ServerRuntime(content, new SimSettings { Seed = 67, Raids = false, StartingKits = false, Generating = true }, ffaHub);
+            var alice = new ClientRuntime(content, ffaHub.CreateClient(), "Alice");
+            var bob = new ClientRuntime(content, ffaHub.CreateClient(), "Bob");
+            bool bobDrawn = false;
+            bob.WorldDrawn = () => bobDrawn;
+
+            Pump(12, ffaServer, alice, bob);
+            Assert.NotEqual(0u, alice.ToggleFfa());
+            Pump(15, ffaServer, alice, bob);
+            var aw = alice.World!;
+            var bw = bob.World!;
+            Assert.Equal(RunPhase.Lobby, aw.Global.Phase);
+            Assert.Equal("", HudText.PostOfficeTracker(aw));
+            Assert.Equal("", HudText.PostOfficeTracker(bw));
+            Assert.Equal(expectedRank, HudText.RankTracker(aw, profile));
+            Assert.Equal(expectedRank, HudText.RankTracker(bw, profile));
+            Assert.Equal("", HudText.RankTracker(aw, null));
+            Assert.Equal("", HudText.Wallet(aw.Global));
+            Assert.Equal("", HudText.Wallet(bw.Global));
+            Assert.False(RunModes.HasMailEconomy(aw.Global.Mode));
+
+            // Generating: Rank tracker still shown as between runs; Post Office and gold hidden.
+            Assert.NotEqual(0u, alice.StartRun());
+            Pump(6, ffaServer, alice, bob);
+            Assert.Equal(RunPhase.Generating, aw.Global.Phase);
+            Assert.Equal("", HudText.PostOfficeTracker(aw));
+            Assert.Equal(expectedRank, HudText.RankTracker(aw, profile));
+            Assert.Equal("", HudText.Wallet(aw.Global));
+
+            // Prep countdown: all three hidden.
+            bobDrawn = true;
+            Pump(8, ffaServer, alice, bob);
+            Assert.Equal(RunPhase.Prep, aw.Global.Phase);
+            Assert.Equal("", HudText.PostOfficeTracker(aw));
+            Assert.Equal("", HudText.RankTracker(aw, profile));
+            Assert.Equal("", HudText.Wallet(aw.Global));
+
+            // Match Delivery: intact Post Office, Rank, and gold all hidden.
+            Pump((int)SimConstants.SecondsToTicks(RunModes.FfaCountdownSeconds(content)) + 6, ffaServer, alice, bob);
+            Assert.Equal(RunPhase.Delivery, aw.Global.Phase);
+            Assert.Equal("", HudText.PostOfficeTracker(aw));
+            Assert.Equal("", HudText.RankTracker(aw, profile));
+            Assert.Equal("", HudText.Wallet(aw.Global));
+
+            // Reaching FFA Results with intact Post Office (3000 / 3000 HP) hides all three on both host and guest.
+            var simAlice = ffaServer.World.GetPlayer(aw.LocalId)!;
+            var simBob = ffaServer.World.GetPlayer(bw.LocalId)!;
+            ffaServer.World.DamagePlayer(simBob, 200f, attacker: simAlice);
+            Pump(10, ffaServer, alice, bob);
+            Assert.Equal(RunPhase.Results, aw.Global.Phase);
+            Assert.Equal(RunPhase.Results, bw.Global.Phase);
+            Assert.Equal((3000, 3000), (aw.PostOfficeHp, aw.PostOfficeMaxHp));
+            Assert.Equal("", HudText.PostOfficeTracker(aw));
+            Assert.Equal("", HudText.PostOfficeTracker(bw));
+            Assert.Equal("", HudText.RankTracker(aw, profile));
+            Assert.Equal("", HudText.RankTracker(bw, profile));
+            Assert.Equal("", HudText.Wallet(aw.Global));
+            Assert.Equal("", HudText.Wallet(bw.Global));
+            Assert.False(RunModes.HasMailEconomy(aw.Global.Mode));
+            Assert.False(RunModes.HasMailEconomy(bw.Global.Mode));
+
+            // Back to FFA Lobby: Postal Rank tracker returns, gold stays hidden.
+            Assert.NotEqual(0u, alice.PressGo());
+            Pump(12, ffaServer, alice, bob);
+            Assert.Equal(RunPhase.Lobby, aw.Global.Phase);
+            Assert.Equal(expectedRank, HudText.RankTracker(aw, profile));
+            Assert.Equal(expectedRank, HudText.RankTracker(bw, profile));
+            Assert.Equal("", HudText.Wallet(aw.Global));
+
+            // Match 2: non-Results phases in FFA still report damaged PO unchanged,
+            // while FFA Results hides all three even if the Post Office was damaged.
+            Assert.NotEqual(0u, alice.StartRun());
+            Pump((int)SimConstants.SecondsToTicks(RunModes.FfaCountdownSeconds(content)) + 20, ffaServer, alice, bob);
+            Assert.Equal(RunPhase.Delivery, aw.Global.Phase);
+            ffaServer.World.DamagePostOffice(40f);
+            Pump(4, ffaServer, alice, bob);
+            Assert.Equal("Post Office   2960 / 3000 HP   ·   under attack", HudText.PostOfficeTracker(aw));
+            Assert.Equal("", HudText.RankTracker(aw, profile));
+            Assert.Equal("", HudText.Wallet(aw.Global));
+            ffaServer.World.DamagePlayer(simBob, 200f, attacker: simAlice);
+            Pump(10, ffaServer, alice, bob);
+            Assert.Equal(RunPhase.Results, aw.Global.Phase);
+            Assert.Equal("", HudText.PostOfficeTracker(aw));
+            Assert.Equal("", HudText.PostOfficeTracker(bw));
+            Assert.Equal("", HudText.RankTracker(aw, profile));
+            Assert.Equal("", HudText.RankTracker(bw, profile));
+            Assert.Equal("", HudText.Wallet(aw.Global));
+            Assert.Equal("", HudText.Wallet(bw.Global));
+        }
+
+        [Theory]
+        [InlineData(RunMode.Normal)]
+        [InlineData(RunMode.Practice)]
+        [InlineData(RunMode.Daily)]
+        public void CoopResults_StillShowPostOfficeRankAndGold(RunMode mode)
+        {
+            var hub = new LoopbackHub();
+            var server = new ServerRuntime(Shared.Content, new SimSettings { Seed = 71, Raids = false, StartingKits = false }, hub);
+            var host = new ClientRuntime(Shared.Content, hub.CreateClient(), "Ada", PlaytestFlags.NoTimer);
+
+            var profile = MetaProfile.Create("Ada");
+            profile.RankXp = 120;
+            string expectedRank = HudText.Rank(profile, HudText.RankXpPerRank(Shared.Content));
+
+            Pump(12, server, host);
+            if (mode == RunMode.Practice) Assert.NotEqual(0u, host.TogglePractice());
+            else if (mode == RunMode.Daily) Assert.NotEqual(0u, host.ToggleDaily());
+            Pump(15, server, host);
+
+            var w = host.World!;
+            Assert.Equal(mode, w.Global.Mode);
+            Assert.Equal(RunPhase.Lobby, w.Global.Phase);
+            Assert.Equal("", HudText.PostOfficeTracker(w));
+            Assert.Equal(expectedRank, HudText.RankTracker(w, profile));
+            Assert.Equal(HudText.Gold(w.Global.Wallet), HudText.Wallet(w.Global));
+            Assert.True(RunModes.HasMailEconomy(w.Global.Mode));
+
+            Assert.NotEqual(0u, host.StartRun());
+            Pump(10, server, host);
+            Assert.Equal(RunPhase.Prep, w.Global.Phase);
+            Assert.Equal("", HudText.RankTracker(w, profile));
+            Assert.Equal(HudText.Gold(w.Global.Wallet), HudText.Wallet(w.Global));
+
+            Assert.NotEqual(0u, host.SetReady(true));
+            Pump(10, server, host);
+            Assert.Equal(RunPhase.Delivery, w.Global.Phase);
+            Assert.Equal("", HudText.PostOfficeTracker(w));
+            Assert.Equal("", HudText.RankTracker(w, profile));
+            Assert.Equal(HudText.Gold(w.Global.Wallet), HudText.Wallet(w.Global));
+
+            // End shift with missed quota (0 earned) -> Payday -> Results with intact Post Office.
+            Assert.NotEqual(0u, host.PressGo());
+            Pump(10, server, host);
+            Assert.Equal(RunPhase.Payday, w.Global.Phase);
+            Assert.Equal("", HudText.RankTracker(w, profile));
+            Assert.Equal(HudText.Gold(w.Global.Wallet), HudText.Wallet(w.Global));
+
+            Assert.NotEqual(0u, host.PressGo());
+            Pump(10, server, host);
+            Assert.Equal(RunPhase.Results, w.Global.Phase);
+            Assert.Equal("Post Office   3000 / 3000 HP", HudText.PostOfficeTracker(w));
+            Assert.Equal(expectedRank, HudText.RankTracker(w, profile));
+            Assert.Equal("", HudText.RankTracker(w, null));
+            Assert.Equal(HudText.Gold(w.Global.Wallet), HudText.Wallet(w.Global));
+            Assert.NotEqual("", HudText.Wallet(w.Global));
+            Assert.True(RunModes.HasMailEconomy(w.Global.Mode));
         }
 
         private sealed class OverrideBalanceSource : IContentSource
