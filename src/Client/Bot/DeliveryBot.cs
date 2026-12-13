@@ -38,6 +38,7 @@ namespace PerformativeMail.Client.Bot
 
         private readonly ClientRuntime _client;
         private readonly List<(float X, float Z)> _path = new List<(float, float)>();
+        private readonly TilePathfinder.Scratch _navScratch = new TilePathfinder.Scratch();
         private readonly HashSet<uint> _skip = new HashSet<uint>();
         private Step _step = Step.ToIntake;
         private int _waypoint;
@@ -326,7 +327,7 @@ namespace PerformativeMail.Client.Bot
             else _stuckTicks++;
             if (!_hasPath || _stuckTicks > 30)
             {
-                _hasPath = TilePathfinder.Find(world.Map, px, pz, x, z, _path, constructs: world.Constructs, carrier: true);
+                _hasPath = TilePathfinder.Find(world.Map, px, pz, x, z, _path, _navScratch, constructs: world.Constructs, carrier: true);
                 _waypoint = 0;
                 _stuckTicks = 0;
                 if (!_hasPath) return false;

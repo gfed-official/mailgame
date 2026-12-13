@@ -120,6 +120,7 @@ namespace PerformativeMail.Sim
             ApplyStamps();
             Nodes = new NodeField(Content, Map);
             Constructs = new ConstructField(Map);
+            _navScratch.EnsureCapacity(Map.Cols, Map.Rows, preallocCaches: true);
             ResetCombatRng();
             InvalidateFfaPoints();
             if (RunModes.IsFfa(Run.Mode)) EnsureFfaPoints();

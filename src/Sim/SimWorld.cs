@@ -172,6 +172,7 @@ namespace PerformativeMail.Sim
                 _mapChests.Add(CreateContainer(chest.Container.Id, EntityId.None, chest.X, chest.Z).Container);
             Nodes = new NodeField(content, Map);
             Constructs = new ConstructField(Map);
+            _navScratch.EnsureCapacity(Map.Cols, Map.Rows, preallocCaches: true);
         }
 
         private void ReadTunables()

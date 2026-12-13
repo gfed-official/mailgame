@@ -495,8 +495,14 @@ namespace PerformativeMail.Sim.World
         private int[]?[] _tileProps = Array.Empty<int[]?>();
         private bool[] _navBlocked = Array.Empty<bool>();
         private bool[] _nonBushNavBlocked = Array.Empty<bool>();
+        private byte[] _paddedNavMask = Array.Empty<byte>();
         private int[]?[] _tileBushes = Array.Empty<int[]?>();
         private (int Tx, int Tz)[]?[] _bushFootprints = Array.Empty<(int, int)[]?>();
+
+        /// <summary>1-tile padded static nav-blocked mask (<see cref="TilePathfinder.MaskNav"/>); empty if <see cref="IndexProps"/> has not run.</summary>
+        internal byte[] PaddedNavMask => _paddedNavMask;
+        /// <summary>Bumped whenever <see cref="PaddedNavMask"/> is rebuilt.</summary>
+        internal int NavVersion { get; private set; }
 
         /// <summary>Indices into <see cref="Props"/> of the solid props a walker standing on this tile can touch.</summary>
         public int[]? SolidPropsAt(int tx, int tz) => InBounds(tx, tz) && _tileProps.Length > 0 ? _tileProps[tz * Cols + tx] : null;
@@ -576,6 +582,17 @@ namespace PerformativeMail.Sim.World
             }
             _bushFootprints = new (int, int)[]?[Props.Count];
             for (int i = 0; i < bushFootprints.Length; i++) _bushFootprints[i] = bushFootprints[i]?.ToArray();
+            int stride = Cols + 2;
+            _paddedNavMask = new byte[stride * (Rows + 2)];
+            for (int i = 0; i < _paddedNavMask.Length; i++) _paddedNavMask[i] = TilePathfinder.MaskNav;
+            for (int tz = 0; tz < Rows; tz++)
+            {
+                int srcRow = tz * Cols;
+                int dstRow = (tz + 1) * stride + 1;
+                for (int tx = 0; tx < Cols; tx++)
+                    _paddedNavMask[dstRow + tx] = _navBlocked[srcRow + tx] ? TilePathfinder.MaskNav : (byte)0;
+            }
+            NavVersion++;
         }
     }
 }
