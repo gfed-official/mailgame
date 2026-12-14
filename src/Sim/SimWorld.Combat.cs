@@ -888,7 +888,7 @@ namespace PerformativeMail.Sim
             }
             bool jumper = e.Def.JumpsWalls;
             if (LineClear(e.X, e.Z, gx, gz, jumper)) return;
-            if (TilePathfinder.Find(Map, e.X, e.Z, gx, gz, e.Path, _navScratch, Constructs, jumper: jumper) || Constructs.All.Count == 0) return;
+            if (TilePathfinder.Find(Map, e.X, e.Z, gx, gz, e.Path, _navScratch, Constructs, jumper: jumper) || !Constructs.HasSolidConstructs) return;
             TilePathfinder.Find(Map, e.X, e.Z, gx, gz, e.Path, _navScratch, Constructs, ignoreBuilt: true);
         }
 
@@ -1086,11 +1086,14 @@ namespace PerformativeMail.Sim
             float dx = x1 - x0, dz = z1 - z0;
             float dist = MathF.Sqrt(dx * dx + dz * dz);
             int steps = (int)MathF.Ceiling(dist / 0.5f);
+            byte[] navMask = Constructs.GetNavMask();
+            int blockMask = TilePathfinder.BlockMask(carrier: false, jumper: jumper, ignoreBuilt: ignoreBuilt);
+            int cols = Map.Cols, rows = Map.Rows, stride = Constructs.NavStride;
             for (int i = 1; i < steps; i++)
             {
                 float t = i / (float)steps;
                 int tx = (int)MathF.Floor((x0 + dx * t) / tile), tz = (int)MathF.Floor((z0 + dz * t) / tile);
-                if (Constructs.NavBlocked(tx, tz) || (!ignoreBuilt && Constructs.Blocks(tx, tz, jumper: jumper))) return false;
+                if ((uint)tx >= (uint)cols || (uint)tz >= (uint)rows || (navMask[(tz + 1) * stride + (tx + 1)] & blockMask) != 0) return false;
             }
             return true;
         }

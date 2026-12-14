@@ -116,9 +116,16 @@ namespace PerformativeMail.Sim.World
         private readonly List<Construct> _ruins = new List<Construct>();
         /// <summary>Per prop index: how many footprint tiles of that bush currently hold a standing belt.</summary>
         private readonly int[] _bushCovers;
+        private readonly int _navStride;
+        private readonly byte[] _navMask;
+        private int _navMapVersion;
+        private int _solidTileCount;
 
         /// <summary>In the order they were built.</summary>
         public IReadOnlyList<Construct> All => _all;
+        internal List<Construct> AllList => _all;
+        internal Construct?[] Tiles => _tiles;
+        internal int LayoutVersion => _layout;
 
         /// <summary>Bumped when something is built or taken down (not when it is hit): what <see cref="OfClass"/> and belt levels are kept against.</summary>
         private int _layout;
@@ -128,25 +135,70 @@ namespace PerformativeMail.Sim.World
         private byte[]? _beltOutHalf;
         private int _beltLayout;
         private int _beltLevelLayout = -1;
+        private int _raisedOrRampCount;
+        private bool _beltLevelsAllZero = true;
+        private BeltLevels.Scratch? _beltLevelsScratch;
 
         /// <summary>A construct that belt levels depend on (a belt, or what feeds one at ground level); the rest leave them as they are.</summary>
         private static bool FeedsBeltLevels(Construct c) =>
             BeltNetwork.IsBelt(c) || c.Def.Behaviour == BuildingBehaviour.Sorter || c.Def.Behaviour == BuildingBehaviour.Inserter || c.Def.PipeRole == PipeRole.Outlet;
 
+        private static bool IsRaisedOrRamp(Construct c) => c.Def.Carries && (c.Def.Ramp || c.Def.Level > 0);
+
         private void EnsureBeltLevels()
         {
             if (_beltLevelLayout == _beltLayout && _beltInHalf != null) return;
             int n = _map.Cols * _map.Rows;
-            _beltInHalf ??= new byte[n];
-            _beltOutHalf ??= new byte[n];
-            BeltLevels.Solve(_map, this, _beltInHalf, _beltOutHalf);
+            if (_beltInHalf == null)
+            {
+                _beltInHalf = new byte[n];
+                _beltOutHalf = new byte[n];
+                _beltLevelsAllZero = true;
+            }
+            if (_raisedOrRampCount == 0)
+            {
+                if (!_beltLevelsAllZero)
+                {
+                    Array.Clear(_beltInHalf, 0, n);
+                    Array.Clear(_beltOutHalf!, 0, n);
+                    _beltLevelsAllZero = true;
+                }
+            }
+            else
+            {
+                _beltLevelsScratch ??= new BeltLevels.Scratch(n);
+                BeltLevels.Solve(_map, this, _beltInHalf, _beltOutHalf!, _beltLevelsScratch);
+                _beltLevelsAllZero = false;
+            }
             _beltLevelLayout = _beltLayout;
+        }
+
+        /// <summary>Ensures belt levels are up to date; returns true when every belt tile is at ground level (0).</summary>
+        internal bool EnsureBeltLevels(out byte[]? inHalf, out byte[]? outHalf)
+        {
+            if (_raisedOrRampCount == 0 && _beltLevelsAllZero)
+            {
+                inHalf = null;
+                outHalf = null;
+                return true;
+            }
+            EnsureBeltLevels();
+            if (_beltLevelsAllZero)
+            {
+                inHalf = null;
+                outHalf = null;
+                return true;
+            }
+            inHalf = _beltInHalf;
+            outHalf = _beltOutHalf;
+            return false;
         }
 
         /// <summary>Height mail enters the belt tile at (tx, tz), in half-levels (0 ground, 2 level 1, 4 level 2, ...); 0 if no belt stands there.</summary>
         public int BeltInLevel(int tx, int tz)
         {
             if (!_map.InBounds(tx, tz)) return 0;
+            if (_raisedOrRampCount == 0 && _beltLevelsAllZero) return 0;
             EnsureBeltLevels();
             return _beltInHalf![tz * _map.Cols + tx];
         }
@@ -155,6 +207,7 @@ namespace PerformativeMail.Sim.World
         public int BeltOutLevel(int tx, int tz)
         {
             if (!_map.InBounds(tx, tz)) return 0;
+            if (_raisedOrRampCount == 0 && _beltLevelsAllZero) return 0;
             EnsureBeltLevels();
             return _beltOutHalf![tz * _map.Cols + tx];
         }
@@ -163,6 +216,7 @@ namespace PerformativeMail.Sim.World
         public int BeltInLevel(int tile)
         {
             if (tile < 0 || tile >= _tiles.Length) return 0;
+            if (_raisedOrRampCount == 0 && _beltLevelsAllZero) return 0;
             EnsureBeltLevels();
             return _beltInHalf![tile];
         }
@@ -171,6 +225,7 @@ namespace PerformativeMail.Sim.World
         public int BeltOutLevel(int tile)
         {
             if (tile < 0 || tile >= _tiles.Length) return 0;
+            if (_raisedOrRampCount == 0 && _beltLevelsAllZero) return 0;
             EnsureBeltLevels();
             return _beltOutHalf![tile];
         }
@@ -219,6 +274,13 @@ namespace PerformativeMail.Sim.World
         public int BushCoverVersion { get; private set; }
         /// <summary>How many times <see cref="Clear"/> has wiped constructs or ruins: tells replication to drop old belt interest.</summary>
         public int Clears { get; private set; }
+        /// <summary>Bumped whenever any tile's effective pathfinding mask changes (solid construct or bush cover change).</summary>
+        internal int NavMaskVersion { get; private set; }
+        /// <summary>Bumped only when a tile's static/bush nav-blocked bit (<see cref="TilePathfinder.MaskNav"/>) changes.</summary>
+        internal int NavOnlyVersion { get; private set; }
+        internal WorldMap Map => _map;
+        internal int NavStride => _navStride;
+        internal bool HasSolidConstructs => _solidTileCount > 0;
 
         public ConstructField(WorldMap map)
         {
@@ -226,6 +288,78 @@ namespace PerformativeMail.Sim.World
             _tiles = new Construct?[map.Cols * map.Rows];
             _ruinTiles = new Construct?[map.Cols * map.Rows];
             _bushCovers = new int[map.Props.Count];
+            _navStride = map.Cols + 2;
+            _navMask = new byte[_navStride * (map.Rows + 2)];
+            ResetNavMask();
+        }
+
+        internal byte[] GetNavMask()
+        {
+            if (_navMapVersion != _map.NavVersion) RebuildNavMask();
+            return _navMask;
+        }
+
+        private void ResetNavMask()
+        {
+            _navMapVersion = _map.NavVersion;
+            _solidTileCount = 0;
+            var mapMask = _map.PaddedNavMask;
+            if (mapMask.Length == _navMask.Length)
+            {
+                Array.Copy(mapMask, _navMask, _navMask.Length);
+            }
+            else
+            {
+                for (int i = 0; i < _navMask.Length; i++) _navMask[i] = TilePathfinder.MaskNav;
+                int cols = _map.Cols, rows = _map.Rows;
+                for (int tz = 0; tz < rows; tz++)
+                {
+                    int dstRow = (tz + 1) * _navStride + 1;
+                    for (int tx = 0; tx < cols; tx++)
+                        _navMask[dstRow + tx] = _map.IsNavBlocked(tx, tz) ? TilePathfinder.MaskNav : (byte)0;
+                }
+            }
+            NavMaskVersion++;
+            NavOnlyVersion++;
+        }
+
+        private void RebuildNavMask()
+        {
+            ResetNavMask();
+            int cols = _map.Cols, rows = _map.Rows;
+            for (int tz = 0; tz < rows; tz++)
+                for (int tx = 0; tx < cols; tx++)
+                    UpdateNavMaskTile(tx, tz);
+        }
+
+        private byte ComputeNavMaskTile(int tx, int tz)
+        {
+            byte mask = NavBlocked(tx, tz) ? TilePathfinder.MaskNav : (byte)0;
+            var c = _tiles[tz * _map.Cols + tx];
+            if (c != null && c.Def.Solid)
+            {
+                bool isGate = c.Def.Behaviour == BuildingBehaviour.Gate;
+                bool joins = c.Def.Joins;
+                if (!isGate && !joins) mask |= TilePathfinder.MaskSolid;
+                else if (!isGate) mask |= TilePathfinder.MaskJoins;
+                else if (!joins) mask |= TilePathfinder.MaskGate;
+                else mask |= TilePathfinder.MaskGateJoins;
+            }
+            return mask;
+        }
+
+        private void UpdateNavMaskTile(int tx, int tz)
+        {
+            int p = (tz + 1) * _navStride + (tx + 1);
+            byte oldMask = _navMask[p];
+            byte newMask = ComputeNavMaskTile(tx, tz);
+            if (oldMask == newMask) return;
+            bool wasSolid = (oldMask & TilePathfinder.MaskAnyConstruct) != 0;
+            bool isSolid = (newMask & TilePathfinder.MaskAnyConstruct) != 0;
+            if (wasSolid != isSolid) _solidTileCount += isSolid ? 1 : -1;
+            _navMask[p] = newMask;
+            NavMaskVersion++;
+            if (((oldMask ^ newMask) & TilePathfinder.MaskNav) != 0) NavOnlyVersion++;
         }
 
         /// <summary>
@@ -269,7 +403,14 @@ namespace PerformativeMail.Sim.World
                 int before = _bushCovers[b];
                 int after = before + delta;
                 _bushCovers[b] = after;
-                if ((before == 0) != (after == 0)) BushCoverVersion++;
+                if ((before == 0) != (after == 0))
+                {
+                    BushCoverVersion++;
+                    var fp = _map.BushFootprint(b);
+                    if (fp != null)
+                        for (int j = 0; j < fp.Length; j++)
+                            UpdateNavMaskTile(fp[j].Tx, fp[j].Tz);
+                }
             }
         }
 
@@ -337,10 +478,12 @@ namespace PerformativeMail.Sim.World
                 Remove(x, z);
                 _tiles[z * _map.Cols + x] = c;
                 if (def.Carries) AdjustBushes(x, z, +1);
+                UpdateNavMaskTile(x, z);
             }
             _all.Add(c);
             _layout++;
             if (FeedsBeltLevels(c)) _beltLayout++;
+            if (IsRaisedOrRamp(c)) _raisedOrRampCount++;
             Version++;
             return c;
         }
@@ -357,11 +500,13 @@ namespace PerformativeMail.Sim.World
                 {
                     _tiles[z * _map.Cols + x] = null;
                     if (c.Def.Carries) AdjustBushes(x, z, -1);
+                    UpdateNavMaskTile(x, z);
                 }
             }
             _all.Remove(c);
             _layout++;
             if (FeedsBeltLevels(c)) _beltLayout++;
+            if (IsRaisedOrRamp(c)) _raisedOrRampCount--;
             Version++;
             return true;
         }
@@ -373,6 +518,7 @@ namespace PerformativeMail.Sim.World
             _all.Clear();
             _layout++;
             _beltLayout++;
+            _raisedOrRampCount = 0;
             bool uncovered = false;
             for (int i = 0; i < _bushCovers.Length; i++)
             {
@@ -381,6 +527,7 @@ namespace PerformativeMail.Sim.World
                 uncovered = true;
             }
             if (uncovered) BushCoverVersion++;
+            ResetNavMask();
             Array.Clear(_ruinTiles, 0, _ruinTiles.Length);
             _ruins.Clear();
             Clears++;
