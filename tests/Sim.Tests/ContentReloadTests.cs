@@ -96,7 +96,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(Reload(db, out string problems), problems);
             Assert.Equal(hash, db.ContentHash);
             Assert.Same(perk, db.Perk("long_legs"));
-            Assert.Equal(1.12f, perk.Modifiers[0].Value, 4);
+            Assert.Equal(1.012f, perk.Modifiers[0].Value, 4);
         }
 
         [Theory]
@@ -126,17 +126,17 @@ namespace PerformativeMail.Sim.Tests
             var host = world.AddPlayer("host")!;
             Assert.Equal(OpResult.Ok, world.GrantPerk(host, db.Perk("long_legs")));
             float before = Walk(world, host);
-            Assert.Equal(5f * 1.12f, before, 1);
+            Assert.Equal(5f * 1.012f, before, 1);
             host.Hp = 50f;
 
             Edit("balance.json", "\"walkSpeed\": 5.0", "\"walkSpeed\": 6.0");
             Edit("balance.json", "\"playerHp\": 100", "\"playerHp\": 200");
-            Edit("perks/perks.json", "\"value\": 1.12", "\"value\": 1.5");
+            Edit("perks/perks.json", "\"value\": 1.012", "\"value\": 1.2");
             Assert.True(Reload(db, out string problems), problems);
             world.ContentReloaded();
 
             Assert.Equal(6f, world.MoveConstants.WalkSpeed);
-            Assert.Equal(6f * 1.5f, Walk(world, host), 1);
+            Assert.Equal(6f * 1.2f, Walk(world, host), 1);
             // Half the health it had, of the new most.
             Assert.Equal((100f, 200f), (host.Hp, host.MaxHp));
             // A carrier who comes now has the new most.

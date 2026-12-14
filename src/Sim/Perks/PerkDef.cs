@@ -27,7 +27,7 @@ namespace PerformativeMail.Sim.Perks
         public string Name { get; init; } = "";
         public string Description { get; init; } = "";
         public PerkCategory Category { get; init; }
-        /// <summary>Team: applied once for everybody, unique per run. Personal: its holder's, and may stack.</summary>
+        /// <summary>Team: shared across the whole team, stacking up to <see cref="MaxStacks"/>. Personal: its holder's, stacking up to <see cref="MaxStacks"/>.</summary>
         public bool Team { get; init; }
         public PerkRarity Rarity { get; init; }
         public IReadOnlyList<StatModifier> Modifiers { get; init; } = Array.Empty<StatModifier>();
@@ -73,6 +73,33 @@ namespace PerformativeMail.Sim.Perks
             for (int i = 0; i < held.Count; i++)
                 if (ReferenceEquals(held[i], this)) n++;
             return n;
+        }
+
+        /// <summary>How many distinct perks are among <paramref name="held"/> (0 B allocated).</summary>
+        public static int DistinctCount(IReadOnlyList<PerkDef> held)
+        {
+            int n = held.Count;
+            if (n <= 1) return n;
+            Span<int> seen = stackalloc int[32];
+            int count = 0;
+            for (int i = 0; i < n; i++)
+            {
+                var p = held[i];
+                bool dup = false;
+                if (count < seen.Length)
+                {
+                    for (int k = 0; k < count; k++)
+                        if (ReferenceEquals(held[seen[k]], p)) { dup = true; break; }
+                    if (!dup) seen[count++] = i;
+                }
+                else
+                {
+                    for (int j = 0; j < i; j++)
+                        if (ReferenceEquals(held[j], p)) { dup = true; break; }
+                    if (!dup) count++;
+                }
+            }
+            return count;
         }
     }
 }

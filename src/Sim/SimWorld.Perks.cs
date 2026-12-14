@@ -11,10 +11,12 @@ using PerformativeMail.Sim.Run;
 namespace PerformativeMail.Sim
 {
     /// <summary>
-    /// Perks (doc 01 §2.5, §4; Evan 2026-12-06): dropped by defeated enemies as glowing world pickups
-    /// rolled deterministically on the "perks" RNG stream. A team perk is the whole team's once; a
-    /// personal perk goes to whoever picks it up (up to the strict 5-personal-perk cap) and acts
-    /// through the stat sheets without mutating any def.
+    /// Perks (doc 01 §2.5, §4; ML-51): dropped by defeated enemies as glowing world pickups
+    /// rolled deterministically on the "perks" RNG stream. Team perks apply to everybody and stack
+    /// up to their <see cref="PerkDef.MaxStacks"/> (100 for numeric perks, 1 for rule/unlock perks);
+    /// personal perks go to whoever picks them up (up to 5 distinct personal perks per carrier,
+    /// stacking up to <see cref="PerkDef.MaxStacks"/>) and act through the stat sheets without
+    /// mutating any def.
     /// </summary>
     public sealed partial class SimWorld
     {
@@ -44,8 +46,8 @@ namespace PerformativeMail.Sim
             int cargo = 0;
             foreach (var p in _players)
             {
-                ResizeContainer(p.Inventory, Math.Max(0, (int)MathF.Round(StatFor(p, Stat.InventoryRows, 0f))));
-                cargo = Math.Max(cargo, (int)MathF.Round(StatFor(p, Stat.BikeCargoRows, 0f)));
+                ResizeContainer(p.Inventory, StatCurves.FloorInt(StatFor(p, Stat.InventoryRows, 0f)));
+                cargo = Math.Max(cargo, StatCurves.FloorInt(StatFor(p, Stat.BikeCargoRows, 0f)));
             }
             foreach (var v in _vehicles)
                 if (!v.Def.Fuelled && !v.Def.OnWater) ResizeContainer(v.Cargo, cargo);
@@ -81,34 +83,44 @@ namespace PerformativeMail.Sim
 
         public static int Stacks(Player p, PerkDef perk) => perk.StacksIn(p.Perks);
 
+        /// <summary>How many stacks of a team perk the team currently holds.</summary>
+        public int TeamStacks(PerkDef perk) => perk.StacksIn(_teamPerks);
+
         /// <summary>
-        /// Whether this carrier may take the perk: a team perk once per run (even at the personal cap),
-        /// a personal perk up to its maxStacks and strictly below <see cref="PersonalPerkCap"/>, and
-        /// never next to a perk it excludes (for a team perk anybody's; for a personal one the team's
-        /// and the carrier's own).
+        /// Whether this carrier may take the perk: a team perk up to its <see cref="PerkDef.MaxStacks"/>
+        /// (even at the personal cap), a personal perk up to its <see cref="PerkDef.MaxStacks"/> and
+        /// within <see cref="PersonalPerkCap"/> distinct personal perks (taking another stack of an
+        /// already-held personal perk is allowed even at the cap), and never next to a perk it excludes
+        /// (for a team perk anybody's; for a personal one the team's and the carrier's own).
         /// </summary>
         public OpResult CanTake(Player p, PerkDef perk)
         {
             if (perk.Team)
             {
-                if (_teamPerks.Contains(perk)) return OpResult.PerkTaken;
+                int held = perk.StacksIn(_teamPerks);
+                if (held >= perk.MaxStacks)
+                    return perk.MaxStacks == 1 ? OpResult.PerkTaken : OpResult.PerkMaxed;
                 foreach (var other in _players)
                     if (perk.ConflictsWithAny(other.Perks)) return OpResult.PerkExcluded;
             }
             else
             {
-                if (Stacks(p, perk) >= perk.MaxStacks) return OpResult.PerkMaxed;
+                int held = Stacks(p, perk);
+                if (held >= perk.MaxStacks) return OpResult.PerkMaxed;
                 if (perk.ConflictsWithAny(p.Perks)) return OpResult.PerkExcluded;
-                if (AtPersonalCap(p)) return OpResult.PerkCapped;
+                if (held == 0 && AtPersonalCap(p)) return OpResult.PerkCapped;
             }
             return perk.ConflictsWithAny(_teamPerks) ? OpResult.PerkExcluded : OpResult.Ok;
         }
 
-        /// <summary>Doc 01 §4.2: maximum personal perks a single carrier may hold.</summary>
+        /// <summary>Doc 01 §4.2: maximum distinct personal perks a single carrier may hold.</summary>
         public int PersonalPerkCap => Content.Balance.GetInt("personalPerkCap");
 
-        /// <summary>The carrier holds as many personal perks as the cap allows (every stack counts).</summary>
-        public bool AtPersonalCap(Player p) => p.Perks.Count >= PersonalPerkCap;
+        /// <summary>How many distinct personal perks <paramref name="p"/> holds (stacks of the same perk count once).</summary>
+        public static int DistinctPersonalPerks(Player p) => PerkDef.DistinctCount(p.Perks);
+
+        /// <summary>The carrier holds as many distinct personal perks as the cap allows (more stacks of owned perks remain allowed).</summary>
+        public bool AtPersonalCap(Player p) => DistinctPersonalPerks(p) >= PersonalPerkCap;
 
         /// <summary>The perk may drop on this shift: its shift and rank are reached, and what it builds on is there.</summary>
         private bool InPool(PerkDef perk, int shift) => perk.ShiftMin <= shift && perk.RankMin <= PerkPoolRank && PrerequisitesMet(perk);
@@ -244,7 +256,7 @@ namespace PerformativeMail.Sim
         }
 
         /// <summary>Shifts before the map's that its districts open (doc 10 §4.3 Zoning Board); the raiders' ways in keep theirs.</summary>
-        public int DistrictsEarly => Math.Max(0, (int)MathF.Round(TeamStat(Stat.DistrictsEarly, 0f)));
+        public int DistrictsEarly => StatCurves.FloorInt(TeamStat(Stat.DistrictsEarly, 0f));
 
         /// <summary>
         /// The team's sheet anew: the run's stamps' modifiers (doc 01 §6: Rush Hour's −30 s, Megamail's ×2, …), then
@@ -343,7 +355,7 @@ namespace PerformativeMail.Sim
             Math.Clamp((int)MathF.Round(TeamStat(Stat.SorterFilterSlots, def.FilterSlotsOpen)), 1, def.FilterSlots);
 
         /// <summary>Doc 10 §4.3 Bulk Mailer: a stack of letters or postcards holds this many times its kind's.</summary>
-        public int MailStackMult => Math.Max(1, (int)MathF.Round(TeamStat(Stat.PaperMailStack, 1f)));
+        public float MailStackMult => MathF.Max(1f, TeamStat(Stat.PaperMailStack, 1f));
 
         /// <summary>A team perk of the run holds the rule flag (ADR-0010 RuleFlag).</summary>
         public bool TeamHas(RuleFlag flag) => _teamStats.Has(flag);
@@ -355,7 +367,7 @@ namespace PerformativeMail.Sim
         private void ApplyTeamStats()
         {
             ApplyPriorityPost();
-            int mult = MailStackMult;
+            float mult = MailStackMult;
             foreach (var info in _containers.Values) info.Container.MailStackMult = mult;
             float scale = TeamStat(Stat.ConstructHp, 1f);
             if (Math.Abs(scale - Constructs.HpScale) < 1e-6f) return;
@@ -549,6 +561,9 @@ namespace PerformativeMail.Sim
         /// <summary>
         /// Rolls the rarity of a Perk choice drop using the same enemy/mega/shift rarity weights and
         /// eligibility checks as <see cref="RollPerkForDrop"/>, without revealing or reserving a concrete perk.
+        /// Note (ML-51): with 100-stack perks the default pool practically never exhausts, but the
+        /// <c>totalCandidates == 0</c> and empty-rarity checks remain as zero-allocation safety guards
+        /// for custom content, tests, or extreme late runs.
         /// </summary>
         private PerkRarity? RollRarityForChoiceDrop(EnemyDef enemy, bool mega, RngStream rng)
         {
@@ -571,7 +586,7 @@ namespace PerformativeMail.Sim
             {
                 var perk = Content.Perks[i];
                 if (!InPool(perk, shift)) continue;
-                if (perk.Team && GroundHasTeamPerk(perk)) continue;
+                if (perk.Team && TeamPerkMaxedWithGround(perk)) continue;
                 if (!AnyEligiblePlayer(perk)) continue;
                 _rarityCount[(int)perk.Rarity]++;
                 totalCandidates++;
@@ -620,6 +635,7 @@ namespace PerformativeMail.Sim
                 var perk = Content.Perks[i];
                 if (perk.Rarity != rarity) continue;
                 if (!InPool(perk, shift)) continue;
+                if (perk.Team && TeamPerkMaxedWithGround(perk)) continue;
                 if (AnyEligiblePlayer(perk)) return true;
             }
             return false;
@@ -627,8 +643,10 @@ namespace PerformativeMail.Sim
 
         /// <summary>
         /// Chooses which perk drops at enemy death time so every player sees the same perk and rarity.
-        /// Respects prerequisites, host rank pool, exclusions, non-duplication of uncollected team drops,
-        /// and eligibility for at least one living present player (fallback to any present player if all are down).
+        /// Respects prerequisites, host rank pool, exclusions, ground-count capping of uncollected team
+        /// drops (only excluded once held + on-ground would hit <see cref="PerkDef.MaxStacks"/>), and
+        /// eligibility for at least one living present player (fallback to any present player if all are
+        /// down). Empty-pool and empty-rarity fallbacks are retained as safety guards for custom content.
         /// </summary>
         private PerkDef? RollPerkForDrop(EnemyDef enemy, bool mega, RngStream rng)
         {
@@ -638,7 +656,7 @@ namespace PerformativeMail.Sim
                 {
                     int idx = (_forcedPerkCursor + n) % forced.Count;
                     if (!Content.TryPerk(forced[idx], out var fp)) continue;
-                    if (fp.Team && GroundHasTeamPerk(fp)) continue;
+                    if (fp.Team && TeamPerkMaxedWithGround(fp)) continue;
                     if (!AnyEligiblePlayer(fp)) continue;
                     _forcedPerkCursor = (idx + 1) % forced.Count;
                     return fp;
@@ -651,7 +669,7 @@ namespace PerformativeMail.Sim
             foreach (var perk in Content.Perks)
             {
                 if (!InPool(perk, shift)) continue;
-                if (perk.Team && GroundHasTeamPerk(perk)) continue;
+                if (perk.Team && TeamPerkMaxedWithGround(perk)) continue;
                 if (!AnyEligiblePlayer(perk)) continue;
                 _candidates.Add(perk);
                 _rarityCount[(int)perk.Rarity]++;
@@ -688,12 +706,20 @@ namespace PerformativeMail.Sim
             return _candidates[_candidates.Count - 1];
         }
 
-        private bool GroundHasTeamPerk(PerkDef perk)
+        private int GroundTeamPerkCount(PerkDef perk)
         {
+            int count = 0;
             for (int i = 0; i < _perkDrops.Count; i++)
-                if (ReferenceEquals(_perkDrops[i].Perk, perk)) return true;
-            return false;
+                if (ReferenceEquals(_perkDrops[i].Perk, perk)) count++;
+            return count;
         }
+
+        /// <summary>
+        /// A team perk drop already on the ground is excluded from further drops only once held stacks
+        /// plus uncollected ground drops would reach <see cref="PerkDef.MaxStacks"/>.
+        /// </summary>
+        private bool TeamPerkMaxedWithGround(PerkDef perk) =>
+            perk.StacksIn(_teamPerks) + GroundTeamPerkCount(perk) >= perk.MaxStacks;
 
         private bool AnyEligiblePlayer(PerkDef perk)
         {

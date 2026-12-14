@@ -592,25 +592,19 @@ namespace PerformativeMail.Client
         {
             var choice = ActivePerkChoice;
             if (choice == null || !Players.TryGetValue(LocalId, out var me)) return;
-            bool changed = false;
             for (int i = choice.Options.Count - 1; i >= 0; i--)
             {
                 if (CanTake(me, choice.Options[i]) != OpResult.Ok)
-                {
                     choice.Options.RemoveAt(i);
-                    changed = true;
-                }
             }
             if (choice.Options.Count == 0)
             {
                 ClosePerkChoice();
                 return;
             }
-            if (changed)
-            {
-                choice.SelectIndex(choice.SelectedIndex);
-                PerkChoiceRevision++;
-            }
+            choice.SelectIndex(choice.SelectedIndex);
+            // Always bump revision so stack badges (e.g. "Team (1/100)") stay current when a teammate picks another perk.
+            PerkChoiceRevision++;
         }
 
         private static readonly List<PerkDef> NoPerks = new List<PerkDef>();
@@ -624,7 +618,7 @@ namespace PerformativeMail.Client
         public float LocalStat(Stat stat, float baseValue) => _teamStats.Resolve(stat, baseValue, _localStats);
 
         /// <summary>Shifts before the map's that its districts open (doc 10 §4.3 Zoning Board), as the server reckons it.</summary>
-        public int DistrictsEarly => Math.Max(0, (int)MathF.Round(_teamStats.Resolve(Stat.DistrictsEarly, 0f)));
+        public int DistrictsEarly => StatCurves.FloorInt(_teamStats.Resolve(Stat.DistrictsEarly, 0f));
 
         /// <summary>Jumps off the ground the local player may make, as the server reckons it (Bunny Hop).</summary>
         public int LocalAirJumps => Math.Max(0, (int)MathF.Round(LocalStat(Stat.AirJumps, 0f)));
@@ -685,28 +679,31 @@ namespace PerformativeMail.Client
         }
 
         /// <summary>Doc 10 §4.3 Bulk Mailer: a stack of letters or postcards holds this many times its kind's, as the server reckons it.</summary>
-        public int MailStackMult => Math.Max(1, (int)MathF.Round(_teamStats.Resolve(Stat.PaperMailStack, 1f)));
+        public float MailStackMult => MathF.Max(1f, _teamStats.Resolve(Stat.PaperMailStack, 1f));
 
         /// <summary>Whether a player may take the perk, by the rules of the server's SimWorld.CanTake.</summary>
         public OpResult CanTake(ClientPlayer player, PerkDef perk)
         {
             if (perk.Team)
             {
-                if (TeamPerks.Contains(perk)) return OpResult.PerkTaken;
+                int held = perk.StacksIn(TeamPerks);
+                if (held >= perk.MaxStacks)
+                    return perk.MaxStacks == 1 ? OpResult.PerkTaken : OpResult.PerkMaxed;
                 foreach (var other in Players.Values)
                     if (perk.ConflictsWithAny(other.Perks)) return OpResult.PerkExcluded;
             }
             else
             {
-                if (perk.StacksIn(player.Perks) >= perk.MaxStacks) return OpResult.PerkMaxed;
+                int held = perk.StacksIn(player.Perks);
+                if (held >= perk.MaxStacks) return OpResult.PerkMaxed;
                 if (perk.ConflictsWithAny(player.Perks)) return OpResult.PerkExcluded;
-                if (AtPersonalCap(player)) return OpResult.PerkCapped;
+                if (held == 0 && AtPersonalCap(player)) return OpResult.PerkCapped;
             }
             return perk.ConflictsWithAny(TeamPerks) ? OpResult.PerkExcluded : OpResult.Ok;
         }
 
-        /// <summary>Doc 01 §4.2: the player holds as many personal perks as the cap allows.</summary>
-        public bool AtPersonalCap(ClientPlayer player) => player.Perks.Count >= Content.Balance.GetInt("personalPerkCap");
+        /// <summary>Doc 01 §4.2: the player holds as many distinct personal perks as the cap allows.</summary>
+        public bool AtPersonalCap(ClientPlayer player) => PerkDef.DistinctCount(player.Perks) >= Content.Balance.GetInt("personalPerkCap");
 
         /// <summary>After a hot reload: the most health from the balance again, the perks' sheets from their new values.</summary>
         internal void ContentReloaded()
@@ -721,7 +718,7 @@ namespace PerformativeMail.Client
         {
             if (perk.Team)
             {
-                if (TeamPerks.Contains(perk)) return;
+                if (perk.StacksIn(TeamPerks) >= perk.MaxStacks) return;
                 TeamPerks.Add(perk);
                 _teamStats.Apply(perk);
                 TeamStatsChanged();

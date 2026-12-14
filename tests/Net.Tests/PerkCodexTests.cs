@@ -105,25 +105,25 @@ namespace PerformativeMail.Net.Tests
                 Assert.Equal(def.Rarity, entry.Rarity);
             }
 
-            // Spot-check personal perk (long_legs).
+            // Spot-check stackable personal perk (long_legs).
             var longLegs = byId["long_legs"];
             Assert.Equal("Long Legs", longLegs.Name);
-            Assert.Equal("+12% move speed.", longLegs.Description);
+            Assert.Equal("+1.2% move speed per stack.", longLegs.Description);
             Assert.False(longLegs.Team);
             Assert.Equal("Personal", longLegs.Scope);
-            Assert.Equal(3, longLegs.MaxStacks);
+            Assert.Equal(100, longLegs.MaxStacks);
             Assert.Equal(PerkRarity.Common, longLegs.Rarity);
-            Assert.Equal("Max stacks: 3", PerkCodex.StacksText(longLegs.MaxStacks));
+            Assert.Equal("Max stacks: 100", PerkCodex.StacksText(longLegs.MaxStacks));
 
-            // Spot-check team perks (express_lane, insured) — still show Max stacks: 1.
+            // Spot-check stackable team perk (express_lane) and rule team perk (insured).
             var expressLane = byId["express_lane"];
             Assert.Equal("Express Lane", expressLane.Name);
-            Assert.Equal("Belt speed +50%.", expressLane.Description);
+            Assert.Equal("Belt speed +5% per stack.", expressLane.Description);
             Assert.True(expressLane.Team);
             Assert.Equal("Team", expressLane.Scope);
-            Assert.Equal(1, expressLane.MaxStacks);
+            Assert.Equal(100, expressLane.MaxStacks);
             Assert.Equal(PerkRarity.Uncommon, expressLane.Rarity);
-            Assert.Equal("Max stacks: 1", PerkCodex.StacksText(expressLane.MaxStacks));
+            Assert.Equal("Max stacks: 100", PerkCodex.StacksText(expressLane.MaxStacks));
 
             var insured = byId["insured"];
             Assert.Equal("Insured", insured.Name);
@@ -132,6 +132,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal("Team", insured.Scope);
             Assert.Equal(1, insured.MaxStacks);
             Assert.Equal(PerkRarity.Rare, insured.Rarity);
+            Assert.Equal("Max stacks: 1", PerkCodex.StacksText(insured.MaxStacks));
 
             Assert.Equal("0 perks", PerkCodex.CountText(0));
             Assert.Equal("1 perk", PerkCodex.CountText(1));

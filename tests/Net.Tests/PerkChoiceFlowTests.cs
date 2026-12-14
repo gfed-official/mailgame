@@ -345,10 +345,10 @@ namespace PerformativeMail.Net.Tests
 
             var sAda = server.World.GetPlayer(ada.World!.LocalId)!;
             var sBob = server.World.GetPlayer(bob.World!.LocalId)!;
-            for (int i = 0; i < 3; i++) server.World.GrantPerk(sAda, Shared.Content.Perk("long_legs"));
-            for (int i = 0; i < 2; i++) server.World.GrantPerk(sAda, Shared.Content.Perk("big_pockets"));
+            foreach (string id in new[] { "long_legs", "big_pockets", "quick_hands", "strong_back", "bunny_hop" })
+                server.World.GrantPerk(sAda, Shared.Content.Perk(id));
             server.World.GrantPerk(sAda, Shared.Content.Perk("priority_post"));
-            server.World.GrantPerk(sAda, Shared.Content.Perk("second_district"));
+            for (int i = 0; i < 100; i++) server.World.GrantPerk(sAda, Shared.Content.Perk("second_district"));
 
             sAda.Move.X = 10f; sAda.Move.Z = 28f;
             sBob.Move.X = 10f; sBob.Move.Z = 28f;

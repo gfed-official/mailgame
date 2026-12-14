@@ -564,7 +564,7 @@ namespace PerformativeMail.Sim
             float weight = Math.Clamp(1f - StatFor(p, Stat.WeightPenalty, _weightPerPoint * points), _weightFloor, 1f);
             float speed = StatFor(p, Stat.PlayerSpeed, 1f);
             if (Tick < p.BoostUntilTick) speed *= 1f + StatFor(p, Stat.DeliveryBoost, 0f);
-            p.SpeedMult = weight * Math.Max(0f, speed);
+            p.SpeedMult = weight * Math.Clamp(speed, 0f, StatCurves.MaxCombinedPlayerSpeedMult);
         }
 
         private bool InRange(Player p, ContainerInfo info)

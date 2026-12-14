@@ -522,7 +522,7 @@ namespace PerformativeMail.Sim.Tests
         {
             var (world, host) = InPrep();
             Assert.Equal(OpResult.Ok, Line(world, host, 6, Row, 9, Row, 0));
-            Assert.Equal(OpResult.Ok, world.GrantPerk(host, Db.Perk("express_lane")));
+            for (int i = 0; i < 10; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(host, Db.Perk("express_lane")));
             world.Step();
             var s = world.Belts.Segments.Single();
             Assert.True(world.Belts.TryInsert(s, Letter(world, NumberOne(world)), out _));

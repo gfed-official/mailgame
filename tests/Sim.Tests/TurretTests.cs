@@ -131,7 +131,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.False(bare.PrerequisitesMet(perk));
             var (world, host, turret) = Built();
             Assert.True(world.PrerequisitesMet(perk));
-            Assert.Equal(OpResult.Ok, world.GrantPerk(host, perk));
+            for (int i = 0; i < 10; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(host, perk));
             SimDriver.Teleport(host, TileCentre(Tx) + 40f, TileCentre(Tz) + 20f);
             var raider = Db.Enemy("barbarian");
             var near = world.SpawnEnemy(raider, turret.CentreX + 10f, turret.CentreZ)!;
