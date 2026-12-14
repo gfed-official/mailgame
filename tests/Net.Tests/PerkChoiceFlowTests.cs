@@ -138,8 +138,8 @@ namespace PerformativeMail.Net.Tests
             Assert.False(host.World!.Global.PerkChoice);
             Assert.False(guest.World!.Global.PerkChoice);
             Assert.DoesNotContain("Perk choice", HudText.WorldTracker(host.World));
-            Assert.Contains("[L] perk choice", HudText.ModeKeys(host.World));
-            Assert.DoesNotContain("[L] perk choice off", HudText.ModeKeys(host.World));
+            Assert.Contains("[L] turn perk choice on", HudText.ModeKeys(host.World));
+            Assert.DoesNotContain("[L] turn perk choice off", HudText.ModeKeys(host.World));
 
             // Guest cannot toggle.
             Assert.Equal(0u, guest.TogglePerkChoice());
@@ -159,7 +159,8 @@ namespace PerformativeMail.Net.Tests
                 Assert.EndsWith(" · Perk choice", HudText.WorldTracker(w));
                 Assert.Equal("Perk choice", HudText.ModeLine(w));
             }
-            Assert.Contains("[L] perk choice off", HudText.ModeKeys(host.World));
+            Assert.Contains("[L] turn perk choice off", HudText.ModeKeys(host.World));
+            Assert.DoesNotContain("[L] turn perk choice on", HudText.ModeKeys(host.World));
 
             // Starting run keeps PerkChoice ON through Prep and Delivery.
             Assert.NotEqual(0u, host.StartRun());
@@ -176,6 +177,59 @@ namespace PerformativeMail.Net.Tests
             Assert.True(host.World.Global.PerkChoice);
             Assert.True(guest.World.Global.PerkChoice);
             Assert.Equal(0, host.BadPackets + guest.BadPackets + host.ContainerDesyncs + guest.ContainerDesyncs);
+        }
+
+        [Fact]
+        public void LobbyWorldPlate_HidesPerkChoiceSuffixInFfa_ShowsInOtherModes()
+        {
+            var hub = new LoopbackHub();
+            var day = new DateTime(2026, 11, 27, 12, 0, 0, DateTimeKind.Utc);
+            var server = new ServerRuntime(Shared.Content, new SimSettings { Seed = 19, Raids = false, UtcNow = () => day }, hub);
+            var host = new ClientRuntime(Shared.Content, hub.CreateClient(), "Ada");
+            var guest = new ClientRuntime(Shared.Content, hub.CreateClient(), "Bob");
+            Pump(12, server, host, guest);
+
+            Assert.NotEqual(0u, host.TogglePerkChoice());
+            Pump(6, server, host, guest);
+
+            // Normal mode shows the suffix.
+            Assert.EndsWith(" · Perk choice", HudText.WorldTracker(host.World!));
+            Assert.EndsWith(" · Perk choice", HudText.WorldTracker(guest.World!));
+            Assert.Contains("[L] turn perk choice off", HudText.ModeKeys(host.World!));
+
+            // Practice mode shows the suffix.
+            Assert.NotEqual(0u, host.TogglePractice());
+            Pump(15, server, host, guest);
+            Assert.Equal("Practice · 2 shifts, no raid, no XP · Perk choice", HudText.WorldTracker(host.World!));
+            Assert.Equal("Practice · 2 shifts, no raid, no XP · Perk choice", HudText.WorldTracker(guest.World!));
+            Assert.Equal("[P] leave practice · [O] daily · [I] FFA · [L] turn perk choice off", HudText.ModeKeys(host.World!));
+
+            // Daily mode shows the suffix.
+            Assert.NotEqual(0u, host.ToggleDaily());
+            Pump(15, server, host, guest);
+            Assert.Equal("Daily 2026-11-27 · Perk choice", HudText.WorldTracker(host.World!));
+            Assert.Equal("Daily 2026-11-27 · Perk choice", HudText.WorldTracker(guest.World!));
+            Assert.Equal("[P] practice · [O] leave daily · [I] FFA · [L] turn perk choice off", HudText.ModeKeys(host.World!));
+
+            // FFA hides the plate suffix even when Perk choice is ON, while ModeKeys still reflects the toggle.
+            Assert.NotEqual(0u, host.ToggleFfa());
+            Pump(15, server, host, guest);
+            foreach (var w in new[] { host.World!, guest.World! })
+            {
+                Assert.Equal(RunMode.Ffa, w.Global.Mode);
+                Assert.True(w.Global.PerkChoice);
+                Assert.Equal("Free-for-All · mail cannon", HudText.WorldTracker(w));
+                Assert.DoesNotContain("Perk choice", HudText.WorldTracker(w));
+                Assert.Equal("Free-for-All · mail cannon", HudText.ModeLine(w));
+            }
+            Assert.Equal("[P] practice · [O] daily · [I] leave FFA · [L] turn perk choice off", HudText.ModeKeys(host.World!));
+
+            // Leaving FFA restores Normal mode with the suffix intact.
+            Assert.NotEqual(0u, host.ToggleFfa());
+            Pump(15, server, host, guest);
+            Assert.Equal(RunMode.Normal, host.World!.Global.Mode);
+            Assert.True(host.World!.Global.PerkChoice);
+            Assert.EndsWith(" · Perk choice", HudText.WorldTracker(host.World!));
         }
 
         [Fact]

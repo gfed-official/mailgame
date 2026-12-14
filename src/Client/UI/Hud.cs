@@ -29,7 +29,8 @@ namespace PerformativeMail.Client.UI
         /// or a TV's overscan can eat the outermost pixels.
         /// </summary>
         public const float SafeMargin = 28f;
-        private const float TrackerWidth = 330f;
+        /// <summary>Width of every bottom-right / top-right tracker plate (44 px horizontal label insets -> 316 px text area).</summary>
+        public const float TrackerWidth = 360f;
         private static readonly Color QuotaColour = new Color("f0a020");
         private static readonly Color HealthColour = new Color("e5484d");
         private static readonly Color BagColour = new Color("c98a4b");
@@ -983,6 +984,11 @@ namespace PerformativeMail.Client.UI
                 var words = PromptTextRect;
                 promptBox = new ScreenBox(words.Position.X - _mark.CustomMinimumSize.X - 10f, words.Position.Y - 2f, words.End.X, words.End.Y + 2f);
             }
+            float buildShift = building ? RecipeBarShift() : 0f;
+            _held.AnchorLeft = building ? 0.5f : 0f;
+            _held.AnchorRight = building ? 0.5f : 1f;
+            _held.OffsetLeft = building ? -RecipeBarHalfWidth + buildShift : 0f;
+            _held.OffsetRight = building ? RecipeBarHalfWidth + buildShift : 0f;
             _held.OffsetTop = building ? -m - RecipeBarHeight - 24f : -GridView.Cell - m - 30f;
             for (int i = 0; i < _feedLines.Length; i++)
             {
@@ -1034,11 +1040,24 @@ namespace PerformativeMail.Client.UI
             }
         }
 
+        /// <summary>Shifts the Build recipe bar left on narrow (e.g. 1280 px) viewports so it stays clear of the widened right-hand trackers.</summary>
+        private float RecipeBarShift() => IsInsideTree()
+            ? Mathf.Min(0f, GetViewportRect().Size.X * 0.5f - SafeMargin - TrackerWidth - 8f - RecipeBarHalfWidth)
+            : 0f;
+
         /// <summary>The recipe cards while Build mode is up: the selected one green, one the pockets cannot pay for red.</summary>
         private void RefreshRecipeBar(ClientWorld world, bool building)
         {
             _recipeBar.Visible = building;
             _catalogHint.Visible = building && !(BuildCatalog != null && BuildCatalog.Visible);
+            if (building)
+            {
+                float shift = RecipeBarShift();
+                _recipeBar.OffsetLeft = -RecipeBarHalfWidth + shift;
+                _recipeBar.OffsetRight = RecipeBarHalfWidth + shift;
+                _catalogHint.OffsetLeft = -RecipeBarHalfWidth + shift;
+                _catalogHint.OffsetRight = RecipeBarHalfWidth + shift;
+            }
             if (_catalogHint.Visible)
             {
                 string catalogHint = HudText.BuildCatalogBarHintFor(world);

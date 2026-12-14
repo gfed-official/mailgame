@@ -263,14 +263,14 @@ namespace PerformativeMail.App
                     hud.Refresh();
                     Check(hud.WorldText.EndsWith(" · Perk choice", StringComparison.Ordinal),
                         $"expected Lobby plate to end with \" · Perk choice\", got \"{hud.WorldText}\"");
-                    Check(hud.ModeKeysText.Contains("[L] perk choice off", StringComparison.Ordinal),
-                        $"expected Lobby keys line to contain \"[L] perk choice off\", got \"{hud.ModeKeysText}\"");
+                    Check(hud.ModeKeysText.Contains("[L] turn perk choice off", StringComparison.Ordinal),
+                        $"expected Lobby keys line to contain \"[L] turn perk choice off\", got \"{hud.ModeKeysText}\"");
                     var overflows = hud.TrackerOverflows.ToList();
                     Check(overflows.Count == 0, $"Lobby tracker overflow: {string.Join(" | ", overflows)}");
                     Check(hud.TrackerFits(HudText.WorldKeys), $"WorldKeys overflows tracker plate: \"{HudText.WorldKeys}\"");
                     Check(hud.TrackerFits(HudText.ModeKeys(world)), $"ModeKeys overflows tracker plate: \"{HudText.ModeKeys(world)}\"");
                     // Also verify worst-case Lobby plate & keys combinations fit inside TrackerWidth.
-                    Check(hud.TrackerFits("[P] leave practice · [O] daily · [I] FFA · [L] perk choice off"),
+                    Check(hud.TrackerFits("[P] leave practice · [O] daily · [I] FFA · [L] turn perk choice off"),
                         "worst-case Practice + PerkChoice ModeKeys overflows tracker plate");
                     Check(hud.TrackerFits("Daily 2026-11-27 · Perk choice"),
                         "worst-case Daily + PerkChoice WorldTracker overflows tracker plate");

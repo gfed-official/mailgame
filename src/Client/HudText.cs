@@ -194,17 +194,17 @@ namespace PerformativeMail.Client
         /// <summary>
         /// The Lobby's world plate: "Small Island · PM1-SMALL-0000002A"; for the practice run (doc 09 §6) "Practice · 2
         /// shifts, no raid, no XP", for the Daily Seed (doc 01 §5.3) "Daily 2026-11-27 · PM1-SMALL-…", for Free-for-All
-        /// "Free-for-All · mail cannon"; appends " · Perk choice" when the host toggled Perk choice on.
+        /// "Free-for-All · mail cannon"; appends " · Perk choice" when the host toggled Perk choice on (except in
+        /// Free-for-All, where no perks drop).
         /// </summary>
         public static string WorldTracker(ClientWorld world)
         {
-            if (world.Global.PerkChoice)
+            if (world.Global.PerkChoice && !RunModes.IsFfa(world.Global.Mode))
             {
                 return world.Global.Mode switch
                 {
                     RunMode.Practice => $"Practice · {ShiftCount(world)} shifts, no raid, no XP · Perk choice",
                     RunMode.Daily => $"Daily {RunModes.DayText(world.Global.DailyDay)} · Perk choice",
-                    RunMode.Ffa => "Free-for-All · mail cannon · Perk choice",
                     _ => $"{WorldName(world.Map)} · {SeedString(world.Map.Id, world.Seed)} · Perk choice",
                 };
             }
@@ -220,9 +220,9 @@ namespace PerformativeMail.Client
         /// <summary>The host's keys for the practice run, Daily Seed, Free-for-All, and Perk choice in the Lobby. Doc 09 §4 has none; P, O, I, and L.</summary>
         public const string PracticeKey = "[P]", DailyKey = "[O]", FfaKey = "[I]", PerkChoiceKey = "[L]";
 
-        /// <summary>"[P] practice · [O] daily · [I] FFA · [L] perk choice", each active mode / toggle saying it turns off.</summary>
+        /// <summary>"[P] practice · [O] daily · [I] FFA · [L] turn perk choice on", with active modes saying "leave …" and active Perk choice saying "[L] turn perk choice off".</summary>
         public static string ModeKeys(ClientWorld world) =>
-            $"{PracticeKey} {(world.Global.Mode == RunMode.Practice ? "leave practice" : "practice")} · {DailyKey} {(world.Global.Mode == RunMode.Daily ? "leave daily" : "daily")} · {FfaKey} {(world.Global.Mode == RunMode.Ffa ? "leave FFA" : "FFA")} · {PerkChoiceKey} {(world.Global.PerkChoice ? "perk choice off" : "perk choice")}";
+            $"{PracticeKey} {(world.Global.Mode == RunMode.Practice ? "leave practice" : "practice")} · {DailyKey} {(world.Global.Mode == RunMode.Daily ? "leave daily" : "daily")} · {FfaKey} {(world.Global.Mode == RunMode.Ffa ? "leave FFA" : "FFA")} · {PerkChoiceKey} {(world.Global.PerkChoice ? "turn perk choice off" : "turn perk choice on")}";
 
         /// <summary>The host's paste of a seed string in the Lobby.</summary>
         public const string PasteKey = "[Ctrl+V]";

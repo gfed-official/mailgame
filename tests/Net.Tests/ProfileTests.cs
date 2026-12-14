@@ -255,13 +255,13 @@ namespace PerformativeMail.Net.Tests
             var tracker = new ProfileTracker(client, profile, store);
             for (int i = 0; i < 10; i++) { client.Tick(); server.Tick(); }
             var world = client.World!;
-            Assert.Equal("[P] practice · [O] daily · [I] FFA · [L] perk choice", HudText.ModeKeys(world));
+            Assert.Equal("[P] practice · [O] daily · [I] FFA · [L] turn perk choice on", HudText.ModeKeys(world));
             Assert.NotEqual(0u, client.TogglePractice());
             for (int i = 0; i < 10; i++) { client.Tick(); server.Tick(); }
             world = client.World!;
             Assert.Equal(RunMode.Practice, world.Global.Mode);
             Assert.Equal("Practice · 2 shifts, no raid, no XP", HudText.WorldTracker(world));
-            Assert.Equal("[P] leave practice · [O] daily · [I] FFA · [L] perk choice", HudText.ModeKeys(world));
+            Assert.Equal("[P] leave practice · [O] daily · [I] FFA · [L] turn perk choice on", HudText.ModeKeys(world));
             Assert.Equal("", HudText.StampPick(world, 0, 3));
             Assert.Equal(0u, client.ToggleStamp());
 
@@ -319,7 +319,7 @@ namespace PerformativeMail.Net.Tests
                 Assert.StartsWith("Daily 2026-11-27 · PM1-SMALL-", HudText.WorldTracker(w));
                 Assert.Equal("Stamps: Rush Hour, Heavy Load   ·   score ×1.21", HudText.StampsTracker(w));
             }
-            Assert.Equal("[P] practice · [O] leave daily · [I] FFA · [L] perk choice", HudText.ModeKeys(host.World!));
+            Assert.Equal("[P] practice · [O] leave daily · [I] FFA · [L] turn perk choice on", HudText.ModeKeys(host.World!));
             Assert.Equal(0u, host.ToggleStamp());
             Assert.NotEqual(0u, host.ToggleDaily());
             for (int i = 0; i < 20; i++) { host.Tick(); guest.Tick(); server.Tick(); }
@@ -355,7 +355,7 @@ namespace PerformativeMail.Net.Tests
                 Assert.Equal("Free-for-All · mail cannon", HudText.WorldTracker(w));
                 Assert.Equal("Free-for-All · mail cannon", HudText.ModeLine(w));
             }
-            Assert.Equal("[P] practice · [O] daily · [I] leave FFA · [L] perk choice", HudText.ModeKeys(host.World!));
+            Assert.Equal("[P] practice · [O] daily · [I] leave FFA · [L] turn perk choice on", HudText.ModeKeys(host.World!));
             Assert.Equal(0u, host.ToggleStamp());
 
             // Start FFA -> Generating -> 5 s countdown (Prep) -> match (Delivery).
