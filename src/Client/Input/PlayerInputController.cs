@@ -49,6 +49,10 @@ namespace PerformativeMail.Client.InputHandling
         public Func<bool>? InventoryOrShopOpen;
         /// <summary>True while the Build catalog screen is open (doc 09 §2.7).</summary>
         public Func<bool>? BuildCatalogOpen;
+        /// <summary>True while the Perk choice chooser panel is open (ML-50 part 1).</summary>
+        public Func<bool>? PerkChooserOpen;
+        /// <summary>Raised when Esc cancels the Perk choice chooser.</summary>
+        public event Action? PerkChooserClosed;
         /// <summary>Raised when B enters Build mode so the screen opens the Build catalog.</summary>
         public event Action? BuildCatalogOpened;
         /// <summary>Raised when Tab / pad Y is pressed in Build mode to toggle the Build catalog.</summary>
@@ -119,6 +123,16 @@ namespace PerformativeMail.Client.InputHandling
                 }
                 return;
             }
+            if (PerkChooserOpen?.Invoke() == true)
+            {
+                if (ev.IsActionPressed(InputActions.Pause))
+                {
+                    _client.CancelPerkChoice();
+                    PerkChooserClosed?.Invoke();
+                    GetViewport()?.SetInputAsHandled();
+                }
+                return;
+            }
 
             switch (ev)
             {
@@ -162,7 +176,8 @@ namespace PerformativeMail.Client.InputHandling
                                 inventoryOrShopOpen: HasInventoryOrShopOpen,
                                 mapOpen: MapOpen?.Invoke() == true,
                                 out _,
-                                buildCatalogOpen: BuildCatalogOpen?.Invoke() == true))
+                                buildCatalogOpen: BuildCatalogOpen?.Invoke() == true,
+                                perkChooserOpen: PerkChooserOpen?.Invoke() == true))
                         {
                             GetViewport()?.SetInputAsHandled();
                             return;
@@ -236,9 +251,15 @@ namespace PerformativeMail.Client.InputHandling
                     inventoryOrShopOpen: HasInventoryOrShopOpen,
                     mapOpen: MapOpen?.Invoke() == true,
                     buildActive: Building,
-                    buildCatalogOpen: BuildCatalogOpen?.Invoke() == true);
+                    buildCatalogOpen: BuildCatalogOpen?.Invoke() == true,
+                    perkChooserOpen: PerkChooserOpen?.Invoke() == true);
                 switch (action)
                 {
+                    case EscapeAction.ClosePerkChooser:
+                        _client.CancelPerkChoice();
+                        PerkChooserClosed?.Invoke();
+                        GetViewport()?.SetInputAsHandled();
+                        break;
                     case EscapeAction.CloseBuildCatalog:
                         BuildCatalogClosed?.Invoke();
                         break;
@@ -315,6 +336,7 @@ namespace PerformativeMail.Client.InputHandling
             else if (ev.IsActionPressed(InputActions.Practice) && !UiOpen) _client.TogglePractice();
             else if (ev.IsActionPressed(InputActions.Daily) && !UiOpen) _client.ToggleDaily();
             else if (ev.IsActionPressed(InputActions.Ffa) && !UiOpen) _client.ToggleFfa();
+            else if (ev.IsActionPressed(InputActions.PerkChoice) && !UiOpen) _client.TogglePerkChoice();
             else if (ev.IsActionPressed(InputActions.Help)) HelpPressed?.Invoke();
             else if (ev.IsActionPressed(InputActions.UniformLook) && !UiOpen) LookPressed?.Invoke(PerformativeMail.Sim.Content.CosmeticKind.Uniform);
             else if (ev.IsActionPressed(InputActions.CapLook) && !UiOpen) LookPressed?.Invoke(PerformativeMail.Sim.Content.CosmeticKind.Cap);

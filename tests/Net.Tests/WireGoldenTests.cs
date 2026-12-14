@@ -161,6 +161,9 @@ namespace PerformativeMail.Net.Tests
         // m5.11 (FFA-003): only PlayerDiedEvent (10 -> 14 B, +u32 killerPlayer), RunResultsEvent (75 -> 79 B,
         // +u32 winner), Global (42 B, free bit 32 SuddenDeath in flags byte) and Welcome (512 B, embeds Global)
         // changed; every other event and message is byte-for-byte unchanged.
+        // m5.12 (ML-50 part 1): added PerkChoiceOfferEvent (9 B), appended u8 Rarity to PerkDroppedEvent
+        // (20 -> 21 B) and Welcome (512 -> 514 B, embeds 2 PerkDroppedEvents); Global uses free bit 64 for
+        // PerkChoice (42 B unchanged) and every other event/message is byte-for-byte unchanged.
         private static readonly string[] Golden =
         {
             "AttackEvent=17:89262512",
@@ -204,8 +207,9 @@ namespace PerformativeMail.Net.Tests
             "NodeHarvestedEvent=11:0188ebbe",
             "NodesRegrownEvent=2:02d013c7",
             "PausedChangedEvent=6:f587195d",
+            "PerkChoiceOfferEvent=9:f500782e",
             "PerkDropGoneEvent=5:33182ada",
-            "PerkDroppedEvent=20:4acfde25",
+            "PerkDroppedEvent=21:832917c1",
             "PerkPickedEvent=10:04cc61e0",
             "PerkPickupRefusedEvent=7:d20a6395",
             "PhaseChangedEvent=16:7f86ee95",
@@ -246,7 +250,7 @@ namespace PerformativeMail.Net.Tests
             "Inputs=30:57c86d0a",
             "Reject=2:d3e50810",
             "Request=28:95a5f099",
-            "Welcome=512:1096c54d",
+            "Welcome=514:4403d02e",
         };
 
         [Fact]

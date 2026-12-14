@@ -3,6 +3,7 @@ using PerformativeMail.Sim.Combat;
 using PerformativeMail.Sim.Core;
 using PerformativeMail.Sim.Inventory;
 using PerformativeMail.Sim.Net;
+using PerformativeMail.Sim.Perks;
 using PerformativeMail.Sim.Run;
 
 namespace PerformativeMail.Sim
@@ -358,15 +359,32 @@ namespace PerformativeMail.Sim
     /// <summary>A glowing perk pickup dropped where an enemy fell (doc 01 §2.5, doc 05 §2.2).</summary>
     public sealed class PerkDroppedEvent : SimEvent
     {
+        /// <summary>Sentinel <see cref="Perk"/> on a Perk choice drop: clients see only <see cref="Rarity"/>, never a concrete perk.</summary>
+        public const byte NoPerk = byte.MaxValue;
+
         public uint DropId;
-        /// <summary>Index into ContentDb.Perks.</summary>
+        /// <summary>Index into ContentDb.Perks, or <see cref="NoPerk"/> for a Perk choice drop.</summary>
         public byte Perk;
+        public PerkRarity Rarity;
         public float X, Z;
         public byte EnemyKind;
         public bool Mega;
         public uint DespawnTick;
 
-        public override void Io(NetIo io) => io.U32(ref DropId).U8(ref Perk).F32(ref X).F32(ref Z).U8(ref EnemyKind).Bool(ref Mega).U32(ref DespawnTick);
+        public bool IsChoice => Perk == NoPerk;
+
+        public override void Io(NetIo io) => io.U32(ref DropId).U8(ref Perk).F32(ref X).F32(ref Z).U8(ref EnemyKind).Bool(ref Mega).U32(ref DespawnTick).E8(ref Rarity);
+    }
+
+    /// <summary>ML-50 part 1: eligible perks of a choice drop's rarity, sent only to the carrier who triggered pickup.</summary>
+    public sealed class PerkChoiceOfferEvent : SimEvent
+    {
+        public uint DropId;
+        public PerkRarity Rarity;
+        /// <summary>Indices into ContentDb.Perks.</summary>
+        public List<byte> Perks = new List<byte>();
+
+        public override void Io(NetIo io) => io.U32(ref DropId).E8(ref Rarity).List8(Perks, NetIo.Byte);
     }
 
     /// <summary>An uncollected perk pickup despawned or was cleared at the next shift's Prep.</summary>

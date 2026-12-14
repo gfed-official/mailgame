@@ -114,6 +114,85 @@ namespace PerformativeMail.Sim
         private bool InPool(PerkDef perk, int shift) => perk.ShiftMin <= shift && perk.RankMin <= PerkPoolRank && PrerequisitesMet(perk);
 
         /// <summary>
+        /// Host, Lobby (ML-50 part 1): toggle Perk choice mode on or off. Updates the server-authoritative
+        /// lobby setting (<see cref="SimSettings.PerkChoice"/>) and the live <see cref="RunState.PerkChoice"/>.
+        /// </summary>
+        private OpResult SetPerkChoiceOp(Player p, in SimRequest r)
+        {
+            if (Run.Phase != RunPhase.Lobby) return OpResult.WrongPhase;
+            if (p.Id != Run.Host) return OpResult.NotHost;
+            if (r.Count > 1) return OpResult.BadRequest;
+            bool enabled = r.Count != 0;
+            Settings.PerkChoice = enabled;
+            Run.PerkChoice = enabled;
+            return OpResult.Ok;
+        }
+
+        private bool AnyBlueprintOwned(IReadOnlyList<string> ids)
+        {
+            for (int i = 0; i < ids.Count; i++)
+                if (OwnsBlueprint(ids[i])) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// Whether <paramref name="p"/> may choose <paramref name="perk"/> from a Perk choice drop:
+        /// enforces the run's pool (shift, host rank, prerequisites) and reuses <see cref="CanTake"/>.
+        /// </summary>
+        public OpResult CanChoosePerk(Player p, PerkDef perk)
+        {
+            int shift = Math.Max(1, Run.Shift);
+            if (perk.RankMin > PerkPoolRank) return OpResult.RankTooLow;
+            if (perk.ShiftMin > shift) return OpResult.NotAllowed;
+            if (!PrerequisitesMet(perk))
+                return perk.BlueprintAny.Count > 0 && !AnyBlueprintOwned(perk.BlueprintAny) ? OpResult.NeedsBlueprint : OpResult.NotAllowed;
+            return CanTake(p, perk);
+        }
+
+        /// <summary>
+        /// Populates <paramref name="eligible"/> with every perk of exactly <paramref name="rarity"/> that
+        /// <paramref name="p"/> is currently eligible to choose (in pool and passing <see cref="CanTake"/>),
+        /// in deterministic content order.
+        /// </summary>
+        public void FillEligibleChoicePerks(Player p, PerkRarity rarity, List<PerkDef> eligible) =>
+            FillEligibleChoicePerks(p, rarity, eligible, out _);
+
+        private void FillEligibleChoicePerks(Player p, PerkRarity rarity, List<PerkDef> eligible, out OpResult refuseReason)
+        {
+            eligible.Clear();
+            refuseReason = OpResult.NotAllowed;
+            int bestPriority = 0;
+            for (int i = 0; i < Content.Perks.Count; i++)
+            {
+                var perk = Content.Perks[i];
+                if (perk.Rarity != rarity) continue;
+                var verdict = CanChoosePerk(p, perk);
+                if (verdict == OpResult.Ok)
+                {
+                    eligible.Add(perk);
+                    continue;
+                }
+                int priority = ChoiceRefusePriority(verdict);
+                if (priority > bestPriority)
+                {
+                    bestPriority = priority;
+                    refuseReason = verdict;
+                }
+            }
+        }
+
+        private static int ChoiceRefusePriority(OpResult reason) => reason switch
+        {
+            OpResult.PerkCapped => 7,
+            OpResult.PerkExcluded => 6,
+            OpResult.PerkMaxed => 5,
+            OpResult.PerkTaken => 4,
+            OpResult.NeedsBlueprint => 3,
+            OpResult.RankTooLow => 2,
+            _ => 1,
+        };
+
+        /// <summary>
         /// The Postal Rank the run's perk pool and Rank-4 Lucky Drops bonus are opened for (doc 01 §5.2):
         /// the host's as the run is set up, or max for a host with --playtest-stamps. Kept for the run,
         /// so a host handing over does not change the pool mid-run (design choice 164).
@@ -344,6 +423,7 @@ namespace PerformativeMail.Sim
         private int _forcedPerkCursor;
         private readonly List<PerkDrop> _perkDrops = new List<PerkDrop>();
         private readonly List<PerkDef> _candidates = new List<PerkDef>();
+        private readonly List<PerkDef> _choiceCandidates = new List<PerkDef>();
         private readonly List<(Player Player, float DistSq)> _perkPickers = new List<(Player, float)>();
         private readonly int[] _rarityCount = new int[RarityCount];
         private readonly int[] _rarityWeight = new int[RarityCount];
@@ -390,6 +470,14 @@ namespace PerformativeMail.Sim
                 _perkDryKills++;
                 return;
             }
+            if (Run.PerkChoice)
+            {
+                var rarity = RollRarityForChoiceDrop(e.Def, e.Mega, rng);
+                if (rarity == null) return;
+                _perkDryKills = 0;
+                SpawnPerkChoiceDrop(rarity.Value, e.X, e.Z, e.Def.Index, e.Mega);
+                return;
+            }
             var perk = RollPerkForDrop(e.Def, e.Mega, rng);
             if (perk == null) return;
             _perkDryKills = 0;
@@ -403,6 +491,8 @@ namespace PerformativeMail.Sim
             {
                 Id = _entityIds.Allocate(EntityClass.WorldItem).Value,
                 Perk = perk,
+                Rarity = perk.Rarity,
+                IsChoice = false,
                 X = x,
                 Z = z,
                 EnemyKind = enemyKind,
@@ -415,6 +505,7 @@ namespace PerformativeMail.Sim
             {
                 DropId = drop.Id,
                 Perk = perk.Index,
+                Rarity = perk.Rarity,
                 X = drop.X,
                 Z = drop.Z,
                 EnemyKind = enemyKind,
@@ -422,6 +513,116 @@ namespace PerformativeMail.Sim
                 DespawnTick = drop.DespawnTick,
             });
             return drop;
+        }
+
+        /// <summary>Spawns a Perk choice pickup on the ground showing only <paramref name="rarity"/> (ML-50 part 1).</summary>
+        public PerkDrop SpawnPerkChoiceDrop(PerkRarity rarity, float x, float z, byte enemyKind = 0, bool mega = false)
+        {
+            var drop = new PerkDrop
+            {
+                Id = _entityIds.Allocate(EntityClass.WorldItem).Value,
+                Perk = null,
+                Rarity = rarity,
+                IsChoice = true,
+                X = x,
+                Z = z,
+                EnemyKind = enemyKind,
+                Mega = mega,
+                PickupTick = Tick + LootSettleTicks,
+                DespawnTick = Tick + _combat.PerkDropDespawnTicks,
+            };
+            _perkDrops.Add(drop);
+            Events.Add(new PerkDroppedEvent
+            {
+                DropId = drop.Id,
+                Perk = PerkDroppedEvent.NoPerk,
+                Rarity = rarity,
+                X = drop.X,
+                Z = drop.Z,
+                EnemyKind = enemyKind,
+                Mega = mega,
+                DespawnTick = drop.DespawnTick,
+            });
+            return drop;
+        }
+
+        /// <summary>
+        /// Rolls the rarity of a Perk choice drop using the same enemy/mega/shift rarity weights and
+        /// eligibility checks as <see cref="RollPerkForDrop"/>, without revealing or reserving a concrete perk.
+        /// </summary>
+        private PerkRarity? RollRarityForChoiceDrop(EnemyDef enemy, bool mega, RngStream rng)
+        {
+            int shift = Math.Max(1, Run.Shift);
+            if (Settings.ForcedPerks is { Count: > 0 } forced)
+            {
+                for (int n = 0; n < forced.Count; n++)
+                {
+                    int idx = (_forcedPerkCursor + n) % forced.Count;
+                    if (!Content.TryPerk(forced[idx], out var fp)) continue;
+                    if (!HasEligibleChoiceOfRarity(fp.Rarity, shift)) continue;
+                    _forcedPerkCursor = (idx + 1) % forced.Count;
+                    return fp.Rarity;
+                }
+            }
+
+            Array.Clear(_rarityCount, 0, RarityCount);
+            int totalCandidates = 0;
+            for (int i = 0; i < Content.Perks.Count; i++)
+            {
+                var perk = Content.Perks[i];
+                if (!InPool(perk, shift)) continue;
+                if (perk.Team && GroundHasTeamPerk(perk)) continue;
+                if (!AnyEligiblePlayer(perk)) continue;
+                _rarityCount[(int)perk.Rarity]++;
+                totalCandidates++;
+            }
+            if (totalCandidates == 0) return null;
+
+            for (int r = 0; r < RarityCount; r++)
+            {
+                int w = r < enemy.PerkRarityWeights.Length ? Math.Max(0, enemy.PerkRarityWeights[r]) : 0;
+                if (mega) w += _combat.MegaPerkRarityBonus[r];
+                _rarityWeight[r] = w;
+            }
+            _rarityWeight[(int)PerkRarity.Rare] += _combat.PerkRareWeightPerShift * Math.Max(0, shift - 1);
+
+            int total = 0;
+            for (int r = 0; r < RarityCount; r++)
+                if (_rarityCount[r] > 0) total += _rarityWeight[r];
+            if (total <= 0)
+            {
+                int nonEmpty = 0;
+                for (int r = 0; r < RarityCount; r++) if (_rarityCount[r] > 0) nonEmpty++;
+                int pick = rng.NextInt(nonEmpty);
+                for (int r = 0; r < RarityCount; r++)
+                {
+                    if (_rarityCount[r] == 0) continue;
+                    if (pick-- == 0) return (PerkRarity)r;
+                }
+                return PerkRarity.Common;
+            }
+
+            int roll = rng.NextInt(total);
+            int rarity = 0;
+            for (; rarity < RarityCount - 1; rarity++)
+            {
+                if (_rarityCount[rarity] == 0) continue;
+                if (roll < _rarityWeight[rarity]) break;
+                roll -= _rarityWeight[rarity];
+            }
+            return (PerkRarity)rarity;
+        }
+
+        private bool HasEligibleChoiceOfRarity(PerkRarity rarity, int shift)
+        {
+            for (int i = 0; i < Content.Perks.Count; i++)
+            {
+                var perk = Content.Perks[i];
+                if (perk.Rarity != rarity) continue;
+                if (!InPool(perk, shift)) continue;
+                if (AnyEligiblePlayer(perk)) return true;
+            }
+            return false;
         }
 
         /// <summary>
@@ -527,6 +728,12 @@ namespace PerformativeMail.Sim
                     continue;
                 }
                 if (Tick < drop.PickupTick) continue;
+                if (drop.IsChoice)
+                {
+                    StepChoiceDrop(drop, rangeSq);
+                    continue;
+                }
+                var dropPerk = drop.Perk!;
                 _perkPickers.Clear();
                 foreach (var p in _players)
                 {
@@ -541,11 +748,11 @@ namespace PerformativeMail.Sim
                 for (int k = 0; k < _perkPickers.Count; k++)
                 {
                     var p = _perkPickers[k].Player;
-                    var verdict = CanTake(p, drop.Perk);
+                    var verdict = CanTake(p, dropPerk);
                     if (verdict == OpResult.Ok)
                     {
                         _perkDrops.RemoveAt(i);
-                        Grant(p, drop.Perk, drop.Id);
+                        Grant(p, dropPerk, drop.Id);
                         break;
                     }
                     if (!drop.RefusedUntil.TryGetValue(p.Id, out uint until) || Tick >= until)
@@ -555,12 +762,120 @@ namespace PerformativeMail.Sim
                         {
                             Audience = p.Id,
                             DropId = drop.Id,
-                            Perk = drop.Perk.Index,
+                            Perk = dropPerk.Index,
                             Reason = verdict,
                         });
                     }
                 }
             }
+        }
+
+        private void StepChoiceDrop(PerkDrop drop, float rangeSq)
+        {
+            uint prevMask = drop.InRangeMask;
+            uint newMask = 0;
+            for (int j = 0; j < _players.Count; j++)
+            {
+                var p = _players[j];
+                if (p.Dead || p.Away) continue;
+                float dx = p.Move.X - drop.X, dz = p.Move.Z - drop.Z;
+                if (dx * dx + dz * dz > rangeSq) continue;
+                uint bit = 1u << (p.Slot & 31);
+                newMask |= bit;
+                if ((prevMask & bit) != 0) continue;
+
+                FillEligibleChoicePerks(p, drop.Rarity, _choiceCandidates, out var refuseReason);
+                if (_choiceCandidates.Count > 0)
+                {
+                    var offer = new PerkChoiceOfferEvent
+                    {
+                        Audience = p.Id,
+                        DropId = drop.Id,
+                        Rarity = drop.Rarity,
+                    };
+                    for (int c = 0; c < _choiceCandidates.Count; c++)
+                        offer.Perks.Add(_choiceCandidates[c].Index);
+                    Events.Add(offer);
+                }
+                else if (!drop.RefusedUntil.TryGetValue(p.Id, out uint until) || Tick >= until)
+                {
+                    drop.RefusedUntil[p.Id] = Tick + PerkRefuseCooldownTicks;
+                    Events.Add(new PerkPickupRefusedEvent
+                    {
+                        Audience = p.Id,
+                        DropId = drop.Id,
+                        Perk = PerkDroppedEvent.NoPerk,
+                        Reason = refuseReason,
+                    });
+                }
+            }
+            drop.InRangeMask = newMask;
+        }
+
+        private OpResult ChoosePerkOp(Player player, in SimRequest r)
+        {
+            if (player.Dead) return RefuseChoice(player, r.EntryId, PerkDroppedEvent.NoPerk, OpResult.Dead);
+            if (player.Away) return RefuseChoice(player, r.EntryId, PerkDroppedEvent.NoPerk, OpResult.NotAllowed);
+            if (Run.Phase == RunPhase.Lobby || Run.Phase == RunPhase.Generating || Run.Phase == RunPhase.Results)
+                return RefuseChoice(player, r.EntryId, PerkDroppedEvent.NoPerk, OpResult.WrongPhase);
+
+            int dropIndex = -1;
+            for (int i = 0; i < _perkDrops.Count; i++)
+            {
+                if (_perkDrops[i].Id == r.EntryId) { dropIndex = i; break; }
+            }
+            if (dropIndex < 0) return RefuseChoice(player, r.EntryId, PerkDroppedEvent.NoPerk, OpResult.UnknownEntry);
+            var drop = _perkDrops[dropIndex];
+            if (!drop.IsChoice) return RefuseChoice(player, r.EntryId, PerkDroppedEvent.NoPerk, OpResult.NotAllowed);
+            if (Tick < drop.PickupTick) return RefuseChoice(player, r.EntryId, PerkDroppedEvent.NoPerk, OpResult.TooFast);
+
+            float dx = player.Move.X - drop.X, dz = player.Move.Z - drop.Z;
+            float rangeSq = _combat.LootPickupRange * _combat.LootPickupRange;
+            if (dx * dx + dz * dz > rangeSq) return RefuseChoice(player, r.EntryId, PerkDroppedEvent.NoPerk, OpResult.OutOfRange);
+
+            if (r.Count >= Content.Perks.Count) return RefuseChoice(player, r.EntryId, PerkDroppedEvent.NoPerk, OpResult.BadRequest);
+            var perk = Content.Perks[r.Count];
+            if (perk.Rarity != drop.Rarity) return RefuseChoice(player, r.EntryId, perk.Index, OpResult.NotAllowed);
+
+            var verdict = CanChoosePerk(player, perk);
+            if (verdict != OpResult.Ok) return RefuseChoice(player, r.EntryId, perk.Index, verdict);
+
+            var grant = Grant(player, perk, drop.Id);
+            if (grant != OpResult.Ok) return RefuseChoice(player, r.EntryId, perk.Index, grant);
+            _perkDrops.RemoveAt(dropIndex);
+
+            // Clear this carrier's entry bit on any remaining drops so stacked crystals open on the next tick.
+            ClearPlayerPerkDropRange(player);
+            return OpResult.Ok;
+        }
+
+        private OpResult RefuseChoice(Player player, uint dropId, byte perk, OpResult reason)
+        {
+            Events.Add(new PerkPickupRefusedEvent
+            {
+                Audience = player.Id,
+                DropId = dropId,
+                Perk = perk,
+                Reason = reason,
+            });
+            return reason;
+        }
+
+        private void ForgetPlayerInPerks(Player player)
+        {
+            uint bit = 1u << (player.Slot & 31);
+            for (int i = 0; i < _perkDrops.Count; i++)
+            {
+                _perkDrops[i].InRangeMask &= ~bit;
+                _perkDrops[i].RefusedUntil.Remove(player.Id);
+            }
+        }
+
+        private void ClearPlayerPerkDropRange(Player player)
+        {
+            uint bit = 1u << (player.Slot & 31);
+            for (int i = 0; i < _perkDrops.Count; i++)
+                _perkDrops[i].InRangeMask &= ~bit;
         }
 
         private void ClearPerkDrops()

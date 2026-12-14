@@ -39,6 +39,7 @@ namespace PerformativeMail.Client.UI
         public Func<bool>? MapOpen;
         public Func<bool>? InventoryOrShopOpen;
         public Func<bool>? BuildCatalogOpen;
+        public Func<bool>? PerkChooserOpen;
         public Func<bool>? PauseMenuOpen;
         public Func<bool>? OverlayOpen;
 
@@ -119,7 +120,8 @@ namespace PerformativeMail.Client.UI
                 inventoryOrShopOpen: InventoryOrShopOpen?.Invoke() == true,
                 buildCatalogOpen: BuildCatalogOpen?.Invoke() == true,
                 pauseMenuOpen: PauseMenuOpen?.Invoke() == true,
-                overlayOpen: OverlayOpen?.Invoke() == true);
+                overlayOpen: OverlayOpen?.Invoke() == true,
+                perkChooserOpen: PerkChooserOpen?.Invoke() == true);
 
             if (!show)
             {

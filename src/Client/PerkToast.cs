@@ -39,12 +39,13 @@ namespace PerformativeMail.Client
                     Revision++;
                     break;
                 }
-                case PerkPickupRefusedEvent e when e.Perk < world.Content.Perks.Count:
+                case PerkPickupRefusedEvent e:
                 {
-                    var perk = world.Content.Perks[e.Perk];
+                    PerkDef? perk = e.Perk < world.Content.Perks.Count ? world.Content.Perks[e.Perk] : null;
+                    if (perk == null && e.Perk != PerkDroppedEvent.NoPerk) break;
                     Headline = HudText.PerkRefused(world, perk, e.Reason);
                     Detail = "";
-                    Rarity = perk.Rarity;
+                    Rarity = perk?.Rarity ?? (world.PerkDrops.TryGetValue(e.DropId, out var drop) ? drop.Rarity : PerkRarity.Common);
                     Team = false;
                     Refused = true;
                     Age = 0;

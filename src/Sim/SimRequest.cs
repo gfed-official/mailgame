@@ -94,6 +94,10 @@ namespace PerformativeMail.Sim
         RestartRun = 32,
         /// <summary>Doc 04 §2.1: take the front-most piece of mail off the belt on tile (<see cref="SimRequest.X"/>, <see cref="SimRequest.Y"/>) into the carrier's pockets.</summary>
         PickBeltItem = 33,
+        /// <summary>Host, Lobby (ML-50 part 1): toggle Perk choice mode (<see cref="SimRequest.Count"/> 1 = on, 0 = off).</summary>
+        SetPerkChoice = 34,
+        /// <summary>ML-50 part 1: confirm a perk (<see cref="SimRequest.Count"/> = index into ContentDb.Perks) from a Perk choice drop (<see cref="SimRequest.EntryId"/> = drop id).</summary>
+        ChoosePerk = 35,
     }
 
     /// <summary>What a ping says (doc 09 §2.6: a click, or the wheel's "Deliver here", "Build here", "Danger", "Need materials").</summary>
@@ -253,5 +257,11 @@ namespace PerformativeMail.Sim
 
         public static SimRequest RemoveConstruct(uint reqId, int tx, int tz) =>
             new SimRequest { RequestId = reqId, Kind = RequestKind.RemoveConstruct, X = (ushort)tx, Y = (ushort)tz };
+
+        public static SimRequest SetPerkChoice(uint reqId, bool enabled) =>
+            new SimRequest { RequestId = reqId, Kind = RequestKind.SetPerkChoice, Count = (ushort)(enabled ? 1 : 0) };
+
+        public static SimRequest ChoosePerk(uint reqId, uint dropId, byte perkIndex) =>
+            new SimRequest { RequestId = reqId, Kind = RequestKind.ChoosePerk, EntryId = dropId, Count = perkIndex };
     }
 }

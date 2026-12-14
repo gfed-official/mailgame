@@ -40,6 +40,8 @@ namespace PerformativeMail.App
         public InventoryPanel Inventory { get; private set; } = null!;
         /// <summary>The full-screen Build catalog (doc 09 §2.7), opened by B or Tab in Build mode.</summary>
         public BuildCatalogPanel BuildCatalog { get; private set; } = null!;
+        /// <summary>The real-time Perk choice chooser panel (ML-50 part 1), opened by walking over a choice drop.</summary>
+        public PerkChooserPanel PerkChooser { get; private set; } = null!;
         /// <summary>The map overlay (doc 09 §2.6), M.</summary>
         public MapPanel Map { get; private set; } = null!;
         /// <summary>The corner minimap unlocked by bp_watch (doc 09 §2.6).</summary>
@@ -216,6 +218,12 @@ namespace PerformativeMail.App
             BuildCatalog.LeaveBuildRequested += OnBuildCatalogClosed;
             layer.AddChild(BuildCatalog);
             Hud.BuildCatalog = BuildCatalog;
+            PerkChooser = new PerkChooserPanel();
+            PerkChooser.Setup(client);
+            PerkChooser.PauseMenuOpen = () => PauseController?.IsOpen == true;
+            PerkChooser.Closed += OnPerkChooserClosed;
+            layer.AddChild(PerkChooser);
+            Hud.PerkChooser = PerkChooser;
             Hud.MapOpen = () => Map.Visible;
             Hud.MapArea = Map.PanelArea;
             Map.BottomClear = () => Hud.FeedTop;
@@ -232,6 +240,7 @@ namespace PerformativeMail.App
             MiniMap.MapOpen = () => Map.Visible;
             MiniMap.InventoryOrShopOpen = () => Inventory.Visible || InventoryOpen(client.World);
             MiniMap.BuildCatalogOpen = () => BuildCatalog.Visible;
+            MiniMap.PerkChooserOpen = () => PerkChooser.Visible || client.World?.PerkChoiceOpen == true;
             MiniMap.PauseMenuOpen = () => PauseMenu != null && PauseMenu.Visible;
             MiniMap.OverlayOpen = () => Hud.Overlay.Visible;
 
@@ -255,6 +264,8 @@ namespace PerformativeMail.App
             _input.PauseMenuBack += () => PauseController?.HandleEscape();
             _input.InventoryOrShopOpen = () => InventoryOpen(client.World);
             _input.BuildCatalogOpen = () => BuildCatalog.Visible;
+            _input.PerkChooserOpen = () => PerkChooser.Visible || client.World?.PerkChoiceOpen == true;
+            _input.PerkChooserClosed += OnPerkChooserClosed;
             _input.Setup(client, session.Interaction, Mouse, session.Build);
             _input.InventoryToggled += () => _inventoryOpen = !_inventoryOpen;
             _input.ScoreboardChanged += held => Hud.ScoreboardHeld = held;
@@ -316,6 +327,12 @@ namespace PerformativeMail.App
             SyncMouseCapture();
         }
 
+        private void OnPerkChooserClosed()
+        {
+            _input?.SwallowAttack();
+            SyncMouseCapture();
+        }
+
         private void SyncMouseCapture()
         {
             var world = _session?.Client.World;
@@ -324,13 +341,15 @@ namespace PerformativeMail.App
                 world,
                 inventoryOrShopOpen: InventoryOpen(world),
                 pauseMenuOpen: PauseController?.IsOpen == true,
-                buildCatalogOpen: BuildCatalog.Visible));
+                buildCatalogOpen: BuildCatalog.Visible,
+                perkChooserOpen: PerkChooser.Visible || world.PerkChoiceOpen));
         }
 
-        /// <summary>Esc with something open: closes the open container, shop, filter, or route editor.</summary>
+        /// <summary>Esc with something open: closes the open chooser, container, shop, filter, or route editor.</summary>
         public void Cancel()
         {
             var client = _session.Client;
+            if (PerkChooser.Visible || client.World?.PerkChoiceOpen == true) client.CancelPerkChoice();
             if (BuildCatalog.Visible) BuildCatalog.Close();
             if (Map.Editing) Map.Toggle();
             _inventoryOpen = false;
@@ -353,17 +372,24 @@ namespace PerformativeMail.App
             World.ShowDistricts(world.Global.Shift, world.DistrictsEarly);
             World.ShowSeeps(world.Constructs);
             if (BuildCatalog.Visible && !_session!.Build.Active) BuildCatalog.Close();
+            bool chooserOpen = PerkChooser.Visible || world.PerkChoiceOpen;
+            if (chooserOpen)
+            {
+                if (BuildCatalog.Visible) BuildCatalog.Close();
+                _inventoryOpen = false;
+            }
             bool open = InventoryOpen(world);
             if (open && BuildCatalog.Visible) BuildCatalog.Close();
             // The route editor (doc 09 §2.6): the map over the console takes the clicks, the console's cards wait.
-            Inventory.Visible = open && !Map.Editing;
+            Inventory.Visible = open && !Map.Editing && !chooserOpen;
             if (Inventory.Visible) Inventory.KeepBetween(Hud.HintLineBottom + 6f, Hud.HotbarTop - 6f);
             PauseController?.SyncPause();
             Mouse.SetPanelOpen(SummaryDismissPolicy.ShouldPanelHoldMouse(
                 world,
                 inventoryOrShopOpen: open,
                 pauseMenuOpen: PauseController?.IsOpen == true,
-                buildCatalogOpen: BuildCatalog.Visible));
+                buildCatalogOpen: BuildCatalog.Visible,
+                perkChooserOpen: chooserOpen));
         }
 
         private void OnLeaveConfirmed() => LeaveRequested?.Invoke();

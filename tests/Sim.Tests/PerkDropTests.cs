@@ -95,7 +95,7 @@ namespace PerformativeMail.Sim.Tests
                 if (world.PerkDrops.Count > before)
                 {
                     drops++;
-                    var perk = world.PerkDrops[^1].Perk;
+                    var perk = world.PerkDrops[^1].Perk!;
                     if (perk.Rarity == PerkRarity.Common) common++;
                     else if (perk.Rarity == PerkRarity.Uncommon) uncommon++;
                     else rare++;
@@ -167,7 +167,7 @@ namespace PerformativeMail.Sim.Tests
             e1.GuaranteedPerkDrop = true;
             world.DamageEnemy(e1, 99999f, host);
             var first = Assert.Single(world.PerkDrops);
-            Assert.Equal("team_one", first.Perk.Id);
+            Assert.Equal("team_one", first.Perk!.Id);
 
             // A second guaranteed drop while team_one is still lying on the ground must NOT duplicate team_one,
             // and because no other perk's prerequisites/exclusions are met, nothing drops.
@@ -182,7 +182,7 @@ namespace PerformativeMail.Sim.Tests
             e3.GuaranteedPerkDrop = true;
             world.DamageEnemy(e3, 99999f, host);
             Assert.Equal(2, world.PerkDrops.Count);
-            Assert.Equal("need_wall", world.PerkDrops[1].Perk.Id);
+            Assert.Equal("need_wall", world.PerkDrops[1].Perk!.Id);
         }
 
         [Fact]
@@ -620,7 +620,7 @@ namespace PerformativeMail.Sim.Tests
                     var e = world.SpawnEnemy(Db.Enemy(kinds[i % kinds.Length]), 30f, 28f, mega: i % 15 == 14)!;
                     world.DamageEnemy(e, 99999f, host);
                     if (world.PerkDrops.Count > before)
-                        result.Add((i, world.PerkDrops[^1].Perk.Id));
+                        result.Add((i, world.PerkDrops[^1].Perk!.Id));
                 }
                 return result;
             }

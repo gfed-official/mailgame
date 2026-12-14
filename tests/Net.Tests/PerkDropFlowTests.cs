@@ -73,9 +73,9 @@ namespace PerformativeMail.Net.Tests
             var adaDrop = Assert.Single(ada.World.PerkDrops.Values);
             var bobDrop = Assert.Single(bob.World.PerkDrops.Values);
             Assert.Equal(adaDrop.Id, bobDrop.Id);
-            Assert.Equal("postal_sprint", adaDrop.Perk.Id);
-            Assert.Equal("postal_sprint", bobDrop.Perk.Id);
-            Assert.Equal("RARE · Postal Sprint", HudText.PerkDropLabel(adaDrop.Perk));
+            Assert.Equal("postal_sprint", adaDrop.Perk!.Id);
+            Assert.Equal("postal_sprint", bobDrop.Perk!.Id);
+            Assert.Equal("RARE · Postal Sprint", HudText.PerkDropLabel(adaDrop.Perk!));
 
             // Capped Ada walks onto the drop -> refused; Ada sees refusal toast & feed; drop remains for both clients.
             sAda.Move.X = 26f; sAda.Move.Z = 28f;
@@ -114,8 +114,8 @@ namespace PerformativeMail.Net.Tests
             Pump(16, server, ada, bob);
 
             var teamDrop = Assert.Single(ada.World.PerkDrops.Values);
-            Assert.Equal("union_rep", teamDrop.Perk.Id);
-            Assert.Equal("TEAM · UNCOMMON · Union Rep", HudText.PerkDropLabel(teamDrop.Perk));
+            Assert.Equal("union_rep", teamDrop.Perk!.Id);
+            Assert.Equal("TEAM · UNCOMMON · Union Rep", HudText.PerkDropLabel(teamDrop.Perk!));
 
             sAda.Move.X = 26f; sAda.Move.Z = 28f;
             Pump(6, server, ada, bob);
@@ -174,7 +174,7 @@ namespace PerformativeMail.Net.Tests
             Pump(10, server, host, guest);
             var seen = Assert.Single(guest.World!.PerkDrops.Values);
             Assert.Equal(drop.Id, seen.Id);
-            Assert.Equal("postal_sprint", seen.Perk.Id);
+            Assert.Equal("postal_sprint", seen.Perk!.Id);
             Assert.Equal(28f, seen.X, 2);
             Assert.Equal(28f, seen.Z, 2);
             Assert.Equal(0, guest.BadPackets + guest.ContainerDesyncs);

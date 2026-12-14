@@ -428,7 +428,7 @@ namespace PerformativeMail.Sim.Tests
                     int before = w.PerkDrops.Count;
                     var e = w.SpawnEnemy(w.Content.Enemy("tank"), 30f, 28f)!;
                     w.DamageEnemy(e, 99999f, p);
-                    if (w.PerkDrops.Count > before) drops.Add(w.PerkDrops[^1].Perk.Id);
+                    if (w.PerkDrops.Count > before) drops.Add(w.PerkDrops[^1].Perk!.Id);
                 }
                 return drops;
             }

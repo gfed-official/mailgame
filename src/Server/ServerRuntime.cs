@@ -35,6 +35,8 @@ namespace PerformativeMail.Server
             public int WalletSent = int.MinValue;
             /// <summary>Sudden-death flag in the last global block sent to this client.</summary>
             public bool SuddenDeathSent;
+            /// <summary>Perk choice flag in the last global block sent to this client.</summary>
+            public bool PerkChoiceSent;
             /// <summary>Doc 06 §4.2: the newest snapshot it has decoded, and the newest with enemies in it (0: none).</summary>
             public uint AckTick, EnemyAckTick;
             public readonly List<SimEvent> Outbox = new List<SimEvent>();
@@ -348,8 +350,14 @@ namespace PerformativeMail.Server
             foreach (var drop in World.PerkDrops)
                 welcome.PerkDrops.Add(new PerkDroppedEvent
                 {
-                    DropId = drop.Id, Perk = drop.Perk.Index, X = drop.X, Z = drop.Z,
-                    EnemyKind = drop.EnemyKind, Mega = drop.Mega, DespawnTick = drop.DespawnTick,
+                    DropId = drop.Id,
+                    Perk = drop.IsChoice ? PerkDroppedEvent.NoPerk : drop.Perk!.Index,
+                    Rarity = drop.Rarity,
+                    X = drop.X,
+                    Z = drop.Z,
+                    EnemyKind = drop.EnemyKind,
+                    Mega = drop.Mega,
+                    DespawnTick = drop.DespawnTick,
                 });
             foreach (var entry in World.ShopSpecials) welcome.ShopSpecials.Add(entry.Index);
             foreach (var entry in World.ShopOwned) welcome.ShopOwned.Add(entry.Index);
@@ -374,6 +382,7 @@ namespace PerformativeMail.Server
                     Id = v.Id, Def = v.Def.Index, X = v.X, Z = v.Z, Heading = v.Heading, CargoContainer = v.Cargo.Id, Rider = v.Rider,
                 });
             }
+            client.PerkChoiceSent = welcome.Global.PerkChoice;
             _writer.Reset();
             welcome.Write(_writer);
             Send(client, NetChannel.Bulk);
@@ -790,13 +799,14 @@ namespace PerformativeMail.Server
                 _snapshot.OwnSpeedMult = player.SpeedMult;
                 _snapshot.OwnHp = player.Hp;
                 _snapshot.HasEnemies = c.SnapshotCount % EnemiesEverySnapshots == 0;
-                // Money spent or taken at the shop's counter and FFA sudden death are on clients at once, not a third of a second later.
-                _snapshot.HasGlobal = c.SnapshotCount++ % GlobalEverySnapshots == 0 || global.Wallet != c.WalletSent || global.SuddenDeath != c.SuddenDeathSent;
+                // Money spent or taken at the shop's counter, FFA sudden death, and Lobby Perk choice toggle are on clients at once, not a third of a second later.
+                _snapshot.HasGlobal = c.SnapshotCount++ % GlobalEverySnapshots == 0 || global.Wallet != c.WalletSent || global.SuddenDeath != c.SuddenDeathSent || global.PerkChoice != c.PerkChoiceSent;
                 _snapshot.Global = global;
                 if (_snapshot.HasGlobal)
                 {
                     c.WalletSent = global.Wallet;
                     c.SuddenDeathSent = global.SuddenDeath;
+                    c.PerkChoiceSent = global.PerkChoice;
                 }
                 // Delta-coded against what it says it has (doc 06 §4.2), whole while it has nothing we still keep.
                 _snapshot.PlayerBase = Baseline(c.AckTick, out var pb) ? pb.Players : null;

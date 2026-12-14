@@ -125,16 +125,17 @@ namespace PerformativeMail.Client.UI
         /// <summary>These words would fit the plate at the smallest size.</summary>
         public bool Fits(string text) => TextWidth(text, MinFontSize) <= LineWidth + 0.5f;
 
-        private float LineWidth => Size.X - Line.OffsetLeft + Line.OffsetRight;
+        private float LineWidth => (Size.X > 0f ? Size.X : OffsetRight - OffsetLeft) - Line.OffsetLeft + Line.OffsetRight;
 
         private float TextWidth(string text, int size) => Line.GetThemeFont("font").GetStringSize(text, HorizontalAlignment.Left, -1, size).X;
 
         /// <summary>The line at the largest size from <see cref="FontSize"/> down to <see cref="MinFontSize"/> at which it fits.</summary>
         public void FitText()
         {
-            if (Line.Text == _fitText && Mathf.IsEqualApprox(Size.X, _fitWidth)) return;
+            float w = Size.X > 0f ? Size.X : OffsetRight - OffsetLeft;
+            if (Line.Text == _fitText && Mathf.IsEqualApprox(w, _fitWidth)) return;
             _fitText = Line.Text;
-            _fitWidth = Size.X;
+            _fitWidth = w;
             int size = FontSize;
             while (size > MinFontSize && TextWidth(Line.Text, size) > LineWidth) size--;
             Line.AddThemeFontSizeOverride("font_size", size);
@@ -153,6 +154,11 @@ namespace PerformativeMail.Client.UI
             line.OffsetLeft = 34f;
             line.OffsetRight = -10f;
             AddChild(line);
+        }
+
+        public override void _Ready()
+        {
+            if (Line.Visible && Line.Text.Length > 0) FitText();
         }
 
         public override void _Process(double delta)

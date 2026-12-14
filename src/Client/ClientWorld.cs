@@ -216,13 +216,49 @@ namespace PerformativeMail.Client
     public sealed class ClientPerkDrop
     {
         public uint Id;
-        public PerkDef Perk = null!;
+        /// <summary>Concrete perk when Perk choice mode is off; null on a Perk choice drop.</summary>
+        public PerkDef? Perk;
+        /// <summary>Drop rarity (always populated; the only perk info sent for a choice drop).</summary>
+        public PerkRarity Rarity;
+        public bool IsChoice => Perk == null;
         public float X, Z;
         public byte EnemyKind;
         public bool Mega;
         public uint DespawnTick;
         /// <summary>Server tick (the client's estimate) at which it dropped.</summary>
         public double DroppedTick;
+    }
+
+    /// <summary>Active local Perk choice chooser state (ML-50 part 1): Godot-free so net tests can drive it directly.</summary>
+    public sealed class ClientPerkChoice
+    {
+        public uint DropId { get; }
+        public PerkRarity Rarity { get; }
+        public List<PerkDef> Options { get; }
+        public int SelectedIndex { get; private set; }
+        public PerkDef? SelectedPerk => SelectedIndex >= 0 && SelectedIndex < Options.Count ? Options[SelectedIndex] : null;
+        public bool PendingConfirm { get; internal set; }
+
+        public ClientPerkChoice(uint dropId, PerkRarity rarity, List<PerkDef> options)
+        {
+            DropId = dropId;
+            Rarity = rarity;
+            Options = options;
+            SelectedIndex = 0;
+        }
+
+        public void SelectIndex(int index)
+        {
+            if (Options.Count == 0) { SelectedIndex = 0; return; }
+            SelectedIndex = Math.Clamp(index, 0, Options.Count - 1);
+        }
+
+        public void MoveSelection(int delta)
+        {
+            if (Options.Count == 0) { SelectedIndex = 0; return; }
+            int n = Options.Count;
+            SelectedIndex = ((SelectedIndex + delta) % n + n) % n;
+        }
     }
 
     /// <summary>A death bag lying in the world (doc 01 §2.2): a container anyone in reach can open.</summary>
@@ -474,6 +510,7 @@ namespace PerformativeMail.Client
             Bags.Clear();
             Loot.Clear();
             PerkDrops.Clear();
+            ClosePerkChoice();
             Enemies.Clear();
             EnemyWindups.Clear();
             ResetFfaKills();
@@ -531,6 +568,50 @@ namespace PerformativeMail.Client
 
         /// <summary>The team perks of the run, in the order they were taken.</summary>
         public List<PerkDef> TeamPerks { get; } = new List<PerkDef>();
+        /// <summary>Local Perk choice chooser currently open (ML-50 part 1); null when closed.</summary>
+        public ClientPerkChoice? ActivePerkChoice { get; internal set; }
+        public bool PerkChoiceOpen => ActivePerkChoice != null;
+        /// <summary>Bumped whenever <see cref="ActivePerkChoice"/> opens, changes options, or closes.</summary>
+        public int PerkChoiceRevision { get; internal set; }
+
+        internal void OpenPerkChoice(uint dropId, PerkRarity rarity, List<PerkDef> options)
+        {
+            ActivePerkChoice = new ClientPerkChoice(dropId, rarity, options);
+            PerkChoiceRevision++;
+        }
+
+        internal bool ClosePerkChoice()
+        {
+            if (ActivePerkChoice == null) return false;
+            ActivePerkChoice = null;
+            PerkChoiceRevision++;
+            return true;
+        }
+
+        internal void RefreshPerkChoiceEligibility()
+        {
+            var choice = ActivePerkChoice;
+            if (choice == null || !Players.TryGetValue(LocalId, out var me)) return;
+            bool changed = false;
+            for (int i = choice.Options.Count - 1; i >= 0; i--)
+            {
+                if (CanTake(me, choice.Options[i]) != OpResult.Ok)
+                {
+                    choice.Options.RemoveAt(i);
+                    changed = true;
+                }
+            }
+            if (choice.Options.Count == 0)
+            {
+                ClosePerkChoice();
+                return;
+            }
+            if (changed)
+            {
+                choice.SelectIndex(choice.SelectedIndex);
+                PerkChoiceRevision++;
+            }
+        }
 
         private static readonly List<PerkDef> NoPerks = new List<PerkDef>();
         private readonly StatSheet _teamStats = new StatSheet();
@@ -659,6 +740,7 @@ namespace PerformativeMail.Client
             _localStats.Clear();
             foreach (var p in Players.Values) p.Perks.Clear();
             PerkDrops.Clear();
+            ClosePerkChoice();
         }
 
         // --- the shop (doc 03 §4.4, doc 09 §2.8) --------------------------------------------------

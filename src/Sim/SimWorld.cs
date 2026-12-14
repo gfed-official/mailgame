@@ -53,6 +53,8 @@ namespace PerformativeMail.Sim
         public int RaidersAlive;
         /// <summary>A dedicated server's --max-players: at most this many players (0 = the content's maxPlayers).</summary>
         public int MaxPlayers;
+        /// <summary>ML-50 part 1: host Lobby toggle for Perk choice mode (OFF by default); copied into <see cref="RunState.PerkChoice"/> at run start.</summary>
+        public bool PerkChoice;
     }
 
     /// <summary>The small global block replicated at 5 Hz (doc 06 §4: wallet, complaint, quota progress).</summary>
@@ -91,6 +93,8 @@ namespace PerformativeMail.Sim
         public ushort DailyDay;
         /// <summary>Free-for-All: match clock expired in a tie and sudden death is live.</summary>
         public bool SuddenDeath;
+        /// <summary>ML-50 part 1: Perk choice mode is enabled for the Lobby / run.</summary>
+        public bool PerkChoice;
     }
 
     /// <summary>
@@ -160,6 +164,7 @@ namespace PerformativeMail.Sim
         {
             Content = content;
             Settings = settings ?? new SimSettings();
+            Run.PerkChoice = Settings.PerkChoice;
             Map = WorldGenerator.Resolve(content, Settings.MapId, Settings.Seed);
             var b = content.Balance;
             ReadTunables();
@@ -304,6 +309,7 @@ namespace PerformativeMail.Sim
             _requests.RemoveAll(r => r.Player == id);
             // The id is free for the next to join: nothing of the fight may still name the one who left.
             ForgetInCombat(id);
+            ForgetPlayerInPerks(player);
             Events.Add(new PlayerLeftEvent { Player = id });
             if (_players.Count != 1) SetPaused(false);
         }
@@ -349,6 +355,7 @@ namespace PerformativeMail.Sim
             Mode = Run.Mode,
             DailyDay = Run.DailyDay,
             SuddenDeath = Run.SuddenDeath,
+            PerkChoice = Run.PerkChoice,
         };
 
         // --- tick -----------------------------------------------------------------------------

@@ -171,13 +171,15 @@ namespace PerformativeMail.Client
             bool inventoryOrShopOpen,
             bool buildCatalogOpen,
             bool pauseMenuOpen,
-            bool overlayOpen) =>
+            bool overlayOpen,
+            bool perkChooserOpen = false) =>
             hasLocal
             && phase != RunPhase.Generating
             && IsUnlocked(ownedShop, unlimited)
             && !mapOpen
             && !inventoryOrShopOpen
             && !buildCatalogOpen
+            && !perkChooserOpen
             && !pauseMenuOpen
             && !overlayOpen;
 

@@ -137,8 +137,8 @@ namespace PerformativeMail.Client
                 case PerkPickedEvent e when e.Perk < world.Content.Perks.Count:
                     Add(HudText.PerkPicked(world, e.Player, world.Content.Perks[e.Perk]), good: true);
                     break;
-                case PerkPickupRefusedEvent e when e.Perk < world.Content.Perks.Count:
-                    Add(HudText.PerkRefused(world, world.Content.Perks[e.Perk], e.Reason), bad: true);
+                case PerkPickupRefusedEvent e when e.Perk < world.Content.Perks.Count || e.Perk == PerkDroppedEvent.NoPerk:
+                    Add(HudText.PerkRefused(world, e.Perk < world.Content.Perks.Count ? world.Content.Perks[e.Perk] : null, e.Reason), bad: true);
                     break;
                 case ShopOfferEvent:
                 {
@@ -321,6 +321,12 @@ namespace PerformativeMail.Client
             if (result != OpResult.Ok && request.Kind == RequestKind.PickBeltItem)
             {
                 string why = HudText.PickBeltRefused(result);
+                if (why.Length > 0) Add(why, bad: true);
+            }
+            if (result != OpResult.Ok && request.Kind == RequestKind.SetPerkChoice)
+            {
+                string why = result == OpResult.NotHost ? "Only the host can toggle Perk choice"
+                    : result == OpResult.WrongPhase ? "Perk choice is toggled in the Lobby" : "";
                 if (why.Length > 0) Add(why, bad: true);
             }
         }

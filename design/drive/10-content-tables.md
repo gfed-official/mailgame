@@ -237,6 +237,8 @@ Perks drop from defeated enemies as glowing world pickups (replacing the end-of-
 
 Modifiers (`balance.json`): Mega enemies +35% additive chance (capped at 100%) and [+0, +15, +25] rarity weights; Rare weight +5 per shift beyond shift 1; Postal Rank 4 Lucky Drops ×1.25 base chance; first raid wave (pulse 1) marks the N highest-cost enemies as guaranteed drops (`N = present players × perkFirstRaidWaveGuaranteedPerPlayer`, default 1/player, carrying any remainder to subsequent pulses of that raid if pulse 1 spawns fewer than N enemies); pity +10% per dry kill after 6 dry kills (100% by dry kill 15); 300 s despawn (persists through Payday, cleared at next Prep).
 
+**Perk choice mode** (host Lobby toggle, OFF by default; chapter 01 §2.5): uses this exact drop-chance, rarity-weight, Mega, shift-scaling, Rank-4 Lucky Drops, first-raid-wave guarantee, pity, and 300 s despawn table to roll **only the drop's rarity** among rarities that have at least one perk eligible for a present player (falling back to no drop once every eligible perk is exhausted). Concrete perk selection within that exact rarity is deferred to the picking player's real-time chooser using the §4 pool and rules above; no balance or content values change.
+
 ## 5. Enemies
 
 Summary from chapter 05 (full stats there).

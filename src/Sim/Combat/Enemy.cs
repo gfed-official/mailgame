@@ -155,13 +155,20 @@ namespace PerformativeMail.Sim.Combat
     public sealed class PerkDrop
     {
         public uint Id;
-        public PerformativeMail.Sim.Perks.PerkDef Perk = null!;
+        /// <summary>Concrete perk when Perk choice mode is off; null on a Perk choice drop.</summary>
+        public PerformativeMail.Sim.Perks.PerkDef? Perk;
+        /// <summary>Rarity of the drop (always populated; the only perk info sent to clients when <see cref="IsChoice"/> is true).</summary>
+        public PerformativeMail.Sim.Perks.PerkRarity Rarity;
+        /// <summary>True when dropped under Perk choice mode: walking over opens a chooser instead of granting immediately.</summary>
+        public bool IsChoice;
         public float X, Z;
         public byte EnemyKind;
         public bool Mega;
         /// <summary>Not before this tick: the drop settles before walk-over pickup.</summary>
         public uint PickupTick;
         public uint DespawnTick;
+        /// <summary>Bitmask of player slots currently within pickup range (choice drops trigger once on 0 -&gt; 1 entry with 0 B/tick).</summary>
+        public uint InRangeMask;
         /// <summary>Per-player tick until which refusal notices are suppressed while they stand near an ineligible drop.</summary>
         public readonly Dictionary<EntityId, uint> RefusedUntil = new Dictionary<EntityId, uint>();
     }

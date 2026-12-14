@@ -82,6 +82,8 @@ namespace PerformativeMail.Sim
                 case RequestKind.SetStamps: return SetStampsOp(player, r);
                 case RequestKind.TakeAllDistrict: return TakeAllDistrictOp(player, r);
                 case RequestKind.RestartRun: return RestartRunOp(player);
+                case RequestKind.SetPerkChoice: return SetPerkChoiceOp(player, r);
+                case RequestKind.ChoosePerk: return ChoosePerkOp(player, r);
                 default: return OpResult.BadRequest;
             }
         }
