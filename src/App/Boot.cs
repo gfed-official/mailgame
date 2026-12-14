@@ -62,7 +62,7 @@ namespace PerformativeMail.App
         private string? _shots, _join, _lookDev, _lookDevViews, _perfCapture, _forcedEvent;
         private string[]? _forcedPerks;
         private bool _smoke, _quick, _debugWorld, _solo, _bot, _low, _forceTips, _boatRoute, _menuShots, _beltShots, _perkDropShot, _beltStreetShot, _beltStreetGuest, _buildMenuShot, _pickupTest, _pickupObserver, _windupShot, _beltRampShot, _watchShot, _watchGuest, _truckPayShot, _truckPayGuest, _nolimitsShot, _nolimitsGuest, _parcelShot, _parcelGuest, _ffaShot, _ffaGuest;
-        private bool _fpsCapShot, _fpsCapCheck;
+        private bool _fpsCapShot, _fpsCapCheck, _perkCodexShot;
         private string? _windupTwo;
         private int? _port;
         private int _waitPlayers = 1, _startShift, _startWallet, _raidersAlive;
@@ -172,6 +172,7 @@ namespace PerformativeMail.App
                 else if (Opt(arg, "--settings=", out string sf)) settingsPath = sf;
                 else if (arg == "--fps-cap-shot") _fpsCapShot = true;
                 else if (arg == "--fps-cap-check") _fpsCapCheck = true;
+                else if (arg == "--perk-codex-shot") _perkCodexShot = true;
             }
 
             try
@@ -226,7 +227,12 @@ namespace PerformativeMail.App
                     var fpsDriver = new FpsCapShotDriver { Name = "FpsCapShotDriver", ShotDir = _shots, CheckOnly = _fpsCapCheck, Settings = _settings, Menu = _menuController!, Panel = _menuPanel! };
                     AddChild(fpsDriver);
                 }
-                if (_menuShots && _shots != null && !_fpsCapShot)
+                if (_perkCodexShot && _shots != null)
+                {
+                    var codexDriver = new PerkCodexShotDriver { Name = "PerkCodexShotDriver", ShotDir = _shots, Menu = _menuController!, Panel = _menuPanel! };
+                    AddChild(codexDriver);
+                }
+                if (_menuShots && _shots != null && !_fpsCapShot && !_perkCodexShot)
                 {
                     var shotDriver = new MenuShotDriver { Name = "MenuShotDriver" };
                     shotDriver.Setup(_shots, _menuController!, _menuPanel!, () => _session, () => _screen);

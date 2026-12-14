@@ -10,11 +10,14 @@ namespace PerformativeMail.Client.UI
 {
     /// <summary>
     /// Full-screen Main Menu (doc 09 §2.1): Play (Host Arcade, Join with address validation, Free Play
-    /// locked), Profile (display name, rank/stats, unlocked cosmetics), Settings (shared with Pause Menu),
-    /// Quit, and the version + protocol hash in the bottom-right corner. Driven by <see cref="MainMenuController"/>.
+    /// locked), Profile (display name, rank/stats, unlocked cosmetics), Perks (codex of every perk in
+    /// content grouped by rarity, doc 09 §2.14), Settings (shared with Pause Menu), Quit, and the
+    /// version + protocol hash in the bottom-right corner. Driven by <see cref="MainMenuController"/>.
     /// </summary>
     public partial class MainMenuPanel : Control
     {
+        private static readonly Color PersonalBadgeColour = new Color("7fd1b9");
+
         private MainMenuController _controller = null!;
         private Label _title = null!;
         private Label _subtitle = null!;
@@ -46,6 +49,10 @@ namespace PerformativeMail.Client.UI
         private Label _capCount = null!;
         private Button _capPrev = null!, _capNext = null!;
         private Label _cosmeticHint = null!;
+
+        // Perks view
+        private VBoxContainer _perksView = null!;
+        private ScrollContainer _perksScroll = null!;
 
         // Settings view (shared with PauseMenuPanel)
         private SettingsPanel _settingsView = null!;
@@ -109,6 +116,7 @@ namespace PerformativeMail.Client.UI
             BuildHomeView(col);
             BuildPlayView(col);
             BuildProfileView(col);
+            BuildPerksView(col);
 
             _settingsView = new SettingsPanel { Visible = false };
             _settingsView.Setup(settings, _controller.Back, allowWindowMode);
@@ -160,6 +168,10 @@ namespace PerformativeMail.Client.UI
                 _controller.OpenProfile();
             };
             _homeView.AddChild(profile);
+
+            var perks = MenuStyle.MakeButton("PerksButton", "Perks", MenuButtonTone.Secondary, 18, 42f);
+            perks.Pressed += _controller.OpenPerks;
+            _homeView.AddChild(perks);
 
             var settings = MenuStyle.MakeButton("SettingsButton", "Settings", MenuButtonTone.Secondary, 18, 42f);
             settings.Pressed += _controller.OpenSettings;
@@ -379,6 +391,155 @@ namespace PerformativeMail.Client.UI
             return row;
         }
 
+        private void BuildPerksView(VBoxContainer parent)
+        {
+            _perksView = new VBoxContainer { Name = "PerksView", Visible = false };
+            _perksView.AddThemeConstantOverride("separation", 8);
+            parent.AddChild(_perksView);
+
+            var heading = Hud.MakeDisplayLabel("PerksHeading", 22, HorizontalAlignment.Center);
+            heading.Text = "PERKS";
+            heading.Modulate = MenuStyle.Cream;
+            _perksView.AddChild(heading);
+
+            var caption = Hud.MakeLabel("PerksCaption", 13, HorizontalAlignment.Center);
+            caption.Text = "Every perk in this build, by rarity";
+            caption.Modulate = MenuStyle.Muted;
+            _perksView.AddChild(caption);
+
+            _perksScroll = new ScrollContainer
+            {
+                Name = "PerksScroll",
+                HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+                VerticalScrollMode = ScrollContainer.ScrollMode.Auto,
+                CustomMinimumSize = new Vector2(520f, 400f),
+                SizeFlagsHorizontal = SizeFlags.ExpandFill,
+                SizeFlagsVertical = SizeFlags.ExpandFill,
+            };
+            _perksView.AddChild(_perksScroll);
+
+            var scrollPad = new MarginContainer
+            {
+                Name = "PerksPad",
+                MouseFilter = MouseFilterEnum.Pass,
+                SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            };
+            scrollPad.AddThemeConstantOverride("margin_left", 2);
+            scrollPad.AddThemeConstantOverride("margin_right", 8);
+            scrollPad.AddThemeConstantOverride("margin_top", 2);
+            scrollPad.AddThemeConstantOverride("margin_bottom", 4);
+            _perksScroll.AddChild(scrollPad);
+
+            var list = new VBoxContainer
+            {
+                Name = "PerksList",
+                MouseFilter = MouseFilterEnum.Pass,
+                SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            };
+            list.AddThemeConstantOverride("separation", 12);
+            scrollPad.AddChild(list);
+
+            var groups = _controller.PerkCodexGroups;
+            for (int g = 0; g < groups.Count; g++)
+            {
+                var group = groups[g];
+                var rarityColour = Palette.PerkRarity(group.Rarity);
+
+                var groupCol = new VBoxContainer
+                {
+                    Name = $"PerkGroup_{group.Rarity}",
+                    MouseFilter = MouseFilterEnum.Pass,
+                    SizeFlagsHorizontal = SizeFlags.ExpandFill,
+                };
+                groupCol.AddThemeConstantOverride("separation", 6);
+                list.AddChild(groupCol);
+
+                var headerRow = new HBoxContainer
+                {
+                    Name = "Header",
+                    MouseFilter = MouseFilterEnum.Pass,
+                    SizeFlagsHorizontal = SizeFlags.ExpandFill,
+                };
+                headerRow.AddThemeConstantOverride("separation", 8);
+                groupCol.AddChild(headerRow);
+
+                var accent = new ColorRect
+                {
+                    Name = "Accent",
+                    Color = rarityColour,
+                    CustomMinimumSize = new Vector2(4f, 18f),
+                    SizeFlagsVertical = SizeFlags.ShrinkCenter,
+                    MouseFilter = MouseFilterEnum.Ignore,
+                };
+                headerRow.AddChild(accent);
+
+                var groupTitle = Hud.MakeDisplayLabel("Title", 16, HorizontalAlignment.Left);
+                groupTitle.Text = group.Title.ToUpperInvariant();
+                groupTitle.Modulate = rarityColour;
+                headerRow.AddChild(groupTitle);
+
+                var groupCount = Hud.MakeLabel("Count", 13, HorizontalAlignment.Right);
+                groupCount.Text = PerkCodex.CountText(group.Entries.Count);
+                groupCount.Modulate = MenuStyle.Muted;
+                groupCount.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+                headerRow.AddChild(groupCount);
+
+                for (int e = 0; e < group.Entries.Count; e++)
+                {
+                    var entry = group.Entries[e];
+                    var box = MenuStyle.MakeInsetBox($"PerkEntry_{entry.Id}", rarityColour);
+                    box.MouseFilter = MouseFilterEnum.Pass;
+                    box.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+                    groupCol.AddChild(box);
+
+                    var entryCol = new VBoxContainer
+                    {
+                        Name = "Col",
+                        MouseFilter = MouseFilterEnum.Pass,
+                        SizeFlagsHorizontal = SizeFlags.ExpandFill,
+                    };
+                    entryCol.AddThemeConstantOverride("separation", 4);
+                    box.AddChild(entryCol);
+
+                    var head = new HBoxContainer
+                    {
+                        Name = "Head",
+                        MouseFilter = MouseFilterEnum.Pass,
+                        SizeFlagsHorizontal = SizeFlags.ExpandFill,
+                    };
+                    head.AddThemeConstantOverride("separation", 8);
+                    entryCol.AddChild(head);
+
+                    var nameLabel = Hud.MakeDisplayLabel("Name", 16, HorizontalAlignment.Left);
+                    nameLabel.Text = entry.Name;
+                    nameLabel.Modulate = rarityColour;
+                    nameLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+                    nameLabel.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+                    head.AddChild(nameLabel);
+
+                    var scopeColour = entry.Team ? Palette.Amber : PersonalBadgeColour;
+                    head.AddChild(MenuStyle.MakeBadge("ScopeBadge", entry.Scope.ToUpperInvariant(), scopeColour, out _));
+
+                    var stacks = Hud.MakeLabel("Stacks", 12, HorizontalAlignment.Right);
+                    stacks.Text = PerkCodex.StacksText(entry.MaxStacks);
+                    stacks.Modulate = MenuStyle.Muted;
+                    head.AddChild(stacks);
+
+                    var desc = Hud.MakeLabel("Description", 14, HorizontalAlignment.Left);
+                    desc.Text = entry.Description;
+                    desc.Modulate = MenuStyle.Cream;
+                    desc.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+                    desc.CustomMinimumSize = new Vector2(420f, 0f);
+                    desc.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+                    entryCol.AddChild(desc);
+                }
+            }
+
+            var back = MenuStyle.MakeButton("PerksBackButton", "Back", MenuButtonTone.Secondary, 16, 38f);
+            back.Pressed += _controller.Back;
+            _perksView.AddChild(back);
+        }
+
         private void BuildConnectingView(VBoxContainer parent)
         {
             _connectingView = new VBoxContainer { Name = "ConnectingView", Visible = false };
@@ -425,14 +586,17 @@ namespace PerformativeMail.Client.UI
         {
             if (_controller == null) return;
             var view = _controller.View;
+            bool openingPerks = !_perksView.Visible && view == MainMenuView.Perks;
             _subtitle.Visible = view == MainMenuView.Home;
             _title.AddThemeFontSizeOverride("font_size", view == MainMenuView.Home ? 34 : 24);
 
             _homeView.Visible = view == MainMenuView.Home;
             _playView.Visible = view == MainMenuView.Play;
             _profileView.Visible = view == MainMenuView.Profile;
+            _perksView.Visible = view == MainMenuView.Perks;
             _settingsView.Visible = view == MainMenuView.Settings;
             _connectingView.Visible = view == MainMenuView.Connecting;
+            if (openingPerks) _perksScroll.ScrollVertical = 0;
 
             _statusBox.Visible = !string.IsNullOrEmpty(_controller.StatusNotice);
             if (_statusBox.Visible) _statusLabel.Text = _controller.StatusNotice!;

@@ -167,7 +167,7 @@ Rotating specials: 2 slots per shift rolled from shop RNG among items tagged `sp
 
 ## 4. Perks (initial pool of \~28)
 
-Rarity: C common, U uncommon, R rare. Scope: T team, P personal.
+Rarity: C common, U uncommon, R rare. Scope: T team, P personal. The Main Menu's Perk codex (chapter 09 §2.14) mirrors this pool directly from `content/perks/perks.json`.
 
 ### 4.1 Carrier (personal)
 
