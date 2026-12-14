@@ -61,12 +61,12 @@ namespace PerformativeMail.Sim.Inventory
 
         /// <summary>
         /// What a stack of mail that stacks at all (letters, postcards) may hold here, as a multiple of its kind's
-        /// (doc 10 §4.3 Bulk Mailer: 20 → 40). The world sets it on every grid alike, the server's and the mirrors.
+        /// (doc 10 §4.3 Bulk Mailer: +10% per stack, 10 stacks = ×2). The world sets it on every grid alike, the server's and the mirrors.
         /// </summary>
-        public int MailStackMult { get; set; } = 1;
+        public float MailStackMult { get; set; } = 1f;
 
         /// <summary>The most of a stack of this shape in one cell here.</summary>
-        public int MaxStackOf(in StackShape shape) => shape.Category == "mail" && shape.MaxStack > 1 ? shape.MaxStack * MailStackMult : shape.MaxStack;
+        public int MaxStackOf(in StackShape shape) => shape.Category == "mail" && shape.MaxStack > 1 ? Math.Max(1, (int)MathF.Round(shape.MaxStack * MailStackMult)) : shape.MaxStack;
         public uint Version { get; private set; }
 
         private uint[] _cells;

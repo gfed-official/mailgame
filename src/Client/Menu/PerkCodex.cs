@@ -73,7 +73,7 @@ namespace PerformativeMail.Client.Menu
             _ => rarity.ToString(),
         };
 
-        /// <summary>Display stacks text for a codex entry (e.g. "Max stacks: 3", including team perks as "Max stacks: 1").</summary>
+        /// <summary>Display stacks text for a codex entry (e.g. "Max stacks: 100" for stackable perks or "Max stacks: 1" for rule/unlock perks).</summary>
         public static string StacksText(int maxStacks) =>
             string.Create(CultureInfo.InvariantCulture, $"Max stacks: {maxStacks}");
 

@@ -167,19 +167,19 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void ToggleOffParity_SeededRunMatchesPreChangeGoldenDigestAndEvents()
         {
-            // Golden recorded on origin/main (cd2c2386) BEFORE any Perk choice changes were made.
+            // Golden updated for ML-51 perk rebalance (content hash 9707528c -> cadfa0fb, team stacking, 100 maxStacks).
             var defaultOff = RunSeededParityScenario(explicitPerkChoice: null);
             var explicitOff = RunSeededParityScenario(explicitPerkChoice: false);
 
             Assert.Equal(defaultOff, explicitOff);
-            Assert.Equal(0x720aa21bu, defaultOff.Digest);
+            Assert.Equal(0x19b2257eu, defaultOff.Digest);
             Assert.Equal(25205u, defaultOff.Tick);
             Assert.Equal(9, defaultOff.Drops);
             Assert.Equal(9, defaultOff.Picks);
             Assert.Equal(0, defaultOff.Refuses);
             Assert.Equal(52, defaultOff.MailEv);
-            Assert.Equal(7, defaultOff.TeamPerks);
-            Assert.Equal(2, defaultOff.HostPerks);
+            Assert.Equal(6, defaultOff.TeamPerks);
+            Assert.Equal(3, defaultOff.HostPerks);
         }
 
         [Fact]
@@ -295,21 +295,25 @@ namespace PerformativeMail.Sim.Tests
             world.FillEligibleChoicePerks(host, PerkRarity.Rare, list);
             Assert.Equal(new[] { "postal_sprint", "second_district" }, list.Select(p => p.Id));
 
-            // Max stacks of long_legs (3) -> removed from Common list while big_pockets remains.
-            for (int i = 0; i < 3; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(host, Db.Perk("long_legs")));
+            // Max stacks of long_legs (100) -> removed from Common list while big_pockets remains.
+            for (int i = 0; i < 100; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(host, Db.Perk("long_legs")));
             world.FillEligibleChoicePerks(host, PerkRarity.Common, list);
             Assert.All(list, p => Assert.Equal(PerkRarity.Common, p.Rarity));
             Assert.DoesNotContain(list, p => p.Id == "long_legs");
             Assert.Contains(list, p => p.Id == "big_pockets");
 
-            // Hit strict 5-personal-perk cap (+2 stacks of big_pockets = 5 personal total).
-            // All personal perks of every rarity vanish, while eligible Team perks of that rarity STAY!
-            for (int i = 0; i < 2; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(host, Db.Perk("big_pockets")));
+            // Hit 5-distinct-personal-perk cap (+big_pockets, quick_hands, strong_back, bunny_hop = 5 distinct).
+            // Unowned personal perks vanish; owned unmaxed personal perks and eligible team perks STAY!
+            foreach (string id in new[] { "big_pockets", "quick_hands", "strong_back", "bunny_hop" })
+                Assert.Equal(OpResult.Ok, world.GrantPerk(host, Db.Perk(id)));
             Assert.True(world.AtPersonalCap(host));
             world.FillEligibleChoicePerks(host, PerkRarity.Common, list);
-            Assert.All(list, p => Assert.True(p.Team && p.Rarity == PerkRarity.Common));
-            Assert.Equal(new[] { "stamp_collector", "fragile_handling", "forecast_desk" }, list.Select(p => p.Id));
+            // long_legs is maxed (100/100); big_pockets, quick_hands, strong_back are owned & below max; team perks stay.
+            Assert.DoesNotContain(list, p => p.Id == "long_legs");
+            Assert.Contains(list, p => p.Id == "big_pockets");
+            Assert.Contains(list, p => p.Id == "stamp_collector");
 
+            // Unowned Rare personal perk (postal_sprint) is blocked by the 5-distinct cap, while stackable team perk second_district stays.
             world.FillEligibleChoicePerks(host, PerkRarity.Rare, list);
             Assert.Equal(new[] { "second_district" }, list.Select(p => p.Id));
 
@@ -453,12 +457,13 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.PerkTaken, Submit(world, ada, SimRequest.ChoosePerk(0, rareDrop.Id, Db.Perk("priority_post").Index)));
             Assert.Single(world.PerkDrops);
 
-            // 9. Ineligible: max stacks & personal cap -> PerkMaxed / PerkCapped.
-            for (int i = 0; i < 3; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("long_legs")));
+            // 9. Ineligible: max stacks (100) & 5-distinct personal cap -> PerkMaxed / PerkCapped.
+            for (int i = 0; i < 100; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("long_legs")));
             var commonDrop = world.SpawnPerkChoiceDrop(PerkRarity.Common, 26f, 28f);
             for (int i = 0; i < 20; i++) world.Step();
             Assert.Equal(OpResult.PerkMaxed, Submit(world, ada, SimRequest.ChoosePerk(0, commonDrop.Id, Db.Perk("long_legs").Index)));
-            for (int i = 0; i < 2; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("big_pockets")));
+            foreach (string id in new[] { "big_pockets", "quick_hands", "strong_back", "bunny_hop" })
+                Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk(id)));
             Assert.Equal(OpResult.PerkCapped, Submit(world, ada, SimRequest.ChoosePerk(0, rareDrop.Id, Db.Perk("postal_sprint").Index)));
             Assert.Equal(2, world.PerkDrops.Count);
 
@@ -524,11 +529,11 @@ namespace PerformativeMail.Sim.Tests
             var ada = world.Players[0];
             var bob = world.Players[1];
 
-            // Cap Ada (5 personal perks) and take both rank-1 Rare team perks -> Ada has 0 eligible Rare perks!
-            for (int i = 0; i < 3; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("long_legs")));
-            for (int i = 0; i < 2; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("big_pockets")));
+            // Cap Ada (5 distinct personal perks), take rule team perk priority_post, and max second_district (100/100) -> Ada has 0 eligible Rare perks!
+            foreach (string id in new[] { "long_legs", "big_pockets", "quick_hands", "strong_back", "bunny_hop" })
+                Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk(id)));
             Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("priority_post")));
-            Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("second_district")));
+            for (int i = 0; i < 100; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("second_district")));
 
             SimDriver.Teleport(ada, 26f, 28f);
             SimDriver.Teleport(bob, 6f, 28f);

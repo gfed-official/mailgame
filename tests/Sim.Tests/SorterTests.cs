@@ -412,8 +412,8 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.Configure(0, 16, 21, SimRequest.ConfigureSet, 0, 2, new MailFilter(FilterKind.District, larch.District).Encode())));
             world.Step();
             Assert.Equal(first, node.PortFor(TestContent.Mail("letter", elsewhere, 1, 1)));
-            // Postmaster's Eye: twice the pieces a second; its slots are all the sorter has already.
-            Assert.Equal(OpResult.Ok, world.GrantPerk(host, Db.Perk("postmasters_eye")));
+            // Postmaster's Eye: 10 stacks give twice the pieces a second; its slots are all the sorter has already.
+            for (int i = 0; i < 10; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(host, Db.Perk("postmasters_eye")));
             Assert.Equal(3, world.FilterSlotsOpen(Sorter));
             world.Step();
             Assert.Equal(2f, world.Belts.SorterThroughputMult, 3);

@@ -244,7 +244,7 @@ namespace PerformativeMail.Sim.Tests
                 var dest = world.Map.Destinations[0];
                 Assert.Equal(OpResult.Ok, Place(world, host, Chest, 10, 12, 0));
                 Assert.Equal(OpResult.Ok, Place(world, host, Inserter, 11, 12, 0));
-                if (greased) Assert.Equal(OpResult.Ok, world.GrantPerk(host, Db.Perk("greased_inserters")));
+                if (greased) for (int i = 0; i < 10; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(host, Db.Perk("greased_inserters")));
                 var chest = world.GetContainer(world.Constructs.At(10, 12)!.ContainerId)!;
                 for (int i = 0; i < 12; i++) Assert.True(world.Give(chest, ItemStack.OfMail(Letter(world, dest.Address))));
                 Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));

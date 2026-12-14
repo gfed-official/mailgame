@@ -53,9 +53,9 @@ namespace PerformativeMail.Net.Tests
             var sAda = server.World.GetPlayer(ada.World!.LocalId)!;
             var sBob = server.World.GetPlayer(bob.World!.LocalId)!;
 
-            // Cap Ada at 5 personal perks (3x long_legs + 2x big_pockets).
-            for (int i = 0; i < 3; i++) Assert.Equal(OpResult.Ok, server.World.GrantPerk(sAda, Shared.Content.Perk("long_legs")));
-            for (int i = 0; i < 2; i++) Assert.Equal(OpResult.Ok, server.World.GrantPerk(sAda, Shared.Content.Perk("big_pockets")));
+            // Cap Ada at 5 distinct personal perks.
+            foreach (string id in new[] { "long_legs", "big_pockets", "quick_hands", "strong_back", "bunny_hop" })
+                Assert.Equal(OpResult.Ok, server.World.GrantPerk(sAda, Shared.Content.Perk(id)));
             Pump(4, server, ada, bob);
             Assert.Equal(5, ada.World.LocalPerks.Count);
 

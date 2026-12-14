@@ -41,12 +41,19 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(RunPhase.Delivery, world.Run.Phase);
         }
 
-        /// <summary>A world in the Delivery of shift 1 with one carrier holding these perks.</summary>
-        private Player InDelivery(SimWorld world, params string[] perks)
+        /// <summary>A world in the Delivery of shift 1 with one carrier holding these perks (10 stacks for stackable perks unless specified).</summary>
+        private Player InDelivery(SimWorld world, params string[] perks) => InDeliveryStacks(world, 1, perks);
+
+        private Player InDeliveryStacks(SimWorld world, int stacks, params string[] perks)
         {
             var p = world.AddPlayer("carrier")!;
             StartRun(world, p);
-            foreach (string id in perks) Assert.Equal(OpResult.Ok, world.GrantPerk(p, world.Content.Perk(id)));
+            foreach (string id in perks)
+            {
+                var def = world.Content.Perk(id);
+                int n = Math.Min(stacks, def.MaxStacks);
+                for (int i = 0; i < n; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(p, def));
+            }
             ReadyUp(world);
             return p;
         }
@@ -104,7 +111,7 @@ namespace PerformativeMail.Sim.Tests
             var legs = Db.Perk("long_legs");
             sheet.Apply(legs);
             sheet.Apply(legs);
-            Assert.Equal(1.12f * 1.12f, sheet.Resolve(Stat.PlayerSpeed, 1f), 5);
+            Assert.Equal(1.024f, sheet.Resolve(Stat.PlayerSpeed, 1f), 5);
             Assert.Equal(10f, sheet.Resolve(Stat.RespawnSeconds, 10f));
 
             // "mul 0, add 3" is how a perk sets a value outright.
@@ -114,9 +121,9 @@ namespace PerformativeMail.Sim.Tests
 
             // The team's sheet and a carrier's own over one base.
             var team = new StatSheet();
-            team.Apply(Db.Perk("union_muscle"));
-            Assert.Equal(37.5f, team.Resolve(Stat.MeleeDamage, 25f, sheet));
-            Assert.Equal(1.12f * 1.12f, team.Resolve(Stat.PlayerSpeed, 1f, sheet), 5);
+            for (int i = 0; i < 10; i++) team.Apply(Db.Perk("union_muscle"));
+            Assert.Equal(37.5f, team.Resolve(Stat.MeleeDamage, 25f, sheet), 4);
+            Assert.Equal(1.024f, team.Resolve(Stat.PlayerSpeed, 1f, sheet), 5);
 
             sheet.Clear();
             Assert.Equal(1f, sheet.Resolve(Stat.PlayerSpeed, 1f));
@@ -142,13 +149,16 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(new[] { RuleFlag.InsuredRebuild }, Db.Perk("insured").Rules);
             Assert.Equal(new[] { "bp_turret" }, Db.Perk("hot_barrels").BlueprintAny);
             Assert.All(Db.Perks, p => Assert.False(string.IsNullOrWhiteSpace(p.Name) || string.IsNullOrWhiteSpace(p.Description)));
-            Assert.All(Db.Perks.Where(p => p.Team), p => Assert.Equal(1, p.MaxStacks));
+            // ML-51: stackable perks (personal & team) have maxStacks 100; rule/unlock perks have maxStacks 1.
+            Assert.All(Db.Perks, p => Assert.True(p.MaxStacks == 1 || p.MaxStacks == 100, $"{p.Id}: maxStacks={p.MaxStacks}"));
+            Assert.Equal(19, Db.Perks.Count(p => p.MaxStacks == 100));
+            Assert.Equal(10, Db.Perks.Count(p => p.MaxStacks == 1));
             // A personal perk never touches a number that is the whole team's.
             Assert.All(Db.Perks.Where(p => !p.Team), p => Assert.All(p.Modifiers, m => Assert.False(Stats.IsTeam(m.Stat))));
 
             var legs = Db.Perk("long_legs");
-            Assert.Equal((PerkCategory.Carrier, PerkRarity.Common, 3), (legs.Category, legs.Rarity, legs.MaxStacks));
-            Assert.Equal((PerkCategory.Defense, PerkRarity.Uncommon, true), (Db.Perk("union_muscle").Category, Db.Perk("union_muscle").Rarity, Db.Perk("union_muscle").Team));
+            Assert.Equal((PerkCategory.Carrier, PerkRarity.Common, 100), (legs.Category, legs.Rarity, legs.MaxStacks));
+            Assert.Equal((PerkCategory.Defense, PerkRarity.Uncommon, true, 100), (Db.Perk("union_muscle").Category, Db.Perk("union_muscle").Rarity, Db.Perk("union_muscle").Team, Db.Perk("union_muscle").MaxStacks));
             Assert.Equal(PerkRarity.Rare, Db.Perk("postal_sprint").Rarity);
         }
 
@@ -205,7 +215,9 @@ namespace PerformativeMail.Sim.Tests
             Assert.Contains("'stranger'", all);
             Assert.Contains("'nobody'", all);
             Assert.Contains("'selfish'", all);
-            Assert.Contains("'team_stack'", all);
+            // ML-51: team perks may stack (maxStacks > 1 is valid).
+            Assert.DoesNotContain("'team_stack'", all);
+            Assert.Equal(2, db.Perk("team_stack").MaxStacks);
             Assert.Contains("'no_stack'", all);
             // The two that are right raise nothing, and are there.
             Assert.DoesNotContain("'also_ok'", all);
@@ -220,7 +232,7 @@ namespace PerformativeMail.Sim.Tests
             string root = DirectoryContentSource.FindContentRoot(AppContext.BaseDirectory)!;
             string real = File.ReadAllText(Path.Combine(root, "perks", "perks.json"));
             var same = ContentDb.Load(SourceWithPerks(real));
-            var other = ContentDb.Load(SourceWithPerks(real.Replace("1.12", "1.13")));
+            var other = ContentDb.Load(SourceWithPerks(real.Replace("1.012", "1.013")));
             Assert.Equal(Db.ContentHash, same.ContentHash);
             Assert.NotEqual(Db.ContentHash, other.ContentHash);
         }
@@ -237,20 +249,21 @@ namespace PerformativeMail.Sim.Tests
             var legs = Db.Perk("long_legs");
 
             Assert.Equal(OpResult.Ok, world.GrantPerk(a, legs));
-            Assert.Equal(1.12f, a.SpeedMult, 5);
+            Assert.Equal(1.012f, a.SpeedMult, 5);
             Assert.Equal(1f, b.SpeedMult);
-            Assert.Equal(OpResult.Ok, world.GrantPerk(a, legs));
-            Assert.Equal(OpResult.Ok, world.GrantPerk(a, legs));
-            Assert.Equal(1.12f * 1.12f * 1.12f, a.SpeedMult, 5);
-            Assert.Equal(3, SimWorld.Stacks(a, legs));
+            for (int i = 1; i < 10; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(a, legs));
+            Assert.Equal(1.12f, a.SpeedMult, 4);
+            for (int i = 10; i < 100; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(a, legs));
+            Assert.Equal(100, SimWorld.Stacks(a, legs));
             Assert.Equal(OpResult.PerkMaxed, world.GrantPerk(a, legs));
-            Assert.Equal(3, a.Perks.Count);
+            Assert.Equal(100, a.Perks.Count);
             // Several carriers may hold the same personal perk.
             Assert.Equal(OpResult.Ok, world.GrantPerk(b, legs));
             Assert.Empty(world.TeamPerks);
 
-            Assert.Equal(OpResult.Ok, world.GrantPerk(a, Db.Perk("quick_hands")));
-            Assert.Equal(OpResult.PerkMaxed, world.GrantPerk(a, Db.Perk("quick_hands")));
+            // Rule/unlock personal perk still has maxStacks 1.
+            Assert.Equal(OpResult.Ok, world.GrantPerk(a, Db.Perk("bunny_hop")));
+            Assert.Equal(OpResult.PerkMaxed, world.GrantPerk(a, Db.Perk("bunny_hop")));
         }
 
         [Fact]
@@ -261,10 +274,14 @@ namespace PerformativeMail.Sim.Tests
             var b = world.AddPlayer("b")!;
             StartRun(world, a);
             var muscle = Db.Perk("union_muscle");
+            var insured = Db.Perk("insured");
 
-            Assert.Equal(OpResult.Ok, world.GrantPerk(a, muscle));
-            Assert.Equal(OpResult.PerkTaken, world.GrantPerk(b, muscle));
-            Assert.Equal(new[] { muscle }, world.TeamPerks);
+            // Stackable team perks apply to everyone and stack across carriers; rule team perks are still once per run.
+            for (int i = 0; i < 5; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(a, muscle));
+            for (int i = 0; i < 5; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(b, muscle));
+            Assert.Equal(10, world.TeamStacks(muscle));
+            Assert.Equal(OpResult.Ok, world.GrantPerk(a, insured));
+            Assert.Equal(OpResult.PerkTaken, world.GrantPerk(b, insured));
             Assert.Empty(a.Perks);
 
             // Prep still takes players in; the newcomer swings as hard as the rest.
@@ -275,7 +292,7 @@ namespace PerformativeMail.Sim.Tests
                 SimDriver.Teleport(p, 50f, 28f);
                 var target = world.SpawnEnemy(raider, 52f, 28f)!;
                 Press(world, p, InputButtons.Attack);
-                Assert.Equal(raider.Hp - 37.5f, target.Hp);
+                Assert.Equal(raider.Hp - 37.5f, target.Hp, 3);
                 target.Hp = 0.01f;
                 world.DamageEnemy(target, 1f, null);
             }
@@ -321,7 +338,7 @@ namespace PerformativeMail.Sim.Tests
             world.GrantPerk(p, Db.Perk("long_legs"));
             world.GrantPerk(p, Db.Perk("union_rep"));
             ReadyUp(world);
-            Assert.Equal((int)Math.Round(ShiftSchedule.Quota(Db.Balance, 1, 1) * 0.9), world.Run.Quota); // Union Rep: quota x0.9
+            Assert.Equal((int)Math.Round(ShiftSchedule.Quota(Db.Balance, 1, 1) * 0.99), world.Run.Quota); // 1 stack Union Rep: quota x0.99
 
             // Nothing delivered: the quota is missed and the run ends.
             SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Results, 262);
@@ -347,7 +364,7 @@ namespace PerformativeMail.Sim.Tests
             float Walked(bool perk)
             {
                 var world = NewWorld();
-                var p = InDelivery(world, perk ? new[] { "long_legs" } : Array.Empty<string>());
+                var p = InDeliveryStacks(world, 10, perk ? new[] { "long_legs" } : Array.Empty<string>());
                 SimDriver.Teleport(p, 30f, 28f);
                 SimDriver.WalkTo(world, p, 80f, 28f, maxTicks: 60);
                 return p.Move.X - 30f;
@@ -364,7 +381,7 @@ namespace PerformativeMail.Sim.Tests
             var strong = world.AddPlayer("strong")!;
             var plain = world.AddPlayer("plain")!;
             StartRun(world, strong);
-            Assert.Equal(OpResult.Ok, world.GrantPerk(strong, Db.Perk("strong_back")));
+            for (int i = 0; i < 10; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(strong, Db.Perk("strong_back")));
             foreach (var p in new[] { strong, plain })
                 for (int i = 0; i < 4; i++)
                     Assert.True(world.Give(p.Inventory, ItemStack.OfMail(TestContent.Mail("medium", world.Map.Destinations[0].Address, _nextMailId++))));
@@ -380,7 +397,7 @@ namespace PerformativeMail.Sim.Tests
             foreach (bool perk in new[] { false, true })
             {
                 var world = NewWorld();
-                var p = InDelivery(world, perk ? new[] { "quick_hands" } : Array.Empty<string>());
+                var p = InDeliveryStacks(world, 10, perk ? new[] { "quick_hands" } : Array.Empty<string>());
                 Assert.Equal(OpResult.Ok, Deliver(world, p, 10));
                 // 0.2 s hold minus the slack is 3 ticks; the plain 0.4 s asks for 9.
                 Assert.Equal(perk ? OpResult.Ok : OpResult.TooFast, Deliver(world, p, 10, wait: 4));
@@ -435,7 +452,7 @@ namespace PerformativeMail.Sim.Tests
         public void PostalSprint_ACorrectDeliveryIsFourSecondsOfSpeed()
         {
             var world = NewWorld();
-            var p = InDelivery(world, "postal_sprint");
+            var p = InDeliveryStacks(world, 10, "postal_sprint");
             Assert.Equal(1f, p.SpeedMult);
 
             Assert.Equal(OpResult.Ok, Deliver(world, p, 10, wrong: true));
@@ -464,7 +481,7 @@ namespace PerformativeMail.Sim.Tests
             int Spawned(bool perk, out int quota)
             {
                 var world = NewWorld(seed: 11);
-                var p = InDelivery(world, perk ? new[] { "union_rep" } : Array.Empty<string>());
+                var p = InDeliveryStacks(world, 10, perk ? new[] { "union_rep" } : Array.Empty<string>());
                 quota = world.Run.Quota;
                 Assert.Equal(quota, world.GetGlobalState().Quota);
                 SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 241);
@@ -493,7 +510,7 @@ namespace PerformativeMail.Sim.Tests
         public void StampCollector_PaperPaysAQuarterMore_PackagesAsBefore()
         {
             var world = NewWorld();
-            var p = InDelivery(world, "stamp_collector");
+            var p = InDeliveryStacks(world, 10, "stamp_collector");
             Assert.Equal(OpResult.Ok, Deliver(world, p, 100));
             Assert.Equal(125, world.Events.OfType<DeliveredEvent>().Last().Paid);
             Assert.Equal(125, world.Economy.ShiftEarnings);
@@ -514,7 +531,7 @@ namespace PerformativeMail.Sim.Tests
             (int Penalty, int Complaint) Misdeliver(bool perk)
             {
                 var world = NewWorld();
-                var p = InDelivery(world, perk ? new[] { "fragile_handling" } : Array.Empty<string>());
+                var p = InDeliveryStacks(world, 10, perk ? new[] { "fragile_handling" } : Array.Empty<string>());
                 int before = world.Economy.Complaint;
                 Assert.Equal(OpResult.Ok, Deliver(world, p, 100, wrong: true));
                 return (world.Events.OfType<MisdeliveredEvent>().Single().Penalty, world.Economy.Complaint - before);
@@ -562,7 +579,7 @@ namespace PerformativeMail.Sim.Tests
         public void EarlyWarning_TheRaidIsAnnouncedTwentySecondsSooner()
         {
             var world = NewWorld(seed: 21);
-            var p = InDelivery(world, "early_warning");
+            var p = InDeliveryStacks(world, 10, "early_warning");
             Assert.Equal(OpResult.Ok, Deliver(world, p, world.Run.Quota));
             SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Payday, 241);
             SimDriver.RunUntil(world, () => world.Run.Phase == RunPhase.Prep, 60);
@@ -583,7 +600,7 @@ namespace PerformativeMail.Sim.Tests
             float Shoved(bool perk, out float hp)
             {
                 var world = NewWorld(raids: false);
-                var p = InDelivery(world, perk ? new[] { "union_muscle" } : Array.Empty<string>());
+                var p = InDeliveryStacks(world, 10, perk ? new[] { "union_muscle" } : Array.Empty<string>());
                 SimDriver.Teleport(p, 50f, 28f);
                 var giant = world.SpawnEnemy(Db.Enemy("giant"), 52.5f, 28f)!;
                 Press(world, p, InputButtons.Attack);
@@ -614,7 +631,7 @@ namespace PerformativeMail.Sim.Tests
             var host = world.AddPlayer("host")!;
             StartRun(world, host);
             Assert.Equal(0, world.DistrictsEarly);
-            Assert.Equal(OpResult.Ok, world.GrantPerk(host, Db.Perk("second_district")));
+            for (int i = 0; i < 10; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(host, Db.Perk("second_district")));
             Assert.Equal(1, world.DistrictsEarly);
             ReadyUp(world);
             Assert.Equal(1, world.Spawner.DistrictsEarly);
@@ -663,12 +680,11 @@ namespace PerformativeMail.Sim.Tests
             StartRun(world, p);
             Assert.Equal(2, p.Inventory.Rows);
             world.Events.Clear();
-            Assert.Equal(OpResult.Ok, world.GrantPerk(p, Db.Perk("big_pockets")));
+            for (int i = 0; i < 10; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(p, Db.Perk("big_pockets")));
             Assert.Equal(3, p.Inventory.Rows);
             var sent = world.Events.OfType<ContainerStateEvent>().Single(e => e.State.ContainerId == p.Inventory.Id);
             Assert.Equal((p.Id, (byte)1), (sent.Audience, sent.State.ExtraRows));
-            Assert.Equal(OpResult.Ok, world.GrantPerk(p, Db.Perk("big_pockets")));
-            Assert.Equal(OpResult.PerkMaxed, world.GrantPerk(p, Db.Perk("big_pockets")));
+            for (int i = 0; i < 10; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(p, Db.Perk("big_pockets")));
             Assert.Equal(4, p.Inventory.Rows);
             // Something in the last row: the mirror built from what was sent holds it, and the hash agrees.
             Assert.True(p.Inventory.CanPlace(0, 3, 1, 1));
@@ -676,6 +692,10 @@ namespace PerformativeMail.Sim.Tests
             var mirror = new GridContainer(state.ContainerId, Db.Containers[state.DefIndex], state.ExtraRows);
             mirror.Load(state);
             Assert.Equal(p.Inventory.ComputeHash(), mirror.ComputeHash());
+            // Stacks up to 100, capped at +4 extra rows (6 total).
+            for (int i = 20; i < 100; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(p, Db.Perk("big_pockets")));
+            Assert.Equal(OpResult.PerkMaxed, world.GrantPerk(p, Db.Perk("big_pockets")));
+            Assert.Equal(6, p.Inventory.Rows);
         }
 
         [Fact]
@@ -698,7 +718,7 @@ namespace PerformativeMail.Sim.Tests
             var p = world.AddPlayer("carrier")!;
             StartRun(world, p);
             var before = world.AddWorldContainer("chest", 0, 0);
-            Assert.Equal(OpResult.Ok, world.GrantPerk(p, Db.Perk("bulk_depot")));
+            for (int i = 0; i < 10; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(p, Db.Perk("bulk_depot")));
             // A map's chest is not a built one: as it was.
             Assert.Equal(4, before.Rows);
             Assert.True(world.Give(p.Inventory, ItemStack.OfItem(Db.Item("log"), 20)));
@@ -720,10 +740,10 @@ namespace PerformativeMail.Sim.Tests
             int Stacks(GridContainer c) => c.Entries.Count(e => e.Stack.Kind == StackKind.Mail);
             for (int i = 0; i < 40; i++) Assert.True(world.Give(p.Inventory, ItemStack.OfMail(TestContent.Mail("letter", home, _nextMailId++, 1))));
             Assert.Equal(2, Stacks(p.Inventory));
-            Assert.Equal(OpResult.Ok, world.GrantPerk(p, Db.Perk("bulk_mailer")));
-            Assert.Equal(2, world.MailStackMult);
+            for (int i = 0; i < 10; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(p, Db.Perk("bulk_mailer")));
+            Assert.Equal(2f, world.MailStackMult, 4);
             var chest = world.AddWorldContainer("chest", 0, 0);
-            Assert.Equal(2, chest.MailStackMult);
+            Assert.Equal(2f, chest.MailStackMult, 4);
             for (int i = 0; i < 40; i++) Assert.True(world.Give(chest, ItemStack.OfMail(TestContent.Mail("letter", home, _nextMailId++, 1))));
             Assert.Equal(1, Stacks(chest));
             // A parcel still stacks alone.

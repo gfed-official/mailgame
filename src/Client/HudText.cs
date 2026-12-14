@@ -1518,17 +1518,25 @@ namespace PerformativeMail.Client
         public static string PerkChooserTitle(PerkRarity rarity) =>
             $"CHOOSE {rarity.ToString().ToUpperInvariant()} PERK";
 
-        /// <summary>Subtitle of the Perk choice chooser panel showing eligible count and personal perk cap progress.</summary>
+        /// <summary>Subtitle of the Perk choice chooser panel showing eligible count and distinct personal perk cap progress.</summary>
         public static string PerkChooserSubtitle(ClientWorld world, int eligibleCount) =>
-            $"{(eligibleCount == 1 ? "1 eligible perk" : $"{eligibleCount.ToString(CultureInfo.InvariantCulture)} eligible perks")}{Dot}Personal {world.LocalPerks.Count.ToString(CultureInfo.InvariantCulture)}/{world.Content.Balance.GetInt("personalPerkCap").ToString(CultureInfo.InvariantCulture)}";
+            $"{(eligibleCount == 1 ? "1 eligible perk" : $"{eligibleCount.ToString(CultureInfo.InvariantCulture)} eligible perks")}{Dot}Personal {PerkDef.DistinctCount(world.LocalPerks).ToString(CultureInfo.InvariantCulture)}/{world.Content.Balance.GetInt("personalPerkCap").ToString(CultureInfo.InvariantCulture)}";
 
         /// <summary>Footer controls hint for the Perk choice chooser panel.</summary>
         public const string PerkChooserKeys = "[Up/Down] select  ·  [Enter / Click] take  ·  [Esc] cancel";
 
-        /// <summary>Scope and stack badge for a perk row in the chooser ("Team" or "Personal (1/3)").</summary>
+        /// <summary>Scope and stack badge for a perk row in the chooser ("Team (3/100)", "Team", "Personal (1/100)", or "Personal").</summary>
         public static string PerkChooserScopeTag(ClientWorld world, PerkDef perk)
         {
-            if (perk.Team) return "Team";
+            if (perk.Team)
+            {
+                if (perk.MaxStacks > 1)
+                {
+                    int held = perk.StacksIn(world.TeamPerks);
+                    return $"Team ({held.ToString(CultureInfo.InvariantCulture)}/{perk.MaxStacks.ToString(CultureInfo.InvariantCulture)})";
+                }
+                return "Team";
+            }
             if (perk.MaxStacks > 1)
             {
                 int held = perk.StacksIn(world.LocalPerks);
@@ -1537,14 +1545,18 @@ namespace PerformativeMail.Client
             return "Personal";
         }
 
-        /// <summary>HUD toast headline broadcast on perk pickup ("Dana picked up Rare: Postal Sprint" / "Team perk: Express Lane — Uncommon (Dana)").</summary>
+        /// <summary>HUD toast headline broadcast on perk pickup ("Dana picked up Rare: Postal Sprint" / "Team perk: Express Lane x2 — Uncommon (Dana)").</summary>
         public static string PerkToastHeadline(ClientWorld world, EntityId player, PerkDef perk)
         {
             string who = world.Players.TryGetValue(player, out var p) ? p.Name : "Someone";
             string rarity = RarityName(perk.Rarity);
+            int stacks = perk.Team
+                ? perk.StacksIn(world.TeamPerks)
+                : world.Players.TryGetValue(player, out var holder) ? perk.StacksIn(holder.Perks) : 1;
+            string stackTag = stacks > 1 ? $" {Count(stacks)}" : "";
             return perk.Team
-                ? $"Team perk: {perk.Name} — {rarity} ({who})"
-                : $"{who} picked up {rarity}: {perk.Name}";
+                ? $"Team perk: {perk.Name}{stackTag} — {rarity} ({who})"
+                : $"{who} picked up {rarity}: {perk.Name}{stackTag}";
         }
 
         /// <summary>HUD notice when a perk drop or Perk choice confirm is refused.</summary>
@@ -1572,7 +1584,9 @@ namespace PerformativeMail.Client
             return reason switch
             {
                 OpResult.PerkCapped => $"Personal perk cap ({cap}/{cap}) — {perk.Name} left for teammates",
-                OpResult.PerkMaxed => $"Already maxed {perk.Name} — left for teammates",
+                OpResult.PerkMaxed => perk.Team
+                    ? $"Team already maxed {perk.Name}"
+                    : $"Already maxed {perk.Name} — left for teammates",
                 OpResult.PerkExcluded => HeldConflict(world, perk) is { } with
                     ? $"Conflicts with {with.Name} — {perk.Name} left for teammates"
                     : $"Conflicts with an active perk — {perk.Name} left for teammates",
@@ -1638,7 +1652,11 @@ namespace PerformativeMail.Client
             bool me = player == world.LocalId;
             string who = me ? "You" : world.Players.TryGetValue(player, out var p) ? p.Name : "Someone";
             string rarity = RarityName(perk.Rarity);
-            return perk.Team ? $"{who} picked up team perk {perk.Name} ({rarity})" : $"{who} picked up {rarity}: {perk.Name}";
+            int stacks = perk.Team
+                ? perk.StacksIn(world.TeamPerks)
+                : world.Players.TryGetValue(player, out var holder) ? perk.StacksIn(holder.Perks) : 1;
+            string stackTag = stacks > 1 ? $" {Count(stacks)}" : "";
+            return perk.Team ? $"{who} picked up team perk {perk.Name}{stackTag} ({rarity})" : $"{who} picked up {rarity}: {perk.Name}{stackTag}";
         }
 
         // --- hot reload (doc 07 §6: F6 in a debug build) ---------------------------------------------

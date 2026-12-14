@@ -1075,8 +1075,8 @@ namespace PerformativeMail.App
                 if (held == null || world.Local.Dead) return;
                 var truth = server.GetPlayer(world.LocalId)!;
                 Check(server.GrantPerk(truth, server.Content.Perk("local_knowledge")) == OpResult.Ok, "Local Knowledge was not granted");
-                // The d0c338e playtest's N14: Big Pockets twice, so the Intake's screen below has four inventory rows to keep under the hint.
-                for (int i = 0; i < 2; i++)
+                // The d0c338e playtest's N14: 20 stacks of Big Pockets (+2 rows), so the Intake's screen below has four inventory rows to keep under the hint.
+                for (int i = 0; i < 20; i++)
                     Check(server.GrantPerk(truth, server.Content.Perk("big_pockets")) == OpResult.Ok, "Big Pockets was not granted");
                 _compassFrames = 0;
                 return;
@@ -1183,7 +1183,7 @@ namespace PerformativeMail.App
             Check(_mailArrived > 0, "no mail arrived at the Intake");
             Check(_sawIntakePrompt, "the Intake prompt never showed");
             Check(_sawManifest, "the Intake manifest never listed mail");
-            Check(_sawFourRows, "the Intake's screen was never seen with four inventory rows (Big Pockets twice) under the hint");
+            Check(_sawFourRows, "the Intake's screen was never seen with four inventory rows (Big Pockets x20) under the hint");
             Check(_sawCarriedMail, "no mail was ever carried");
             // The smoke's profile has no run: shift 1 shows the Intake's tip, and taking mail puts it away for good.
             if (_session.StartShift <= 1 && _startRuns == 0 && _session.Playtest == PlaytestFlags.None)

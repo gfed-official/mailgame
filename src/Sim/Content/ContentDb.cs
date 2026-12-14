@@ -938,8 +938,6 @@ namespace PerformativeMail.Sim.Content
                         };
                         if (def.ShiftMin < 1 || def.RankMin < 1) ctx.Error($"'{id}': prerequisites shiftMin and rankMin must be >= 1");
                         if (def.MaxStacks < 1) ctx.Error($"'{id}': maxStacks must be >= 1");
-                        // Doc 01 §4.2: team perks are unique per run.
-                        if (team && def.MaxStacks > 1) ctx.Error($"'{id}': a team perk is held once, maxStacks must be 1");
                         // The wire names a perk in one byte, and 255 is "none".
                         if (list.Count >= byte.MaxValue) { ctx.Error($"'{id}': more than {byte.MaxValue} perks"); continue; }
                         if (!AddUnique(ctx, db._perksById, def.Id, def)) continue;

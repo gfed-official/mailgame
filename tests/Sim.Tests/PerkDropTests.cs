@@ -430,10 +430,10 @@ namespace PerformativeMail.Sim.Tests
             var capped = world.Players[0];
             var open = world.AddPlayer("Bob")!;
 
-            // Fill capped player to the strict 5-personal-perk cap (3x long_legs + 2x big_pockets = 5).
-            for (int i = 0; i < 3; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(capped, Db.Perk("long_legs")));
-            for (int i = 0; i < 2; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(capped, Db.Perk("big_pockets")));
-            Assert.Equal(5, capped.Perks.Count);
+            // Fill capped player to the 5-distinct-personal-perk cap (5 distinct personal perks).
+            foreach (string id in new[] { "long_legs", "big_pockets", "quick_hands", "strong_back", "bunny_hop" })
+                Assert.Equal(OpResult.Ok, world.GrantPerk(capped, Db.Perk(id)));
+            Assert.Equal(5, SimWorld.DistinctPersonalPerks(capped));
             Assert.True(world.AtPersonalCap(capped));
 
             // Spawn a personal perk drop at (24, 28) and move both players away first.
@@ -523,18 +523,18 @@ namespace PerformativeMail.Sim.Tests
             var ada = world.Players[0];
             var bob = world.AddPlayer("Bob")!;
 
-            // Cap Ada at 5 personal perks.
-            for (int i = 0; i < 3; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("long_legs")));
-            for (int i = 0; i < 2; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("big_pockets")));
+            // Cap Ada at 5 distinct personal perks.
+            foreach (string id in new[] { "long_legs", "big_pockets", "quick_hands", "strong_back", "bunny_hop" })
+                Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk(id)));
             Assert.True(world.AtPersonalCap(ada));
 
             SimDriver.Teleport(ada, 10f, 28f);
             SimDriver.Teleport(bob, 10f, 28f);
-            var teamPerk = Db.Perk("union_rep"); // Quota -10%, team scope
+            var teamPerk = Db.Perk("union_rep"); // Quota -1% per stack, team scope, maxStacks 100
             var drop = world.SpawnPerkDrop(teamPerk, 24f, 28f);
             SimDriver.StepTicks(world, 20);
 
-            // Even though Ada is at 5/5 personal perks, she CAN pick up a team perk!
+            // Even though Ada is at 5/5 distinct personal perks, she CAN pick up a team perk!
             SimDriver.Teleport(ada, 24f, 28f);
             world.Events.Clear();
             world.Step();
@@ -542,11 +542,14 @@ namespace PerformativeMail.Sim.Tests
             Assert.Empty(world.PerkDrops);
             Assert.Single(world.TeamPerks);
             Assert.Equal(teamPerk, world.TeamPerks[0]);
-            Assert.Equal(5, ada.Perks.Count); // Does not consume a personal perk slot.
-            Assert.Equal(0.9f, world.TeamStatOf(Stat.Quota, 1f), 4);
-            // Cannot be taken a second time by anyone.
-            Assert.Equal(OpResult.PerkTaken, world.CanTake(bob, teamPerk));
+            Assert.Equal(5, SimWorld.DistinctPersonalPerks(ada)); // Does not consume a personal perk slot.
+            Assert.Equal(0.99f, world.TeamStatOf(Stat.Quota, 1f), 4);
+            // Stackable team perk CAN be taken again by Bob (up to maxStacks 100), whereas rule team perk is once per run.
+            Assert.Equal(OpResult.Ok, world.CanTake(bob, teamPerk));
             Assert.Equal(drop.Id, Assert.Single(world.Events.OfType<PerkPickedEvent>()).DropId);
+            var ruleTeamPerk = Db.Perk("priority_post");
+            Assert.Equal(OpResult.Ok, world.GrantPerk(ada, ruleTeamPerk));
+            Assert.Equal(OpResult.PerkTaken, world.CanTake(bob, ruleTeamPerk));
         }
 
         [Fact]
