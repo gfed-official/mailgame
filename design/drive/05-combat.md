@@ -19,7 +19,7 @@ Berries heal 25 HP over 5 s. Bandage (shop) heals 50 HP instantly.
 
 ### 1.2 Weapons
 
-Tools double as weapons; dedicated weapons come from the shop. All melee is a 0.6 s swing with a 60° arc; ranged uses server-side hitscan with client-predicted VFX.
+Tools double as weapons; dedicated weapons come from the shop (`tool.weapon` block in `content/items/tools.json`, doc 08 §2.1). Standard melee is a 0.6 s swing with a 60° arc; dedicated weapons support melee stabs, server-side hitscan, deterministic multi-pellet spreads, and server-simulated returning projectiles with pooled client VFX. Held in the hotbar, LMB (`Attack`) uses the weapon while RMB (`AltAttack`) keeps the mail cannon.
 
 | Weapon | Damage | Rate | Range | Notes |  
 | :-: | :-: | :-: | :-: | :-: |  
@@ -27,8 +27,12 @@ Tools double as weapons; dedicated weapons come from the shop. All melee is a 0.
 | Axe | 15 | 0.6 s | 2 m | Also harvests wood |  
 | Pickaxe | 12 | 0.6 s | 2 m | Also harvests stone/ore; 2× vs Tanks |  
 | Mail Bat | 25 | 0.7 s | 2.5 m | Shop 150 ¢; knockback 2 m |  
-| Slingshot | 12 | 0.8 s | 25 m | Shop 200 ¢; uses Stone as ammo (1 Stone = 5 shots) |  
-| Package Cannon | 40 AoE r=2 m | 2 s | 30 m | Shop 600 ¢ + blueprint; fires a Small Package from inventory (the package is destroyed; misdelivery penalty does not apply, but the mail is lost) |
+| Slingshot | 12 | 0.8 s | 25 m | Shop 200 ¢ (shift 2); uses Stone as ammo (1 Stone = 5 shots); hits Balloons |  
+| Letter Opener (`letter_opener`) | 10 | 0.3 s | 1.8 m | Shop 120 ¢ (shift 1); narrow 40° melee stab; scales with `Stat.MeleeDamage`; ground raiders only (cannot hit Balloons); no ammo |  
+| Stamp Shooter (`stamp_shooter`) | 6 | 0.2 s | 20 m | Shop 300 ¢ (shift 2); rapid hitscan; uses Stone as ammo (1 Stone = 10 shots; no Paper material exists); hits Balloons |  
+| Bulk Mailer (`bulk_mailer`) | 5 × 6 (30) | 1.2 s | 12 m | Shop 450 ¢ (shift 2); 5 deterministic hitscan pellets fanned evenly across 20° (zero RNG), each hitting the first body on its line; uses Stone as ammo (1 Stone = 2 volleys); hits Balloons |  
+| Boomerang Parcel (`boomerang_parcel`) | 20 | 1.5 s | 18 m | Shop 400 ¢ (shift 2); thrown projectile (18 m/s out and back) that pierces all enemies/rivals (each target at most once per throw), stops its outward leg on solid tiles/constructs without damaging constructs, and homes back to the thrower (cannot re-throw while in flight); hits Balloons; no ammo |  
+| Package Cannon | 40 AoE r=2 m | 2 s | 30 m | Shop 600 ¢ + blueprint; fires a Small Package from inventory (the package is destroyed; misdelivery penalty does not apply, but the mail is lost) |  
 
 Friendly fire is off in co-op (see §8 for Free-for-All). Players cannot damage constructs with weapons (deconstruct instead).
 
@@ -177,11 +181,27 @@ Carriers keep baseline 100 HP and standard regeneration (2 HP/s after 5 s withou
 | Weapon | FFA damage | Delivery & rules |
 | :-: | :-: | :-: |
 | Package Cannon (`AltAttack`, RMB / LT) | **40** AoE | Blast radius `2.0 m` (+ player radius `0.4 m`), `2.0 s` cooldown, `30 m` range, `40 m/s` projectile speed. In FFA, shells also detonate on living, non-protected enemy players on direct touch (`0.4 + 0.35 = 0.75 m`) or proximity fuse (`0.4 + 1.2 = 1.6 m` as the shell passes), never on the shooter. Three hits knock out a full-HP player (`100 -> 60 -> 20 -> 0`). |
-| Hammer / Mail Bat (`Attack`, LMB / RT) | **25** | Current `hammerDamage` value; `0.7 s` cooldown, `2.5 m` range (+ melee body slack), `60°` arc. |
+| Hammer / Mail Bat (`Attack`, LMB / RT) | **25** | Current `hammerDamage` value; `0.7 s` cooldown, `2.5 m` range (+ melee body slack), `60°` arc. Predates the KO-time floor rule (known limit, unchanged). |
 | Slingshot (held `Attack`) | **12** | Current `shoots.damage` value; server-side hitscan, `0.8 s` cooldown, `25 m` range (consumes Stone ammo if carried). |
+| Letter Opener (`letter_opener`, held `Attack`) | **7** | Fast melee stab, `0.3 s` cooldown, `1.8 m` range (+ melee body slack), `40°` arc; scales with `Stat.MeleeDamage`. |
+| Stamp Shooter (`stamp_shooter`, held `Attack`) | **4** | Rapid hitscan, `0.2 s` cooldown, `20 m` range; 1 Stone = 10 shots. |
+| Bulk Mailer (`bulk_mailer`, held `Attack`) | **4** / pellet (**20** full volley) | 5 deterministic hitscan pellets across `20°`, `1.2 s` cooldown, `12 m` range; 1 Stone = 2 volleys. |
+| Boomerang Parcel (`boomerang_parcel`, held `Attack`) | **20** (once per throw) | Thrown piercing projectile (`18 m/s`, `18 m` range), `1.5 s` cooldown (cannot re-throw while in flight), returns to thrower; hits each rival at most once per throw so return catches cannot double-hit. |
 
-- **No self-damage**: a carrier's own cannon blast, hammer swing, or slingshot shot never damages themselves (`ReferenceEquals(attacker, p)` is ignored).
-- **Spawn protection**: a protected player (`Protected(p)`) takes no weapon damage and does not trigger enemy cannon shell detonation. Dealing damage to another player immediately ends the attacker's own active spawn protection (`EndProtection(attacker)`).
+Effective FFA knockout time against a full 100 HP carrier (first hit at `t = 0`, regen ignored because hits arrive faster than 5 s): `(ceil(100 / damagePerAttack) - 1) × cooldown`. Every new shop weapon is tuned so its base KO time is **≥ the Package Cannon's 4.0 s** (verified automatically from content data by `WeaponsTests.EveryContentWeaponWithFfaDamage_HasEffectiveKoTimeAtLeastThePackageCannons`):
+
+| Weapon | FFA damage / attack | Hits to KO (100 HP) | Base cooldown | Effective KO time | Status |
+| :-: | :-: | :-: | :-: | :-: | :-: |
+| Package Cannon | 40 | 3 | 2.0 s | **4.0 s** | Baseline floor |
+| Letter Opener | 7 | 15 | 0.3 s | **4.2 s** | ≥ 4.0 s |
+| Stamp Shooter | 4 | 25 | 0.2 s | **4.8 s** | ≥ 4.0 s |
+| Bulk Mailer | 20 (5 × 4 full volley) | 5 | 1.2 s | **4.8 s** | ≥ 4.0 s |
+| Boomerang Parcel | 20 (once per throw) | 5 | 1.5 s | **6.0 s** | ≥ 4.0 s |
+| Slingshot | 12 | 9 | 0.8 s | **6.4 s** | ≥ 4.0 s |
+| Hammer / Mail Bat | 25 | 4 | 0.7 s | **2.1 s** | Existing weapon (predates rule; known limit, unchanged) |
+
+- **No self-damage**: a carrier's own cannon blast, hammer swing, slingshot shot, or shop weapon (including a returning Boomerang Parcel) never damages themselves (`ReferenceEquals(attacker, p)` is ignored).
+- **Spawn protection**: a protected player (`Protected(p)`) takes no weapon damage and does not trigger enemy cannon shell detonation. Dealing damage to another player with any weapon immediately ends the attacker's own active spawn protection (`EndProtection(attacker)`).
 
 ### 8.2 Ammo pickups
 

@@ -43,8 +43,117 @@ namespace PerformativeMail.Client.Presentation
             "shovel" => Shovel(),
             "repair_hammer" => RepairHammer(),
             "slingshot" => Slingshot(),
+            "letter_opener" => LetterOpener(),
+            "stamp_shooter" => StampShooter(),
+            "bulk_mailer" => BulkMailer(),
+            "boomerang_parcel" => BoomerangParcel(),
             _ => null,
         };
+
+        /// <summary>Letter Opener (ML-52): slim silver blade with a red handle and brass guard.</summary>
+        public static Node3D LetterOpener()
+        {
+            var root = new Node3D { Name = "Letter Opener" };
+            var red = MeshKit.Mat(Band, 0.5f);
+            var pommel = MeshKit.Mat(Band.Darkened(0.28f), 0.5f);
+            var brass = MeshKit.Mat(new Color("d9a441"), 0.35f, 0.75f);
+            var silver = MeshKit.Mat(new Color("dce3ec"), 0.22f, 0.78f);
+            root.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.022f, 0.026f, 0.24f, 12), red, new Vector3(0f, 0.09f, 0f)));
+            root.AddChild(MeshKit.Instance(MeshKit.Sphere(0.028f, 10), pommel, new Vector3(0f, -0.04f, 0f)));
+            root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.09f, 0.026f, 0.036f), 0.008f), brass, new Vector3(0f, 0.22f, 0f)));
+            // Slim double-edged silver blade tapering to a sharp point.
+            root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.036f, 0.34f, 0.012f), 0.004f), silver, new Vector3(0f, 0.40f, 0f)));
+            root.AddChild(MeshKit.Instance(MeshKit.Cone(0.019f, 0.13f, 6), silver, new Vector3(0f, 0.63f, 0f)));
+            return root;
+        }
+
+        /// <summary>Stamp Shooter (ML-52): small blocky pistol with a perforated stamp-coloured magazine.</summary>
+        public static Node3D StampShooter()
+        {
+            var root = new Node3D { Name = "Stamp Shooter" };
+            var dark = MeshKit.Mat(new Color("2c303a"), 0.55f, 0.35f);
+            var steel = MeshKit.Mat(Iron.Lightened(0.18f), 0.4f, 0.55f);
+            var stampRed = MeshKit.Mat(new Color("d63b3b"), 0.55f);
+            var stampCream = MeshKit.Mat(Cream, 0.75f);
+            var sight = MeshKit.Mat(Ring, 0.4f);
+            // Compact pistol grip angled back; blocky receiver and short barrel along +Y (tilts forward in hand).
+            root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.048f, 0.18f, 0.068f), 0.012f), dark, new Vector3(0f, 0.06f, -0.04f), new Vector3(-24f, 0f, 0f)));
+            root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.072f, 0.26f, 0.105f), 0.014f), steel, new Vector3(0f, 0.26f, 0.01f)));
+            root.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.024f, 0.028f, 0.14f, 12), dark, new Vector3(0f, 0.45f, 0.025f)));
+            root.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(0.018f, 0.032f, 0.03f)), sight, new Vector3(0f, 0.47f, 0.072f)));
+            // Perforated postage-stamp magazine on the inward (-X) side so it reads clearly in first person.
+            root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.058f, 0.14f, 0.095f), 0.008f), stampCream, new Vector3(-0.048f, 0.25f, 0.015f)));
+            root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.064f, 0.105f, 0.068f), 0.006f), stampRed, new Vector3(-0.048f, 0.25f, 0.015f)));
+            // Stamp perforations along the top and bottom borders of the magazine.
+            for (int k = -2; k <= 2; k++)
+                root.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(0.068f, 0.012f, 0.012f)), dark, new Vector3(-0.048f, 0.25f + k * 0.028f, 0.062f)));
+            return root;
+        }
+
+        /// <summary>Bulk Mailer (ML-52): wide blue mail-slot blunderbuss with flared mouth and brass bands.</summary>
+        public static Node3D BulkMailer()
+        {
+            var root = new Node3D { Name = "Bulk Mailer" };
+            var wood = MeshKit.Mat(Wood, 0.78f);
+            var postalBlue = MeshKit.Mat(new Color("2457a6"), 0.45f, 0.25f);
+            var blueRim = MeshKit.Mat(new Color("3a78d4"), 0.38f, 0.3f);
+            var brass = MeshKit.Mat(new Color("d9a441"), 0.35f, 0.7f);
+            var dark = MeshKit.Mat(new Color("1e222a"), 0.6f, 0.3f);
+            // Wooden grip/stock, chunky postal-blue receiver, and wide flat mail-slot blunderbuss bell.
+            root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.056f, 0.24f, 0.078f), 0.014f), wood, new Vector3(0f, 0.08f, 0.03f), new Vector3(16f, 0f, 0f)));
+            root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.11f, 0.24f, 0.11f), 0.02f), postalBlue, new Vector3(0f, 0.28f, -0.01f)));
+            root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.125f, 0.035f, 0.125f), 0.01f), brass, new Vector3(0f, 0.39f, -0.01f)));
+            root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.18f, 0.14f, 0.105f), 0.018f), postalBlue, new Vector3(0f, 0.48f, -0.015f)));
+            // Flared mail-slot muzzle with dark letter-slot bore.
+            root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.24f, 0.06f, 0.11f), 0.014f), blueRim, new Vector3(0f, 0.57f, -0.015f)));
+            root.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(0.18f, 0.02f, 0.05f)), dark, new Vector3(0f, 0.602f, -0.015f)));
+            return root;
+        }
+
+        /// <summary>
+        /// Boomerang Parcel (ML-52): bent kraft brown-paper parcel boomerang wrapped with a darker string band
+        /// and a small red stamp. Set <paramref name="flat"/> to orient horizontally around its centre of mass
+        /// for spinning flight VFX.
+        /// </summary>
+        public static Node3D BoomerangParcel(float scale = 1f, bool flat = false)
+        {
+            var root = new Node3D { Name = "Boomerang Parcel" };
+            var body = new Node3D { Name = "Body" };
+            var paper = MeshKit.Glow(new Color("d4a466"), 0.24f);
+            var paperEdge = MeshKit.Glow(new Color("b68244"), 0.18f);
+            var twine = MeshKit.Mat(new Color("3a2210"), 0.88f);
+            var stampBorder = MeshKit.Glow(new Color("f4ead2"), 0.18f);
+            var stamp = MeshKit.Glow(new Color("dc2828"), 0.26f);
+            // Two angled parcel wings joined at a crisp 100° elbow (~0.67 m tip-to-tip span at scale 1.60).
+            float s = scale;
+            var wingA = new Node3D { Position = new Vector3(0f, 0.14f * s, 0f), RotationDegrees = new Vector3(0f, 0f, 50f) };
+            wingA.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.105f * s, 0.29f * s, 0.068f * s), 0.014f * s), paper, new Vector3(0f, 0.13f * s, 0f)));
+            wingA.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.116f * s, 0.036f * s, 0.077f * s), 0.005f * s), twine, new Vector3(0f, 0.14f * s, 0f)));
+            wingA.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.028f * s, 0.296f * s, 0.077f * s), 0.005f * s), twine, new Vector3(0f, 0.13f * s, 0f)));
+            wingA.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(0.064f * s, 0.074f * s, 0.074f * s)), stampBorder, new Vector3(0.022f * s, 0.222f * s, 0f)));
+            wingA.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(0.050f * s, 0.058f * s, 0.078f * s)), stamp, new Vector3(0.022f * s, 0.222f * s, 0f)));
+            body.AddChild(wingA);
+
+            var wingB = new Node3D { Position = new Vector3(0f, 0.14f * s, 0f), RotationDegrees = new Vector3(0f, 0f, -50f) };
+            wingB.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.105f * s, 0.29f * s, 0.068f * s), 0.014f * s), paper, new Vector3(0f, 0.13f * s, 0f)));
+            wingB.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.116f * s, 0.036f * s, 0.077f * s), 0.005f * s), twine, new Vector3(0f, 0.14f * s, 0f)));
+            wingB.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.028f * s, 0.296f * s, 0.077f * s), 0.005f * s), twine, new Vector3(0f, 0.13f * s, 0f)));
+            body.AddChild(wingB);
+
+            // Joint wrap and twine knot at the elbow.
+            body.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.118f * s, 0.118f * s, 0.072f * s), 0.018f * s), paperEdge, new Vector3(0f, 0.14f * s, 0f)));
+            body.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.040f * s, 0.040f * s, 0.080f * s), 0.006f * s), twine, new Vector3(0f, 0.14f * s, 0f)));
+
+            if (flat)
+            {
+                // Lay flat in XZ centred on the boomerang's centre of mass so Y rotation spins cleanly.
+                // Rotating +90° around X maps local (0, +y, 0) to (0, 0, +y), so shift back by -0.205s in Z.
+                body.Position = new Vector3(0f, 0f, -0.205f * s);
+                body.RotationDegrees = new Vector3(90f, 0f, 0f);
+            }
+            root.AddChild(body);
+            return root;
+        }
 
         /// <summary>
         /// The Slingshot (doc 05 §1.2): a forked branch with a leather-wrapped grip, the band strung

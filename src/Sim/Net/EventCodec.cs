@@ -87,6 +87,8 @@ namespace PerformativeMail.Sim.Net
         PerkPickupRefused = 78,
         EnemyWindup = 79,
         PerkChoiceOffer = 80,
+        WeaponFired = 81,
+        Boomerang = 82,
     }
 
     /// <summary>
@@ -176,6 +178,8 @@ namespace PerformativeMail.Sim.Net
             EventType.PerkPickupRefused => new PerkPickupRefusedEvent(),
             EventType.EnemyWindup => new EnemyWindupEvent(),
             EventType.PerkChoiceOffer => new PerkChoiceOfferEvent(),
+            EventType.WeaponFired => new WeaponFiredEvent(),
+            EventType.Boomerang => new BoomerangEvent(),
             _ => null,
         };
 
@@ -208,6 +212,8 @@ namespace PerformativeMail.Sim.Net
             io.U32(ref it.MailId).U16(ref it.Kind).U32(ref it.AddressKey).U8(ref it.Unit).U8(ref it.Lane).F32(ref it.Pos);
 
         public static readonly NetIo.Item<LootItem> Loot = (NetIo io, ref LootItem i) => io.U16(ref i.Item).U8(ref i.Count);
+
+        public static readonly NetIo.Item<WeaponRay> Ray = (NetIo io, ref WeaponRay r) => io.F32(ref r.ToX).F32(ref r.ToZ).E8(ref r.Hit);
 
         private static readonly NetIo.Item<PlayerResult> PlayerResultIo = (NetIo io, ref PlayerResult p) =>
             io.Id(ref p.Player).U16(ref p.Deliveries).U16(ref p.Misdeliveries).I32(ref p.Earned).I32(ref p.Xp).U16(ref p.Kills).U16(ref p.Built).I32(ref p.Damage);

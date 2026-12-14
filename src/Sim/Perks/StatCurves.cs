@@ -72,6 +72,10 @@ namespace PerformativeMail.Sim.Perks
                     return ResolveUpMul(baseValue, mulUp, mulDown, zeroed, add, knee: 0.40f, maxBonus: 4.00f);
                 case Stat.TurretDamage:
                     return ResolveUpMul(baseValue, mulUp, mulDown, zeroed, add, knee: 0.50f, maxBonus: 4.00f);
+                case Stat.WeaponFireRate:
+                    return ResolveUpMul(baseValue, mulUp, mulDown, zeroed, add, knee: 0.50f, maxBonus: 3.00f);
+                case Stat.AmmoEfficiency:
+                    return ResolveUpMul(baseValue, mulUp, mulDown, zeroed, add, knee: 0.50f, maxBonus: 3.00f);
 
                 // --- Downward multiplicative stats: C¹ soft-cap reduction above non-zero floor ---
                 case Stat.InsertHold:
@@ -108,6 +112,10 @@ namespace PerformativeMail.Sim.Perks
                     return Math.Clamp(baseValue * (zeroed ? 0f : rawMul) + add, 0f, 1f);
                 case Stat.RespawnSeconds:
                     return MathF.Max(1f, baseValue * (zeroed ? 0f : rawMul) + add);
+                case Stat.WeaponPierce:
+                    return Math.Clamp(baseValue * (zeroed ? 0f : rawMul) + add, 0f, 5f);
+                case Stat.SpreadPellets:
+                    return Math.Clamp(baseValue * (zeroed ? 0f : rawMul) + add, 0f, 5f);
 
                 // --- Uncurved stats (stamps, run events, switches) ---
                 default:

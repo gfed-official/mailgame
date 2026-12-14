@@ -88,6 +88,16 @@ namespace PerformativeMail.Sim.Perks
         InspectorComplaint,
         /// <summary>A boat's speed on the water, ridden or crewed, as a share of its def's (doc 10 §6 Sea Fog: −30 %); base 1.</summary>
         BoatSpeed,
+
+        // --- of one carrier (ML-52 weapon stats): appended at the end so existing enum values never shift ---
+        /// <summary>Weapon attacks per second multiplier (cooldown divided by it); base 1.</summary>
+        WeaponFireRate,
+        /// <summary>Shots per ammo unit multiplier for ammo-fed weapons; base 1.</summary>
+        AmmoEfficiency,
+        /// <summary>Additive extra targets pierced by ranged/projectile weapons; base 0 (integer floored).</summary>
+        WeaponPierce,
+        /// <summary>Additive extra pellets per volley for spread weapons; base 0 (integer floored).</summary>
+        SpreadPellets,
     }
 
     /// <summary>
@@ -149,7 +159,7 @@ namespace PerformativeMail.Sim.Perks
         }
 
         /// <summary>A team stat has one value for the whole team; a personal perk cannot change it.</summary>
-        public static bool IsTeam(Stat stat) => stat >= Stat.Quota;
+        public static bool IsTeam(Stat stat) => stat >= Stat.Quota && stat < Stat.WeaponFireRate;
 
         /// <summary>The stat a content file names, exactly as the enum spells it.</summary>
         public static bool TryParse(string name, out Stat stat) => ByName.TryGetValue(name, out stat);

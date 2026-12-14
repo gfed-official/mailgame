@@ -576,6 +576,64 @@ namespace PerformativeMail.Sim
         public override void Io(NetIo io) => io.Id(ref Player).F32(ref FromX).F32(ref FromZ).F32(ref ToX).F32(ref ToZ).E8(ref Hit).U8(ref Loaded);
     }
 
+    /// <summary>One hitscan or spread pellet ray of a <see cref="WeaponFiredEvent"/>.</summary>
+    public struct WeaponRay
+    {
+        public float ToX, ToZ;
+        public SlingHit Hit;
+    }
+
+    /// <summary>
+    /// Doc 05 §1.2 (ML-52): <see cref="Player"/> attacked with a data-driven weapon tool (Letter Opener
+    /// melee stab, Stamp Shooter hitscan, or Bulk Mailer spread volley). Clients play the matching VFX
+    /// and update local chambered ammo from <see cref="Loaded"/>.
+    /// </summary>
+    public sealed class WeaponFiredEvent : SimEvent
+    {
+        public EntityId Player;
+        /// <summary>Index into <see cref="Content.ContentDb.Items"/>.</summary>
+        public ushort Item;
+        public float FromX, FromZ;
+        public ushort Yaw;
+        /// <summary>Chambered shots left in this weapon (0 for ammo-free weapons).</summary>
+        public byte Loaded;
+        /// <summary>Total target hits landed by this attack.</summary>
+        public byte Hits;
+        /// <summary>Per-pellet ray endpoints and hit flags (empty for melee).</summary>
+        public readonly List<WeaponRay> Rays = new List<WeaponRay>();
+
+        public override void Io(NetIo io) =>
+            io.Id(ref Player).U16(ref Item).F32(ref FromX).F32(ref FromZ).U16(ref Yaw).U8(ref Loaded).U8(ref Hits).List8(Rays, EventCodec.Ray);
+    }
+
+    /// <summary>Lifecycle transition of a thrown Boomerang Parcel (ML-52).</summary>
+    public enum BoomerangStage : byte
+    {
+        Thrown = 0,
+        Return = 1,
+        Hit = 2,
+        Gone = 3,
+    }
+
+    /// <summary>
+    /// Doc 05 §1.2 (ML-52): a thrown Boomerang Parcel launched, reversed to return, pierced a target,
+    /// or was caught / cleared. Clients drive a pooled spinning parcel mesh from these transitions.
+    /// </summary>
+    public sealed class BoomerangEvent : SimEvent
+    {
+        public uint BoomerangId;
+        public EntityId Owner;
+        /// <summary>Index into <see cref="Content.ContentDb.Items"/>.</summary>
+        public ushort Item;
+        public BoomerangStage Stage;
+        public float X, Z;
+        public ushort Yaw;
+        public SlingHit Hit;
+
+        public override void Io(NetIo io) =>
+            io.U32(ref BoomerangId).Id(ref Owner).U16(ref Item).E8(ref Stage).F32(ref X).F32(ref Z).U16(ref Yaw).E8(ref Hit);
+    }
+
     /// <summary>Doc 05 §2.1 "Announced on the HUD when spawned (\"Mega Giant sighted, north\")": a raid's Mega came in by <see cref="Edge"/>.</summary>
     public sealed class MegaSightedEvent : SimEvent
     {

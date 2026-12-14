@@ -22,9 +22,9 @@ namespace PerformativeMail.Sim.Run
         public static int Ammo(ItemDef ammo, GridContainer hotbar, GridContainer inventory, GridContainer? backpack = null) =>
             Count(hotbar, ammo) + Count(inventory, ammo) + (backpack == null ? 0 : Count(backpack, ammo));
 
-        /// <summary>The shots there are: those still in the pouch, and five for every Stone carried.</summary>
-        public static int Shots(ItemDef sling, int loaded, GridContainer hotbar, GridContainer inventory, GridContainer? backpack = null) =>
-            loaded + sling.ShotsPerAmmo * Ammo(sling.Ammo!, hotbar, inventory, backpack);
+        /// <summary>The shots there are: those still in the pouch, and five (or ammo-efficiency scaled) for every Stone carried.</summary>
+        public static int Shots(ItemDef sling, int loaded, GridContainer hotbar, GridContainer inventory, GridContainer? backpack = null, float ammoEfficiency = 1f) =>
+            loaded + WeaponRules.ShotsPerAmmo(sling.ShotsPerAmmo, ammoEfficiency) * Ammo(sling.Ammo!, hotbar, inventory, backpack);
 
         /// <summary>
         /// Where along a shot from (<paramref name="x"/>, <paramref name="z"/>) heading (<paramref name="fx"/>,

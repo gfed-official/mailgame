@@ -10,6 +10,7 @@ using PerformativeMail.Sim.Combat;
 using PerformativeMail.Sim.Content;
 using PerformativeMail.Sim.Core;
 using PerformativeMail.Sim.Inventory;
+using PerformativeMail.Sim.Perks;
 using PerformativeMail.Sim.Run;
 
 namespace PerformativeMail.Client.UI
@@ -638,7 +639,11 @@ namespace PerformativeMail.Client.UI
                 var world = client.World;
                 if (world == null || stack.Kind != StackKind.Item) return "";
                 var def = world.Content.Items[stack.DefIndex];
-                return def.Shoots && def.Ammo != null ? SlingRules.Shots(def, client.SlingLoaded, world.Hotbar, world.Inventory, world.ActiveBackpack).ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+                if (def.Shoots && def.Ammo != null)
+                    return SlingRules.Shots(def, client.SlingLoaded, world.Hotbar, world.Inventory, world.ActiveBackpack, world.LocalStat(Stat.AmmoEfficiency, 1f)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if (def.Weapon is { Ammo: not null } w)
+                    return WeaponRules.Shots(w, client.WeaponLoaded(def), world.Hotbar, world.Inventory, world.ActiveBackpack, world.LocalStat(Stat.AmmoEfficiency, 1f)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                return "";
             };
             _hotbar.Setup(client, world => world.Hotbar);
             float half = _hotbar.CustomMinimumSize.X * 0.5f;
@@ -927,11 +932,13 @@ namespace PerformativeMail.Client.UI
             var manned = world.LocalTurret;
             var mender = RepairRules.Hammer(world.Content, world.Hotbar, _client!.Input.HeldSlot);
             var sling = SlingRules.Held(world.Content, world.Hotbar, _client.Input.HeldSlot);
-            _weapons.Visible = !world.Local.Dead && (world.Raid != RaidState.None || world.Enemies.Count > 0 || manned != null || mender != null || sling != null);
+            var weapon = WeaponRules.Held(world.Content, world.Hotbar, _client.Input.HeldSlot);
+            _weapons.Visible = !world.Local.Dead && (world.Raid != RaidState.None || world.Enemies.Count > 0 || manned != null || mender != null || sling != null || weapon != null);
             if (_weapons.Visible)
                 _weapons.Text = manned != null ? HudText.TurretWeapons(manned.Def)
                     : mender != null ? HudText.RepairWeapons(mender, _client.CannonAmmo)
                     : sling != null ? HudText.SlingWeapons(_client.SlingShots, _client.CannonAmmo)
+                    : weapon != null ? HudText.HeldWeapon(weapon, _client.WeaponShots(weapon), _client.LocalBoomerangOut, _client.CannonAmmo)
                     : HudText.Weapons(_client.CannonAmmo);
 
             var prompt = _interaction.Prompt;

@@ -164,6 +164,8 @@ namespace PerformativeMail.Net.Tests
         // m5.12 (ML-50 part 1): added PerkChoiceOfferEvent (9 B), appended u8 Rarity to PerkDroppedEvent
         // (20 -> 21 B) and Welcome (512 -> 514 B, embeds 2 PerkDroppedEvents); Global uses free bit 64 for
         // PerkChoice (42 B unchanged) and every other event/message is byte-for-byte unchanged.
+        // m5.13 (ML-52 part 1): added WeaponFiredEvent (38 B with 2 rays) and BoomerangEvent (23 B);
+        // every other event and message is byte-for-byte unchanged.
         private static readonly string[] Golden =
         {
             "AttackEvent=17:89262512",
@@ -177,6 +179,7 @@ namespace PerformativeMail.Net.Tests
             "BeltPushedEvent=11:5b57f0d4",
             "BeltStateEvent=43:c071a840",
             "BlastEvent=10:e8e70893",
+            "BoomerangEvent=23:a1d8ce7d",
             "ConstructConfiguredEvent=14:2b48469a",
             "ConstructDamagedEvent=7:c0ecfcc9",
             "ConstructPlacedEvent=17:7730a4bd",
@@ -244,6 +247,7 @@ namespace PerformativeMail.Net.Tests
             "VehicleParkedEvent=21:d6c5f3c6",
             "VehicleRemovedEvent=5:413f48bd",
             "VehiclesClearedEvent=1:72d84ddf",
+            "WeaponFiredEvent=38:a70898ba",
             "WorldChangedEvent=26:0a3701d8",
             "Global=42:8ec43d7e",
             "Hello=24:a4df17c2",

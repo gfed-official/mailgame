@@ -37,6 +37,7 @@ namespace PerformativeMail.Sim.Net
         /// changes the protocol hash and makes old builds fail the connect check (doc 06 §2).
         /// </summary>
         private const string Schema =
+            "m5.13;New weapons;Ev:+weaponFired,+boomerang;WeaponRay:f32 tx,f32 tz,u8 hit;WeaponFired:u32 player,u16 item,f32 fx,f32 fz,u16 yaw,u8 loaded,u8 hits,u8 n,{ray};Boomerang:u32 id,u32 owner,u16 item,u8 stage,f32 x,f32 z,u16 yaw,u8 hit;BoomerangStages:thrown,return,hit,gone;" +
             "m5.12;Perk choice;Global:+perkChoice bit 64;Kinds:+setPerkChoice,+choosePerk;PerkDropped:+u8 rarity (perk=255 choice);Ev:+perkChoiceOffer;PerkChoiceOffer:u32 id,u8 rarity,u8 n,{u8 perk};" +
             "m5.11;FFA scoring;PlayerDied:+u32 killerPlayer;Results:+u32 winner;Global:+suddenDeath bit 32;" +
             "m5.10;Free-for-All mode;Global:+mode bit 16 (Ffa);" +
@@ -84,7 +85,7 @@ namespace PerformativeMail.Sim.Net
             "Results:u8 outcome,u8 shifts,u8 firstShift,u8 lastShift,u8 quotaWaived,i32 earned,i32 score,i32 deliveries,i32 misdeliveries,i32 constructsLost,u8 n,{u32 id,u16 deliveries,u16 misdeliveries,i32 earned,i32 xp,u16 kills,u16 built,i32 damage};" +
             "Entry:u32 id,u8 x,u8 y,u8 w,u8 h,u8 rot,u8 kind,u16 def,(mail:u32 addr,u8 unit,u16 n,{u32 id,u16 value,u8 spawn,u8 deadline,u8 flags,[priority:u32 due]}|item:i32 count);ContainerState:u32 id,u16 def,u8 extraRows,u32 version,u32 hash,u16 n,{entry};Forecast:u8 shift,u16 n,{u16 street,u16 count};RunEvent:u8 event,u8 shift,u8 stage,u8 street,i32 amount;RunEventStages:fired,ended,paid,fizzled,coming";
 
-        /// <summary>The newest schema step ("m5.12"): the protocol version a person reads; the hash is what is checked.</summary>
+        /// <summary>The newest schema step ("m5.13"): the protocol version a person reads; the hash is what is checked.</summary>
         public static string Version => Schema.Substring(0, Schema.IndexOf(';'));
 
         /// <summary>32-bit hash of the message schema plus the content data hash.</summary>

@@ -115,6 +115,10 @@ namespace PerformativeMail.Client
         public int LocalSlingShots { get; private set; }
         /// <summary>Shots left of the Stone last loaded into the local player's Slingshot, as the server last said.</summary>
         public int SlingLoaded { get; private set; }
+        /// <summary>Data-driven weapon attacks started locally (ML-52); the first-person view model animates each one.</summary>
+        public int LocalWeaponAttacks { get; private set; }
+        /// <summary>True while the local player currently has a thrown Boomerang Parcel in flight.</summary>
+        public bool LocalBoomerangOut { get; private set; }
         /// <summary>Swings at a tree, a bush or a boulder the local player has started; the view model plays these too.</summary>
         public int LocalHarvestSwings { get; private set; }
 
@@ -130,6 +134,8 @@ namespace PerformativeMail.Client
         private uint _hammerCooldownTicks, _cannonCooldownTicks;
         private float _shopRange;
         private uint _hammerReadySeq, _cannonReadySeq, _slingReadySeq;
+        private readonly int[] _weaponLoaded = new int[WeaponDef.MaxWeapons];
+        private readonly uint[] _weaponReadySeq = new uint[WeaponDef.MaxWeapons];
         private uint _nextSeq = 1;
         private uint _nextRequestId = 1;
         private uint _lastSnapshotTick;
@@ -952,8 +958,21 @@ namespace PerformativeMail.Client
             {
                 if (input.Has(InputButtons.Attack) && input.Seq >= _slingReadySeq && SlingShots > 0)
                 {
-                    _slingReadySeq = input.Seq + Math.Max(1u, SimConstants.SecondsToTicks(sling.ShotCooldown));
+                    _slingReadySeq = input.Seq + WeaponRules.CooldownTicks(sling.ShotCooldown, world.LocalStat(Stat.WeaponFireRate, 1f));
                     LocalSlingShots++;
+                }
+            }
+            else if (WeaponRules.Held(_content, world.Hotbar, input.HeldSlot) is { } weaponItem)
+            {
+                var w = weaponItem.Weapon!;
+                int idx = w.WeaponIndex;
+                bool canAttack = input.Has(InputButtons.Attack) && input.Seq >= _weaponReadySeq[idx];
+                if (canAttack && w.Ammo != null && WeaponShots(weaponItem) <= 0) canAttack = false;
+                if (canAttack && w.Kind == WeaponKind.Boomerang && LocalBoomerangOut) canAttack = false;
+                if (canAttack)
+                {
+                    _weaponReadySeq[idx] = input.Seq + WeaponRules.CooldownTicks(w.Cooldown, world.LocalStat(Stat.WeaponFireRate, 1f));
+                    LocalWeaponAttacks++;
                 }
             }
             else if (input.Has(InputButtons.Attack) && input.Seq >= _hammerReadySeq)
@@ -976,8 +995,20 @@ namespace PerformativeMail.Client
                 var world = World;
                 if (world == null || world.HotbarId == 0) return 0;
                 var sling = SlingRules.Held(_content, world.Hotbar, Input.HeldSlot);
-                return sling == null ? 0 : SlingRules.Shots(sling, SlingLoaded, world.Hotbar, world.Inventory, world.ActiveBackpack);
+                return sling == null ? 0 : SlingRules.Shots(sling, SlingLoaded, world.Hotbar, world.Inventory, world.ActiveBackpack, world.LocalStat(Stat.AmmoEfficiency, 1f));
             }
+        }
+
+        /// <summary>Chambered shots left in <paramref name="weaponItem"/> for the local player.</summary>
+        public int WeaponLoaded(ItemDef weaponItem) =>
+            weaponItem.Weapon is { } w && w.WeaponIndex < _weaponLoaded.Length ? _weaponLoaded[w.WeaponIndex] : 0;
+
+        /// <summary>Total attacks available for <paramref name="weaponItem"/> (chambered + carried ammo); 0 for ammo-free weapons.</summary>
+        public int WeaponShots(ItemDef weaponItem)
+        {
+            var world = World;
+            if (world == null || world.HotbarId == 0 || weaponItem.Weapon is not { Ammo: not null } w) return 0;
+            return WeaponRules.Shots(w, _weaponLoaded[w.WeaponIndex], world.Hotbar, world.Inventory, world.ActiveBackpack, world.LocalStat(Stat.AmmoEfficiency, 1f));
         }
 
         /// <summary>Packages the local player could fire from the mail cannon.</summary>
@@ -1505,6 +1536,9 @@ namespace PerformativeMail.Client
                         CloseFiltersHere(world);
                         world.Prediction.Invalidate();
                         SlingLoaded = 0;
+                        Array.Clear(_weaponLoaded, 0, _weaponLoaded.Length);
+                        Array.Clear(_weaponReadySeq, 0, _weaponReadySeq.Length);
+                        LocalBoomerangOut = false;
                         _beltResyncAsked.Clear();
                         _reconcileSkipUntilTick = Math.Max(_reconcileSkipUntilTick, e.Tick);
                     }
@@ -1601,6 +1635,27 @@ namespace PerformativeMail.Client
                     break;
                 case SlingshotFiredEvent e:
                     if (e.Player == world.LocalId) SlingLoaded = e.Loaded;
+                    break;
+                case WeaponFiredEvent e:
+                    if (e.Player == world.LocalId && e.Item < _content.Items.Count && _content.Items[e.Item].Weapon is { } firedWeapon)
+                        _weaponLoaded[firedWeapon.WeaponIndex] = e.Loaded;
+                    if (world.Players.TryGetValue(e.Player, out var weaponUser))
+                    {
+                        weaponUser.AttackTick = (uint)Math.Max(0.0, world.ServerTick);
+                        weaponUser.AttackWeapon = Weapon.Hammer;
+                    }
+                    break;
+                case BoomerangEvent e:
+                    if (e.Owner == world.LocalId)
+                    {
+                        if (e.Stage == BoomerangStage.Thrown) LocalBoomerangOut = true;
+                        else if (e.Stage == BoomerangStage.Gone) LocalBoomerangOut = false;
+                    }
+                    if (e.Stage == BoomerangStage.Thrown && world.Players.TryGetValue(e.Owner, out var thrower))
+                    {
+                        thrower.AttackTick = (uint)Math.Max(0.0, world.ServerTick);
+                        thrower.AttackWeapon = Weapon.Hammer;
+                    }
                     break;
                 case TurretFiredEvent e:
                     if (world.Map.InBounds(e.X, e.Y)) world.TurretShots[e.Y * world.Map.Cols + e.X] = (world.ServerTick, e.TargetX, e.TargetZ);
