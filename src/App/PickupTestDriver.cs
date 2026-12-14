@@ -25,7 +25,7 @@ namespace PerformativeMail.App
     /// The observer logs every change of the belts and the sorter it sees as a guest. Each ends with
     /// "PICKUP OK" or "PICKUP FAIL: ...".
     /// </summary>
-    public partial class PickupTestDriver : Node
+    public partial class PickupTestDriver : ShotDriverBase
     {
         private enum Step
         {
@@ -35,12 +35,8 @@ namespace PerformativeMail.App
 
         private const int SX = 16, SZ = 21, Row = 12;
 
-        public string? ShotDir;
+        protected override string Tag => "pickup";
 
-        private GameSession _session = null!;
-        private GameScreen _screen = null!;
-        private readonly List<string> _failures = new List<string>();
-        private readonly HashSet<string> _shots = new HashSet<string>();
         private Step _step = Step.WaitPlayers;
         private int _frames, _fed;
         private long _stepTick;
@@ -51,33 +47,12 @@ namespace PerformativeMail.App
         private MailItem _wrongLeft, _wrongRight, _rightBehind;
         private int _pushedTicks;
 
-        public void Setup(GameSession session, GameScreen screen)
-        {
-            _session = session;
-            _screen = screen;
-            if (!string.IsNullOrWhiteSpace(ShotDir)) DirAccess.MakeDirRecursiveAbsolute(ShotDir);
-        }
-
-        private void Check(bool ok, string failure)
-        {
-            if (ok) return;
-            _failures.Add(failure);
-            GD.PrintErr($"[pickup] CHECK FAILED: {failure}");
-        }
-
         private void Go(Step next)
         {
             _step = next;
             _frames = 0;
             _stepTick = _session.Server?.World.Tick ?? 0;
             _placed = _opened = _fed2 = false;
-        }
-
-        private void Shot(string name)
-        {
-            if (string.IsNullOrWhiteSpace(ShotDir) || DisplayServer.GetName() == "headless" || !_shots.Add(name)) return;
-            Harness.SaveFrame(this, $"{ShotDir}/{name}.png");
-            GD.Print($"[pickup] shot {name}");
         }
 
         private static MailItem Letter(ContentDb content, AddressId address, uint id, int shift)
@@ -99,12 +74,10 @@ namespace PerformativeMail.App
             ViewRay.Aim(client.World.Local, box.X, box.Y, box.Z, out client.Input.YawRadians, out client.Input.PitchRadians);
         }
 
-        private void Finish()
+        private void Done()
         {
             _step = Step.Done;
-            if (_failures.Count == 0) GD.Print("PICKUP OK");
-            else GD.PrintErr("PICKUP FAIL: " + string.Join("; ", _failures));
-            GetTree().Quit(_failures.Count == 0 ? 0 : 1);
+            Finish(ok: "PICKUP OK", fail: "PICKUP FAIL: ");
         }
 
         private static string Where(BeltSegment? s) => s == null ? "none" : string.Join(",", s.Items.Select(i => $"{i.Mail.Id}"));
@@ -127,7 +100,7 @@ namespace PerformativeMail.App
             if (_frames > 6000 && _step != Step.WaitPlayers)
             {
                 _failures.Add($"step {_step} timed out");
-                Finish();
+                Done();
                 return;
             }
 
@@ -209,7 +182,7 @@ namespace PerformativeMail.App
                     if (_frames == 5) Check(client.OpenHousePicker(0), "the House picker would not open");
                     if (ticks >= 25 && _frames >= 8)
                     {
-                        Shot("sorter-house-picker");
+                        SaveShotOnce("sorter-house-picker");
                         Go(Step.ChooseHouse);
                     }
                     return;
@@ -223,7 +196,7 @@ namespace PerformativeMail.App
                         int index = entries.FindIndex(e => !e.IsStreet);
                         var first = index < 0 ? default : entries[index];
                         Check(first.Destination != null, "the picker listed no house");
-                        if (first.Destination == null) { Finish(); return; }
+                        if (first.Destination == null) { Done(); return; }
                         _houseA = first.Destination;
                         _houseB = server.Map.Houses.First(d => d.Id != _houseA.Id && d.Address.Street == _houseA.Address.Street);
                         Check(client.SelectHousePickerEntry(index, out uint id) && id != 0, "the house was not chosen");
@@ -240,7 +213,7 @@ namespace PerformativeMail.App
 
                 case Step.PanelShot:
                     if (ticks < 8 || _frames < 3) return;
-                    Shot("sorter-house-filter");
+                    SaveShotOnce("sorter-house-filter");
                     Check(client.CloseFilters(), "the filters were not up to close");
                     Go(Step.Feed);
                     return;
@@ -275,7 +248,7 @@ namespace PerformativeMail.App
                     // The guest's own view of the belts: the same.
                     var mirror = world.Belts.SegmentByHead(_heads[SorterNode.Front])!;
                     Check(mirror.Items.Count == front.Items.Count, $"this client's front belt holds {mirror.Items.Count}, the server's {front.Items.Count}");
-                    Shot("sorter-sorted");
+                    SaveShotOnce("sorter-sorted");
                     Go(Step.JamBuild);
                     return;
                 }
@@ -349,7 +322,7 @@ namespace PerformativeMail.App
                     GD.Print($"[pickup] prompt at the belt: {text.Replace("\n", " | ")}");
                     Check(prompt.Kind == InteractKind.PushBelt && prompt.BeltHasItem && text.StartsWith("CONVEYOR BELT\n[hold E] Push") && text.Contains("[tap E] Take mail"),
                         $"the belt prompt is {prompt.Kind} \"{text}\"");
-                    Shot("belt-take-prompt");
+                    SaveShotOnce("belt-take-prompt");
                     Go(Step.Tap);
                     return;
                 }
@@ -379,7 +352,7 @@ namespace PerformativeMail.App
                     Check(!world.Belts.SegmentAt(8, Row)!.Items.Any(i => i.Mail.Id == _wrongLeft.Id), "the piece is still on this client's belt");
                     Check(!seg.Items.Any(i => i.Mail.Id == _rightBehind.Id), "the right mail did not get through to the mailbox once the jam was cleared");
                     Check(seg.PushTicks == 0, "a tap pushed the belt");
-                    Shot("belt-picked");
+                    SaveShotOnce("belt-picked");
                     Go(Step.Hold);
                     return;
                 }
@@ -390,7 +363,7 @@ namespace PerformativeMail.App
                     interaction.Update(delta, true, false);
                     var seg = server.Belts.SegmentAt(8, Row)!;
                     _pushedTicks = Math.Max(_pushedTicks, seg.PushTicks);
-                    if (_frames == 45) Shot("belt-pushed");
+                    if (_frames == 45) SaveShotOnce("belt-pushed");
                     if (_frames < 60) return;
                     GD.Print($"[pickup] held interact for {_frames} frames: pushing {interaction.Prompt.Pushing}, server push ticks seen {_pushedTicks}");
                     Check(interaction.Prompt.Pushing && _pushedTicks > 0, $"holding interact did not push the belt (pushing {interaction.Prompt.Pushing}, ticks {_pushedTicks})");
@@ -407,7 +380,7 @@ namespace PerformativeMail.App
                 case Step.Finish:
                     if (ticks < 30) return;
                     Check(world.BeltMismatches == 0, $"{world.BeltMismatches} belt mismatches on the host");
-                    Finish();
+                    Done();
                     return;
             }
         }

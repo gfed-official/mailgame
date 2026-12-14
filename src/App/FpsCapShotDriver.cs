@@ -13,11 +13,12 @@ namespace PerformativeMail.App
     /// frames against the wall clock, saves screenshots, and with <c>--fps-cap-check</c> only reports what boot
     /// applied from the stored file (for the restart check).
     /// </summary>
-    public partial class FpsCapShotDriver : Node
+    public partial class FpsCapShotDriver : ShotDriverBase
     {
         private const double MeasureSeconds = 4.0;
 
-        public string ShotDir = "";
+        protected override string Tag => "fpscap";
+
         public bool CheckOnly;
         public SettingsTracker Settings = null!;
         public MainMenuController Menu = null!;
@@ -27,7 +28,6 @@ namespace PerformativeMail.App
         private int _frames;
         private int _measuredFrames;
         private ulong _measureStartUsec;
-        private readonly List<string> _failures = new List<string>();
 
         public override void _Process(double delta)
         {
@@ -51,9 +51,9 @@ namespace PerformativeMail.App
 
                 case 1:
                     if (_frames < 10) return;
-                    Shot("01-settings-before");
+                    SaveShot("01-settings-before");
                     var next = FindButton(Panel, "FpsCapNext");
-                    if (next == null) { _failures.Add("FPS cap > button not found"); Finish(); return; }
+                    if (next == null) { _failures.Add("FPS cap > button not found"); Done(); return; }
                     next.EmitSignal(BaseButton.SignalName.Pressed);
                     GD.Print($"[fpscap] pressed FPS cap >: stored {GameSettings.FpsCapLabel(Settings.Settings.FpsCap)}, Engine.MaxFps {Engine.MaxFps}");
                     if (Settings.Settings.FpsCap != 30) _failures.Add($"after one > press stored fps cap is {Settings.Settings.FpsCap}, expected 30");
@@ -64,7 +64,7 @@ namespace PerformativeMail.App
 
                 case 3:
                     if (_frames < 10) return;
-                    Shot("02-settings-cap-30");
+                    SaveShot("02-settings-cap-30");
                     StartMeasure(4);
                     return;
 
@@ -76,8 +76,8 @@ namespace PerformativeMail.App
                     double fps = _measuredFrames / elapsed;
                     GD.Print($"[fpscap] measured {fps:0.0} fps over {elapsed:0.00} s ({_measuredFrames} frames), Engine.GetFramesPerSecond {Engine.GetFramesPerSecond():0.0}, Engine.MaxFps {Engine.MaxFps}");
                     if (fps < 25 || fps > 33) _failures.Add($"measured {fps:0.0} fps, expected about 30");
-                    Shot(_phase == 2 ? "03-restart-check" : "03-after-measure");
-                    Finish();
+                    SaveShot(_phase == 2 ? "03-restart-check" : "03-after-measure");
+                    Done();
                     return;
             }
         }
@@ -89,20 +89,10 @@ namespace PerformativeMail.App
             _measureStartUsec = Time.GetTicksUsec();
         }
 
-        private void Shot(string name)
-        {
-            DirAccess.MakeDirRecursiveAbsolute(ShotDir);
-            string path = $"{ShotDir}/{name}.png";
-            Harness.SaveFrame(this, path);
-            GD.Print($"[fpscap] saved {path}");
-        }
-
-        private void Finish()
+        private void Done()
         {
             _phase = 9;
-            if (_failures.Count == 0) GD.Print("[fpscap] FPSCAP OK");
-            else foreach (string f in _failures) GD.PrintErr("[fpscap] FPSCAP FAIL: " + f);
-            GetTree().Quit(_failures.Count == 0 ? 0 : 1);
+            Finish(ok: "[fpscap] FPSCAP OK", fail: "[fpscap] FPSCAP FAIL: ");
         }
 
         private static BaseButton? FindButton(Node root, string name)
