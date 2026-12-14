@@ -26,49 +26,14 @@ namespace PerformativeMail.Net.Tests
     {
         private const int Row = 12;
 
-        private sealed class Session
-        {
-            public readonly LoopbackHub Hub = new LoopbackHub();
-            public readonly ServerRuntime Server;
-            public readonly List<ClientRuntime> Clients = new List<ClientRuntime>();
-            public readonly ContentDb Content = Shared.Content;
-
-            public Session(int delay = 0)
-            {
-                Hub.DelayPolls = delay;
-                Server = new ServerRuntime(Content, new SimSettings { Seed = 3, Raids = false }, Hub);
-            }
-
-            public SimWorld Sim => Server.World;
-
-            public ClientRuntime Join(string name)
-            {
-                var client = new ClientRuntime(Content, Hub.CreateClient(), name, PlaytestFlags.None, 0);
-                Clients.Add(client);
-                Run(10 + Hub.DelayPolls * 2);
-                return client;
-            }
-
-            public void Run(int ticks)
-            {
-                for (int i = 0; i < ticks; i++)
-                {
-                    foreach (var c in Clients) c.Tick();
-                    Server.Tick();
-                }
-            }
-
-            public Player Truth(ClientRuntime client) => Sim.GetPlayer(client.World!.LocalId)!;
-        }
-
         /// <summary>Which mail is on which segment, lane by lane in order: what the checksum covers.</summary>
         private static string Layout(BeltNetwork belts) =>
             string.Join(" | ", belts.Segments.OrderBy(s => s.Head).Select(s =>
                 s.Head + ":" + string.Join(",", s.Items.OrderBy(it => it.Lane).ThenByDescending(it => it.Pos).Select(it => $"{it.Lane}/{it.Mail.Id}"))));
 
-        private static (Session, ClientRuntime) Built(int delay = 0)
+        private static (NetSession, ClientRuntime) Built(int delay = 0)
         {
-            var session = new Session(delay);
+            var session = new NetSession(delayPolls: delay);
             var host = session.Join("host");
             Assert.NotEqual(0u, host.PressGo());
             session.Run(10 + delay * 2);
@@ -93,7 +58,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void BuildMode_TheWheel_StepsBetweenTheBeltTiers_OnOneKey_AndTheKeyRemembersTheChoice()
         {
-            var session = new Session();
+            var session = new NetSession();
             var host = session.Join("host");
             Assert.NotEqual(0u, host.PressGo());
             session.Run(10);
@@ -186,7 +151,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void ALineOverTheStreet_ByAClient_IsTheSameOnBothEnds_AndForALateJoiner()
         {
-            var session = new Session();
+            var session = new NetSession();
             var host = session.Join("host");
             Assert.NotEqual(0u, host.PressGo());
             session.Run(10);
@@ -250,7 +215,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void WalkingUpTwoLevelRamps_ClientPredictionMatchesServer_AndSteppingOffFallsInSync()
         {
-            var session = new Session(delay: 2);
+            var session = new NetSession(delayPolls: 2);
             var host = session.Join("host");
             Assert.NotEqual(0u, host.PressGo());
             session.Run(14);
@@ -327,7 +292,7 @@ namespace PerformativeMail.Net.Tests
         public void MultiLevelBuildAim_ExtendsPastRampHighEnd_ShowsLevelPrompt_KeepsPipetteAndRemove_AndRendersAtLevelTwo()
         {
             const double Dt = 1.0 / 30.0;
-            var session = new Session();
+            var session = new NetSession();
             var host = session.Join("host");
             Assert.NotEqual(0u, host.PressGo());
             session.Run(10);
@@ -464,7 +429,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void ADragLine_ByAClient_IsBuiltTileByTile_AndItsGhostSaysWhichTilesWouldBe()
         {
-            var session = new Session();
+            var session = new NetSession();
             var host = session.Join("host");
             Assert.NotEqual(0u, host.PressGo());
             session.Run(10);
@@ -565,7 +530,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void BuildMode_PressHoldAndLetGo_LaysALine_ABeltTheWayItWasDrawn_AWallAlongIt()
         {
-            var session = new Session();
+            var session = new NetSession();
             var host = session.Join("host");
             Assert.NotEqual(0u, host.PressGo());
             session.Run(10);
@@ -631,7 +596,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void ThroughASplitterAndAMerger_TheClientsMirrorFollows()
         {
-            var session = new Session(delay: 2);
+            var session = new NetSession(delayPolls: 2);
             var host = session.Join("host");
             Assert.NotEqual(0u, host.PressGo());
             session.Run(15);
@@ -688,7 +653,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void BuildMode_AimingOrDraggingOntoAnExistingBelt_GhostMatchesServer_AndStillAllowsRemoveAndPipette()
         {
-            var session = new Session();
+            var session = new NetSession();
             var host = session.Join("host");
             Assert.NotEqual(0u, host.PressGo());
             session.Run(10);
@@ -769,7 +734,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void CurvedBeltLine_SyncsIdenticallyBetweenServerAndClient_AndLateJoiner()
         {
-            var session = new Session(delay: 2);
+            var session = new NetSession(delayPolls: 2);
             var host = session.Join("host");
             var sim = session.Sim;
             Assert.NotEqual(0u, host.StartRun());
@@ -818,7 +783,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void RestingItemsAtABeltEnd_DoNotVibrate_AcrossFramesAndTicks_OrWhenPaused()
         {
-            var session = new Session(delay: 1);
+            var session = new NetSession(delayPolls: 1);
             var host = session.Join("host");
             var sim = session.Sim;
             Assert.NotEqual(0u, host.StartRun());
@@ -913,7 +878,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void GroundBeltOnStreet_GhostAllowsAllRotations_AndReplicatesCornerAndCrossingWithoutWalkerCarry()
         {
-            var session = new Session(delay: 1);
+            var session = new NetSession(delayPolls: 1);
             var host = session.Join("host");
             var guest = session.Join("guest");
             var sim = session.Sim;

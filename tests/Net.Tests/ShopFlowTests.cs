@@ -68,56 +68,13 @@ namespace PerformativeMail.Net.Tests
             return ContentDb.Load(source);
         });
 
-        private sealed class Session
+        private sealed class Session : NetSession
         {
-            public readonly LoopbackHub Hub = new LoopbackHub();
-            public readonly ServerRuntime Server;
-            public readonly List<ClientRuntime> Clients = new List<ClientRuntime>();
-            public readonly ContentDb Content;
             private uint _nextMailId = 740000;
 
-            public Session(ContentDb? content = null)
-            {
-                Content = content ?? Counter.Value;
-                Server = new ServerRuntime(Content, new SimSettings { Seed = 3, Raids = false }, Hub);
-            }
-
-            public SimWorld Sim => Server.World;
-
-            public ClientRuntime Join(string name)
-            {
-                var client = new ClientRuntime(Content, Hub.CreateClient(), name);
-                Clients.Add(client);
-                Run(10);
-                return client;
-            }
-
-            public void Run(int ticks)
-            {
-                for (int i = 0; i < ticks; i++)
-                {
-                    foreach (var c in Clients) c.Tick();
-                    Server.Tick();
-                }
-            }
-
-            public bool RunUntil(Func<bool> done, int maxSeconds)
-            {
-                for (int i = 0; i < maxSeconds * 30 && !done(); i++) Run(1);
-                return done();
-            }
-
-            public Player Truth(ClientRuntime client) => Sim.GetPlayer(client.World!.LocalId)!;
+            public Session(ContentDb? content = null) : base(content: content ?? Counter.Value) { }
 
             public ShopItemDef Item(string id) => Content.ShopItems.Single(d => d.Id == id);
-
-            /// <summary>The host's go key in the Lobby: the first Prep.</summary>
-            public void ToPrep()
-            {
-                Assert.NotEqual(0u, Clients.Single(c => c.World!.IsHost).PressGo());
-                Run(10);
-                Assert.Equal(RunPhase.Prep, Sim.Run.Phase);
-            }
 
             public void StartDelivery()
             {

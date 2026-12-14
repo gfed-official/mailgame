@@ -2,13 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using PerformativeMail.Client;
-using PerformativeMail.Server;
-using PerformativeMail.Server.Transport;
 using PerformativeMail.Sim;
-using PerformativeMail.Sim.Content;
 using PerformativeMail.Sim.Core;
 using PerformativeMail.Sim.Inventory;
-using PerformativeMail.Sim.Players;
 using PerformativeMail.Sim.Run;
 using PerformativeMail.Sim.World;
 using Xunit;
@@ -26,65 +22,10 @@ namespace PerformativeMail.Net.Tests
     {
         private const double Dt = 1.0 / 30.0;
 
-        private sealed class Session
-        {
-            public readonly LoopbackHub Hub = new LoopbackHub();
-            public readonly ServerRuntime Server;
-            public readonly List<ClientRuntime> Clients = new List<ClientRuntime>();
-            public readonly ContentDb Content = Shared.Content;
-
-            public Session(uint seed = 11)
-            {
-                Server = new ServerRuntime(Content, new SimSettings { MapId = WorldGenerator.SmallIsland, Seed = seed, Raids = false }, Hub);
-            }
-
-            public SimWorld Sim => Server.World;
-
-            public ClientRuntime Join(string name)
-            {
-                var client = new ClientRuntime(Content, Hub.CreateClient(), name);
-                Clients.Add(client);
-                Run(10);
-                return client;
-            }
-
-            public void Run(int ticks)
-            {
-                for (int i = 0; i < ticks; i++)
-                {
-                    foreach (var c in Clients) c.Tick();
-                    Server.Tick();
-                }
-            }
-
-            public Player Truth(ClientRuntime client) => Sim.GetPlayer(client.World!.LocalId)!;
-
-            public void ToPrep()
-            {
-                Assert.NotEqual(0u, Clients.Single(c => c.World!.IsHost).PressGo());
-                Run(10);
-                Assert.Equal(RunPhase.Prep, Sim.Run.Phase);
-            }
-
-            public void Put(ClientRuntime client, float x, float z)
-            {
-                var truth = Truth(client);
-                truth.Move.X = x;
-                truth.Move.Z = z;
-                Run(10);
-            }
-
-            public void Give(ClientRuntime client, string item, int count)
-            {
-                Assert.True(Sim.Give(Truth(client).Inventory, ItemStack.OfItem(Content.Item(item), count)));
-                Run(5);
-            }
-        }
-
         [Fact]
         public void ClientAndServerAgreeOnBushBelts_GhostAimMapLayersAndLateJoiner_WithNoNewNetworkState()
         {
-            var s = new Session();
+            var s = new NetSession(new SimSettings { MapId = WorldGenerator.SmallIsland, Seed = 11, Raids = false });
             var ada = s.Join("Ada");
             s.ToPrep();
             s.Give(ada, "plank", 10);
