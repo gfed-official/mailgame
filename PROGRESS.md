@@ -3,8 +3,8 @@
 From-scratch build on `fable52/blank`. The spec is `design/drive/` (chapters 00–12). This file tracks
 what exists, what is next, and every place the docs were silent and a choice was made.
 
-New "### N." sections and design choices go at the end of their list. Git merges this file with
-`merge=union`, so after merging main run `tools/check-progress.sh` and renumber the later duplicate it names.
+New feature sections and design choices go in `progress/YYYY-MM-DD-<slug>.md` (see `progress/README.md`);
+the numbered lists below are closed (archive only, enforced by `tools/check-progress.sh`).
 
 ## Starting point
 
