@@ -13,7 +13,7 @@ Screens, HUD elements, interaction flows, and input mapping. The UI is built wit
 
 ### 2.1 Main menu
 
-Play (Host Arcade, Join, Free Play [locked in v1 build]), Profile (rank, unlocks, stats, cosmetics), Settings, Quit. Version and protocol hash in the corner.
+Play (Host Arcade, Join, Free Play [locked in v1 build]), Profile (rank, unlocks, stats, cosmetics), Perks (perk codex, §2.14), Settings, Quit. Version and protocol hash in the corner.
 
 ### 2.2 Lobby
 
@@ -129,6 +129,15 @@ In `RunMode.Ffa` (chapter 01 §10, chapter 05 §8), co-op economy widgets are hi
 - **Tab-held live ranking overlay**: during FFA match phases (`Prep` and `Delivery`), holding **Tab** (when no blocking panel, pause menu, or map is open) displays the live scoreboard overlay (`FREE-FOR-ALL` / `FREE-FOR-ALL   SUDDEN DEATH`, `First to 20 kills` / `Sudden death   ·   next sole leader wins`, players sorted by kills descending with stable join-order tiebreak and local player tagged `(you)` in gold, footer `Release [Tab] to close  ·  [I] inventory`) and hides the crosshair while held. *Known limit*: a client that reconnects by account mid-match only counts kills seen after rejoining until authoritative Results arrives (`Welcome` carries no kill counts; fixing it requires protocol `m5.12`).
 - **Respawn countdown & protection banner**: while knocked out in FFA, the top-centre banner ticks down whole seconds (`"KNOCKED OUT  ·  back in 3"` → `2` → `1`) and hands off on respawn to `"PROTECTED   ·   2 s"` → `1 s` (no yard carry-over text).
 - **Results screen**: shows `"<Winner> wins the Free-for-All"` (or `"Draw — Free-for-All"`), authoritative ranked standings (`#1  <Name>  ·  N kills  ·  WINNER`, or `TIED` for tied leaders on a draw), `"Free-for-All · mail cannon"`, the seed copy line, and host actions (`Play again (same seed)`, `New seed`, `Back to lobby`). No XP gain is displayed, and all three co-op Results readouts stay hidden on FFA Results: the **Post Office HP tracker** (`HudText.PostOfficeTracker` returns `""` for `RunMode.Ffa` + `RunPhase.Results`), the bottom-right **Postal Rank tracker** (`HudText.RankTracker` returns `""` for `RunMode.Ffa` + `RunPhase.Results`, while still showing in the FFA Lobby and in all co-op modes), and the top-left **gold readout** (`HudText.Wallet` / `_wallet`, hidden across all FFA phases via `!RunModes.HasMailEconomy`). Co-op modes (Normal, Practice, Daily) and non-Results phases are unchanged.
+
+### 2.14 Perk codex
+
+Accessible from the Main Menu's **Perks** button (between Profile and Settings), rendered inside the existing Main Menu card as a client-only view (no protocol or balance change):
+
+- **Content-driven**: lists every perk loaded from `ContentDb.Perks` (`content/perks/perks.json`) with nothing hard-coded, so perks added to content appear automatically.
+- **Grouping & sorting**: grouped by rarity in order **Common**, **Uncommon**, **Rare** (only non-empty rarities are shown), with rarity-coloured section headers (`#b8c4d0`, `#5bc0eb`, `#f6c453`, matching §2.10) and per-group perk counts. Entries within each group are sorted deterministically by name (ordinal, case-insensitive) then id.
+- **Entry fields**: each entry displays the perk name (rarity-coloured), scope badge (`TEAM` or `PERSONAL`), `Max stacks: N` (shown from `maxStacks` for every perk including team perks; team perks remain unique per run), and the wrapped description.
+- **Navigation**: the list scrolls vertically (`ScrollContainer`) while the **Back** button stays pinned beneath it; clicking **Back** or pressing **Esc** returns to the Main Menu home view.
 
 ## 3. Interaction flows
 

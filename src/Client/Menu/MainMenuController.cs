@@ -13,14 +13,16 @@ namespace PerformativeMail.Client.Menu
         Home,
         Play,
         Profile,
+        Perks,
         Settings,
         Connecting,
     }
 
     /// <summary>
     /// Godot-free state machine for the Main Menu (doc 09 §2.1): Play (Host Arcade, Join with
-    /// validation, Free Play locked), Profile (name, stats, unlocked cosmetics), Settings (shared
-    /// with the Pause Menu), Quit, and the version + protocol hash readout.
+    /// validation, Free Play locked), Profile (name, stats, unlocked cosmetics), Perks (codex of
+    /// every perk in content grouped by rarity, doc 09 §2.14), Settings (shared with the Pause
+    /// Menu), Quit, and the version + protocol hash readout.
     /// </summary>
     public sealed class MainMenuController
     {
@@ -30,6 +32,7 @@ namespace PerformativeMail.Client.Menu
         private readonly MetaProfile _profile;
         private readonly IProfileStore _profileStore;
         private readonly int _defaultPort;
+        private IReadOnlyList<PerkCodexGroup>? _perkCodexGroups;
 
         public MainMenuView View { get; private set; } = MainMenuView.Home;
         public string JoinInput { get; set; } = "";
@@ -43,6 +46,7 @@ namespace PerformativeMail.Client.Menu
         public string VersionLine { get; }
         public MetaProfile Profile => _profile;
         public ContentDb Content => _content;
+        public IReadOnlyList<PerkCodexGroup> PerkCodexGroups => _perkCodexGroups ??= PerkCodex.Build(_content);
 
         public event Action? HostArcadeRequested;
         public event Action<string, int>? JoinRequested;
@@ -73,6 +77,13 @@ namespace PerformativeMail.Client.Menu
         {
             StatusNotice = null;
             View = MainMenuView.Profile;
+            StateChanged?.Invoke();
+        }
+
+        public void OpenPerks()
+        {
+            StatusNotice = null;
+            View = MainMenuView.Perks;
             StateChanged?.Invoke();
         }
 
