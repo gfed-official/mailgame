@@ -55,6 +55,7 @@ namespace PerformativeMail.Sim.Automation
         public uint NextTick;
         /// <summary>This run: pieces it sent out by a filter, and to the overflow.</summary>
         public int Sorted, Overflowed;
+        internal bool KeptInCompile;
 
         public SorterNode(Construct built, WorldMap? map = null) { Built = built; _map = map; }
 
@@ -155,6 +156,7 @@ namespace PerformativeMail.Sim.Automation
 
         /// <summary>The tile the segment's last tile faces, as a tile index; −1 off the map.</summary>
         public int FrontTile = -1;
+        internal bool ReusedInCompile;
 
         /// <summary>Total arc length in metres of <paramref name="lane"/> along this segment (inner corners shorter, outer longer).</summary>
         public float LaneLength(byte lane)
@@ -290,25 +292,55 @@ namespace PerformativeMail.Sim.Automation
     /// </summary>
     internal struct ConstructSignature
     {
-        private int _fieldVersion;
+        private int _layoutVersion;
         private int[]? _sig, _next;
         private int _length;
 
         public bool Changed(ConstructField field, Func<Construct, bool> match)
         {
-            if (field.Version == _fieldVersion && _sig != null) return false;
-            _fieldVersion = field.Version;
+            if (field.LayoutVersion == _layoutVersion && _sig != null) return false;
+            _layoutVersion = field.LayoutVersion;
             _sig ??= Array.Empty<int>();
             _next ??= Array.Empty<int>();
             int len = 0;
-            foreach (var c in field.All)
+            var all = field.AllList;
+            int count = all.Count;
+            for (int i = 0; i < count; i++)
             {
+                var c = all[i];
                 if (!match(c)) continue;
                 if (_next.Length < len + 4) Array.Resize(ref _next, Math.Max(64, _next.Length * 2));
                 _next[len++] = c.Tx;
                 _next[len++] = c.Tz;
                 _next[len++] = c.Rotation;
                 _next[len++] = c.Def.Index;
+            }
+            if (len == _length && _next.AsSpan(0, len).SequenceEqual(_sig.AsSpan(0, len))) return false;
+            (_sig, _next) = (_next, _sig);
+            _length = len;
+            return true;
+        }
+
+        public bool ChangedBeltParts(ConstructField field)
+        {
+            if (field.LayoutVersion == _layoutVersion && _sig != null) return false;
+            _layoutVersion = field.LayoutVersion;
+            _sig ??= Array.Empty<int>();
+            _next ??= Array.Empty<int>();
+            int len = 0;
+            var all = field.AllList;
+            int count = all.Count;
+            for (int i = 0; i < count; i++)
+            {
+                var c = all[i];
+                var def = c.Def;
+                if (!def.Carries && def.Behaviour != BuildingBehaviour.Sorter && def.Behaviour != BuildingBehaviour.Inserter
+                    && def.PipeRole != PipeRole.Inlet && def.PipeRole != PipeRole.Outlet) continue;
+                if (_next.Length < len + 4) Array.Resize(ref _next, Math.Max(64, _next.Length * 2));
+                _next[len++] = c.Tx;
+                _next[len++] = c.Tz;
+                _next[len++] = c.Rotation;
+                _next[len++] = def.Index;
             }
             if (len == _length && _next.AsSpan(0, len).SequenceEqual(_sig.AsSpan(0, len))) return false;
             (_sig, _next) = (_next, _sig);
@@ -361,14 +393,38 @@ namespace PerformativeMail.Sim.Automation
             return inner ? CornerInnerLength : CornerOuterLength;
         }
 
+        private struct SegEndSnap
+        {
+            public BeltEndKind End;
+            public int NextHead;
+            public int DestId;
+            public bool FromIntake;
+            public int SorterKey;
+            public uint ContainerId;
+            public int OutsCount;
+            public int Out0, Out1, Out2;
+        }
+
         private readonly WorldMap _map;
         private readonly ConstructField _field;
         private readonly ContentDb _content;
         private readonly List<BeltSegment> _segments = new List<BeltSegment>();
-        private readonly Dictionary<int, BeltSegment> _byHead = new Dictionary<int, BeltSegment>();
         private readonly BeltSegment?[] _segOf;
         private readonly int[] _indexIn;
         private readonly int[] _inDir;
+        private readonly byte[] _feeders;
+        private readonly byte[] _feedDirs;
+        private readonly int[] _from;
+        private readonly int[] _feedsTo;
+        private readonly BeltSegment?[] _oldByHead;
+        private readonly List<BeltSegment> _oldSegments = new List<BeltSegment>();
+        private readonly List<int> _belts = new List<int>();
+        private readonly List<Construct> _sorterConstructs = new List<Construct>();
+        private readonly List<Construct> _inserterConstructs = new List<Construct>();
+        private readonly List<SorterNode> _nextSorters = new List<SorterNode>();
+        private readonly List<int> _walkTiles = new List<int>();
+        private bool[] _reusedFlags = Array.Empty<bool>();
+        private SegEndSnap[] _reusedEndSnaps = Array.Empty<SegEndSnap>();
         private readonly Dictionary<int, int> _mailboxAt = new Dictionary<int, int>();
         private readonly List<SorterNode> _sorters = new List<SorterNode>();
         private readonly int _intakeTile;
@@ -414,9 +470,17 @@ namespace PerformativeMail.Sim.Automation
             PushTickCount = (int)SimConstants.SecondsToTicks(balance.Has("beltPushSeconds") ? balance.GetFloat("beltPushSeconds") : 0.7);
             _map = map;
             _field = field;
-            _segOf = new BeltSegment?[map.Cols * map.Rows];
-            _indexIn = new int[map.Cols * map.Rows];
-            _inDir = new int[map.Cols * map.Rows];
+            int tileCount = map.Cols * map.Rows;
+            _segOf = new BeltSegment?[tileCount];
+            _indexIn = new int[tileCount];
+            _inDir = new int[tileCount];
+            _feeders = new byte[tileCount];
+            _feedDirs = new byte[tileCount];
+            _from = new int[tileCount];
+            Array.Fill(_from, -1);
+            _feedsTo = new int[tileCount];
+            Array.Fill(_feedsTo, -1);
+            _oldByHead = new BeltSegment?[tileCount];
             foreach (var d in map.Destinations)
             {
                 int t = TileOf(d.MailboxX, d.MailboxZ);
@@ -464,7 +528,7 @@ namespace PerformativeMail.Sim.Automation
         public static bool IsBelt(Construct? c) => c != null && c.Def.Carries;
 
         public BeltSegment? SegmentAt(int tx, int tz) => _map.InBounds(tx, tz) ? _segOf[tz * _map.Cols + tx] : null;
-        public BeltSegment? SegmentByHead(int head) => _byHead.TryGetValue(head, out var s) ? s : null;
+        public BeltSegment? SegmentByHead(int head) => (uint)head < (uint)_segOf.Length && _segOf[head] is { } s && s.Head == head ? s : null;
         public int IndexInSegment(int tx, int tz) => _map.InBounds(tx, tz) ? _indexIn[tz * _map.Cols + tx] : -1;
 
         /// <summary>Derived incoming flow direction (0..3) of the belt tile at (tx, tz); differs from rotation when auto-curved.</summary>
@@ -679,17 +743,6 @@ namespace PerformativeMail.Sim.Automation
             outs.Add(FrontOf(tile, (r + 1) & 3));
         }
 
-        /// <summary>
-        /// Whether what stands on <paramref name="to"/> takes mail from <paramref name="from"/>: a
-        /// belt and a merger from anywhere but their front, a splitter and a ramp only from behind,
-        /// and only at the height it comes at (doc 04 §2.1: a ramp between the levels).
-        /// </summary>
-        private bool Accepts(int from, int to)
-        {
-            int dir = DirTo(from, to);
-            return dir >= 0 && AcceptsFrom(dir, to, OutLevel(from));
-        }
-
         /// <summary>Whether what stands on <paramref name="to"/> takes mail coming in going <paramref name="dir"/> at a height (half levels).</summary>
         private bool AcceptsFrom(int dir, int to, int level)
         {
@@ -742,18 +795,124 @@ namespace PerformativeMail.Sim.Automation
 
         private readonly List<int> _outs = new List<int>();
 
-        /// <summary>True if the belt on <paramref name="from"/> hands on to the tile it faces (a splitter: to the first of its outputs that takes it).</summary>
-        private bool Feeds(int from, out int to)
+        private static bool AcceptsFromFast(Construct?[] tiles, int dir, int to, int level, bool allGround, byte[]? inHalf)
         {
-            to = -1;
-            Outputs(from, _outs);
-            foreach (int o in _outs)
+            var b = tiles[to];
+            if (b == null || !b.Def.Carries) return false;
+            int r = b.Rotation & 3;
+            bool way = b.Def.Behaviour == BuildingBehaviour.Splitter || b.Def.Ramp ? dir == r : dir != ((r + 2) & 3);
+            return way && (allGround ? level == 0 : level == inHalf![to]);
+        }
+
+        private static int FrontOfFast(int tile, int rotation, int cols, int rows)
+        {
+            int tz = tile / cols, tx = tile - tz * cols;
+            var (dx, dz) = Dirs[rotation & 3];
+            int nx = tx + dx, nz = tz + dz;
+            return (uint)nx < (uint)cols && (uint)nz < (uint)rows ? nz * cols + nx : -1;
+        }
+
+        private void EnsureSegScratch(int count)
+        {
+            if (_reusedFlags.Length >= count) return;
+            int cap = Math.Max(64, _reusedFlags.Length * 2);
+            while (cap < count) cap *= 2;
+            Array.Resize(ref _reusedFlags, cap);
+            Array.Resize(ref _reusedEndSnaps, cap);
+        }
+
+        private static SegEndSnap SnapshotEnd(BeltSegment s)
+        {
+            var outs = s.Outs;
+            int oc = outs.Count;
+            return new SegEndSnap
             {
-                if (!Accepts(from, o)) continue;
-                to = o;
-                return true;
+                End = s.End,
+                NextHead = s.Next?.Head ?? -1,
+                DestId = s.DestId,
+                FromIntake = s.FromIntake,
+                SorterKey = s.Sorter != null ? s.Sorter.Built.Tx * 1000 + s.Sorter.Built.Tz : -1,
+                ContainerId = s.ContainerId,
+                OutsCount = oc,
+                Out0 = oc > 0 ? outs[0].Head : -1,
+                Out1 = oc > 1 ? outs[1].Head : -1,
+                Out2 = oc > 2 ? outs[2].Head : -1,
+            };
+        }
+
+        private static bool SameEnd(in SegEndSnap snap, BeltSegment s)
+        {
+            if (snap.End != s.End
+                || snap.NextHead != (s.Next?.Head ?? -1)
+                || snap.DestId != s.DestId
+                || snap.FromIntake != s.FromIntake
+                || snap.ContainerId != s.ContainerId)
+                return false;
+            int sk = s.Sorter != null ? s.Sorter.Built.Tx * 1000 + s.Sorter.Built.Tz : -1;
+            if (snap.SorterKey != sk) return false;
+            var outs = s.Outs;
+            int oc = outs.Count;
+            if (snap.OutsCount != oc) return false;
+            if (oc > 0 && snap.Out0 != outs[0].Head) return false;
+            if (oc > 1 && snap.Out1 != outs[1].Head) return false;
+            if (oc > 2 && snap.Out2 != outs[2].Head) return false;
+            return true;
+        }
+
+        private static bool SameKey(BeltSegment a, BeltSegment b)
+        {
+            if (a.End != b.End
+                || (a.Next?.Head ?? -1) != (b.Next?.Head ?? -1)
+                || a.DestId != b.DestId
+                || a.Speed != b.Speed
+                || a.FromIntake != b.FromIntake
+                || a.ContainerId != b.ContainerId)
+                return false;
+            int aSorter = a.Sorter != null ? a.Sorter.Built.Tx * 1000 + a.Sorter.Built.Tz : -1;
+            int bSorter = b.Sorter != null ? b.Sorter.Built.Tx * 1000 + b.Sorter.Built.Tz : -1;
+            if (aSorter != bSorter) return false;
+            var aOuts = a.Outs;
+            var bOuts = b.Outs;
+            if (aOuts.Count != bOuts.Count) return false;
+            for (int i = 0; i < aOuts.Count; i++)
+                if (aOuts[i].Head != bOuts[i].Head) return false;
+            var aTiles = a.Tiles;
+            var bTiles = b.Tiles;
+            if (aTiles.Count != bTiles.Count) return false;
+            for (int i = 0; i < aTiles.Count; i++)
+                if (aTiles[i] != bTiles[i]) return false;
+            if (a.HasCorners != b.HasCorners) return false;
+            if (a.HasCorners)
+            {
+                var aTurns = a.TileTurns;
+                var bTurns = b.TileTurns;
+                if (aTurns.Length != bTurns.Length) return false;
+                for (int i = 0; i < aTurns.Length; i++)
+                    if (aTurns[i] != bTurns[i]) return false;
             }
-            return false;
+            return true;
+        }
+
+        private static void ResetSegmentForReuse(BeltSegment s)
+        {
+            s.End = BeltEndKind.None;
+            s.Next = null;
+            s.DestId = -1;
+            s.FromIntake = false;
+            s.NextInsertTick = 0;
+            s.NextLane = 0;
+            s.ChangedIn = -1;
+            s.Outs.Clear();
+            s.OutPorts.Clear();
+            s.Splitter = null;
+            s.Sorter = null;
+            s.ContainerId = 0;
+            s.NextOut = 0;
+            s.NextOutRest = 0;
+            s.Ins.Clear();
+            s.NextIn = 0;
+            s.PushTicks = 0;
+            s.FrontTile = -1;
         }
 
         /// <summary>
@@ -762,182 +921,295 @@ namespace PerformativeMail.Sim.Automation
         /// gone goes to <paramref name="orphans"/>. <paramref name="changed"/> gets every segment that
         /// is not exactly as it was (its tiles, end or speed). True if anything was compiled.
         /// </summary>
-        private static readonly Func<Construct, bool> IsBeltPart = c =>
-            IsBelt(c) || c.Def.Behaviour == BuildingBehaviour.Sorter || c.Def.Behaviour == BuildingBehaviour.Inserter
-            || c.Def.PipeRole == PipeRole.Inlet || c.Def.PipeRole == PipeRole.Outlet;
-
         public bool Compile(List<BeltSegment>? changed = null, List<BeltItem>? orphans = null)
         {
-            if (!_signature.Changed(_field, IsBeltPart)) return false;
+            if (!_signature.ChangedBeltParts(_field)) return false;
             Compiles++;
 
-            var old = new List<BeltSegment>(_segments);
-            var oldKeys = new Dictionary<int, string>();
-            foreach (var s in old) oldKeys[s.Head] = Key(s);
-            _segments.Clear();
-            _byHead.Clear();
-            Array.Clear(_segOf, 0, _segOf.Length);
-            Array.Clear(_inDir, 0, _inDir.Length);
+            int cols = _map.Cols, rows = _map.Rows;
+            var tiles = _field.Tiles;
 
-            var belts = new List<int>();
-            foreach (var c in _field.All)
+            _oldSegments.Clear();
+            for (int i = 0; i < _segments.Count; i++)
             {
-                if (!IsBelt(c)) continue;
-                // A ramp's two tiles are both belt.
-                for (int i = 0; i < c.Def.Length; i++)
+                var os = _segments[i];
+                os.ReusedInCompile = false;
+                _oldSegments.Add(os);
+                _oldByHead[os.Head] = os;
+            }
+            _segments.Clear();
+
+            // Clear only previously occupied belt tile scratch entries (all writes stay strictly within _belts).
+            for (int i = 0; i < _belts.Count; i++)
+            {
+                int bt = _belts[i];
+                _segOf[bt] = null;
+                _inDir[bt] = 0;
+                _feeders[bt] = 0;
+                _feedDirs[bt] = 0;
+                _from[bt] = -1;
+                _feedsTo[bt] = -1;
+            }
+            _belts.Clear();
+            _sorterConstructs.Clear();
+            _inserterConstructs.Clear();
+
+            // Single pass over constructs to collect belts, sorters, and inserters/pipe outlets.
+            var all = _field.AllList;
+            int allCount = all.Count;
+            for (int i = 0; i < allCount; i++)
+            {
+                var c = all[i];
+                var def = c.Def;
+                if (def.Carries)
                 {
-                    var (x, z) = c.TileAt(i);
-                    if (_map.InBounds(x, z) && _field.At(x, z) == c) belts.Add(z * _map.Cols + x);
+                    if (def.Length == 1)
+                    {
+                        int tx = c.Tx, tz = c.Tz;
+                        if ((uint)tx < (uint)cols && (uint)tz < (uint)rows)
+                        {
+                            int t = tz * cols + tx;
+                            if (tiles[t] == c) _belts.Add(t);
+                        }
+                    }
+                    else
+                    {
+                        // A ramp's two tiles are both belt.
+                        for (int k = 0; k < def.Length; k++)
+                        {
+                            var (x, z) = c.TileAt(k);
+                            if ((uint)x < (uint)cols && (uint)z < (uint)rows)
+                            {
+                                int t = z * cols + x;
+                                if (tiles[t] == c) _belts.Add(t);
+                            }
+                        }
+                    }
+                }
+                else if (def.Behaviour == BuildingBehaviour.Sorter)
+                {
+                    _sorterConstructs.Add(c);
+                }
+                else if (def.Behaviour == BuildingBehaviour.Inserter || def.PipeRole == PipeRole.Outlet)
+                {
+                    _inserterConstructs.Add(c);
                 }
             }
-            belts.Sort();
-            var feeders = new Dictionary<int, int>();
-            var feedDirs = new Dictionary<int, int>();
-            foreach (int t in belts)
+            _belts.Sort();
+            int beltCount = _belts.Count;
+
+            bool allGround = _field.EnsureBeltLevels(out byte[]? inHalf, out byte[]? outHalf);
+
+            // Compute feeders, directional feed masks, and primary output tile (_feedsTo) in one pass.
+            for (int bi = 0; bi < beltCount; bi++)
             {
-                Outputs(t, _outs);
-                foreach (int o in _outs)
-                    if (Accepts(t, o))
-                    {
-                        feeders[o] = feeders.TryGetValue(o, out int n) ? n + 1 : 1;
-                        int d = DirTo(t, o);
-                        if (d >= 0) feedDirs[o] = (feedDirs.TryGetValue(o, out int m) ? m : 0) | (1 << d);
-                    }
+                int t = _belts[bi];
+                var a = tiles[t]!;
+                int tz = t / cols, tx = t - tz * cols;
+                int r = a.Rotation & 3;
+                int outLvl = allGround ? 0 : outHalf![t];
+                int outCount = a.Def.Behaviour == BuildingBehaviour.Splitter ? 3 : 1;
+                int firstTo = -1;
+                for (int p = 0; p < outCount; p++)
+                {
+                    int dir = p == 0 ? r : (p == 1 ? (r + 3) & 3 : (r + 1) & 3);
+                    int ox = tx + Dirs[dir].Dx, oz = tz + Dirs[dir].Dz;
+                    if ((uint)ox >= (uint)cols || (uint)oz >= (uint)rows) continue;
+                    int o = oz * cols + ox;
+                    var b = tiles[o];
+                    if (b == null || !b.Def.Carries) continue;
+                    int br = b.Rotation & 3;
+                    bool way = b.Def.Behaviour == BuildingBehaviour.Splitter || b.Def.Ramp ? dir == br : dir != ((br + 2) & 3);
+                    if (!way) continue;
+                    if (!allGround && outLvl != inHalf![o]) continue;
+                    if (_feeders[o] < byte.MaxValue) _feeders[o]++;
+                    _feedDirs[o] |= (byte)(1 << dir);
+                    if (firstTo < 0) firstTo = o;
+                }
+                _feedsTo[t] = firstTo;
             }
 
             // The sorters: those taken down give their buffers back; a belt a port feeds is a head.
-            var sorters = new List<SorterNode>();
-            foreach (var c in _field.All)
+            if (_sorterConstructs.Count > 0 || _sorters.Count > 0)
             {
-                if (c.Def.Behaviour != BuildingBehaviour.Sorter) continue;
-                var node = SorterOf(c) ?? new SorterNode(c, _map);
-                Array.Clear(node.Outs, 0, node.Outs.Length);
-                sorters.Add(node);
-                for (int port = 0; port < SorterNode.Ports; port++)
+                for (int i = 0; i < _sorters.Count; i++) _sorters[i].KeptInCompile = false;
+                _nextSorters.Clear();
+                for (int si = 0; si < _sorterConstructs.Count; si++)
                 {
-                    int o = PortTile(c, port);
-                    int dir = SorterNode.Port(port, c.Facing).Dir;
-                    if (o >= 0 && AcceptsFrom(dir, o, 0))
+                    var c = _sorterConstructs[si];
+                    var node = SorterOf(c) ?? new SorterNode(c, _map);
+                    node.KeptInCompile = true;
+                    Array.Clear(node.Outs, 0, node.Outs.Length);
+                    _nextSorters.Add(node);
+                    for (int port = 0; port < SorterNode.Ports; port++)
                     {
-                        feeders[o] = feeders.TryGetValue(o, out int n) ? n + 1 : 1;
-                        feedDirs[o] = (feedDirs.TryGetValue(o, out int m) ? m : 0) | (1 << dir);
+                        var (along, across, dir) = SorterNode.Port(port, c.Facing);
+                        var (sx, sz) = Construct.TileOf(c.Tx, c.Tz, c.Facing, along, across);
+                        int ox = sx + Dirs[dir].Dx, oz = sz + Dirs[dir].Dz;
+                        if ((uint)ox >= (uint)cols || (uint)oz >= (uint)rows) continue;
+                        int o = oz * cols + ox;
+                        if (AcceptsFromFast(tiles, dir, o, 0, allGround, inHalf))
+                        {
+                            if (_feeders[o] < byte.MaxValue) _feeders[o]++;
+                            _feedDirs[o] |= (byte)(1 << dir);
+                        }
                     }
                 }
+                for (int i = 0; i < _sorters.Count; i++)
+                {
+                    var node = _sorters[i];
+                    if (node.KeptInCompile) continue;
+                    if (orphans != null)
+                        for (int m = 0; m < node.Buffer.Count; m++) orphans.Add(new BeltItem { Mail = node.Buffer[m] });
+                    node.Buffer.Clear();
+                }
+                _sorters.Clear();
+                _sorters.AddRange(_nextSorters);
             }
+
             // An inserter (or a pipe outlet) puts mail on the head of the belt in front of it: that belt starts a segment.
-            foreach (var c in _field.All)
+            for (int ii = 0; ii < _inserterConstructs.Count; ii++)
             {
-                if (c.Def.Behaviour != BuildingBehaviour.Inserter && c.Def.PipeRole != PipeRole.Outlet) continue;
-                int o = Ahead(TileIndex(c.Tx, c.Tz), c.Facing, c.Def.Reach);
-                if (o >= 0 && AcceptsFrom(c.Facing, o, 0)) feeders[o] = feeders.TryGetValue(o, out int n) ? n + 1 : 1;
+                var c = _inserterConstructs[ii];
+                int dir = c.Facing;
+                int ox = c.Tx + Dirs[dir].Dx * c.Def.Reach, oz = c.Tz + Dirs[dir].Dz * c.Def.Reach;
+                if ((uint)ox >= (uint)cols || (uint)oz >= (uint)rows) continue;
+                int o = oz * cols + ox;
+                if (AcceptsFromFast(tiles, dir, o, 0, allGround, inHalf) && _feeders[o] < byte.MaxValue) _feeders[o]++;
             }
+
             // The Intake outfeed feeds its tile from behind so a side belt cannot bend it away from the chute.
-            if (OutfeedTile >= 0 && BeltOn(OutfeedTile) is { } outBelt && (outBelt.Rotation & 3) == OutfeedRotation && InLevel(OutfeedTile) == 0)
-                feedDirs[OutfeedTile] = (feedDirs.TryGetValue(OutfeedTile, out int m) ? m : 0) | (1 << OutfeedRotation);
+            int outfeedTile = OutfeedTile;
+            if (outfeedTile >= 0 && tiles[outfeedTile] is { } outBelt && outBelt.Def.Carries
+                && (outBelt.Rotation & 3) == OutfeedRotation && (allGround || inHalf![outfeedTile] == 0))
+                _feedDirs[outfeedTile] |= (byte)(1 << OutfeedRotation);
 
-            // Derive each belt tile's entry direction from its directional feeders (Factorio auto-corner rule).
-            foreach (int t in belts)
+            // Derive each belt tile's entry direction (Factorio auto-corner rule) and segment continuation links (_from).
+            for (int bi = 0; bi < beltCount; bi++)
             {
-                var c = BeltOn(t)!;
-                int outDir = c.Rotation & 3;
-                if (c.Def.Behaviour != BuildingBehaviour.Belt || c.Def.Ramp) _inDir[t] = outDir;
-                else _inDir[t] = ResolveInDir(outDir, feedDirs.TryGetValue(t, out int m) ? m : 0);
-            }
-            foreach (var node in _sorters)
-            {
-                if (sorters.Contains(node)) continue;
-                foreach (var mail in node.Buffer) orphans?.Add(new BeltItem { Mail = mail });
-                node.Buffer.Clear();
-            }
-            _sorters.Clear();
-            _sorters.AddRange(sorters);
+                int t = _belts[bi];
+                var a = tiles[t]!;
+                int outDir = a.Rotation & 3;
+                var beh = a.Def.Behaviour;
+                if (beh != BuildingBehaviour.Belt || a.Def.Ramp) _inDir[t] = outDir;
+                else _inDir[t] = ResolveInDir(outDir, _feedDirs[t]);
 
-            // A belt continues the segment of the belt behind it if that belt is its only feeder and
-            // of its tier; a splitter or a merger is a segment of its own.
-            var from = new Dictionary<int, int>();
-            foreach (int t in belts)
-            {
-                var a = BeltOn(t)!;
-                if (a.Def.Behaviour != BuildingBehaviour.Belt || !Feeds(t, out int to) || feeders[to] != 1) continue;
-                if (a.Def != BeltOn(to)!.Def) continue;
-                from[to] = t;
+                if (beh == BuildingBehaviour.Belt)
+                {
+                    int to = _feedsTo[t];
+                    if (to >= 0 && _feeders[to] == 1 && a.Def == tiles[to]!.Def)
+                        _from[to] = t;
+                }
             }
-            foreach (int t in belts)
-                if (!from.ContainsKey(t)) Walk(t, from);
+
+            for (int bi = 0; bi < beltCount; bi++)
+            {
+                int t = _belts[bi];
+                if (_from[t] < 0) Walk(t, tiles);
+            }
             // What is left are loops: each one's head is its lowest tile.
-            foreach (int t in belts)
-                if (_segOf[t] == null) Walk(t, from);
-
-            foreach (var s in _segments)
+            for (int bi = 0; bi < beltCount; bi++)
             {
-                BuildGeometry(s);
+                int t = _belts[bi];
+                if (_segOf[t] == null) Walk(t, tiles);
+            }
+
+            int segCount = _segments.Count;
+            for (int si = 0; si < segCount; si++)
+            {
+                var s = _segments[si];
+                if (!_reusedFlags[si]) BuildGeometry(s, tiles);
                 int lastTile = s.Tiles[s.Tiles.Count - 1];
-                var last = BeltOn(lastTile)!;
-                s.FrontTile = FrontOf(lastTile, last.Rotation);
+                var last = tiles[lastTile]!;
+                int frontTile = FrontOfFast(lastTile, last.Rotation, cols, rows);
+                s.FrontTile = frontTile;
                 if (last.Def.Behaviour == BuildingBehaviour.Splitter)
                 {
                     // Doc 04 §2.3: up to three outputs, round-robin.
                     s.Splitter = last;
-                    Outputs(lastTile, _outs);
-                    for (int port = 0; port < _outs.Count; port++)
+                    int r = last.Rotation & 3;
+                    int ltz = lastTile / cols, ltx = lastTile - ltz * cols;
+                    int outLvl = allGround ? 0 : outHalf![lastTile];
+                    for (int port = 0; port < 3; port++)
                     {
-                        if (!Accepts(lastTile, _outs[port]) || _segOf[_outs[port]] is not { } outSeg) continue;
+                        int dir = port == 0 ? r : (port == 1 ? (r + 3) & 3 : (r + 1) & 3);
+                        int ox = ltx + Dirs[dir].Dx, oz = ltz + Dirs[dir].Dz;
+                        if ((uint)ox >= (uint)cols || (uint)oz >= (uint)rows) continue;
+                        int o = oz * cols + ox;
+                        if (!AcceptsFromFast(tiles, dir, o, outLvl, allGround, inHalf) || _segOf[o] is not { } outSeg) continue;
                         s.Outs.Add(outSeg);
                         s.OutPorts.Add(port);
                     }
                     if (s.Outs.Count > 0) s.End = BeltEndKind.Split;
                 }
-                else if (Feeds(lastTile, out int to))
+                else if (_feedsTo[lastTile] >= 0)
                 {
+                    int to = _feedsTo[lastTile];
                     s.End = BeltEndKind.Belt;
                     s.Next = _segOf[to];
                     // A merger takes its inputs in turn: it knows them, back, left, right.
-                    if (s.Next != null && BeltOn(s.Next.Head)!.Def.Behaviour == BuildingBehaviour.Merger) s.Next.Ins.Add(s);
+                    if (s.Next != null && tiles[s.Next.Head]!.Def.Behaviour == BuildingBehaviour.Merger) s.Next.Ins.Add(s);
                 }
-                // An Address Sorter takes it at its input: into the tile it was built on, from behind, on the ground.
-                else if (s.FrontTile >= 0 && OutLevel(lastTile) == 0 && _field.At(s.FrontTile % _map.Cols, s.FrontTile / _map.Cols) is { Def.Behaviour: BuildingBehaviour.Sorter } sorter
-                    && TileIndex(sorter.Tx, sorter.Tz) == s.FrontTile && (last.Rotation & 3) == sorter.Facing)
+                else if (frontTile >= 0 && (allGround || outHalf![lastTile] == 0))
                 {
-                    s.End = BeltEndKind.Sorter;
-                    s.Sorter = SorterOf(sorter);
-                }
-                // A Depot (doc 04 §2.6 "belts can feed directly on any side"), from a belt on the ground.
-                else if (s.FrontTile >= 0 && OutLevel(lastTile) == 0 && _field.At(s.FrontTile % _map.Cols, s.FrontTile / _map.Cols) is { ContainerId: > 0 } store
-                    && store.Def.Container?.BeltAccess == "any_side")
-                {
-                    s.End = BeltEndKind.Container;
-                    s.ContainerId = store.ContainerId;
-                }
-                // A pipe inlet takes it from behind, from a belt on the ground (doc 04 §2.2).
-                else if (s.FrontTile >= 0 && OutLevel(lastTile) == 0 && _field.At(s.FrontTile % _map.Cols, s.FrontTile / _map.Cols) is { Def.PipeRole: PipeRole.Inlet } inlet
-                    && (last.Rotation & 3) == inlet.Facing)
-                {
-                    s.End = BeltEndKind.Inlet;
-                }
-                // A mailbox takes mail from a belt on the ground, not from one running over it.
-                else if (s.FrontTile >= 0 && OutLevel(lastTile) == 0 && _mailboxAt.TryGetValue(s.FrontTile, out int dest))
-                {
-                    s.End = BeltEndKind.Mailbox;
-                    s.DestId = dest;
+                    var front = tiles[frontTile];
+                    // An Address Sorter takes it at its input: into the tile it was built on, from behind, on the ground.
+                    if (front != null && front.Def.Behaviour == BuildingBehaviour.Sorter
+                        && front.Tz * cols + front.Tx == frontTile && (last.Rotation & 3) == front.Facing)
+                    {
+                        s.End = BeltEndKind.Sorter;
+                        s.Sorter = SorterOf(front);
+                    }
+                    // A Depot (doc 04 §2.6 "belts can feed directly on any side"), from a belt on the ground.
+                    else if (front != null && front.ContainerId > 0 && front.Def.Container?.BeltAccess == "any_side")
+                    {
+                        s.End = BeltEndKind.Container;
+                        s.ContainerId = front.ContainerId;
+                    }
+                    // A pipe inlet takes it from behind, from a belt on the ground (doc 04 §2.2).
+                    else if (front != null && front.Def.PipeRole == PipeRole.Inlet && (last.Rotation & 3) == front.Facing)
+                    {
+                        s.End = BeltEndKind.Inlet;
+                    }
+                    // A mailbox takes mail from a belt on the ground, not from one running over it.
+                    else if (_mailboxAt.TryGetValue(frontTile, out int dest))
+                    {
+                        s.End = BeltEndKind.Mailbox;
+                        s.DestId = dest;
+                    }
                 }
                 // The Intake's outfeed (doc 04 §2.6): a belt on its tile, facing away from the counter, is fed.
-                var head = BeltOn(s.Head)!;
-                s.FromIntake = !feeders.ContainsKey(s.Head) && s.Head == OutfeedTile && (head.Rotation & 3) == OutfeedRotation && InLevel(s.Head) == 0;
+                int headTile = s.Head;
+                var head = tiles[headTile]!;
+                s.FromIntake = _feeders[headTile] == 0 && headTile == outfeedTile && (head.Rotation & 3) == OutfeedRotation && (allGround || inHalf![headTile] == 0);
             }
 
-            foreach (var node in _sorters)
+            for (int si = 0; si < _sorters.Count; si++)
+            {
+                var node = _sorters[si];
+                var built = node.Built;
                 for (int port = 0; port < SorterNode.Ports; port++)
                 {
-                    int o = PortTile(node.Built, port);
-                    if (o >= 0 && AcceptsFrom(SorterNode.Port(port, node.Built.Facing).Dir, o, 0)) node.Outs[port] = _segOf[o];
+                    var (along, across, dir) = SorterNode.Port(port, built.Facing);
+                    var (sx, sz) = Construct.TileOf(built.Tx, built.Tz, built.Facing, along, across);
+                    int ox = sx + Dirs[dir].Dx, oz = sz + Dirs[dir].Dz;
+                    if ((uint)ox >= (uint)cols || (uint)oz >= (uint)rows) continue;
+                    int o = oz * cols + ox;
+                    if (AcceptsFromFast(tiles, dir, o, 0, allGround, inHalf)) node.Outs[port] = _segOf[o];
                 }
+            }
 
             // Items keep their tile and their proportional progress across it.
+            // Reused segments own the exact same tiles (disjoint from all other old segments), so their items are handled in place below.
             ItemCount = 0;
-            foreach (var s in old)
+            for (int oi = 0; oi < _oldSegments.Count; oi++)
             {
-                foreach (var it in s.Items)
+                var s = _oldSegments[oi];
+                if (s.ReusedInCompile) continue;
+                var oldItems = s.Items;
+                for (int i = 0; i < oldItems.Count; i++)
                 {
+                    var it = oldItems[i];
                     s.Locate(it.Pos, it.Lane, out int k, out float frac);
                     int tile = s.Tiles[k];
                     var to = _segOf[tile];
@@ -948,44 +1220,235 @@ namespace PerformativeMail.Sim.Automation
                     to.Items.Add(moved);
                 }
             }
-            foreach (var s in _segments)
+
+            for (int si = 0; si < segCount; si++)
             {
-                SortItems(s);
-                // Two runs joined where an item stood at the end of one and another at the head of
-                // the next: whoever does not fit behind the one ahead is off the belt.
-                Span<float> frontier = stackalloc float[2];
-                frontier[0] = s.LaneLength(LaneLeft);
-                frontier[1] = s.LaneLength(LaneRight);
-                for (int i = 0; i < s.Items.Count; i++)
+                var s = _segments[si];
+                if (_reusedFlags[si])
                 {
-                    var it = s.Items[i];
-                    float limit = LimitFor(s, frontier, it.Lane);
-                    if (it.Pos > limit) it.Pos = limit;
-                    // Its rear may still hang behind the head (it has just come on); its front may not.
-                    if (it.Pos < -1e-4f) { orphans?.Add(it); s.Items.RemoveAt(i--); continue; }
-                    s.Items[i] = it;
-                    SetFrontierFor(s, frontier, it.Lane, it.Pos - it.Length);
+                    if (s.Items.Count > 0) MigrateAndClampReused(s, orphans);
                 }
-                SortItems(s);
-                ItemCount += s.Items.Count;
-                if (changed != null && (!oldKeys.TryGetValue(s.Head, out var key) || key != Key(s)))
+                else
                 {
-                    s.ChangedIn = Compiles;
-                    changed.Add(s);
+                    if (s.Items.Count > 0)
+                    {
+                        SortItems(s);
+                        ClampItems(s, orphans);
+                    }
+                }
+                ItemCount += s.Items.Count;
+                if (changed != null)
+                {
+                    bool isChanged;
+                    if (_reusedFlags[si])
+                    {
+                        isChanged = !SameEnd(_reusedEndSnaps[si], s);
+                    }
+                    else
+                    {
+                        var oldSeg = _oldByHead[s.Head];
+                        isChanged = oldSeg == null || !SameKey(oldSeg, s);
+                    }
+                    if (isChanged)
+                    {
+                        s.ChangedIn = Compiles;
+                        changed.Add(s);
+                    }
                 }
             }
+
+            for (int oi = 0; oi < _oldSegments.Count; oi++) _oldByHead[_oldSegments[oi].Head] = null;
+            _oldSegments.Clear();
             Version++;
             return true;
         }
 
-        private void BuildGeometry(BeltSegment s)
+        private static void MigrateAndClampReused(BeltSegment s, List<BeltItem>? orphans)
+        {
+            var items = s.Items;
+            int count = items.Count;
+            int n = s.Tiles.Count;
+            if (!s.HasCorners)
+            {
+                const float tile = Tile;
+                float total = n * tile;
+                float prevPos = float.PositiveInfinity;
+                bool needsSort = false;
+                for (int i = 0; i < count; i++)
+                {
+                    var it = items[i];
+                    float pos = it.Pos;
+                    float movedPos;
+                    if (pos <= 0f)
+                    {
+                        movedPos = (pos / tile) * tile;
+                    }
+                    else if (pos >= total)
+                    {
+                        movedPos = (n - 1) * tile + (1f + (pos - total) / tile) * tile;
+                    }
+                    else
+                    {
+                        int k = Math.Clamp((int)MathF.Floor(pos / tile), 0, n - 1);
+                        movedPos = k * tile + ((pos - k * tile) / tile) * tile;
+                    }
+                    if (movedPos != pos) { it.Pos = movedPos; items[i] = it; }
+                    if (movedPos > prevPos) needsSort = true;
+                    prevPos = movedPos;
+                }
+                if (needsSort) SortItems(s);
+                ClampItemsStraight(s, total, orphans);
+                return;
+            }
+
+            int stride = n + 1;
+            float[] ls = s.LaneStarts;
+            int c0 = n - 1, c1 = n - 1, c2 = n - 1;
+            float prevProg = float.PositiveInfinity;
+            bool needsSortC = false;
+            for (int i = 0; i < count; i++)
+            {
+                var it = items[i];
+                byte lane = it.Lane;
+                int li = lane <= LaneBoth ? lane : LaneBoth;
+                int baseOff = li * stride;
+                float pos = it.Pos;
+                float total = ls[baseOff + n];
+                if (pos <= 0f)
+                {
+                    float len0 = ls[baseOff + 1] - ls[baseOff];
+                    float frac = pos / len0;
+                    float newPos = ls[baseOff] + frac * len0;
+                    if (newPos != pos) { it.Pos = newPos; items[i] = it; pos = newPos; }
+                    float prog = pos <= 0f ? pos / len0 : s.TileProgress(pos, lane);
+                    if (prog > prevProg) needsSortC = true;
+                    prevProg = prog;
+                    continue;
+                }
+                if (pos >= total)
+                {
+                    float startLast = ls[baseOff + n - 1];
+                    float lenLast = total - startLast;
+                    float frac = 1f + (pos - total) / lenLast;
+                    float newPos = startLast + frac * lenLast;
+                    if (newPos != pos) { it.Pos = newPos; items[i] = it; pos = newPos; }
+                    float prog = pos >= total ? (n - 1) + (1f + (pos - total) / lenLast) : s.TileProgress(pos, lane);
+                    if (prog > prevProg) needsSortC = true;
+                    prevProg = prog;
+                    continue;
+                }
+                ref int cur = ref (li == 0 ? ref c0 : ref (li == 1 ? ref c1 : ref c2));
+                int k = cur;
+                while (k > 0 && ls[baseOff + k] > pos) k--;
+                while (k < n - 1 && ls[baseOff + k + 1] <= pos) k++;
+                cur = k;
+                float start = ls[baseOff + k];
+                float nextStart = ls[baseOff + k + 1];
+                float len = nextStart - start;
+                float fracMid = (pos - start) / len;
+                float movedPosMid = start + fracMid * len;
+                float curProg;
+                if (movedPosMid == pos)
+                {
+                    curProg = k + fracMid;
+                }
+                else
+                {
+                    it.Pos = movedPosMid;
+                    items[i] = it;
+                    if (movedPosMid >= start && movedPosMid < nextStart)
+                        curProg = k + (movedPosMid - start) / len;
+                    else
+                        curProg = s.TileProgress(movedPosMid, lane);
+                }
+                if (curProg > prevProg) needsSortC = true;
+                prevProg = curProg;
+            }
+            if (needsSortC) SortItems(s);
+            ClampItemsCurved(s, ls, n, stride, orphans);
+        }
+
+        private static void ClampItems(BeltSegment s, List<BeltItem>? orphans)
+        {
+            if (!s.HasCorners) ClampItemsStraight(s, s.Tiles.Count * Tile, orphans);
+            else ClampItemsCurved(s, s.LaneStarts, s.Tiles.Count, s.Tiles.Count + 1, orphans);
+        }
+
+        private static void ClampItemsStraight(BeltSegment s, float total, List<BeltItem>? orphans)
+        {
+            var items = s.Items;
+            float f0 = total, f1 = total;
+            bool clamped = false;
+            for (int i = 0; i < items.Count; i++)
+            {
+                var it = items[i];
+                byte lane = it.Lane;
+                float limit = lane == LaneLeft ? f0 : (lane == LaneRight ? f1 : (f0 < f1 ? f0 : f1));
+                float pos = it.Pos;
+                bool modified = false;
+                if (pos > limit) { pos = limit; it.Pos = pos; clamped = true; modified = true; }
+                // Its rear may still hang behind the head (it has just come on); its front may not.
+                if (pos < -1e-4f) { orphans?.Add(it); items.RemoveAt(i--); continue; }
+                if (modified) items[i] = it;
+                float rear = pos - it.Length;
+                if (lane == LaneLeft) { if (rear < f0) f0 = rear; }
+                else if (lane == LaneRight) { if (rear < f1) f1 = rear; }
+                else
+                {
+                    if (rear < f0) f0 = rear;
+                    if (rear < f1) f1 = rear;
+                }
+            }
+            if (clamped) SortItems(s);
+        }
+
+        private static void ClampItemsCurved(BeltSegment s, float[] ls, int n, int stride, List<BeltItem>? orphans)
+        {
+            var items = s.Items;
+            float f0 = ls[n];
+            float f1 = ls[stride + n];
+            bool clamped = false;
+            for (int i = 0; i < items.Count; i++)
+            {
+                var it = items[i];
+                byte lane = it.Lane;
+                float limit;
+                if (lane == LaneLeft) limit = f0;
+                else if (lane == LaneRight) limit = f1;
+                else
+                {
+                    float l0 = s.ConvertPos(f0, LaneLeft, LaneBoth);
+                    float l1 = s.ConvertPos(f1, LaneRight, LaneBoth);
+                    limit = Math.Min(ls[2 * stride + n], Math.Min(l0, l1));
+                }
+                float pos = it.Pos;
+                bool modified = false;
+                if (pos > limit) { pos = limit; it.Pos = pos; clamped = true; modified = true; }
+                // Its rear may still hang behind the head (it has just come on); its front may not.
+                if (pos < -1e-4f) { orphans?.Add(it); items.RemoveAt(i--); continue; }
+                if (modified) items[i] = it;
+                float rear = pos - it.Length;
+                if (lane == LaneLeft) { if (rear < f0) f0 = rear; }
+                else if (lane == LaneRight) { if (rear < f1) f1 = rear; }
+                else
+                {
+                    float r0 = s.ConvertPos(rear, LaneBoth, LaneLeft);
+                    float r1 = s.ConvertPos(rear, LaneBoth, LaneRight);
+                    if (r0 < f0) f0 = r0;
+                    if (r1 < f1) f1 = r1;
+                }
+            }
+            if (clamped) SortItems(s);
+        }
+
+        private void BuildGeometry(BeltSegment s, Construct?[] tiles)
         {
             int n = s.Tiles.Count;
             bool anyCorner = false;
             for (int k = 0; k < n; k++)
             {
                 int tile = s.Tiles[k];
-                var c = BeltOn(tile);
+                var c = tiles[tile];
                 if (c != null && TurnOf(_inDir[tile], c.Rotation & 3) != TurnNone) { anyCorner = true; break; }
             }
             s.HasCorners = anyCorner;
@@ -1003,7 +1466,8 @@ namespace PerformativeMail.Sim.Automation
             for (int k = 0; k < n; k++)
             {
                 int tile = s.Tiles[k];
-                int outDir = BeltOn(tile)?.Rotation & 3 ?? 0;
+                var c = tiles[tile];
+                int outDir = c != null ? c.Rotation & 3 : 0;
                 int inDir = _inDir[tile];
                 sbyte turn = TurnOf(inDir, outDir);
                 s.TileInDirs[k] = (byte)inDir;
@@ -1013,23 +1477,98 @@ namespace PerformativeMail.Sim.Automation
             }
         }
 
-        private static string Key(BeltSegment s) =>
-            string.Join(",", s.Tiles) + "|" + (s.HasCorners ? string.Join(",", s.TileTurns) : "") + "|" + s.End + "|" + (s.Next?.Head ?? -1) + "|" + string.Join(",", s.Outs.ConvertAll(o => o.Head)) + "|" + s.DestId + "|" + s.Speed + "|" + s.FromIntake + "|" + (s.Sorter != null ? s.Sorter.Built.Tx * 1000 + s.Sorter.Built.Tz : -1) + "|" + s.ContainerId;
-
-        private void Walk(int start, Dictionary<int, int> from)
+        private void Walk(int start, Construct?[] tiles)
         {
-            var s = new BeltSegment { Speed = BeltOn(start)!.Def.Speed };
-            int t = start;
-            while (t >= 0 && _segOf[t] == null)
+            float speed = tiles[start]!.Def.Speed;
+            var oldSeg = _oldByHead[start];
+            if (oldSeg != null && oldSeg.Speed == speed)
             {
-                _segOf[t] = s;
-                _indexIn[t] = s.Tiles.Count;
-                s.Tiles.Add(t);
-                if (!Feeds(t, out int to) || !from.TryGetValue(to, out int back) || back != t) break;
-                t = to;
+                var oldTiles = oldSeg.Tiles;
+                int oldCount = oldTiles.Count;
+                bool oldHasCorners = oldSeg.HasCorners;
+                var oldInDirs = oldSeg.TileInDirs;
+                var oldTurns = oldSeg.TileTurns;
+
+                _walkTiles.Clear();
+                int t = start;
+                int k = 0;
+                bool anyCorner = false;
+                bool match = true;
+                while (t >= 0 && _segOf[t] == null)
+                {
+                    _segOf[t] = oldSeg;
+                    _indexIn[t] = k;
+                    _walkTiles.Add(t);
+                    if (match)
+                    {
+                        if (k >= oldCount || oldTiles[k] != t)
+                        {
+                            match = false;
+                        }
+                        else
+                        {
+                            int inDir = _inDir[t];
+                            int outDir = tiles[t]!.Rotation & 3;
+                            sbyte turn = TurnOf(inDir, outDir);
+                            if (turn != TurnNone) anyCorner = true;
+                            if (oldHasCorners)
+                            {
+                                if (oldInDirs[k] != (byte)inDir || oldTurns[k] != turn) match = false;
+                            }
+                            else if (turn != TurnNone)
+                            {
+                                match = false;
+                            }
+                        }
+                    }
+                    k++;
+                    int to = _feedsTo[t];
+                    if (to < 0 || _from[to] != t) break;
+                    t = to;
+                }
+                if (match && k == oldCount && anyCorner == oldHasCorners)
+                {
+                    int segIdx = _segments.Count;
+                    EnsureSegScratch(segIdx + 1);
+                    _reusedFlags[segIdx] = true;
+                    _reusedEndSnaps[segIdx] = SnapshotEnd(oldSeg);
+                    ResetSegmentForReuse(oldSeg);
+                    oldSeg.ReusedInCompile = true;
+                    _segments.Add(oldSeg);
+                    return;
+                }
+
+                var fresh = new BeltSegment { Speed = speed };
+                int cnt = _walkTiles.Count;
+                if (fresh.Tiles.Capacity < cnt) fresh.Tiles.Capacity = cnt;
+                for (int i = 0; i < cnt; i++)
+                {
+                    int wt = _walkTiles[i];
+                    _segOf[wt] = fresh;
+                    fresh.Tiles.Add(wt);
+                }
+                int idx = _segments.Count;
+                EnsureSegScratch(idx + 1);
+                _reusedFlags[idx] = false;
+                _segments.Add(fresh);
+                return;
             }
+
+            var s = new BeltSegment { Speed = speed };
+            int cur = start;
+            while (cur >= 0 && _segOf[cur] == null)
+            {
+                _segOf[cur] = s;
+                _indexIn[cur] = s.Tiles.Count;
+                s.Tiles.Add(cur);
+                int to = _feedsTo[cur];
+                if (to < 0 || _from[to] != cur) break;
+                cur = to;
+            }
+            int sIdx = _segments.Count;
+            EnsureSegScratch(sIdx + 1);
+            _reusedFlags[sIdx] = false;
             _segments.Add(s);
-            _byHead[s.Head] = s;
         }
 
         private static float LimitFor(BeltSegment s, Span<float> frontier, byte lane)
@@ -1058,25 +1597,52 @@ namespace PerformativeMail.Sim.Automation
             frontier[1] = Math.Min(frontier[1], s.ConvertPos(rear, LaneBoth, LaneRight));
         }
 
+        private static float TileProgressCursor(float[] ls, int n, int stride, float pos, byte lane, ref int c0, ref int c1, ref int c2)
+        {
+            int li = lane <= LaneBoth ? lane : LaneBoth;
+            int baseOff = li * stride;
+            if (pos <= 0f) return pos / (ls[baseOff + 1] - ls[baseOff]);
+            float len = ls[baseOff + n];
+            if (pos >= len) return (n - 1) + (1f + (pos - len) / (len - ls[baseOff + n - 1]));
+            ref int cur = ref (li == 0 ? ref c0 : ref (li == 1 ? ref c1 : ref c2));
+            int k = cur;
+            while (k > 0 && ls[baseOff + k] > pos) k--;
+            while (k < n - 1 && ls[baseOff + k + 1] <= pos) k++;
+            cur = k;
+            float start = ls[baseOff + k];
+            return k + (pos - start) / (ls[baseOff + k + 1] - start);
+        }
+
         private static void SortItems(BeltSegment s)
         {
             // Nearly sorted already: an insertion sort, stable, front first (by cross-section progress across lanes).
             var items = s.Items;
+            int count = items.Count;
+            if (count <= 1) return;
             if (!s.HasCorners)
             {
-                for (int i = 1; i < items.Count; i++)
+                float prev = items[0].Pos;
+                for (int i = 1; i < count; i++)
                 {
+                    float pos = items[i].Pos;
+                    if (prev >= pos) { prev = pos; continue; }
                     var it = items[i];
                     int j = i - 1;
-                    while (j >= 0 && items[j].Pos < it.Pos) { items[j + 1] = items[j]; j--; }
+                    while (j >= 0 && items[j].Pos < pos) { items[j + 1] = items[j]; j--; }
                     items[j + 1] = it;
                 }
                 return;
             }
-            for (int i = 1; i < items.Count; i++)
+            int n = s.Tiles.Count;
+            int stride = n + 1;
+            float[] ls = s.LaneStarts;
+            int c0 = n - 1, c1 = n - 1, c2 = n - 1;
+            float prevProg = TileProgressCursor(ls, n, stride, items[0].Pos, items[0].Lane, ref c0, ref c1, ref c2);
+            for (int i = 1; i < count; i++)
             {
                 var it = items[i];
-                float prog = s.TileProgress(it.Pos, it.Lane);
+                float prog = TileProgressCursor(ls, n, stride, it.Pos, it.Lane, ref c0, ref c1, ref c2);
+                if (prevProg >= prog) { prevProg = prog; continue; }
                 int j = i - 1;
                 while (j >= 0 && s.TileProgress(items[j].Pos, items[j].Lane) < prog) { items[j + 1] = items[j]; j--; }
                 items[j + 1] = it;

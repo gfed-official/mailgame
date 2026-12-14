@@ -123,6 +123,9 @@ namespace PerformativeMail.Sim.World
 
         /// <summary>In the order they were built.</summary>
         public IReadOnlyList<Construct> All => _all;
+        internal List<Construct> AllList => _all;
+        internal Construct?[] Tiles => _tiles;
+        internal int LayoutVersion => _layout;
 
         /// <summary>Bumped when something is built or taken down (not when it is hit): what <see cref="OfClass"/> and belt levels are kept against.</summary>
         private int _layout;
@@ -132,25 +135,70 @@ namespace PerformativeMail.Sim.World
         private byte[]? _beltOutHalf;
         private int _beltLayout;
         private int _beltLevelLayout = -1;
+        private int _raisedOrRampCount;
+        private bool _beltLevelsAllZero = true;
+        private BeltLevels.Scratch? _beltLevelsScratch;
 
         /// <summary>A construct that belt levels depend on (a belt, or what feeds one at ground level); the rest leave them as they are.</summary>
         private static bool FeedsBeltLevels(Construct c) =>
             BeltNetwork.IsBelt(c) || c.Def.Behaviour == BuildingBehaviour.Sorter || c.Def.Behaviour == BuildingBehaviour.Inserter || c.Def.PipeRole == PipeRole.Outlet;
 
+        private static bool IsRaisedOrRamp(Construct c) => c.Def.Carries && (c.Def.Ramp || c.Def.Level > 0);
+
         private void EnsureBeltLevels()
         {
             if (_beltLevelLayout == _beltLayout && _beltInHalf != null) return;
             int n = _map.Cols * _map.Rows;
-            _beltInHalf ??= new byte[n];
-            _beltOutHalf ??= new byte[n];
-            BeltLevels.Solve(_map, this, _beltInHalf, _beltOutHalf);
+            if (_beltInHalf == null)
+            {
+                _beltInHalf = new byte[n];
+                _beltOutHalf = new byte[n];
+                _beltLevelsAllZero = true;
+            }
+            if (_raisedOrRampCount == 0)
+            {
+                if (!_beltLevelsAllZero)
+                {
+                    Array.Clear(_beltInHalf, 0, n);
+                    Array.Clear(_beltOutHalf!, 0, n);
+                    _beltLevelsAllZero = true;
+                }
+            }
+            else
+            {
+                _beltLevelsScratch ??= new BeltLevels.Scratch(n);
+                BeltLevels.Solve(_map, this, _beltInHalf, _beltOutHalf!, _beltLevelsScratch);
+                _beltLevelsAllZero = false;
+            }
             _beltLevelLayout = _beltLayout;
+        }
+
+        /// <summary>Ensures belt levels are up to date; returns true when every belt tile is at ground level (0).</summary>
+        internal bool EnsureBeltLevels(out byte[]? inHalf, out byte[]? outHalf)
+        {
+            if (_raisedOrRampCount == 0 && _beltLevelsAllZero)
+            {
+                inHalf = null;
+                outHalf = null;
+                return true;
+            }
+            EnsureBeltLevels();
+            if (_beltLevelsAllZero)
+            {
+                inHalf = null;
+                outHalf = null;
+                return true;
+            }
+            inHalf = _beltInHalf;
+            outHalf = _beltOutHalf;
+            return false;
         }
 
         /// <summary>Height mail enters the belt tile at (tx, tz), in half-levels (0 ground, 2 level 1, 4 level 2, ...); 0 if no belt stands there.</summary>
         public int BeltInLevel(int tx, int tz)
         {
             if (!_map.InBounds(tx, tz)) return 0;
+            if (_raisedOrRampCount == 0 && _beltLevelsAllZero) return 0;
             EnsureBeltLevels();
             return _beltInHalf![tz * _map.Cols + tx];
         }
@@ -159,6 +207,7 @@ namespace PerformativeMail.Sim.World
         public int BeltOutLevel(int tx, int tz)
         {
             if (!_map.InBounds(tx, tz)) return 0;
+            if (_raisedOrRampCount == 0 && _beltLevelsAllZero) return 0;
             EnsureBeltLevels();
             return _beltOutHalf![tz * _map.Cols + tx];
         }
@@ -167,6 +216,7 @@ namespace PerformativeMail.Sim.World
         public int BeltInLevel(int tile)
         {
             if (tile < 0 || tile >= _tiles.Length) return 0;
+            if (_raisedOrRampCount == 0 && _beltLevelsAllZero) return 0;
             EnsureBeltLevels();
             return _beltInHalf![tile];
         }
@@ -175,6 +225,7 @@ namespace PerformativeMail.Sim.World
         public int BeltOutLevel(int tile)
         {
             if (tile < 0 || tile >= _tiles.Length) return 0;
+            if (_raisedOrRampCount == 0 && _beltLevelsAllZero) return 0;
             EnsureBeltLevels();
             return _beltOutHalf![tile];
         }
@@ -432,6 +483,7 @@ namespace PerformativeMail.Sim.World
             _all.Add(c);
             _layout++;
             if (FeedsBeltLevels(c)) _beltLayout++;
+            if (IsRaisedOrRamp(c)) _raisedOrRampCount++;
             Version++;
             return c;
         }
@@ -454,6 +506,7 @@ namespace PerformativeMail.Sim.World
             _all.Remove(c);
             _layout++;
             if (FeedsBeltLevels(c)) _beltLayout++;
+            if (IsRaisedOrRamp(c)) _raisedOrRampCount--;
             Version++;
             return true;
         }
@@ -465,6 +518,7 @@ namespace PerformativeMail.Sim.World
             _all.Clear();
             _layout++;
             _beltLayout++;
+            _raisedOrRampCount = 0;
             bool uncovered = false;
             for (int i = 0; i < _bushCovers.Length; i++)
             {

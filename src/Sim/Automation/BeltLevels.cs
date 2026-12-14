@@ -13,12 +13,97 @@ namespace PerformativeMail.Sim.Automation
     /// </summary>
     internal static class BeltLevels
     {
-        private readonly struct Edge
+        internal readonly struct Edge
         {
             public readonly int To;
             public readonly bool Rear;
             public Edge(int to, bool rear) { To = to; Rear = rear; }
         }
+
+        /// <summary>Reusable scratch buffers owned by <see cref="ConstructField"/> to avoid per-solve allocations.</summary>
+        internal sealed class Scratch
+        {
+            public readonly int[] NodeOfEntry;
+            public readonly List<(int EntryTile, Construct Built)> Nodes = new List<(int, Construct)>();
+            public int[] Delta = Array.Empty<int>();
+            public int[] MinIn = Array.Empty<int>();
+            public int[] MaxIn = Array.Empty<int>();
+            public int[] DefaultIn = Array.Empty<int>();
+            public Edge[] OutEdges = Array.Empty<Edge>();
+            public byte[] OutCount = Array.Empty<byte>();
+            public int[] RemainingIn = Array.Empty<int>();
+            public bool[] HasRear = Array.Empty<bool>();
+            public int[] MinRear = Array.Empty<int>();
+            public bool[] HasSide = Array.Empty<bool>();
+            public int[] MinSide = Array.Empty<int>();
+            public bool[] Settled = Array.Empty<bool>();
+            public int[] InLvl = Array.Empty<int>();
+            public readonly Queue<int> Ready = new Queue<int>();
+
+            // Tarjan / SCC scratch (lazily sized only when cycles occur).
+            public int[] Disc = Array.Empty<int>();
+            public int[] SccOf = Array.Empty<int>();
+            public int[] Low = Array.Empty<int>();
+            public bool[] OnStack = Array.Empty<bool>();
+            public bool[] InScc = Array.Empty<bool>();
+            public int[] Rel = Array.Empty<int>();
+            public bool[] RelSeen = Array.Empty<bool>();
+            public int[] SccMembers = Array.Empty<int>();
+            public int[] SccStart = Array.Empty<int>();
+            public int[] SccLen = Array.Empty<int>();
+            public bool[] HasIn = Array.Empty<bool>();
+            public readonly Stack<int> TarjanStack = new Stack<int>();
+            public readonly Stack<int> DfsNode = new Stack<int>();
+            public readonly Stack<int> DfsEdge = new Stack<int>();
+            public readonly Queue<int> Bfs = new Queue<int>();
+
+            public Scratch(int tileCount)
+            {
+                NodeOfEntry = new int[tileCount];
+                Array.Fill(NodeOfEntry, -1);
+            }
+
+            public void EnsureNodes(int n)
+            {
+                if (Delta.Length >= n) return;
+                int cap = Math.Max(64, Delta.Length * 2);
+                while (cap < n) cap *= 2;
+                Delta = new int[cap];
+                MinIn = new int[cap];
+                MaxIn = new int[cap];
+                DefaultIn = new int[cap];
+                OutEdges = new Edge[cap * 3];
+                OutCount = new byte[cap];
+                RemainingIn = new int[cap];
+                HasRear = new bool[cap];
+                MinRear = new int[cap];
+                HasSide = new bool[cap];
+                MinSide = new int[cap];
+                Settled = new bool[cap];
+                InLvl = new int[cap];
+            }
+
+            public void EnsureTarjan(int n)
+            {
+                if (Disc.Length >= n) return;
+                int cap = Math.Max(64, Disc.Length * 2);
+                while (cap < n) cap *= 2;
+                Disc = new int[cap];
+                SccOf = new int[cap];
+                Low = new int[cap];
+                OnStack = new bool[cap];
+                InScc = new bool[cap];
+                Rel = new int[cap];
+                RelSeen = new bool[cap];
+                SccMembers = new int[cap];
+                SccStart = new int[cap];
+                SccLen = new int[cap];
+                HasIn = new bool[cap];
+            }
+        }
+
+        private static readonly Comparison<(int EntryTile, Construct Built)> ByEntryTile =
+            (a, b) => a.EntryTile.CompareTo(b.EntryTile);
 
         /// <summary>Whether <paramref name="c"/> geometrically accepts mail moving in direction <paramref name="dir"/> (0..3).</summary>
         public static bool AcceptsDir(Construct c, int dir) => AcceptsDir(c.Def, c.Rotation, dir);
@@ -30,34 +115,56 @@ namespace PerformativeMail.Sim.Automation
             return def.Behaviour == BuildingBehaviour.Splitter || def.Ramp ? dir == r : dir != ((r + 2) & 3);
         }
 
-        public static void Solve(WorldMap map, ConstructField field, byte[] inHalf, byte[] outHalf)
+        public static void Solve(WorldMap map, ConstructField field, byte[] inHalf, byte[] outHalf, Scratch scratch)
         {
             Array.Clear(inHalf, 0, inHalf.Length);
             Array.Clear(outHalf, 0, outHalf.Length);
-            int cols = map.Cols;
+            int cols = map.Cols, rows = map.Rows;
+            var tiles = field.Tiles;
+            var all = field.AllList;
 
             // Collect every belt-carrying construct, sorted deterministically by entry tile index.
-            var nodes = new List<(int EntryTile, Construct Built)>();
-            foreach (var c in field.All)
+            var nodes = scratch.Nodes;
+            nodes.Clear();
+            for (int i = 0; i < all.Count; i++)
             {
-                if (!BeltNetwork.IsBelt(c)) continue;
-                if (!map.InBounds(c.Tx, c.Tz) || field.At(c.Tx, c.Tz) != c) continue;
-                nodes.Add((c.Tz * cols + c.Tx, c));
+                var c = all[i];
+                if (!c.Def.Carries) continue;
+                int tx = c.Tx, tz = c.Tz;
+                if ((uint)tx >= (uint)cols || (uint)tz >= (uint)rows) continue;
+                int tile = tz * cols + tx;
+                if (tiles[tile] != c) continue;
+                nodes.Add((tile, c));
             }
             int n = nodes.Count;
             if (n == 0) return;
-            nodes.Sort((a, b) => a.EntryTile.CompareTo(b.EntryTile));
+            nodes.Sort(ByEntryTile);
 
-            var nodeOfEntry = new Dictionary<int, int>(n);
-            for (int i = 0; i < n; i++) nodeOfEntry[nodes[i].EntryTile] = i;
+            scratch.EnsureNodes(n);
+            var nodeOfEntry = scratch.NodeOfEntry;
+            var delta = scratch.Delta;
+            var minIn = scratch.MinIn;
+            var maxIn = scratch.MaxIn;
+            var defaultIn = scratch.DefaultIn;
+            var outEdges = scratch.OutEdges;
+            var outCountArr = scratch.OutCount;
+            var remainingIn = scratch.RemainingIn;
+            var hasRear = scratch.HasRear;
+            var minRear = scratch.MinRear;
+            var hasSide = scratch.HasSide;
+            var minSide = scratch.MinSide;
+            var settled = scratch.Settled;
+            var inLvl = scratch.InLvl;
 
-            var delta = new int[n];
-            var minIn = new int[n];
-            var maxIn = new int[n];
-            var defaultIn = new int[n];
+            Array.Clear(remainingIn, 0, n);
+            Array.Clear(hasRear, 0, n);
+            Array.Clear(hasSide, 0, n);
+            Array.Clear(settled, 0, n);
+
             for (int i = 0; i < n; i++)
             {
-                var c = nodes[i].Built;
+                var (entryTile, c) = nodes[i];
+                nodeOfEntry[entryTile] = i;
                 if (c.Def.Ramp)
                 {
                     bool up = BeltNetwork.RampUp(c);
@@ -75,37 +182,35 @@ namespace PerformativeMail.Sim.Automation
                 }
             }
 
-            // Geometrically compatible directed edges u -> v.
-            var outEdges = new List<Edge>[n];
-            for (int i = 0; i < n; i++) outEdges[i] = new List<Edge>(2);
-            var remainingIn = new int[n];
-
+            // Geometrically compatible directed edges u -> v (at most 3 per node).
             for (int u = 0; u < n; u++)
             {
                 var cu = nodes[u].Built;
-                var (ox, oz) = cu.Def.Ramp ? cu.TileAt(cu.Def.Length - 1) : (cu.Tx, cu.Tz);
-                if (!map.InBounds(ox, oz) || field.At(ox, oz) != cu) continue;
-                int r = cu.Rotation & 3;
-                int outCount = cu.Def.Behaviour == BuildingBehaviour.Splitter ? 3 : 1;
-                for (int p = 0; p < outCount; p++)
+                int ox, oz;
+                if (cu.Def.Ramp) (ox, oz) = cu.TileAt(cu.Def.Length - 1);
+                else { ox = cu.Tx; oz = cu.Tz; }
+                byte ec = 0;
+                if ((uint)ox < (uint)cols && (uint)oz < (uint)rows && tiles[oz * cols + ox] == cu)
                 {
-                    int dir = p == 0 ? r : p == 1 ? (r + 3) & 3 : (r + 1) & 3;
-                    int vx = ox + BeltNetwork.Dirs[dir].Dx;
-                    int vz = oz + BeltNetwork.Dirs[dir].Dz;
-                    if (!map.InBounds(vx, vz)) continue;
-                    int toTile = vz * cols + vx;
-                    if (!nodeOfEntry.TryGetValue(toTile, out int v) || v == u) continue;
-                    var cv = nodes[v].Built;
-                    if (!AcceptsDir(cv, dir)) continue;
-                    outEdges[u].Add(new Edge(v, dir == (cv.Rotation & 3)));
-                    remainingIn[v]++;
+                    int r = cu.Rotation & 3;
+                    int outPorts = cu.Def.Behaviour == BuildingBehaviour.Splitter ? 3 : 1;
+                    int edgeBase = u * 3;
+                    for (int p = 0; p < outPorts; p++)
+                    {
+                        int dir = p == 0 ? r : p == 1 ? (r + 3) & 3 : (r + 1) & 3;
+                        int vx = ox + BeltNetwork.Dirs[dir].Dx;
+                        int vz = oz + BeltNetwork.Dirs[dir].Dz;
+                        if ((uint)vx >= (uint)cols || (uint)vz >= (uint)rows) continue;
+                        int v = nodeOfEntry[vz * cols + vx];
+                        if (v < 0 || v == u) continue;
+                        var cv = nodes[v].Built;
+                        if (!AcceptsDir(cv, dir)) continue;
+                        outEdges[edgeBase + ec++] = new Edge(v, dir == (cv.Rotation & 3));
+                        remainingIn[v]++;
+                    }
                 }
+                outCountArr[u] = ec;
             }
-
-            var hasRear = new bool[n];
-            var minRear = new int[n];
-            var hasSide = new bool[n];
-            var minSide = new int[n];
 
             void Offer(int v, int level, bool rear)
             {
@@ -127,13 +232,15 @@ namespace PerformativeMail.Sim.Automation
             // Ground-level anchors (level 0): Intake outfeed, Address Sorter outputs, Inserters, Pipe Outlets.
             int intakeTx = (int)MathF.Floor(map.PostOffice.IntakeX / SimConstants.TileSize);
             int intakeTz = (int)MathF.Floor(map.PostOffice.IntakeZ / SimConstants.TileSize);
-            if (map.InBounds(intakeTx, intakeTz - 1) && nodeOfEntry.TryGetValue((intakeTz - 1) * cols + intakeTx, out int outfeedNode))
+            if ((uint)intakeTx < (uint)cols && (uint)(intakeTz - 1) < (uint)rows)
             {
-                if ((nodes[outfeedNode].Built.Rotation & 3) == BeltNetwork.OutfeedRotation)
+                int outfeedNode = nodeOfEntry[(intakeTz - 1) * cols + intakeTx];
+                if (outfeedNode >= 0 && (nodes[outfeedNode].Built.Rotation & 3) == BeltNetwork.OutfeedRotation)
                     Offer(outfeedNode, 0, rear: true);
             }
-            foreach (var c in field.All)
+            for (int i = 0; i < all.Count; i++)
             {
+                var c = all[i];
                 if (c.Def.Behaviour == BuildingBehaviour.Sorter)
                 {
                     for (int port = 0; port < SorterNode.Ports; port++)
@@ -141,7 +248,9 @@ namespace PerformativeMail.Sim.Automation
                         var (along, across, dir) = SorterNode.Port(port, c.Facing);
                         var (sx, sz) = Construct.TileOf(c.Tx, c.Tz, c.Facing, along, across);
                         int tx = sx + BeltNetwork.Dirs[dir].Dx, tz = sz + BeltNetwork.Dirs[dir].Dz;
-                        if (!map.InBounds(tx, tz) || !nodeOfEntry.TryGetValue(tz * cols + tx, out int v)) continue;
+                        if ((uint)tx >= (uint)cols || (uint)tz >= (uint)rows) continue;
+                        int v = nodeOfEntry[tz * cols + tx];
+                        if (v < 0) continue;
                         var cv = nodes[v].Built;
                         if (AcceptsDir(cv, dir)) Offer(v, 0, rear: dir == (cv.Rotation & 3));
                     }
@@ -150,37 +259,33 @@ namespace PerformativeMail.Sim.Automation
                 {
                     var (dx, dz) = BeltNetwork.Dirs[c.Facing];
                     int tx = c.Tx + dx * c.Def.Reach, tz = c.Tz + dz * c.Def.Reach;
-                    if (!map.InBounds(tx, tz) || !nodeOfEntry.TryGetValue(tz * cols + tx, out int v)) continue;
+                    if ((uint)tx >= (uint)cols || (uint)tz >= (uint)rows) continue;
+                    int v = nodeOfEntry[tz * cols + tx];
+                    if (v < 0) continue;
                     var cv = nodes[v].Built;
                     if (AcceptsDir(cv, c.Facing)) Offer(v, 0, rear: c.Facing == (cv.Rotation & 3));
                 }
             }
 
-            var settled = new bool[n];
-            var inLvl = new int[n];
             int settledCount = 0;
-            var ready = new Queue<int>();
+            var ready = scratch.Ready;
+            ready.Clear();
             for (int i = 0; i < n; i++)
                 if (remainingIn[i] == 0) ready.Enqueue(i);
 
             void PropagateFrom(int u)
             {
                 int outL = inLvl[u] + delta[u];
-                var edges = outEdges[u];
-                for (int k = 0; k < edges.Count; k++)
+                int edgeBase = u * 3;
+                int ec = outCountArr[u];
+                for (int k = 0; k < ec; k++)
                 {
-                    var e = edges[k];
+                    var e = outEdges[edgeBase + k];
                     if (settled[e.To]) continue;
                     Offer(e.To, outL, e.Rear);
                     if (--remainingIn[e.To] == 0) ready.Enqueue(e.To);
                 }
             }
-
-            int[]? disc = null, low = null, rel = null, sccOf = null;
-            bool[]? onStack = null, inScc = null, relSeen = null;
-            Stack<int>? tarjanStack = null, dfsNode = null, dfsEdge = null;
-            List<int>? sccNodes = null;
-            Queue<int>? bfs = null;
 
             while (settledCount < n)
             {
@@ -222,25 +327,30 @@ namespace PerformativeMail.Sim.Automation
 
                 // Step 3: Isolated unsettled cycle(s) with no external offer; find every source SCC in one iterative Tarjan pass
                 // (a source SCC has no edge in from an unsettled node, so settling one never changes another).
-                disc ??= new int[n];
-                sccOf ??= new int[n];
-                low ??= new int[n];
-                onStack ??= new bool[n];
-                inScc ??= new bool[n];
-                rel ??= new int[n];
-                relSeen ??= new bool[n];
-                tarjanStack ??= new Stack<int>();
-                dfsNode ??= new Stack<int>();
-                dfsEdge ??= new Stack<int>();
-                sccNodes ??= new List<int>();
-                bfs ??= new Queue<int>();
+                scratch.EnsureTarjan(n);
+                var disc = scratch.Disc;
+                var sccOf = scratch.SccOf;
+                var low = scratch.Low;
+                var onStack = scratch.OnStack;
+                var inScc = scratch.InScc;
+                var rel = scratch.Rel;
+                var relSeen = scratch.RelSeen;
+                var sccMembers = scratch.SccMembers;
+                var sccStart = scratch.SccStart;
+                var sccLen = scratch.SccLen;
+                var hasIn = scratch.HasIn;
+                var tarjanStack = scratch.TarjanStack;
+                var dfsNode = scratch.DfsNode;
+                var dfsEdge = scratch.DfsEdge;
+                var bfs = scratch.Bfs;
 
                 Array.Clear(disc, 0, n);
                 Array.Clear(onStack, 0, n);
                 tarjanStack.Clear();
                 dfsNode.Clear();
                 dfsEdge.Clear();
-                var sccs = new List<List<int>>();
+                int sccCount = 0;
+                int memberCount = 0;
                 int timer = 0;
 
                 for (int start = 0; start < n; start++)
@@ -255,11 +365,12 @@ namespace PerformativeMail.Sim.Automation
                     {
                         int u = dfsNode.Peek();
                         int ei = dfsEdge.Pop();
-                        var edges = outEdges[u];
+                        int edgeBase = u * 3;
+                        int ec = outCountArr[u];
                         bool descended = false;
-                        while (ei < edges.Count)
+                        while (ei < ec)
                         {
-                            int w = edges[ei++].To;
+                            int w = outEdges[edgeBase + ei++].To;
                             if (settled[w]) continue;
                             if (disc[w] == 0)
                             {
@@ -283,46 +394,50 @@ namespace PerformativeMail.Sim.Automation
                         }
                         if (low[u] == disc[u])
                         {
-                            // Every SCC is kept; the source ones (no edge in from another unsettled SCC) are settled below.
-                            var comp = new List<int>();
+                            // Every SCC is kept in flat CSR storage; source ones are settled below.
+                            int sStart = memberCount;
                             while (true)
                             {
                                 int w = tarjanStack.Pop();
                                 onStack[w] = false;
-                                comp.Add(w);
-                                sccOf[w] = sccs.Count;
+                                sccMembers[memberCount++] = w;
+                                sccOf[w] = sccCount;
                                 if (w == u) break;
                             }
-                            sccs.Add(comp);
+                            sccStart[sccCount] = sStart;
+                            sccLen[sccCount] = memberCount - sStart;
+                            sccCount++;
                         }
                     }
                 }
 
-                var hasIn = new bool[sccs.Count];
+                Array.Clear(hasIn, 0, sccCount);
                 for (int u = 0; u < n; u++)
                 {
                     if (settled[u]) continue;
-                    var edges = outEdges[u];
-                    for (int k = 0; k < edges.Count; k++)
+                    int edgeBase = u * 3;
+                    int ec = outCountArr[u];
+                    for (int k = 0; k < ec; k++)
                     {
-                        int w = edges[k].To;
+                        int w = outEdges[edgeBase + k].To;
                         if (!settled[w] && sccOf[w] != sccOf[u]) hasIn[sccOf[w]] = true;
                     }
                 }
 
-                for (int ci = 0; ci < sccs.Count; ci++)
+                for (int ci = 0; ci < sccCount; ci++)
                 {
                     if (hasIn[ci]) continue;
-                    sccNodes = sccs[ci];
-                    sccNodes.Sort();
-                    for (int i = 0; i < sccNodes.Count; i++)
+                    int sStart = sccStart[ci];
+                    int sLen = sccLen[ci];
+                    Array.Sort(sccMembers, sStart, sLen);
+                    for (int i = 0; i < sLen; i++)
                     {
-                        int v = sccNodes[i];
+                        int v = sccMembers[sStart + i];
                         inScc[v] = true;
                         relSeen[v] = false;
                     }
 
-                    int root = sccNodes[0];
+                    int root = sccMembers[sStart];
                     rel[root] = 0;
                     relSeen[root] = true;
                     bfs.Clear();
@@ -332,10 +447,11 @@ namespace PerformativeMail.Sim.Automation
                     {
                         int u = bfs.Dequeue();
                         int expected = rel[u] + delta[u];
-                        var edges = outEdges[u];
-                        for (int k = 0; k < edges.Count; k++)
+                        int edgeBase = u * 3;
+                        int ec = outCountArr[u];
+                        for (int k = 0; k < ec; k++)
                         {
-                            int w = edges[k].To;
+                            int w = outEdges[edgeBase + k].To;
                             if (!inScc[w]) continue;
                             if (!relSeen[w])
                             {
@@ -355,9 +471,9 @@ namespace PerformativeMail.Sim.Automation
                     if (consistent)
                     {
                         int baseMin = int.MinValue, baseMax = int.MaxValue;
-                        for (int i = 0; i < sccNodes.Count; i++)
+                        for (int i = 0; i < sLen; i++)
                         {
-                            int v = sccNodes[i];
+                            int v = sccMembers[sStart + i];
                             if (!relSeen[v]) { consistent = false; break; }
                             int lo = minIn[v] - rel[v];
                             int hi = maxIn[v] - rel[v];
@@ -369,33 +485,33 @@ namespace PerformativeMail.Sim.Automation
                     }
 
                     // Settle every node in the source SCC before propagating offers outward.
-                    for (int i = 0; i < sccNodes.Count; i++)
+                    for (int i = 0; i < sLen; i++)
                     {
-                        int v = sccNodes[i];
+                        int v = sccMembers[sStart + i];
                         settled[v] = true;
                         settledCount++;
                         inLvl[v] = consistent ? baseLevel + rel[v] : defaultIn[v];
                     }
-                    for (int i = 0; i < sccNodes.Count; i++)
+                    for (int i = 0; i < sLen; i++)
                     {
-                        int v = sccNodes[i];
+                        int v = sccMembers[sStart + i];
                         inScc[v] = false;
                         PropagateFrom(v);
                     }
                 }
             }
 
-            // Write derived half-levels to every tile of every belt construct.
+            // Write derived half-levels to every tile of every belt construct and clear scratch map entries.
             for (int i = 0; i < n; i++)
             {
-                var c = nodes[i].Built;
+                var (entryTile, c) = nodes[i];
+                nodeOfEntry[entryTile] = -1;
                 int lvl = inLvl[i];
                 if (!c.Def.Ramp)
                 {
                     byte half = (byte)(2 * lvl);
-                    int tile = nodes[i].EntryTile;
-                    inHalf[tile] = half;
-                    outHalf[tile] = half;
+                    inHalf[entryTile] = half;
+                    outHalf[entryTile] = half;
                 }
                 else
                 {
@@ -403,13 +519,15 @@ namespace PerformativeMail.Sim.Automation
                     for (int k = 0; k < c.Def.Length; k++)
                     {
                         var (tx, tz) = c.TileAt(k);
-                        if (!map.InBounds(tx, tz) || field.At(tx, tz) != c) continue;
+                        if ((uint)tx >= (uint)cols || (uint)tz >= (uint)rows) continue;
                         int tile = tz * cols + tx;
+                        if (tiles[tile] != c) continue;
                         inHalf[tile] = (byte)(up ? 2 * lvl + k : 2 * lvl - k);
                         outHalf[tile] = (byte)(up ? 2 * lvl + k + 1 : 2 * lvl - k - 1);
                     }
                 }
             }
+            nodes.Clear();
         }
     }
 }
