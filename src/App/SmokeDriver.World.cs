@@ -47,7 +47,9 @@ namespace PerformativeMail.App
                     _worldHash = _worldHashStreet = world.Map.MapHash;
                     _worldSeed = server.Settings.Seed;
                     _worldStamps = server.Stamps;
-                    Check(hud.ModeKeysText == "[P] practice · [O] daily · [I] FFA · [Ctrl+V] a seed", $"the host's practice / daily / FFA plate reads \"{hud.ModeKeysText}\"");
+                    Check(hud.ModeKeysText == "[P] practice · [O] daily · [I] FFA · [L] turn perk choice on", $"the host's practice / daily / FFA / perk choice plate reads \"{hud.ModeKeysText}\"");
+                    foreach (string tracker in hud.TrackerOverflows)
+                        Check(false, $"the Lobby tracker line \"{tracker}\" runs past its plate");
                     string want = $"Test Street (M0) · {HudText.SeedString("test_street", server.Settings.Seed)}";
                     Check(hud.WorldText == want, $"in the Lobby the world plate reads \"{hud.WorldText}\", not \"{want}\"");
                     Check(hud.KitText == "Kit: Land   ·   [K]", $"in the Lobby the kit plate reads \"{hud.KitText}\"");
@@ -125,8 +127,10 @@ namespace PerformativeMail.App
                         $"with the Daily Seed the server is in {server.Run.Mode} with stamps {server.Stamps}");
                     Check(world.Seed == RunModes.DailySeed(RunModes.Day(DateTime.UtcNow)) && hud.WorldText.StartsWith($"Daily {day} · PM1-SMALL-", StringComparison.Ordinal),
                         $"with the Daily Seed the world plate reads \"{hud.WorldText}\" (seed {world.Seed})");
-                    Check(hud.StampsText == HudText.StampsTracker(world) && hud.StampPickText.Length == 0 && hud.ModeKeysText == "[P] practice · [O] leave daily · [I] FFA · [Ctrl+V] a seed",
+                    Check(hud.StampsText == HudText.StampsTracker(world) && hud.StampPickText.Length == 0 && hud.ModeKeysText == "[P] practice · [O] leave daily · [I] FFA · [L] turn perk choice on",
                         $"with the Daily Seed the plates read \"{hud.StampsText}\", \"{hud.StampPickText}\", \"{hud.ModeKeysText}\"");
+                    foreach (string tracker in hud.TrackerOverflows)
+                        Check(false, $"the Lobby tracker line \"{tracker}\" runs past its plate");
                     Shot("lobby-daily");
                     // Doc 09 §6: the practice run, on the test street from its seed.
                     Check(client.TogglePractice() != 0, "the host's practice key asked for nothing");
@@ -141,6 +145,8 @@ namespace PerformativeMail.App
                         $"in practice the server has seed {server.Settings.Seed}, stamps {server.Stamps}, {server.ShiftCount} shifts");
                     Check(hud.WorldText == "Practice · 2 shifts, no raid, no XP" && hud.ModeKeysText.StartsWith("[P] leave practice", StringComparison.Ordinal),
                         $"in practice the plates read \"{hud.WorldText}\", \"{hud.ModeKeysText}\"");
+                    foreach (string tracker in hud.TrackerOverflows)
+                        Check(false, $"the Lobby tracker line \"{tracker}\" runs past its plate");
                     // Doc 01 §5.2: the Large Island is rank 3's; a fresh profile's host cannot paste one (nor step onto it with [V]).
                     if (!client.WorldOpen(LargeIslandGenerator.LargeIsland))
                     {

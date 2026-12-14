@@ -75,6 +75,11 @@ namespace PerformativeMail.Client.Presentation
         public int LootViewCount => _loot.Count;
         /// <summary>Glowing perk pickups drawn in the world right now.</summary>
         public int PerkDropViewCount => _perkDrops.Count;
+        /// <summary>The 3D label node currently rendered above perk drop <paramref name="dropId"/>, or null if absent.</summary>
+        public SizedLabel3D? PerkDropLabel(uint dropId) =>
+            _perkDrops.TryGetValue(dropId, out var view) ? view.Root.GetNodeOrNull<SizedLabel3D>("PerkLabel") : null;
+        /// <summary>The 3D label text currently rendered above perk drop <paramref name="dropId"/>, or empty if absent.</summary>
+        public string PerkDropLabelText(uint dropId) => PerkDropLabel(dropId)?.Text ?? "";
         /// <summary>Sparkle bursts played when a perk pickup was collected.</summary>
         public int PerkPickupsBurst { get; private set; }
         /// <summary>Raiders' arrows drawn so far (doc 05 §2 Archer).</summary>
@@ -633,7 +638,7 @@ namespace PerformativeMail.Client.Presentation
 
         private static PerkDropView BuildPerkDrop(ClientWorld world, ClientPerkDrop drop)
         {
-            var colour = Palette.PerkRarity(drop.Perk.Rarity);
+            var colour = Palette.PerkRarity(drop.Rarity);
             var root = new Node3D
             {
                 Name = $"PerkDrop{drop.Id}",
@@ -691,7 +696,7 @@ namespace PerformativeMail.Client.Presentation
             root.AddChild(new SizedLabel3D
             {
                 Name = "PerkLabel",
-                Text = HudText.PerkDropLabel(drop.Perk),
+                Text = HudText.PerkDropLabel(drop),
                 Position = new Vector3(0f, 2.15f, 0f),
                 FontSize = 36,
                 PixelSize = 0.01f,
@@ -700,6 +705,8 @@ namespace PerformativeMail.Client.Presentation
                 Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
                 FadeStart = 18f,
                 FadeEnd = 28f,
+                // A perk drop matters more than a house address behind it; against a teammate's name, the nearer wins.
+                Rank = 2,
             });
 
             return new PerkDropView { Root = root, Crystal = crystal, Halo = halo, Light = light, Colour = colour };

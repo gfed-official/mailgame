@@ -80,6 +80,11 @@ Nominal pacing: shifts 1–5 take ~25–29 minutes (Prep 60+90×4 = 420 s, Deliv
 Both `baseQuota(N)` and `playerScale(n)` are evaluated with deterministic integer arithmetic (half-up rounding; `playerScale` uses a fixed 1..10 millionths lookup table for the baseline 0.65 exponent) so server and clients never drift.
 
 - Pool exhaustion: because team perks are unique per run and each player can hold at most 5 personal perks (with per-perk `maxStacks`), very long endless runs eventually exhaust every eligible perk. Once no eligible perk remains for any present player, kills simply drop no perk.
+- **Perk choice mode (optional host Lobby toggle, OFF by default)**: the lobby host can toggle **Perk choice** (`[L]`, `InputActions.PerkChoice`; replicated via `Global` bit `64` and copied into server-authoritative `RunState.PerkChoice` at run start, preserved across Restart to Lobby / next run). With the toggle OFF, every drop, hash, event, and toast behaves identically to the random-drop flow above. When ON:
+  - Enemy kills still roll drop chance and rarity on the deterministic `perks` RNG stream using the same enemy/Mega/shift/Rank-4/pity/first-raid-wave rules (dropping nothing if no present player is eligible for any perk of any rarity), but the spawned ground drop carries **only its rarity** (`Common` / `Uncommon` / `Rare`) and never exposes a concrete perk id or name to clients.
+  - Walking over a choice drop opens a real-time (non-pausing) chooser overlay for **that player only**, listing every perk of that exact drop's rarity that the player is currently eligible for (reusing `SimWorld.CanTake` + host rank pool + prerequisites). If nothing of that rarity is eligible for that player, no chooser opens — the existing refusal toast is shown and the drop remains on the ground for teammates.
+  - Confirming sends a `ChoosePerk` request `(dropId, perkIndex)` to the server, which re-validates that the drop still exists and is a choice drop, the chosen perk matches the drop's rarity, `CanTake`/pool eligibility passes, and the player is alive, in-run, and within pickup range (`LootPickupRange`). Valid confirms grant the perk through the existing give path (same events and toasts) and consume the drop; invalid confirms are rejected with a refusal toast (`OpResult`) and leave the drop untouched. Cancelling leaves the drop on the ground.
+  - Races, death, disconnect, and despawn: if two players open a chooser on the same drop, the first valid confirm processed by the server (deterministic tick/request order) wins and consumes the drop; the second confirm is rejected (`UnknownEntry` / drop gone) and the other player's chooser closes. Player death, disconnect, phase exit (`Delivery`/`Payday`), or drop despawn closes the open chooser client-side and rejects any late confirm server-side.
 
 ## 3. Quota and spawn budget
 
@@ -136,6 +141,7 @@ Perks are run-scoped modifiers applied to data-driven stat blocks. They never re
 - Rare perks may be "build-around" perks that change a rule (e.g. "Insured: destroyed constructs rebuild free at next Prep").  
 - Perk effects apply immediately on pickup and persist until Results.  
 - Full initial pool (\~28 perks; no power-related perks) is in chapter 10.
+- In **Perk choice mode** (§2.5), both the chooser's eligible perk list and the server's confirm validation reuse these exact rules (`SimWorld.CanTake`, host rank pool, prerequisites, 5-personal cap, `maxStacks`, exclusions, and unique team perks) with no duplicated eligibility logic.
 
 ## 5. Meta-progression
 

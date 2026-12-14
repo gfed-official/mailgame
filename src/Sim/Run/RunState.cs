@@ -137,6 +137,8 @@ namespace PerformativeMail.Sim.Run
         public ushort DailyDay;
         /// <summary>Free-for-All: true once the match clock expired in a tie and sudden death is live.</summary>
         public bool SuddenDeath;
+        /// <summary>ML-50 part 1: when true, perk drops show only their rarity and let the picking carrier choose any eligible perk of that rarity.</summary>
+        public bool PerkChoice;
     }
 
     public static class QuotaFormula

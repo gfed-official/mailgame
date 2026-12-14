@@ -133,6 +133,7 @@ namespace PerformativeMail.Sim
             Run.ShiftsCompleted = 0;
             Run.Outcome = RunOutcome.None;
             Run.SuddenDeath = false;
+            Run.PerkChoice = Settings.PerkChoice;
             Run.LastSummary = null;
             Run.Results = null;
             Economy.Reset();
@@ -504,6 +505,7 @@ namespace PerformativeMail.Sim
             Run.ShiftsCompleted = 0;
             Run.Outcome = RunOutcome.None;
             Run.SuddenDeath = false;
+            Run.PerkChoice = Settings.PerkChoice;
             Run.LastSummary = null;
             Run.Results = null;
             EnterPhase(RunPhase.Lobby, 0);

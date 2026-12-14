@@ -6,6 +6,7 @@ namespace PerformativeMail.Client
     {
         None,
         PauseMenuBack,
+        ClosePerkChooser,
         CloseBuildCatalog,
         CloseOverlay,
         CloseMap,
@@ -24,31 +25,33 @@ namespace PerformativeMail.Client
     {
         /// <summary>
         /// True while a Payday or Results summary card that the local player can dismiss is actively
-        /// on screen (host only, not obscured by inventory/shop/map/build catalog/pause menu).
+        /// on screen (host only, not obscured by inventory/shop/map/build catalog/perk chooser/pause menu).
         /// </summary>
         public static bool IsDismissableSummaryActive(
             ClientWorld? world,
             bool inventoryOrShopOpen,
             bool mapOpen,
             bool pauseMenuOpen,
-            bool buildCatalogOpen = false)
+            bool buildCatalogOpen = false,
+            bool perkChooserOpen = false)
         {
-            if (world == null || pauseMenuOpen || buildCatalogOpen || inventoryOrShopOpen || mapOpen) return false;
+            if (world == null || pauseMenuOpen || perkChooserOpen || buildCatalogOpen || inventoryOrShopOpen || mapOpen) return false;
             return world.CanDismissSummary;
         }
 
         /// <summary>
         /// Whether <see cref="MouseCapture.SetPanelOpen"/> should be true this frame:
-        /// inventory/chest/shop/filters, the Build catalog, the Pause Menu, or a
+        /// inventory/chest/shop/filters, the Perk chooser, the Build catalog, the Pause Menu, or a
         /// host-dismissable Payday / Results summary card.
         /// </summary>
         public static bool ShouldPanelHoldMouse(
             ClientWorld? world,
             bool inventoryOrShopOpen,
             bool pauseMenuOpen,
-            bool buildCatalogOpen = false)
+            bool buildCatalogOpen = false,
+            bool perkChooserOpen = false)
         {
-            if (inventoryOrShopOpen || pauseMenuOpen || buildCatalogOpen) return true;
+            if (inventoryOrShopOpen || pauseMenuOpen || buildCatalogOpen || perkChooserOpen) return true;
             if (world == null) return false;
             return world.CanDismissSummary;
         }
@@ -56,12 +59,13 @@ namespace PerformativeMail.Client
         /// <summary>
         /// Priority order for Esc:
         /// 1. Open Pause Menu -> step back / close Pause Menu.
-        /// 2. Open Build catalog -> close Build catalog (staying in Build mode).
-        /// 3. Open Inventory / Container / Shop / Filters -> close overlay.
-        /// 4. Open Map -> close Map.
-        /// 5. Active Build mode -> leave Build mode.
-        /// 6. Host-dismissable Payday / Results summary -> dismiss summary (do NOT open Pause Menu).
-        /// 7. Otherwise -> open Pause Menu.
+        /// 2. Open Perk chooser -> cancel Perk chooser (leaving the drop on the ground).
+        /// 3. Open Build catalog -> close Build catalog (staying in Build mode).
+        /// 4. Open Inventory / Container / Shop / Filters -> close overlay.
+        /// 5. Open Map -> close Map.
+        /// 6. Active Build mode -> leave Build mode.
+        /// 7. Host-dismissable Payday / Results summary -> dismiss summary (do NOT open Pause Menu).
+        /// 8. Otherwise -> open Pause Menu.
         /// </summary>
         public static EscapeAction ResolveEscape(
             ClientWorld? world,
@@ -69,9 +73,11 @@ namespace PerformativeMail.Client
             bool inventoryOrShopOpen,
             bool mapOpen,
             bool buildActive,
-            bool buildCatalogOpen = false)
+            bool buildCatalogOpen = false,
+            bool perkChooserOpen = false)
         {
             if (pauseMenuOpen) return EscapeAction.PauseMenuBack;
+            if (perkChooserOpen) return EscapeAction.ClosePerkChooser;
             if (buildCatalogOpen) return EscapeAction.CloseBuildCatalog;
             if (inventoryOrShopOpen) return EscapeAction.CloseOverlay;
             if (mapOpen) return EscapeAction.CloseMap;
@@ -91,7 +97,8 @@ namespace PerformativeMail.Client
             bool mapOpen,
             bool buildActive,
             out uint dismissRequestId,
-            bool buildCatalogOpen = false)
+            bool buildCatalogOpen = false,
+            bool perkChooserOpen = false)
         {
             dismissRequestId = 0;
             var action = ResolveEscape(
@@ -100,12 +107,16 @@ namespace PerformativeMail.Client
                 inventoryOrShopOpen,
                 mapOpen,
                 buildActive,
-                buildCatalogOpen);
+                buildCatalogOpen,
+                perkChooserOpen);
             switch (action)
             {
                 case EscapeAction.PauseMenuBack:
                 case EscapeAction.OpenPauseMenu:
                     pauseMenu?.HandleEscape();
+                    break;
+                case EscapeAction.ClosePerkChooser:
+                    client.CancelPerkChoice();
                     break;
                 case EscapeAction.DismissSummary:
                     dismissRequestId = client.DismissSummary();
@@ -124,10 +135,11 @@ namespace PerformativeMail.Client
             bool inventoryOrShopOpen,
             bool mapOpen,
             out uint requestId,
-            bool buildCatalogOpen = false)
+            bool buildCatalogOpen = false,
+            bool perkChooserOpen = false)
         {
             requestId = 0;
-            if (!IsDismissableSummaryActive(client.World, inventoryOrShopOpen, mapOpen, pauseMenuOpen, buildCatalogOpen))
+            if (!IsDismissableSummaryActive(client.World, inventoryOrShopOpen, mapOpen, pauseMenuOpen, buildCatalogOpen, perkChooserOpen))
                 return false;
             requestId = client.DismissSummary();
             return true;

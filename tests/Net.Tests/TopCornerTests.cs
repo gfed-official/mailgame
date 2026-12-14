@@ -40,13 +40,13 @@ namespace PerformativeMail.Net.Tests
             // 1280 px: centred, it may reach 640 − 288 − 12 = 340 px each way.
             float room = TopCorner.HintRoom(1280f, Margin, 1280f - Margin);
             Assert.Equal(680f, room, 1);
-            // The trackers from the top right (an open panel at the bottom right) leave less: they start at 922 px.
-            float narrow = TopCorner.HintRoom(1280f, Margin, 1280f - Margin - 330f);
-            Assert.Equal(2f * (922f - 12f - 640f), narrow, 1);
-            // Words of 36 px a font px: 18 px is 648, fits 680; at the trackers' room of 540 it takes 15 px (540).
+            // The trackers from the top right (an open panel at the bottom right) leave less: they start at 892 px.
+            float narrow = TopCorner.HintRoom(1280f, Margin, 1280f - Margin - 360f);
+            Assert.Equal(2f * (892f - 12f - 640f), narrow, 1);
+            // Words of 36 px a font px: 18 px is 648, fits 680; at the trackers' room of 480 it takes 13 px (468).
             static float Words(int size) => 36f * size;
             Assert.Equal(18, TopCorner.HintFit(Words, room));
-            Assert.Equal(15, TopCorner.HintFit(Words, narrow));
+            Assert.Equal(13, TopCorner.HintFit(Words, narrow));
             // Wider still at 13 px: none fits, and the hint goes under the plate.
             Assert.Equal(-1, TopCorner.HintFit(Words, 400f));
             // A screen too narrow for any room.

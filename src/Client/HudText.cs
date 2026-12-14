@@ -194,34 +194,52 @@ namespace PerformativeMail.Client
         /// <summary>
         /// The Lobby's world plate: "Small Island · PM1-SMALL-0000002A"; for the practice run (doc 09 §6) "Practice · 2
         /// shifts, no raid, no XP", for the Daily Seed (doc 01 §5.3) "Daily 2026-11-27 · PM1-SMALL-…", for Free-for-All
-        /// "Free-for-All · mail cannon".
+        /// "Free-for-All · mail cannon"; appends " · Perk choice" when the host toggled Perk choice on (except in
+        /// Free-for-All, where no perks drop).
         /// </summary>
-        public static string WorldTracker(ClientWorld world) => world.Global.Mode switch
+        public static string WorldTracker(ClientWorld world)
         {
-            RunMode.Practice => $"Practice · {ShiftCount(world)} shifts, no raid, no XP",
-            RunMode.Daily => $"Daily {RunModes.DayText(world.Global.DailyDay)} · {SeedString(world.Map.Id, world.Seed)}",
-            RunMode.Ffa => "Free-for-All · mail cannon",
-            _ => $"{WorldName(world.Map)} · {SeedString(world.Map.Id, world.Seed)}",
-        };
+            if (world.Global.PerkChoice && !RunModes.IsFfa(world.Global.Mode))
+            {
+                return world.Global.Mode switch
+                {
+                    RunMode.Practice => $"Practice · {ShiftCount(world)} shifts, no raid, no XP · Perk choice",
+                    RunMode.Daily => $"Daily {RunModes.DayText(world.Global.DailyDay)} · Perk choice",
+                    _ => $"{WorldName(world.Map)} · {SeedString(world.Map.Id, world.Seed)} · Perk choice",
+                };
+            }
+            return world.Global.Mode switch
+            {
+                RunMode.Practice => $"Practice · {ShiftCount(world)} shifts, no raid, no XP",
+                RunMode.Daily => $"Daily {RunModes.DayText(world.Global.DailyDay)} · {SeedString(world.Map.Id, world.Seed)}",
+                RunMode.Ffa => "Free-for-All · mail cannon",
+                _ => $"{WorldName(world.Map)} · {SeedString(world.Map.Id, world.Seed)}",
+            };
+        }
 
-        /// <summary>The host's keys for the practice run, the Daily Seed and Free-for-All in the Lobby. Doc 09 §4 has none; P, O and I.</summary>
-        public const string PracticeKey = "[P]", DailyKey = "[O]", FfaKey = "[I]";
+        /// <summary>The host's keys for the practice run, Daily Seed, Free-for-All, and Perk choice in the Lobby. Doc 09 §4 has none; P, O, I, and L.</summary>
+        public const string PracticeKey = "[P]", DailyKey = "[O]", FfaKey = "[I]", PerkChoiceKey = "[L]";
 
-        /// <summary>"[P] practice · [O] daily · [I] FFA · [Ctrl+V] a seed", the key of the run chosen now saying it leaves it.</summary>
+        /// <summary>"[P] practice · [O] daily · [I] FFA · [L] turn perk choice on", with active modes saying "leave …" and active Perk choice saying "[L] turn perk choice off".</summary>
         public static string ModeKeys(ClientWorld world) =>
-            $"{PracticeKey} {(world.Global.Mode == RunMode.Practice ? "leave practice" : "practice")} · {DailyKey} {(world.Global.Mode == RunMode.Daily ? "leave daily" : "daily")} · {FfaKey} {(world.Global.Mode == RunMode.Ffa ? "leave FFA" : "FFA")} · {PasteKey} a seed";
+            $"{PracticeKey} {(world.Global.Mode == RunMode.Practice ? "leave practice" : "practice")} · {DailyKey} {(world.Global.Mode == RunMode.Daily ? "leave daily" : "daily")} · {FfaKey} {(world.Global.Mode == RunMode.Ffa ? "leave FFA" : "FFA")} · {PerkChoiceKey} {(world.Global.PerkChoice ? "turn perk choice off" : "turn perk choice on")}";
 
         /// <summary>The host's paste of a seed string in the Lobby.</summary>
         public const string PasteKey = "[Ctrl+V]";
 
-        /// <summary>The Results' line of a practice run, a Daily Seed or Free-for-All; empty for another run.</summary>
-        public static string ModeLine(ClientWorld world) => world.Global.Mode switch
+        /// <summary>The Results' line of a practice run, a Daily Seed, Free-for-All, or Perk choice; empty for a plain Normal run.</summary>
+        public static string ModeLine(ClientWorld world)
         {
-            RunMode.Practice => "Practice run   ·   no XP",
-            RunMode.Daily => $"Daily Seed of {RunModes.DayText(world.Global.DailyDay)}",
-            RunMode.Ffa => "Free-for-All · mail cannon",
-            _ => "",
-        };
+            string line = world.Global.Mode switch
+            {
+                RunMode.Practice => "Practice run   ·   no XP",
+                RunMode.Daily => $"Daily Seed of {RunModes.DayText(world.Global.DailyDay)}",
+                RunMode.Ffa => "Free-for-All · mail cannon",
+                _ => "",
+            };
+            if (!world.Global.PerkChoice || RunModes.IsFfa(world.Global.Mode)) return line;
+            return line.Length > 0 ? $"{line}   ·   Perk choice" : "Perk choice";
+        }
 
         /// <summary>
         /// The loading panel of the Generating phase (doc 01 §1, doc 09 "loading screen"): the
@@ -291,7 +309,7 @@ namespace PerformativeMail.Client
         public static string KitTracker(ClientWorld world) => $"Kit: {LocalKit(world).Name}   ·   {KitKey}";
 
         /// <summary>The host's keys in the Lobby.</summary>
-        public static string WorldKeys => $"{WorldKey} world   ·   {SeedKey} new seed   ·   {StampsKey} stamps";
+        public static string WorldKeys => $"{WorldKey} world · {SeedKey} seed · {PasteKey} paste · {StampsKey} stamps";
 
         /// <summary>Points at the next Postage Stamp in the Lobby (host). Doc 09 §4 has none; T.</summary>
         public const string StampsKey = "[T]";
@@ -1482,11 +1500,42 @@ namespace PerformativeMail.Client
             _ => "Common",
         };
 
-        /// <summary>Floating 3D label above a perk pickup on the ground.</summary>
+        /// <summary>Floating 3D label above a concrete perk pickup on the ground.</summary>
         public static string PerkDropLabel(PerkDef perk) =>
             perk.Team
                 ? $"TEAM · {perk.Rarity.ToString().ToUpperInvariant()} · {perk.Name}"
                 : $"{perk.Rarity.ToString().ToUpperInvariant()} · {perk.Name}";
+
+        /// <summary>Floating 3D label above a Perk choice pickup on the ground (rarity only, never a concrete perk name).</summary>
+        public static string PerkChoiceDropLabel(PerkRarity rarity) =>
+            $"{rarity.ToString().ToUpperInvariant()} PERK";
+
+        /// <summary>Floating 3D label above any ground perk drop.</summary>
+        public static string PerkDropLabel(ClientPerkDrop drop) =>
+            drop.IsChoice ? PerkChoiceDropLabel(drop.Rarity) : PerkDropLabel(drop.Perk!);
+
+        /// <summary>Header title of the Perk choice chooser panel ("CHOOSE RARE PERK").</summary>
+        public static string PerkChooserTitle(PerkRarity rarity) =>
+            $"CHOOSE {rarity.ToString().ToUpperInvariant()} PERK";
+
+        /// <summary>Subtitle of the Perk choice chooser panel showing eligible count and personal perk cap progress.</summary>
+        public static string PerkChooserSubtitle(ClientWorld world, int eligibleCount) =>
+            $"{(eligibleCount == 1 ? "1 eligible perk" : $"{eligibleCount.ToString(CultureInfo.InvariantCulture)} eligible perks")}{Dot}Personal {world.LocalPerks.Count.ToString(CultureInfo.InvariantCulture)}/{world.Content.Balance.GetInt("personalPerkCap").ToString(CultureInfo.InvariantCulture)}";
+
+        /// <summary>Footer controls hint for the Perk choice chooser panel.</summary>
+        public const string PerkChooserKeys = "[Up/Down] select  ·  [Enter / Click] take  ·  [Esc] cancel";
+
+        /// <summary>Scope and stack badge for a perk row in the chooser ("Team" or "Personal (1/3)").</summary>
+        public static string PerkChooserScopeTag(ClientWorld world, PerkDef perk)
+        {
+            if (perk.Team) return "Team";
+            if (perk.MaxStacks > 1)
+            {
+                int held = perk.StacksIn(world.LocalPerks);
+                return $"Personal ({held.ToString(CultureInfo.InvariantCulture)}/{perk.MaxStacks.ToString(CultureInfo.InvariantCulture)})";
+            }
+            return "Personal";
+        }
 
         /// <summary>HUD toast headline broadcast on perk pickup ("Dana picked up Rare: Postal Sprint" / "Team perk: Express Lane — Uncommon (Dana)").</summary>
         public static string PerkToastHeadline(ClientWorld world, EntityId player, PerkDef perk)
@@ -1498,17 +1547,44 @@ namespace PerformativeMail.Client
                 : $"{who} picked up {rarity}: {perk.Name}";
         }
 
-        /// <summary>HUD notice when the local player walks over a personal perk drop they cannot take.</summary>
-        public static string PerkRefused(ClientWorld world, PerkDef perk, OpResult reason) => reason switch
+        /// <summary>HUD notice when a perk drop or Perk choice confirm is refused.</summary>
+        public static string PerkRefused(ClientWorld world, PerkDef? perk, OpResult reason)
         {
-            OpResult.PerkCapped => $"Personal perk cap ({world.Content.Balance.GetInt("personalPerkCap")}/{world.Content.Balance.GetInt("personalPerkCap")}) — {perk.Name} left for teammates",
-            OpResult.PerkMaxed => $"Already maxed {perk.Name} — left for teammates",
-            OpResult.PerkExcluded => HeldConflict(world, perk) is { } with
-                ? $"Conflicts with {with.Name} — {perk.Name} left for teammates"
-                : $"Conflicts with an active perk — {perk.Name} left for teammates",
-            OpResult.PerkTaken => $"Team already has {perk.Name}",
-            _ => $"Cannot take {perk.Name}",
-        };
+            int cap = world.Content.Balance.GetInt("personalPerkCap");
+            if (perk == null)
+            {
+                return reason switch
+                {
+                    OpResult.UnknownEntry => "Perk drop is already gone",
+                    OpResult.OutOfRange => "Move closer to the perk drop",
+                    OpResult.Dead => "Cannot take a perk while down",
+                    OpResult.WrongPhase => "Cannot take a perk right now",
+                    OpResult.TooFast => "Perk drop is still settling",
+                    OpResult.PerkCapped => $"Personal perk cap ({cap}/{cap}) — no eligible perks of this rarity",
+                    OpResult.PerkMaxed => "All perks of this rarity are maxed — left for teammates",
+                    OpResult.PerkExcluded => "All perks of this rarity conflict with active perks",
+                    OpResult.PerkTaken => "Team already has all perks of this rarity",
+                    OpResult.RankTooLow => "No perks of this rarity unlocked at the host's Postal Rank",
+                    OpResult.NeedsBlueprint => "No perks of this rarity available — missing blueprint",
+                    _ => "No eligible perks of this rarity — drop left on the ground",
+                };
+            }
+            return reason switch
+            {
+                OpResult.PerkCapped => $"Personal perk cap ({cap}/{cap}) — {perk.Name} left for teammates",
+                OpResult.PerkMaxed => $"Already maxed {perk.Name} — left for teammates",
+                OpResult.PerkExcluded => HeldConflict(world, perk) is { } with
+                    ? $"Conflicts with {with.Name} — {perk.Name} left for teammates"
+                    : $"Conflicts with an active perk — {perk.Name} left for teammates",
+                OpResult.PerkTaken => $"Team already has {perk.Name}",
+                OpResult.UnknownEntry => "Perk drop is already gone",
+                OpResult.OutOfRange => $"Move closer to take {perk.Name}",
+                OpResult.Dead => "Cannot take a perk while down",
+                OpResult.RankTooLow => $"{perk.Name} needs a higher host Postal Rank",
+                OpResult.NeedsBlueprint => $"{perk.Name} needs a blueprint first",
+                _ => $"Cannot take {perk.Name}",
+            };
+        }
 
         /// <summary>The perk already in the run that keeps <paramref name="perk"/> from the local player.</summary>
         private static PerkDef? HeldConflict(ClientWorld world, PerkDef perk)

@@ -216,6 +216,7 @@ namespace PerformativeMail.Client
         public void Disconnect()
         {
             if (State == ClientState.Disconnected) return;
+            World?.ClosePerkChoice();
             _transport.Close();
             State = ClientState.Disconnected;
         }
@@ -469,6 +470,33 @@ namespace PerformativeMail.Client
         public uint ToggleFfa() =>
             World?.Global.Mode == RunMode.Ffa ? NewSeed()
             : CanChooseWorld ? Send(SimRequest.SetWorld(0, 0, 0, RunMode.Ffa)) : 0;
+
+        /// <summary>Host, Lobby (ML-50 part 1): toggle Perk choice mode on or off; 0 if not the host's to pick now.</summary>
+        public uint TogglePerkChoice() =>
+            CanChooseWorld ? Send(SimRequest.SetPerkChoice(0, !World!.Global.PerkChoice)) : 0;
+
+        /// <summary>Host, Lobby (ML-50 part 1): set Perk choice mode explicitly; 0 if not the host's to pick now.</summary>
+        public uint SetPerkChoice(bool enabled) =>
+            CanChooseWorld ? Send(SimRequest.SetPerkChoice(0, enabled)) : 0;
+
+        /// <summary>ML-50 part 1: confirm <paramref name="perk"/> for the active Perk choice drop; 0 if none open or already confirming.</summary>
+        public uint ConfirmPerkChoice(PerkDef perk)
+        {
+            var world = World;
+            if (State != ClientState.Joined || world == null || !world.HasLocal || world.Local.Dead || world.Paused) return 0;
+            var choice = world.ActivePerkChoice;
+            if (choice == null || choice.PendingConfirm || !choice.Options.Contains(perk)) return 0;
+            uint id = Send(SimRequest.ChoosePerk(0, choice.DropId, perk.Index));
+            if (id != 0) choice.PendingConfirm = true;
+            return id;
+        }
+
+        /// <summary>Confirms the currently selected perk in the active chooser.</summary>
+        public uint ConfirmSelectedPerkChoice() =>
+            World?.ActivePerkChoice?.SelectedPerk is { } perk ? ConfirmPerkChoice(perk) : 0;
+
+        /// <summary>Cancels the active Perk choice chooser locally without consuming the ground drop.</summary>
+        public bool CancelPerkChoice() => World != null && World.ClosePerkChoice();
 
         /// <summary>
         /// Host, Lobby: a seed string pasted (doc 01 §5.3, "PM1-SMALL-7F3A9C21-CM.DR"): its world, its seed and its
@@ -984,6 +1012,7 @@ namespace PerformativeMail.Client
 
         public void OnDisconnected()
         {
+            World?.ClosePerkChoice();
             if (State != ClientState.Rejected) State = ClientState.Disconnected;
         }
 
@@ -1126,11 +1155,19 @@ namespace PerformativeMail.Client
 
         private void AddPerkDrop(ClientWorld world, PerkDroppedEvent e)
         {
-            if (e.Perk >= _content.Perks.Count) return;
+            PerkDef? perk = null;
+            PerkRarity rarity = e.Rarity;
+            if (!e.IsChoice)
+            {
+                if (e.Perk >= _content.Perks.Count) return;
+                perk = _content.Perks[e.Perk];
+                rarity = perk.Rarity;
+            }
             world.PerkDrops[e.DropId] = new ClientPerkDrop
             {
                 Id = e.DropId,
-                Perk = _content.Perks[e.Perk],
+                Perk = perk,
+                Rarity = rarity,
                 X = e.X,
                 Z = e.Z,
                 EnemyKind = e.EnemyKind,
@@ -1289,6 +1326,7 @@ namespace PerformativeMail.Client
             if (m.OwnHp < world.LocalHp) world.LocalHurtTick = m.Tick;
             world.LocalHp = m.OwnHp;
             world.HasLocal = true;
+            if (world.Local.Dead && world.PerkChoiceOpen) world.ClosePerkChoice();
             foreach (var input in _pendingInputs)
                 PlayerMovement.Step(ref world.Local, input, world.Map, world.LocalSpeedMult, _move, world.Constructs, world.LocalAirJumps, world.LocalBikeMult, world.LocalStat(Stat.VehicleRoadSpeed, 1f), world.RoadClosure.Rect, world.RoadClosure.Mult, world.LocalStat(Stat.BoatSpeed, 1f));
 
@@ -1381,6 +1419,22 @@ namespace PerformativeMail.Client
                         if (request.Kind == RequestKind.ConfigureConstruct && request.Count == SimRequest.ConfigureOpen && e.Result != OpResult.Ok
                             && world.FilterTarget != null && world.FilterTarget.Tx == request.X && world.FilterTarget.Tz == request.Y)
                             CloseFiltersHere(world);
+                        if (request.Kind == RequestKind.ChoosePerk && world.ActivePerkChoice is { } activeChoice && activeChoice.DropId == request.EntryId)
+                        {
+                            activeChoice.PendingConfirm = false;
+                            if (e.Result == OpResult.Ok
+                                || e.Result == OpResult.UnknownEntry
+                                || e.Result == OpResult.Dead
+                                || e.Result == OpResult.WrongPhase
+                                || e.Result == OpResult.OutOfRange)
+                            {
+                                world.ClosePerkChoice();
+                            }
+                            else
+                            {
+                                world.RefreshPerkChoiceEligibility();
+                            }
+                        }
                         RequestCompleted?.Invoke(request, e.Result);
                     }
                     break;
@@ -1455,6 +1509,7 @@ namespace PerformativeMail.Client
                         _reconcileSkipUntilTick = Math.Max(_reconcileSkipUntilTick, e.Tick);
                     }
                     if (e.Phase != RunPhase.Results) world.Results = null;
+                    if (e.Phase != RunPhase.Delivery && e.Phase != RunPhase.Payday) world.ClosePerkChoice();
                     break;
                 }
                 case PerkDroppedEvent e:
@@ -1462,13 +1517,35 @@ namespace PerformativeMail.Client
                     break;
                 case PerkDropGoneEvent e:
                     world.PerkDrops.Remove(e.DropId);
+                    if (world.ActivePerkChoice?.DropId == e.DropId) world.ClosePerkChoice();
                     break;
+                case PerkChoiceOfferEvent e:
+                {
+                    if (world.Local.Dead || world.PerkChoiceOpen) break;
+                    if (!world.PerkDrops.ContainsKey(e.DropId)) break;
+                    var options = new List<PerkDef>(e.Perks.Count);
+                    for (int i = 0; i < e.Perks.Count; i++)
+                    {
+                        byte idx = e.Perks[i];
+                        if (idx < _content.Perks.Count) options.Add(_content.Perks[idx]);
+                    }
+                    if (options.Count == 0) break;
+                    if (world.OpenContainerId != 0) CloseContainer();
+                    world.ShopOpen = false;
+                    if (world.FilterTarget != null) CloseFilters();
+                    world.OpenPerkChoice(e.DropId, e.Rarity, options);
+                    break;
+                }
                 case PerkPickupRefusedEvent:
                     break;
                 case PerkPickedEvent e:
                     if (e.DropId != 0) world.PerkDrops.Remove(e.DropId);
-                    if (e.Perk >= _content.Perks.Count) break;
-                    world.AddPerk(e.Player, _content.Perks[e.Perk]);
+                    if (e.Perk < _content.Perks.Count) world.AddPerk(e.Player, _content.Perks[e.Perk]);
+                    if (world.ActivePerkChoice is { } active)
+                    {
+                        if (e.DropId != 0 && active.DropId == e.DropId) world.ClosePerkChoice();
+                        else world.RefreshPerkChoiceEligibility();
+                    }
                     break;
                 case MailForecastEvent e:
                     world.MailForecast = e;
@@ -1764,7 +1841,11 @@ namespace PerformativeMail.Client
                 }
                 case PlayerDiedEvent e:
                     if (world.Players.TryGetValue(e.Player, out var fallen)) fallen.RespawnTick = e.RespawnTick;
-                    if (e.Player == world.LocalId) world.LocalRespawnTick = e.RespawnTick;
+                    if (e.Player == world.LocalId)
+                    {
+                        world.LocalRespawnTick = e.RespawnTick;
+                        world.ClosePerkChoice();
+                    }
                     if (RunModes.IsFfa(world.Global.Mode) && !e.KillerPlayer.IsNone && e.KillerPlayer != e.Player)
                         world.RecordFfaKill(e.KillerPlayer);
                     break;

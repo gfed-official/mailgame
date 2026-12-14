@@ -24,7 +24,9 @@ Play (Host Arcade, Join, Free Play [locked in v1 build]), Profile (rank, unlocks
 | Right | Run rules summary (shifts, players, quota preview for current player count), invite button (Steam) / IP field, visibility toggle. |  
 | Bottom | Ready / Start (host). Start disabled until all ready or host overrides after 10 s. |
 
-Returning from a finished run or a host **Restart to Lobby** lands all connected players back here with the chosen world, seed, mode, and Postage Stamps intact.
+Returning from a finished run or a host **Restart to Lobby** lands all connected players back here with the chosen world, seed, mode, Postage Stamps, and **Perk choice** toggle intact.
+
+- **Perk choice toggle (host-only, `[L]`)**: OFF by default. When ON, the Lobby world tracker plate appends ` · Perk choice` (or `Daily YYYY-MM-DD · Perk choice` on Daily seeds so it fits the tracker plate; the plate suffix is not shown in Free-for-All, where no perks drop, so the FFA plate stays `Free-for-All · mail cannon`), and the host's mode keys line reads `[P] practice · [O] daily · [I] FFA · [L] turn perk choice off` (`[L] turn perk choice on` when OFF).
 
 ### 2.3 Loading
 
@@ -80,7 +82,7 @@ There is no power widget.
 - Unlocked for every player on the team once the team buys **Blueprint: Apple Watch** (`bp_watch`, 350 ¢, shift 1+) at the PO Shop (also always unlocked in the Debug World's Unlimited mode); client-only presentation, each player sees their own view centred on themselves.
 - Placement and size: top-right HUD corner inside the 28 px safe margin (`180×180 px`, thin border, semi-transparent dark backdrop, subtle `"N"` north-up badge), clear of the top-left shift/clock/wallet/quota plate, top hint, bottom-left health/event feed, bottom hotbar, and bottom-right trackers; world labels and edge markers keep clear of it.
 - Window and contents: north-up `60 m × 60 m` window (`30 m` radius around the local player, reusing the cached town tile texture from the M-key map) showing streets, lots, houses, Post Office (`PO`), beach, and water; houses/mailboxes with mail waiting highlighted in yellow; belts/pipes as thin coloured lines; the guide route for the held (or first hotbar) mail drawn in amber (`#ffbf47`) with a dark outline along the same street path as the M-key map (clipped to the window, recomputed at ≤ 4 Hz and immediately when shown), with a target mailbox marker (filled amber dot + ring when inside the window, or a hollow amber ring pinned to the window edge when outside; hidden when no mail is in the hotbar); the local player as a bright white facing arrow at centre; other players inside the window as coloured carrier dots (players outside the window are hidden).
-- Hides automatically whenever the M-key Map panel, Shop/Inventory (or external container/filter panel), Build catalog, Pause menu, or Payday/Results summary overlay is open.
+- Hides automatically whenever the M-key Map panel, Shop/Inventory (or external container/filter panel), Build catalog, Perk chooser, Pause menu, or Payday/Results summary overlay is open.
 
 ### 2.7 Build mode (B)
 
@@ -106,6 +108,10 @@ Full-screen but non-blocking overlay for 20 s: quota bar filling with a count-up
 - **World pickup**: each dropped perk renders as a glowing 3D crystal/medallion with a vertical beacon and aura coloured by rarity (Common `#b8c4d0`, Uncommon `#5bc0eb`, Rare `#f6c453`), plus a floating label naming its rarity/scope and perk name (e.g. `RARE · Postal Sprint` or `TEAM · Express Lane`).
 - **Pickup toast**: when any player collects a perk, a rarity-bordered HUD toast banner appears for everyone (4.5 s) naming who took it, its rarity, perk name, and short effect description — e.g. `Dana picked up Rare: Postal Sprint` for a personal perk, or `Team perk: Express Lane (Dana)` for a team perk — alongside an event feed entry.
 - **Ineligible pickup notice**: when a player at the 5-personal-perk cap (or already maxed/excluded on that perk) walks over a personal perk drop, it remains on the ground for teammates and a short refusal toast explains why (e.g. `Personal perk cap (5/5) — Postal Sprint left for teammates`).
+- **Perk choice mode (host Lobby toggle `[L]`, OFF by default)**:
+  - **Rarity-only world pickup**: ground choice drops still render with the rarity-coloured crystal, beacon, and aura, but their floating label names **only the rarity** (`COMMON PERK`, `UNCOMMON PERK`, or `RARE PERK`) — never a concrete perk name.
+  - **Real-time chooser overlay (`PerkChooserPanel`)**: walking over a choice drop opens a non-pausing overlay for **that player only** (the world clock, teammates, and raids keep running; crosshair and minimap hide while open), listing every perk of that exact drop's rarity the player is eligible for (numbered `[1]`–`[9]` with rarity header/border, `TEAM`/`PERSONAL` scope and stack/category tags, and description). Supports mouse hover/click, keyboard (`Up`/`Down` or `W`/`S`, `Enter`/`Space` or `1`–`9` to confirm, `Esc` to cancel), and gamepad (D-pad / left stick, `A` confirm, `B` cancel).
+  - **Confirm, cancel, refusal & auto-close**: confirming sends `(dropId, perkIndex)` to the server and, on acceptance, closes the panel and triggers the standard pickup toast and event feed entry. Cancelling closes the panel and leaves the drop on the ground (stepping away and back re-opens the chooser without spamming while standing on it). If no perk of that rarity is eligible for the player, no chooser opens and the refusal toast explains why while the drop stays for teammates. If a teammate claims the drop first, the drop despawns, the player dies, or the run leaves `Delivery`/`Payday`, the open chooser closes automatically (and a late confirm from a lost race shows `"That perk drop is already gone"`).
 
 ### 2.11 Results
 
@@ -180,7 +186,9 @@ Warning banner + horn + compass marker (15 s). Constructs under attack pulse on 
 | Chat | Enter | Menu (radial emotes) |  
 | Pause menu | Esc | Menu |
 
-**FFA `Tab` / `[I]` split**: during Free-for-All match phases (`Prep` countdown and `Delivery`), holding **Tab** (`InputActions.Scoreboard`) shows the live ranking overlay and keyboard Inventory / Build catalog toggling moves to **I** (`InputActions.FfaInventory`; gamepad **Y** still opens Inventory / Build catalog, and Build catalog hints update to `[I] all buildings` / `[I / Esc] close`). Everywhere else — Lobby, Results, and all co-op modes — **Tab** remains the Inventory / Build catalog key as before. (In the Lobby, host-only **I** toggles Free-for-All mode without conflicting with FFA match Inventory.)
+**FFA `Tab` / `[I]` split**: during Free-for-All match phases (`Prep` countdown and `Delivery`), holding **Tab** (`InputActions.Scoreboard`) shows the live ranking overlay and keyboard Inventory / Build catalog toggling moves to **I** (`InputActions.FfaInventory`; gamepad **Y** still opens Inventory / Build catalog, and Build catalog hints update to `[I] all buildings` / `[I / Esc] close`). Everywhere else — Lobby, Results, and all co-op modes — **Tab** remains the Inventory / Build catalog key as before. (In the Lobby, host-only **I** toggles Free-for-All mode without conflicting with FFA match Inventory, and host-only **L** (`InputActions.PerkChoice`) toggles Perk choice mode.)
+
+**Perk chooser overlay**: when Perk choice mode is ON and the real-time chooser is open, `Up`/`Down` or `W`/`S` (gamepad D-pad / left stick) moves selection, `Enter`/`Space`/click (or quick-pick `1`–`9`, gamepad `A`) confirms, and `Esc` (gamepad `B`) cancels without pausing the run.
 
 ## 5. Accessibility
 

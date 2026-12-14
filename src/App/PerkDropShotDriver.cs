@@ -105,7 +105,7 @@ namespace PerformativeMail.App
                     {
                         _dropId = server.PerkDrops[0].Id;
                         _perk = server.PerkDrops[0].Perk;
-                        _dropLabel = HudText.PerkDropLabel(_perk);
+                        if (_perk != null) _dropLabel = HudText.PerkDropLabel(_perk);
                     }
                     Advance(Step.WaitDrop);
                     return;

@@ -80,7 +80,7 @@ namespace PerformativeMail.App
                     ViewRay.Aim(world.Local, drop.X, world.Map.HeightAt(drop.X, drop.Z) + 1.15f, drop.Z, out client.Input.YawRadians, out client.Input.PitchRadians);
                     if (_screen.Effects.PerkDropViewCount >= 1) _perkSawView = true;
                     if (!_perkSawView || _perkFrames < 6) break;
-                    Check(drop.Perk == _perkDropped, $"client sees perk drop {drop.Perk.Id}, server dropped {_perkDropped!.Id}");
+                    Check(drop.Perk == _perkDropped, $"client sees perk drop {drop.Perk?.Id ?? "(choice)"}, server dropped {_perkDropped!.Id}");
                     Shot("perk-drop");
                     _perkStep = 2;
                     _perkFrames = 0;

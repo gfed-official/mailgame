@@ -29,7 +29,8 @@ namespace PerformativeMail.Client.UI
         /// or a TV's overscan can eat the outermost pixels.
         /// </summary>
         public const float SafeMargin = 28f;
-        private const float TrackerWidth = 330f;
+        /// <summary>Width of every bottom-right / top-right tracker plate (44 px horizontal label insets -> 316 px text area).</summary>
+        public const float TrackerWidth = 360f;
         private static readonly Color QuotaColour = new Color("f0a020");
         private static readonly Color HealthColour = new Color("e5484d");
         private static readonly Color BagColour = new Color("c98a4b");
@@ -146,6 +147,8 @@ namespace PerformativeMail.Client.UI
         public PauseMenuPanel? PausePanel;
         /// <summary>The Build catalog overlay (doc 09 §2.7): while it is open world labels and crosshair wait.</summary>
         public BuildCatalogPanel? BuildCatalog;
+        /// <summary>The Perk choice chooser overlay (ML-50 part 1): while it is open world labels and crosshair wait.</summary>
+        public PerkChooserPanel? PerkChooser;
         /// <summary>The corner minimap widget (bp_watch): while visible, world labels, edge markers and narrow-screen hints keep clear of it.</summary>
         public Control? MiniMap;
         /// <summary>The Build catalog hint near the recipe bar while shown, else empty.</summary>
@@ -215,6 +218,7 @@ namespace PerformativeMail.Client.UI
             AddPanel(_overlay);
             AddPanel(Panel);
             AddPanel(BuildCatalog);
+            if (PerkChooser != null && PerkChooser.Visible) AddPanel(PerkChooser.CardPanel);
             AddPanel(MiniMap);
             if (PausePanel != null && PausePanel.Visible) AddPanel(PausePanel.Card);
             if (MapOpen?.Invoke() == true && MapArea != null)
@@ -849,9 +853,10 @@ namespace PerformativeMail.Client.UI
             RefreshOverlay(world);
             bool pauseMenuUp = PausePanel != null && PausePanel.Visible;
             bool catalogUp = BuildCatalog != null && BuildCatalog.Visible;
+            bool chooserUp = PerkChooser != null && PerkChooser.Visible;
             // The e5be644 playtest's N3: the ring stood on the card's words.
-            // The 24cbd0a playtest's N19: nor on the map. Nor over the pause menu or Build catalog.
-            _crosshair.Visible = !_overlay.Visible && !pauseMenuUp && !catalogUp && MapOpen?.Invoke() != true;
+            // The 24cbd0a playtest's N19: nor on the map. Nor over the pause menu, Build catalog, or Perk chooser.
+            _crosshair.Visible = !_overlay.Visible && !pauseMenuUp && !catalogUp && !chooserUp && MapOpen?.Invoke() != true;
             var panel = PanelBox();
             LayoutTrackers(panel);
             HideTrackersUnderMap();
@@ -979,6 +984,11 @@ namespace PerformativeMail.Client.UI
                 var words = PromptTextRect;
                 promptBox = new ScreenBox(words.Position.X - _mark.CustomMinimumSize.X - 10f, words.Position.Y - 2f, words.End.X, words.End.Y + 2f);
             }
+            float buildShift = building ? RecipeBarShift() : 0f;
+            _held.AnchorLeft = building ? 0.5f : 0f;
+            _held.AnchorRight = building ? 0.5f : 1f;
+            _held.OffsetLeft = building ? -RecipeBarHalfWidth + buildShift : 0f;
+            _held.OffsetRight = building ? RecipeBarHalfWidth + buildShift : 0f;
             _held.OffsetTop = building ? -m - RecipeBarHeight - 24f : -GridView.Cell - m - 30f;
             for (int i = 0; i < _feedLines.Length; i++)
             {
@@ -1030,11 +1040,24 @@ namespace PerformativeMail.Client.UI
             }
         }
 
+        /// <summary>Shifts the Build recipe bar left on narrow (e.g. 1280 px) viewports so it stays clear of the widened right-hand trackers.</summary>
+        private float RecipeBarShift() => IsInsideTree()
+            ? Mathf.Min(0f, GetViewportRect().Size.X * 0.5f - SafeMargin - TrackerWidth - 8f - RecipeBarHalfWidth)
+            : 0f;
+
         /// <summary>The recipe cards while Build mode is up: the selected one green, one the pockets cannot pay for red.</summary>
         private void RefreshRecipeBar(ClientWorld world, bool building)
         {
             _recipeBar.Visible = building;
             _catalogHint.Visible = building && !(BuildCatalog != null && BuildCatalog.Visible);
+            if (building)
+            {
+                float shift = RecipeBarShift();
+                _recipeBar.OffsetLeft = -RecipeBarHalfWidth + shift;
+                _recipeBar.OffsetRight = RecipeBarHalfWidth + shift;
+                _catalogHint.OffsetLeft = -RecipeBarHalfWidth + shift;
+                _catalogHint.OffsetRight = RecipeBarHalfWidth + shift;
+            }
             if (_catalogHint.Visible)
             {
                 string catalogHint = HudText.BuildCatalogBarHintFor(world);
@@ -1458,8 +1481,9 @@ namespace PerformativeMail.Client.UI
         /// <summary>The box of what covers the middle of the screen: the inventory screen (the Intake, a chest, the bag) or the Payday / Results card; else null.</summary>
         private ScreenBox? PanelBox()
         {
-            // The inventory screen, else the Payday / Results card (the 720p Results had a pump's prompt on it).
-            Control? up = Panel != null && Panel.Visible && Panel.IsInsideTree() ? Panel
+            // The Perk chooser, inventory screen, else the Payday / Results card (the 720p Results had a pump's prompt on it).
+            Control? up = PerkChooser != null && PerkChooser.Visible && PerkChooser.IsInsideTree() ? PerkChooser.CardPanel
+                : Panel != null && Panel.Visible && Panel.IsInsideTree() ? Panel
                 : _overlay.Visible && _overlay.IsInsideTree() ? _overlay : null;
             if (up == null) return null;
             if (up == _overlay) return LaidOutBox(up);

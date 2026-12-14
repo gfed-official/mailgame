@@ -303,6 +303,7 @@ namespace PerformativeMail.Net.Tests
                 new TurretOperatedEvent { X = 31, Y = 13, Player = player },
                 new EnemyShotEvent { Kind = EnemyShotKind.Arrow, FromX = 61.5f, FromZ = 28.25f, ToX = 50f, ToZ = 27.75f, AtConstruct = true },
                 new EnemyWindupEvent { Enemy = new EntityId(EntityClass.Enemy, 9), Kind = EnemyWindupKind.Fuse, StrikeTick = 1234, WindupTicks = 12, X = 42.5f, Z = 28.75f, Reach = 1.9f },
+                new PerkChoiceOfferEvent { DropId = 999, Rarity = Sim.Perks.PerkRarity.Rare, Perks = { 8, 22, 23 } },
                 new ConstructPushedEvent { FromX = 40, FromY = 9, X = 39, Y = 9, Enemy = 7 },
                 new PostOfficeDamagedEvent { Hp = 2960, Enemy = 2 },
                 new RepairedEvent { X = 33, Y = 15, Player = player, PostOffice = true },
@@ -383,6 +384,9 @@ namespace PerformativeMail.Net.Tests
             var windup = back.OfType<EnemyWindupEvent>().Single();
             Assert.Equal((new EntityId(EntityClass.Enemy, 9), EnemyWindupKind.Fuse, 1234u, (byte)12, 42.5f, 28.75f, 1.9f),
                 (windup.Enemy, windup.Kind, windup.StrikeTick, windup.WindupTicks, windup.X, windup.Z, windup.Reach));
+            var choiceOffer = back.OfType<PerkChoiceOfferEvent>().Single();
+            Assert.Equal((999u, Sim.Perks.PerkRarity.Rare), (choiceOffer.DropId, choiceOffer.Rarity));
+            Assert.Equal(new byte[] { 8, 22, 23 }, choiceOffer.Perks);
             var shoved = back.OfType<ConstructPushedEvent>().Single();
             Assert.Equal(((byte)40, (byte)9, (byte)39, (byte)9, (byte)7), (shoved.FromX, shoved.FromY, shoved.X, shoved.Y, shoved.Enemy));
             var po = back.OfType<PostOfficeDamagedEvent>().Single();
@@ -790,7 +794,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void PickBeltItemAndAddressFilterConfigure_RoundTripOnM58Protocol()
         {
-            Assert.Equal("m5.11", Protocol.Version);
+            Assert.Equal("m5.12", Protocol.Version);
 
             var pick = SimRequest.PickBeltItem(77, 14, 22);
             var w = new NetWriter();
@@ -809,7 +813,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void GlobalCodec_RoundTripsEveryRunModeAndPlaytestBit_OnM510Protocol()
         {
-            Assert.Equal("m5.11", Protocol.Version);
+            Assert.Equal("m5.12", Protocol.Version);
 
             foreach (RunMode mode in Enum.GetValues<RunMode>())
             {
@@ -851,7 +855,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void FfaScoringMessages_RoundTripOnM511Protocol()
         {
-            Assert.Equal("m5.11", Protocol.Version);
+            Assert.Equal("m5.12", Protocol.Version);
 
             var victim = new EntityId(EntityClass.Player, 2);
             var killer = new EntityId(EntityClass.Player, 1);

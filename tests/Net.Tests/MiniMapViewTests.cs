@@ -116,7 +116,7 @@ namespace PerformativeMail.Net.Tests
 
             // Bottom-right trackers (up to 5 gameplay rows: Perks, RunEvent, Raid, Bag, PostOffice).
             float trackersTall = 5 * 28f + 4 * 6f;
-            var trackersBox = new ScreenBox(width - margin - 330f, height - margin - trackersTall, width - margin, height - margin);
+            var trackersBox = new ScreenBox(width - margin - 360f, height - margin - trackersTall, width - margin, height - margin);
             Assert.False(mini.Overlaps(trackersBox));
         }
 
