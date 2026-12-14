@@ -19,10 +19,10 @@ namespace PerformativeMail.App
     /// 1. Waits for <see cref="WaitPlayers"/> in Lobby, verifies Perk choice starts OFF, toggles it ON via
     ///    <see cref="ClientRuntime.TogglePerkChoice"/>, verifies Lobby plate + keys + zero tracker overflow
     ///    (<c>perk-choice-lobby.png</c>), starts the run, and readies into <see cref="RunPhase.Delivery"/>.
-    /// 2. Places the host on open Larch Lane (and in two-client mode, places the guest opposite the drop),
-    ///    fells a Horned Giant 3.8 m ahead with a guaranteed perk drop, verifies the drop is rarity-only
-    ///    (<c>IsChoice == true</c>, <c>Perk == null</c>, 3D label <c>"RARE PERK"</c>), and saves
-    ///    <c>perk-choice-drop.png</c>.
+    /// 2. Places the host on open Larch Lane (and in two-client mode, places the guest at an angle clear of
+    ///    the host's sightline), fells a Horned Giant ~4.2 m ahead with a guaranteed perk drop, verifies the
+    ///    drop is rarity-only (<c>IsChoice == true</c>, <c>Perk == null</c>, visible 3D label <c>"RARE PERK"</c>
+    ///    in front of the camera), and saves <c>perk-choice-drop.png</c>.
     /// 3. Walks the host onto the drop to open the real-time <see cref="PerkChooserPanel"/>, verifies all
     ///    listed options match the drop's rarity and the match tick keeps advancing (not paused), and saves
     ///    <c>perk-choice-chooser.png</c>. In two-client mode, waits for the guest to walk onto the same drop
@@ -46,6 +46,8 @@ namespace PerformativeMail.App
             WaitDelivery,
             SpawnDrop,
             WaitDrop,
+            DropAimFlush,
+            DropFlush,
             WaitGuestDrop,
             WalkToDrop,
             ChooserFlush,
@@ -60,6 +62,7 @@ namespace PerformativeMail.App
         {
             WaitLobbyReady,
             WaitDropReady,
+            DropAimFlush,
             DropFlush,
             WaitOpenChooserSignal,
             WalkToChooser,
@@ -69,9 +72,13 @@ namespace PerformativeMail.App
             Done,
         }
 
-        private const float HostStandX = 20f, StandZ = 28f;
-        private const float DropX = 23.8f, DropZ = 28f;
-        private const float GuestStandX = 27.6f;
+        // Host, guest, and drop form an open triangle on cobblestone Larch Lane (z=26..30 m, open gap between 1/2 and 3/4):
+        // both players stand ~4.2 m from the drop (> 2.5 m pickup range) and ~40° off each other's sightline so neither
+        // player's body or name tag sits behind the crystal or its floating rarity label.
+        private const float HostStandX = 27.3f, HostStandZ = 26.4f;
+        private const float DropX = 30.5f, DropZ = 29.1f;
+        private const float GuestStandX = 33.7f, GuestStandZ = 26.4f;
+        private const int DropAimFrames = 24;
         private const int MaxStepFrames = 600;
         private const int MaxWaitFrames = 60 * 120;
         private const int FlushFrames = 4;
@@ -310,13 +317,13 @@ namespace PerformativeMail.App
                     var host = server.GetPlayer(world.LocalId);
                     if (host == null) { FailHostNow("host player missing on server"); return; }
                     host.Move.X = HostStandX;
-                    host.Move.Z = StandZ;
-                    host.Move.Y = server.Map.HeightAt(HostStandX, StandZ);
+                    host.Move.Z = HostStandZ;
+                    host.Move.Y = server.Map.HeightAt(HostStandX, HostStandZ);
                     if (TwoClient && !_guestId.IsNone && server.GetPlayer(_guestId) is { } guest)
                     {
                         guest.Move.X = GuestStandX;
-                        guest.Move.Z = StandZ;
-                        guest.Move.Y = server.Map.HeightAt(GuestStandX, StandZ);
+                        guest.Move.Z = GuestStandZ;
+                        guest.Move.Y = server.Map.HeightAt(GuestStandX, GuestStandZ);
                     }
 
                     var giant = server.SpawnEnemy(_session.Content.Enemy("giant"), DropX, DropZ);
@@ -336,9 +343,18 @@ namespace PerformativeMail.App
                 case HostStep.WaitDrop:
                 {
                     if (!world.PerkDrops.TryGetValue(_dropId, out var drop)) return;
-                    float y = world.Map.HeightAt(drop.X, drop.Z);
-                    ViewRay.Aim(world.Local, drop.X, y + 1.1f, drop.Z, out client.Input.YawRadians, out client.Input.PitchRadians);
-                    if (_screen.Effects.PerkDropViewCount < 1 || MathF.Abs(world.Local.X - HostStandX) > 0.5f || _frames < 18) return;
+                    AimAtDrop(client, world, drop);
+                    if (_screen.Effects.PerkDropViewCount < 1 || !LocalSettledAt(world, HostStandX, HostStandZ)) return;
+                    AdvanceHost(HostStep.DropAimFlush);
+                    return;
+                }
+
+                case HostStep.DropAimFlush:
+                {
+                    if (!world.PerkDrops.TryGetValue(_dropId, out var drop)) { FailHostNow("drop vanished before host drop shot"); return; }
+                    AimAtDrop(client, world, drop);
+                    var label = _screen.Effects.PerkDropLabel(_dropId);
+                    if (_frames < DropAimFrames || !DropPoppedIn(label) || (_frames < 45 && label != null && label.Shown < 0.95f)) return;
 
                     string wantLabel = HudText.PerkChoiceDropLabel(_dropRarity);
                     string actualLabel = _screen.Effects.PerkDropLabelText(_dropId);
@@ -348,8 +364,18 @@ namespace PerformativeMail.App
                     foreach (var perkDef in world.Content.Perks)
                         Check(!actualLabel.Contains(perkDef.Name, StringComparison.OrdinalIgnoreCase),
                             $"ground choice drop label leaked perk name \"{perkDef.Name}\": \"{actualLabel}\"");
+                    Check(!world.PerkChoiceOpen && !_screen.PerkChooser.Visible, "host chooser opened while standing outside pickup range");
+                    CheckDropLabelVisible("host", world, drop);
                     Check(FontCheck.MissingGlyphs(hud).Length == 0, $"missing HUD glyphs at drop: {FontCheck.MissingGlyphs(hud)}");
                     SaveShot("perk-choice-drop");
+                    AdvanceHost(HostStep.DropFlush);
+                    return;
+                }
+
+                case HostStep.DropFlush:
+                {
+                    if (world.PerkDrops.TryGetValue(_dropId, out var drop)) AimAtDrop(client, world, drop);
+                    if (_frames < FlushFrames) return;
                     if (TwoClient)
                     {
                         WriteSignal("perk-choice-drop-ready", _dropId.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -476,6 +502,49 @@ namespace PerformativeMail.App
             }
         }
 
+        private static void AimAtDrop(ClientRuntime client, ClientWorld world, ClientPerkDrop drop)
+        {
+            float y = world.Map.HeightAt(drop.X, drop.Z);
+            ViewRay.Aim(world.Local, drop.X, y + 1.25f, drop.Z, out client.Input.YawRadians, out client.Input.PitchRadians);
+        }
+
+        private bool LocalSettledAt(ClientWorld world, float x, float z, float tol = 0.6f)
+        {
+            if (MathF.Abs(world.Local.X - x) > tol || MathF.Abs(world.Local.Z - z) > tol) return false;
+            var view = _screen.Players.LocalView;
+            return view != null && MathF.Abs(view.Position.X - x) <= tol && MathF.Abs(view.Position.Z - z) <= tol;
+        }
+
+        private static bool DropPoppedIn(PerformativeMail.Client.Presentation.SizedLabel3D? label) =>
+            label != null && label.GetParent() is Node3D root && root.Scale.Y >= 0.99f;
+
+        private void CheckDropLabelVisible(string who, ClientWorld world, ClientPerkDrop drop)
+        {
+            var camera = _screen.Camera;
+            var label = _screen.Effects.PerkDropLabel(_dropId);
+            Check(label != null && label.IsVisibleInTree(), $"{who}: PerkLabel node missing or not visible in tree");
+            if (label == null) return;
+            var rect = GetViewport().GetVisibleRect();
+            var labelPos = label.GlobalPosition;
+            bool labelInFront = !camera.IsPositionBehind(labelPos);
+            Check(labelInFront, $"{who}: PerkLabel is behind the camera at {labelPos}");
+            if (labelInFront)
+            {
+                var pt = camera.UnprojectPosition(labelPos);
+                Check(rect.HasPoint(pt), $"{who}: PerkLabel projected off-screen at {pt} (viewport {rect.Size})");
+            }
+            Check(label.Target > 0.9f && label.Shown > 0.9f && label.Modulate.A > 0.9f,
+                $"{who}: PerkLabel hidden or faded (target={label.Target:F2}, shown={label.Shown:F2}, alpha={label.Modulate.A:F2})");
+            var crystalPos = new Vector3(drop.X, world.Map.HeightAt(drop.X, drop.Z) + 1.05f, drop.Z);
+            bool crystalInFront = !camera.IsPositionBehind(crystalPos);
+            Check(crystalInFront, $"{who}: perk drop crystal is behind the camera");
+            if (crystalInFront)
+            {
+                var cpt = camera.UnprojectPosition(crystalPos);
+                Check(rect.HasPoint(cpt), $"{who}: perk drop crystal projected off-screen at {cpt} (viewport {rect.Size})");
+            }
+        }
+
         private void ConfirmOnHost(ClientPerkChoice choice)
         {
             if (_confirmSent) return;
@@ -523,16 +592,26 @@ namespace PerformativeMail.App
                     if (_dropId == 0 && uint.TryParse(File.ReadAllText(SignalPath("perk-choice-drop-ready")).Trim(), out uint parsed))
                         _dropId = parsed;
                     if (_dropId == 0 || !world.PerkDrops.TryGetValue(_dropId, out var drop)) return;
-                    if (MathF.Abs(world.Local.X - GuestStandX) > 0.6f) return;
-                    float y = world.Map.HeightAt(drop.X, drop.Z);
-                    ViewRay.Aim(world.Local, drop.X, y + 1.1f, drop.Z, out client.Input.YawRadians, out client.Input.PitchRadians);
-                    if (_screen.Effects.PerkDropViewCount < 1 || _frames < 12) return;
+                    if (_screen.Effects.PerkDropViewCount < 1 || !LocalSettledAt(world, GuestStandX, GuestStandZ)) return;
+                    AimAtDrop(client, world, drop);
+                    AdvanceGuest(GuestStep.DropAimFlush);
+                    return;
+                }
+
+                case GuestStep.DropAimFlush:
+                {
+                    if (!world.PerkDrops.TryGetValue(_dropId, out var drop)) { FailGuestNow("drop vanished before guest drop shot"); return; }
+                    AimAtDrop(client, world, drop);
+                    var label = _screen.Effects.PerkDropLabel(_dropId);
+                    if (_frames < DropAimFrames || !DropPoppedIn(label) || (_frames < 45 && label != null && label.Shown < 0.95f)) return;
 
                     _dropRarity = drop.Rarity;
                     string wantLabel = HudText.PerkChoiceDropLabel(_dropRarity);
                     string actualLabel = _screen.Effects.PerkDropLabelText(_dropId);
                     Check(drop.IsChoice && drop.Perk == null, "guest saw concrete perk on choice drop");
                     Check(actualLabel == wantLabel, $"guest expected ground label \"{wantLabel}\", got \"{actualLabel}\"");
+                    Check(!world.PerkChoiceOpen && !_screen.PerkChooser.Visible, "guest chooser opened while standing outside pickup range");
+                    CheckDropLabelVisible("guest", world, drop);
                     SaveShot("perk-choice-guest-drop");
                     AdvanceGuest(GuestStep.DropFlush);
                     return;
@@ -540,6 +619,7 @@ namespace PerformativeMail.App
 
                 case GuestStep.DropFlush:
                 {
+                    if (world.PerkDrops.TryGetValue(_dropId, out var drop)) AimAtDrop(client, world, drop);
                     if (_frames < FlushFrames) return;
                     WriteSignal("perk-choice-guest-drop-done");
                     AdvanceGuest(GuestStep.WaitOpenChooserSignal);
