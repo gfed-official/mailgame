@@ -13,13 +13,13 @@ namespace PerformativeMail.Net.Tests
         public void TheTrackers_StandFromTheTopRight_WhileThePanelIsOnThemAtTheBottom()
         {
             // Post Office, raid, bag, perks: four rows up from the bottom reach 562 px, under the panel's foot.
-            Assert.True(PanelDodge.TrackersFromTop(4, 927f, 1252f, 720f, 28f, 28f, 6f, Intake));
+            Assert.True(PanelDodge.TrackersFromTop(4, 892f, 1252f, 720f, 28f, 28f, 6f, Intake));
             // One row stays at the bottom, clear of it.
-            Assert.False(PanelDodge.TrackersFromTop(1, 927f, 1252f, 720f, 28f, 28f, 6f, Intake));
+            Assert.False(PanelDodge.TrackersFromTop(1, 892f, 1252f, 720f, 28f, 28f, 6f, Intake));
             // No panel, nothing moves.
-            Assert.False(PanelDodge.TrackersFromTop(4, 927f, 1252f, 720f, 28f, 28f, 6f, null));
+            Assert.False(PanelDodge.TrackersFromTop(4, 892f, 1252f, 720f, 28f, 28f, 6f, null));
             // A panel that reaches the top too: they stay where they were.
-            Assert.False(PanelDodge.TrackersFromTop(4, 927f, 1252f, 720f, 28f, 28f, 6f, new ScreenBox(253f, 20f, 1037f, 700f)));
+            Assert.False(PanelDodge.TrackersFromTop(4, 892f, 1252f, 720f, 28f, 28f, 6f, new ScreenBox(253f, 20f, 1037f, 700f)));
         }
 
         [Fact]

@@ -201,7 +201,7 @@ namespace PerformativeMail.App
                     // The bar stands where the hotbar does, clear of the health bars and the trackers.
                     var bar = hud.RecipeBar.GetGlobalRect();
                     var seen = GetViewport().GetVisibleRect();
-                    Check(bar.Position.X > Hud.SafeMargin + 260f && bar.End.X < seen.End.X - Hud.SafeMargin - 330f,
+                    Check(bar.Position.X > Hud.SafeMargin + 260f && bar.End.X < seen.End.X - Hud.SafeMargin - Hud.TrackerWidth,
                         $"the recipe bar at {bar} runs into the health bars or the trackers of a {seen.Size} view");
                     // Its rows, as many as the recipes take, stay inside it, under the keys line and over the bottom margin.
                     var keys = hud.HeldRect;

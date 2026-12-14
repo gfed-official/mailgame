@@ -26,7 +26,7 @@ Play (Host Arcade, Join, Free Play [locked in v1 build]), Profile (rank, unlocks
 
 Returning from a finished run or a host **Restart to Lobby** lands all connected players back here with the chosen world, seed, mode, Postage Stamps, and **Perk choice** toggle intact.
 
-- **Perk choice toggle (host-only, `[L]`)**: OFF by default. When ON, the Lobby world tracker plate appends ` · Perk choice` (or `Daily YYYY-MM-DD · Perk choice` on Daily seeds so it fits the tracker plate), and the host's mode keys line reads `[P] practice · [O] daily · [I] FFA · [L] perk choice off` (`[L] perk choice` when OFF).
+- **Perk choice toggle (host-only, `[L]`)**: OFF by default. When ON, the Lobby world tracker plate appends ` · Perk choice` (or `Daily YYYY-MM-DD · Perk choice` on Daily seeds so it fits the tracker plate; the plate suffix is not shown in Free-for-All, where no perks drop, so the FFA plate stays `Free-for-All · mail cannon`), and the host's mode keys line reads `[P] practice · [O] daily · [I] FFA · [L] turn perk choice off` (`[L] turn perk choice on` when OFF).
 
 ### 2.3 Loading
 
