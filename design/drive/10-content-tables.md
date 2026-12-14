@@ -31,7 +31,11 @@ There is no crafting or forge. Refined materials (rope, plank, iron_ingot, glass
 | shovel | Shovel | 1x2 | Harvest sand | Shop 90 |  
 | repair_hammer | Repair Hammer | 1x2 | Repair 50 HP/s | Shop 100 |  
 | mail_bat | Mail Bat | 1x2 | Melee 25, knockback | Shop 150 |  
-| slingshot | Slingshot | 1x1 | Ranged 12, Stone ammo | Shop 200 |  
+| slingshot | Slingshot | 1x2 | Ranged 12, Stone ammo (5/Stone) | Shop 200 |  
+| letter_opener | Letter Opener | 1x1 | Melee stab 10 / 0.3 s, 1.8 m, 40° arc (ground only) | Shop 120 |  
+| stamp_shooter | Stamp Shooter | 1x1 | Hitscan 6 / 0.2 s, 20 m, Stone ammo (10/Stone) | Shop 300 |  
+| bulk_mailer | Bulk Mailer | 1x2 | 5-pellet spread 6×5 / 1.2 s, 12 m, 20°, Stone ammo (2 volleys/Stone) | Shop 450 |  
+| boomerang_parcel | Boomerang Parcel | 1x1 | Piercing returning throw 20 / 1.5 s, 18 m, no ammo | Shop 400 |  
 | package_cannon | Package Cannon | 2x2 | Ranged AoE 40, fires Small Packages | Shop 600 + bp_cannon |  
 | bandage | Bandage | 1x1 (stack 5) | Heal 50 instant | Shop 30 |  
 | backpack | Backpack | 2x2 (equipped, not in grid) | +2x8 rows | All kits; shop 150 |
@@ -143,6 +147,10 @@ There is no Forge.
 | repair_hammer | Repair Hammer | item | 100 | 2 | no |  |  
 | mail_bat | Mail Bat | item | 150 | 2 | no |  |  
 | slingshot | Slingshot | item | 200 | 2 | no |  |  
+| letter_opener | Letter Opener | item | 120 | 1 | no | Tags `["tool", "weapon"]`; fast 1.8 m melee stab |  
+| stamp_shooter | Stamp Shooter | item | 300 | 2 | no | Tags `["tool", "weapon"]`; rapid 20 m hitscan (10 shots/Stone) |  
+| bulk_mailer | Bulk Mailer | item | 450 | 2 | no | Tags `["tool", "weapon"]`; 5-pellet 12 m spread (2 volleys/Stone) |  
+| boomerang_parcel | Boomerang Parcel | item | 400 | 2 | no | Tags `["tool", "weapon"]`; piercing returning 18 m throw, no ammo |  
 | bandage_x3 | Bandages ×3 | item | 80 | 1 | no |  |  
 | oil_can_x3 | Oil Cans ×3 | item | 160 | 2 | no |  |  
 | iron_ingot_x10 | Iron Ingots ×10 | item | 350 | 1 | no | For teams that skip mining |  
@@ -280,6 +288,12 @@ Three curve primitives:
 | `AirJumps` | `bunny_hop` | Hard clamp `[0, 1]` | 1 | — (`maxStacks 1`) | — | `[0, 1]` double jump |
 | `LateValueRatio` | `grace_period` | Hard clamp `[0, 1]` | 1.0 | — (`maxStacks 1`) | — | `[0, 1]` (never > 100%) |
 | `RespawnSeconds` | `second_wind` | Hard floor `≥ 1.0 s` | 3.0 s | — (`maxStacks 1`) | — | `≥ 1.0 s` (never heads to 0 s) |
+| `WeaponFireRate` | *(reserved, ML-52)* | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 3.00`) | 1.050× *(at +5%/stack)* | 1.500× | 3.107× | `< 4.00×` (personal; cooldown floored ≥ 1 tick) |
+| `AmmoEfficiency` | *(reserved, ML-52)* | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 3.00`) | 1.050× *(at +5%/stack)* | 1.500× | 3.107× | `< 4.00×` (personal; `ShotsPerAmmo` clamped `1..255`) |
+| `WeaponPierce` | *(reserved, ML-52)* | Hard clamp `[0, 5]` extra targets (`FloorInt`) | 0.1 (0) | 1.0 (+1) | 5.0 (+5) | `[0, 5]` extra targets pierced (personal) |
+| `SpreadPellets` | *(reserved, ML-52)* | Hard clamp `[0, 5]` extra pellets (`FloorInt`) | 0.1 (0) | 1.0 (+1) | 5.0 (+5) | `[0, 5]` extra spread pellets (personal; volley clamped `1..16`) |
+
+The four ML-52 weapon stats (`WeaponFireRate`, `AmmoEfficiency`, `WeaponPierce`, `SpreadPellets`) are appended at the end of `Stat` as personal stats (`!Stats.IsTeam`) and routed through `WeaponRules`, `SimWorld.Weapons.cs`, and `SimWorld.Slingshot.cs`. No perk in `content/perks/perks.json` modifies them yet, so base weapon numbers are unchanged; melee weapons (`Letter Opener`) reuse existing `Stat.MeleeDamage`.
 
 ## 5. Enemies
 

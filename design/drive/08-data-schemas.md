@@ -27,14 +27,29 @@ Covers tools, materials, consumables, ammo. Mail kinds are a separate def becaus
   "sellPrice": 25,                 // ¢ at PO shop; 0 = not sellable  
   "buyPrice?": 0,                  // ¢ when sold by shop; omit if not buyable  
   "tool?": {  
-    "harvests": ["wood"],          // resource types (chapter 02)  
-    "yieldMultiplier": 1.0,  
-    "swingTime": 0.6  
-  },  
-  "weapon?": {  
-    "damage": 15, "rate": 0.6, "range": 2.0, "arcDeg": 60,  
-    "ranged?": { "ammoItem": "stone", "shotsPerAmmo": 5, "aoeRadius": 0 },  
-    "bonusVs?": { "tank": 2.0 }  
+    "harvests?": ["wood"],         // resource types (chapter 02)  
+    "yieldMultiplier?": 1.0,  
+    "swingTime": 0.6,  
+    "repairs?": 50,                // HP/s (Repair Hammer)  
+    "repairCostRatio?": 0.25,  
+    "shoots?": {                   // legacy Slingshot block (mutually exclusive with weapon)  
+      "damage": 12, "cooldown": 0.8, "range": 25, "ammo": "stone", "shotsPerAmmo": 5  
+    },  
+    "weapon?": {                   // dedicated shop weapons (ML-52, chapter 05 §1.2)  
+      "kind": "melee",             // melee | hitscan | spread | boomerang  
+      "damage": 10,                // co-op damage per hit (or per pellet for spread)  
+      "ffaDamage?": 7,             // FFA damage per hit/pellet (defaults to damage)  
+      "cooldown": 0.3,             // seconds between attacks  
+      "range": 1.8,                // metres (0, 100]  
+      "arcDegrees?": 40,           // required for melee, (0, 360]  
+      "pellets?": 5,               // spread: 2..16; non-spread defaults to 1  
+      "spreadDegrees?": 20,        // required for spread, (0, 180]  
+      "pierce?": 0,                // extra targets pierced beyond first, 0..255  
+      "returns?": false,           // must be true for boomerang  
+      "speed?": 18,                // required for boomerang, m/s in (0, 100]  
+      "ammo?": "stone",            // optional non-tool item id (forbidden for melee)  
+      "shotsPerAmmo?": 10          // required in 1..255 when ammo is set  
+    }  
   },  
   "consumable?": { "healInstant": 0, "healOverTime": 25, "duration": 5 },  
   "tags": ["starter"]  
@@ -478,3 +493,4 @@ Schema compatibility: `stats.wins` and `recentRuns[].victory` remain in the JSON
 - Every RecipeDef.blueprint references a ShopItemDef of kind blueprint.  
 - Every RecipeDef.produces a building (never an item); craftSeconds must equal 0.  
 - BuildingDef must not declare powerDraw, powerSupply, or behaviours generator | pole | cable.  
+- Every `ItemDef.tool.weapon` block (mutually exclusive with `tool.shoots`) validates `kind` (`melee|hitscan|spread|boomerang`), positive `damage`/`ffaDamage`/`cooldown`, `range` in `(0, 100]`, `pellets` in `1..16` (`>= 2` and `spreadDegrees` in `(0, 180]` for `spread`), `pierce` in `0..255`, `arcDegrees` in `(0, 360]` and no ammo for `melee`, `returns: true` and `speed` in `(0, 100]` for `boomerang`, and existing non-tool `ammo` with `shotsPerAmmo` in `1..255`.

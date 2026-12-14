@@ -191,6 +191,7 @@ namespace PerformativeMail.Sim
             StepHealth();
             StepRaid();
             StepShots();
+            StepBoomerangs();
             StepEnemyProjectiles();
             StepEnemies();
             StepTurrets();
@@ -341,6 +342,14 @@ namespace PerformativeMail.Sim
             {
                 p.RepairTarget = null;
                 if (input.Has(InputButtons.Attack) && Tick >= p.SlingReadyTick) FireSlingshot(p, sling);
+                if (input.Has(InputButtons.AltAttack) && Tick >= p.CannonReadyTick) FireCannon(p);
+                return;
+            }
+            // Data-driven shop weapons (ML-52): LMB fires the held weapon, RMB keeps the mail cannon.
+            if (HeldWeapon(p) is { } weaponItem)
+            {
+                p.RepairTarget = null;
+                if (input.Has(InputButtons.Attack)) UseWeapon(p, weaponItem);
                 if (input.Has(InputButtons.AltAttack) && Tick >= p.CannonReadyTick) FireCannon(p);
                 return;
             }
@@ -590,6 +599,8 @@ namespace PerformativeMail.Sim
             }
             foreach (var s in _shots)
                 if (s.Owner == player) s.Owner = EntityId.None;
+            for (int i = 0; i < _boomerangs.Count; i++)
+                if (_boomerangs[i].Owner == player) _boomerangs[i].Owner = EntityId.None;
             foreach (var p in _players)
                 if (p.LastAttacker == player) p.LastAttacker = EntityId.None;
             DisownBags(player);
@@ -1398,6 +1409,7 @@ namespace PerformativeMail.Sim
             _raidAtStart = false;
             _raidPerkGuaranteesLeft = 0;
             _shots.Clear();
+            ClearBoomerangs(emitEvents: true);
             _enemyArrows.Clear();
             _enemyBombs.Clear();
             if (_enemies.Count == 0 && Raid == RaidState.None) return;
@@ -1424,6 +1436,7 @@ namespace PerformativeMail.Sim
             foreach (var e in _enemies) LoseCarried(e);
             _enemies.Clear();
             _shots.Clear();
+            ClearBoomerangs(emitEvents: true);
             _enemyArrows.Clear();
             _enemyBombs.Clear();
             foreach (var bundle in _loot) Events.Add(new LootGoneEvent { LootId = bundle.Id });
@@ -1458,6 +1471,7 @@ namespace PerformativeMail.Sim
             _raidBudget = 0;
             _raidCarry = 0;
             _raidRollBudget = 0;
+            _nextBoomerangId = 0;
             foreach (var list in _raidLeads) list.Clear();
             _raidSpawnedOf.Clear();
         }

@@ -309,6 +309,8 @@ namespace PerformativeMail.Net.Tests
                 new RepairedEvent { X = 33, Y = 15, Player = player, PostOffice = true },
                 new CursedRaidEvent { DestId = 301, Player = player, Kind = 2, Raiders = 5 },
                 new SlingshotFiredEvent { Player = player, FromX = 30.5f, FromZ = 28.25f, ToX = 18.75f, ToZ = 28f, Hit = SlingHit.Air, Loaded = 3 },
+                new WeaponFiredEvent { Player = player, Item = 18, FromX = 30.5f, FromZ = 28.25f, Yaw = 16384, Loaded = 9, Hits = 1, Rays = { new WeaponRay { ToX = 20.25f, ToZ = 28f, Hit = SlingHit.Ground } } },
+                new BoomerangEvent { BoomerangId = 7, Owner = player, Item = 20, Stage = BoomerangStage.Thrown, X = 31f, Z = 28f, Yaw = 16384, Hit = SlingHit.None },
                 new MegaSightedEvent { Enemy = new EntityId(EntityClass.Enemy, 12), Kind = 2, Edge = 1 },
                 new LostParcelEvent { Enemy = 2, Kind = 3, Address = new PerformativeMail.Sim.World.AddressId(0x00020107, 0), Value = 315, Bag = 4031 },
                 new RuinEvent { X = 32, Y = 14, Building = 7, Rotation = 3, Gone = true, Rebuilt = true, Player = player },
@@ -794,7 +796,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void PickBeltItemAndAddressFilterConfigure_RoundTripOnM58Protocol()
         {
-            Assert.Equal("m5.12", Protocol.Version);
+            Assert.Equal("m5.13", Protocol.Version);
 
             var pick = SimRequest.PickBeltItem(77, 14, 22);
             var w = new NetWriter();
@@ -813,7 +815,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void GlobalCodec_RoundTripsEveryRunModeAndPlaytestBit_OnM510Protocol()
         {
-            Assert.Equal("m5.12", Protocol.Version);
+            Assert.Equal("m5.13", Protocol.Version);
 
             foreach (RunMode mode in Enum.GetValues<RunMode>())
             {
@@ -855,7 +857,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void FfaScoringMessages_RoundTripOnM511Protocol()
         {
-            Assert.Equal("m5.12", Protocol.Version);
+            Assert.Equal("m5.13", Protocol.Version);
 
             var victim = new EntityId(EntityClass.Player, 2);
             var killer = new EntityId(EntityClass.Player, 1);

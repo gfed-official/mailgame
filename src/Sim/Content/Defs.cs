@@ -100,6 +100,9 @@ namespace PerformativeMail.Sim.Content
         public ItemDef? Ammo { get; set; }
         public int ShotsPerAmmo { get; init; }
         public bool Shoots => ShotDamage > 0f;
+        /// <summary>A dedicated shop weapon (doc 05 §1.2, ML-52): melee stab, hitscan, spread volley, or returning boomerang; null for non-weapon tools.</summary>
+        public WeaponDef? Weapon { get; init; }
+        public bool HasWeapon => Weapon != null;
 
         /// <summary>Drawn in the hand while it is held (an Axe, a Pickaxe, a Shovel).</summary>
         public bool IsTool => Category == "tool";
@@ -110,6 +113,57 @@ namespace PerformativeMail.Sim.Content
                 if (Harvests[i] == resource) return true;
             return false;
         }
+    }
+
+    /// <summary>Delivery behaviour of a data-driven shop weapon (<see cref="WeaponDef"/>, doc 05 §1.2).</summary>
+    public enum WeaponKind : byte
+    {
+        Melee = 0,
+        Hitscan = 1,
+        Spread = 2,
+        Boomerang = 3,
+    }
+
+    /// <summary>Data-driven weapon block on a tool item (doc 05 §1.2, doc 08 §2.1, ML-52). Immutable after content load.</summary>
+    public sealed class WeaponDef
+    {
+        /// <summary>Preallocated per-player weapon slot capacity (0 B/tick tracking for loaded rounds and cooldowns).</summary>
+        public const int MaxWeapons = 16;
+        /// <summary>Maximum pellets per spread volley after perks (base + SpreadPellets clamp).</summary>
+        public const int MaxPellets = 16;
+
+        /// <summary>0-based dense index assigned by <see cref="ContentDb"/> across items with a weapon block.</summary>
+        public byte WeaponIndex { get; init; }
+        public WeaponKind Kind { get; init; }
+        /// <summary>Co-op damage per hit (or per pellet for <see cref="WeaponKind.Spread"/>).</summary>
+        public float Damage { get; init; }
+        /// <summary>Free-for-All damage per hit (or per pellet for <see cref="WeaponKind.Spread"/>), scaled so KO time &gt;= cannon.</summary>
+        public float FfaDamage { get; init; }
+        /// <summary>Base seconds between attacks (divided by <see cref="Perks.Stat.WeaponFireRate"/>, floored at 1 tick).</summary>
+        public float Cooldown { get; init; }
+        /// <summary>Reach in metres (melee reach, hitscan/spread ray length, or boomerang outward leg distance).</summary>
+        public float Range { get; init; }
+        /// <summary>Melee sweep arc in degrees.</summary>
+        public float ArcDegrees { get; init; }
+        /// <summary>Half of <see cref="ArcDegrees"/> in radians.</summary>
+        public float HalfArcRadians => ArcDegrees * MathF.PI / 360f;
+        /// <summary>Pellets per attack (1 for non-spread; &gt;= 2 for spread, before <see cref="Perks.Stat.SpreadPellets"/>).</summary>
+        public int Pellets { get; init; } = 1;
+        /// <summary>Total deterministic fan angle in degrees across spread pellets.</summary>
+        public float SpreadDegrees { get; init; }
+        /// <summary>Extra targets pierced beyond the first body (0 = single target; added to <see cref="Perks.Stat.WeaponPierce"/>).</summary>
+        public int Pierce { get; init; }
+        /// <summary>True for projectiles that return to the thrower (Boomerang Parcel).</summary>
+        public bool Returns { get; init; }
+        /// <summary>Projectile travel speed in metres per second (Boomerang Parcel).</summary>
+        public float Speed { get; init; }
+        /// <summary>Optional material consumed on reload; null when the weapon uses no ammo.</summary>
+        public ItemDef? Ammo { get; set; }
+        /// <summary>Base attacks loaded per unit of <see cref="Ammo"/> (scaled by <see cref="Perks.Stat.AmmoEfficiency"/>).</summary>
+        public int ShotsPerAmmo { get; init; }
+
+        public bool HitsAirborne => Kind != WeaponKind.Melee;
+        public bool RequiresAmmo => Ammo != null;
     }
 
     /// <summary>Whether a node wants a tool (doc 02 §3.9).</summary>

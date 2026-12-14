@@ -181,6 +181,36 @@ namespace PerformativeMail.Sim.Combat
         public float Travelled;
     }
 
+    /// <summary>A thrown Boomerang Parcel in flight (doc 05 §1.2, ML-52): pierces targets once per throw, returns to thrower.</summary>
+    public sealed class Boomerang
+    {
+        public const int MaxRecordedHits = 72;
+
+        public uint Id;
+        public EntityId Owner;
+        public ItemDef Item = null!;
+        public float X, Z, DirX, DirZ;
+        public float ReturnX, ReturnZ;
+        public float Travelled, Range, Speed, Damage;
+        public int MaxHits;
+        public bool Returning;
+        public uint TicksAlive, MaxFlightTicks;
+        public readonly EntityId[] HitIds = new EntityId[MaxRecordedHits];
+        public int HitCount;
+
+        public bool HasHit(EntityId id)
+        {
+            for (int i = 0; i < HitCount; i++)
+                if (HitIds[i] == id) return true;
+            return false;
+        }
+
+        public void RecordHit(EntityId id)
+        {
+            if (HitCount < MaxRecordedHits) HitIds[HitCount++] = id;
+        }
+    }
+
     /// <summary>An arrow in flight from an Archer (design choice 235): travels straight at enemyArrowSpeed and can be sidestepped.</summary>
     public sealed class EnemyArrow
     {

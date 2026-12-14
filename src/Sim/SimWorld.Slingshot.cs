@@ -2,6 +2,7 @@ using System;
 using PerformativeMail.Sim.Combat;
 using PerformativeMail.Sim.Content;
 using PerformativeMail.Sim.Core;
+using PerformativeMail.Sim.Perks;
 using PerformativeMail.Sim.Players;
 using PerformativeMail.Sim.Run;
 
@@ -28,41 +29,40 @@ namespace PerformativeMail.Sim
                 CommitContainer(p.Inventory.Id);
                 if (p.HasBackpack) CommitContainer(p.Backpack.Id);
                 CommitContainer(p.Hotbar.Id);
-                p.SlingLoaded = sling.ShotsPerAmmo;
+                p.SlingLoaded = WeaponRules.ShotsPerAmmo(sling.ShotsPerAmmo, StatFor(p, Stat.AmmoEfficiency, 1f));
             }
             p.SlingLoaded--;
-            p.SlingReadyTick = Tick + Math.Max(1u, SimConstants.SecondsToTicks(sling.ShotCooldown));
+            p.SlingReadyTick = Tick + WeaponRules.CooldownTicks(sling.ShotCooldown, StatFor(p, Stat.WeaponFireRate, 1f));
             float yaw = PlayerInput.YawToRadians(p.Move.Yaw);
             float fx = -MathF.Sin(yaw), fz = -MathF.Cos(yaw);
-            Enemy? hit = null;
-            Player? hitPlayer = null;
-            float best = float.MaxValue;
-            foreach (var e in _enemies)
+            bool ffa = RunModes.IsFfa(Run.Mode);
+            int maxTargets = Math.Min(_rayHits.Length, 1 + StatCurves.FloorInt(StatFor(p, Stat.WeaponPierce, 0f)));
+            int hitCount = CastRayHits(p, fx, fz, sling.ShotRange, maxTargets, ffa);
+            float reach = hitCount > 0 ? _rayHits[hitCount - 1].T : sling.ShotRange;
+            var hitKind = SlingHit.None;
+            for (int h = 0; h < hitCount; h++)
             {
-                Rewound(e, out float ex, out float ez);
-                float t = SlingRules.Along(p.Move.X, p.Move.Z, fx, fz, sling.ShotRange, ex, ez, e.Radius);
-                if (t >= 0f && t < best) { best = t; hit = e; }
+                if (_rayHits[h].Enemy is { Def.Airborne: true }) hitKind = SlingHit.Air;
+                else if (hitKind == SlingHit.None) hitKind = SlingHit.Ground;
             }
-            if (RunModes.IsFfa(Run.Mode))
-            {
-                for (int i = 0; i < _players.Count; i++)
-                {
-                    var target = _players[i];
-                    if (ReferenceEquals(target, p) || target.Dead || target.Away || Protected(target)) continue;
-                    float t = SlingRules.Along(p.Move.X, p.Move.Z, fx, fz, sling.ShotRange, target.Move.X, target.Move.Z, _move.Radius);
-                    if (t >= 0f && t < best) { best = t; hit = null; hitPlayer = target; }
-                }
-            }
-            float reach = hit != null || hitPlayer != null ? best : sling.ShotRange;
             var ev = new SlingshotFiredEvent
             {
                 Player = p.Id, FromX = p.Move.X, FromZ = p.Move.Z, ToX = p.Move.X + fx * reach, ToZ = p.Move.Z + fz * reach,
-                Hit = hit != null ? (hit.Def.Airborne ? SlingHit.Air : SlingHit.Ground) : hitPlayer != null ? SlingHit.Ground : SlingHit.None,
-                Loaded = (byte)p.SlingLoaded,
+                Hit = hitKind,
+                Loaded = (byte)Math.Min(p.SlingLoaded, byte.MaxValue),
             };
             Events.Add(ev);
-            if (hit != null) DamageEnemy(hit, sling.ShotDamage, p);
-            else if (hitPlayer != null) DamagePlayer(hitPlayer, sling.ShotDamage, attacker: p);
+            var phaseBefore = Run.Phase;
+            for (int h = 0; h < hitCount; h++)
+            {
+                var rh = _rayHits[h];
+                if (rh.Enemy != null) DamageEnemy(rh.Enemy, sling.ShotDamage, p);
+                else if (rh.Player != null)
+                {
+                    DamagePlayer(rh.Player, sling.ShotDamage, attacker: p);
+                    if (Run.Phase != phaseBefore) break;
+                }
+            }
         }
     }
 }

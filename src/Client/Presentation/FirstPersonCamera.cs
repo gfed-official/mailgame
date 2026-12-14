@@ -62,8 +62,9 @@ namespace PerformativeMail.Client.Presentation
         private Node3D _held = null!, _hammer = null!, _cannon = null!;
         /// <summary>The tool of the held slot, if it is one; the models are built the first time each is held.</summary>
         private Node3D? _tool;
+        private string _toolId = "";
         private readonly System.Collections.Generic.Dictionary<ushort, Node3D?> _tools = new System.Collections.Generic.Dictionary<ushort, Node3D?>();
-        private int _swings, _shots;
+        private int _swings, _shots, _weaponAttacks;
         private float _drawn, _drawnLeft, _cannonLeft, _swing = -1f, _recoil;
 
         public void Setup(ClientRuntime client)
@@ -86,6 +87,7 @@ namespace PerformativeMail.Client.Presentation
             AddChild(_cannon);
             _swings = client.LocalHammerSwings + client.LocalHarvestSwings;
             _shots = client.LocalCannonShots;
+            _weaponAttacks = client.LocalWeaponAttacks;
             Sync();
         }
 
@@ -155,6 +157,7 @@ namespace PerformativeMail.Client.Presentation
             {
                 if (_tool != null) _tool.Visible = false;
                 _tool = tool;
+                _toolId = item?.Id ?? "";
             }
         }
 
@@ -178,10 +181,17 @@ namespace PerformativeMail.Client.Presentation
             var world = _client?.World;
             if (world == null) return;
 
-            // A swing at a tree is the same swing.
+            // A swing at a tree is the same swing; dedicated shop weapons also animate on LMB.
             if (_client!.LocalHammerSwings + _client.LocalHarvestSwings != _swings)
             {
                 _swings = _client.LocalHammerSwings + _client.LocalHarvestSwings;
+                _swing = 0f;
+                _cannonLeft = 0f;
+                _drawnLeft = DrawnSeconds;
+            }
+            if (_client.LocalWeaponAttacks != _weaponAttacks)
+            {
+                _weaponAttacks = _client.LocalWeaponAttacks;
                 _swing = 0f;
                 _cannonLeft = 0f;
                 _drawnLeft = DrawnSeconds;
@@ -203,9 +213,11 @@ namespace PerformativeMail.Client.Presentation
             _drawn = Mathf.MoveToward(_drawn, want ? 1f : 0f, delta * 5f);
             bool cannon = _cannonLeft > 0f;
             // A tool in the hand takes the hammer's place; the cannon still comes up for a shot.
+            // While the Boomerang Parcel is in flight, hide its held mesh until caught.
+            bool boomerangHidden = _tool != null && _toolId == "boomerang_parcel" && _client.LocalBoomerangOut;
             var swung = _tool ?? _hammer;
             if (_tool != null) _hammer.Visible = false;
-            swung.Visible = _drawn > 0.01f && !cannon;
+            swung.Visible = _drawn > 0.01f && !cannon && !boomerangHidden;
             if (_tool != null && FreeLook) _tool.Visible = false;
             _cannon.Visible = _drawn > 0.01f && cannon;
             var holstered = new Vector3(0f, -0.6f * (1f - Mathf.Ease(_drawn, 0.5f)), 0f);

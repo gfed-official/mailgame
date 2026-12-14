@@ -59,11 +59,42 @@ namespace PerformativeMail.Sim.Tests
             // The Slingshot: the friend stands on the Stone's line before the raider.
             var sling = Db.Item("slingshot");
             Assert.True(world.Give(shooter.Hotbar, ItemStack.OfItem(sling, 1)));
-            Assert.True(world.Give(shooter.Inventory, ItemStack.OfItem(Db.Item("stone"), 1)));
+            Assert.True(world.Give(shooter.Inventory, ItemStack.OfItem(Db.Item("stone"), 4)));
             byte slot = (byte)shooter.Hotbar.Entries.Single(e => e.Stack.Kind == StackKind.Item && e.Stack.DefIndex == sling.Index).X;
             float before = raider.Hp;
             Press(world, shooter, InputButtons.Attack, slot);
             Assert.Equal(before - sling.ShotDamage, raider.Hp);
+
+            // ML-52 shop weapons: none of the four new weapons may hurt a co-op carrier.
+            // Silence enemy attacks during the boomerang's 2 s flight so only carrier weapons are measured.
+            raider.Damage = 0f;
+            var giant = world.SpawnEnemy(Db.Enemy("giant"), 56f, 28f)!;
+            giant.Speed = giant.BaseSpeed = 0f;
+            giant.Damage = 0f;
+            SimDriver.StepTicks(world, 2);
+            foreach (string id in new[] { "letter_opener", "stamp_shooter", "bulk_mailer", "boomerang_parcel" })
+            {
+                foreach (var entry in shooter.Hotbar.Entries.ToList()) shooter.Hotbar.Remove(entry.EntryId);
+                var weapon = Db.Item(id);
+                Assert.True(world.Give(shooter.Hotbar, ItemStack.OfItem(weapon, 1)));
+                byte wSlot = (byte)shooter.Hotbar.Entries.Single(e => e.Stack.Kind == StackKind.Item && e.Stack.DefIndex == weapon.Index).X;
+                // Stand right behind friend (51.2, 28) facing east toward friend and giant.
+                SimDriver.Teleport(friend, 51.2f, 28f);
+                world.Events.Clear();
+                Press(world, shooter, InputButtons.Attack, wSlot);
+                if (weapon.Weapon!.Kind == WeaponKind.Boomerang)
+                {
+                    for (int i = 0; i < 4 * Tps && world.Boomerangs.Count > 0; i++) world.Step();
+                    Assert.Empty(world.Boomerangs);
+                }
+                else
+                {
+                    var fired = Assert.Single(world.Events.OfType<WeaponFiredEvent>());
+                    if (weapon.Weapon.Kind == WeaponKind.Melee) Assert.Equal((byte)0, fired.Hits);
+                    else Assert.True(fired.Hits > 0, $"{id} did not hit the raider behind the friendly carrier");
+                }
+            }
+            Assert.True(giant.Hp < giant.MaxHp, "the ranged/thrown shop weapons did not damage the raider");
 
             foreach (var p in new[] { friend, beside, shooter }) Assert.Equal(full, p.Hp);
         }

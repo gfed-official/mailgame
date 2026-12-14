@@ -164,6 +164,8 @@ namespace PerformativeMail.Sim
                 p.Damage = 0;
                 p.Built = 0;
                 p.SlingLoaded = 0;
+                Array.Clear(p.WeaponLoaded, 0, p.WeaponLoaded.Length);
+                Array.Clear(p.WeaponReadyTicks, 0, p.WeaponReadyTicks.Length);
                 p.RepairTarget = null;
                 p.RepairingPostOffice = false;
                 p.RepairOwed = 0f;
@@ -457,6 +459,8 @@ namespace PerformativeMail.Sim
                 p.ViewingFilters = 0;
                 p.KitGiven = false;
                 p.SlingLoaded = 0;
+                Array.Clear(p.WeaponLoaded, 0, p.WeaponLoaded.Length);
+                Array.Clear(p.WeaponReadyTicks, 0, p.WeaponReadyTicks.Length);
                 p.RepairTarget = null;
                 p.RepairingPostOffice = false;
                 p.RepairOwed = 0f;

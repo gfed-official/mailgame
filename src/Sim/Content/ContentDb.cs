@@ -28,6 +28,8 @@ namespace PerformativeMail.Sim.Content
         public IReadOnlyList<DestinationTypeDef> DestinationTypes { get; private set; } = Array.Empty<DestinationTypeDef>();
         public IReadOnlyList<ContainerDef> Containers { get; private set; } = Array.Empty<ContainerDef>();
         public IReadOnlyList<ItemDef> Items { get; private set; } = Array.Empty<ItemDef>();
+        /// <summary>All tool items with a data-driven weapon block (ML-52), in <see cref="WeaponDef.WeaponIndex"/> order.</summary>
+        public IReadOnlyList<ItemDef> Weapons { get; private set; } = Array.Empty<ItemDef>();
         public IReadOnlyList<NodeDef> Nodes { get; private set; } = Array.Empty<NodeDef>();
         public IReadOnlyList<EnemyDef> Enemies { get; private set; } = Array.Empty<EnemyDef>();
         public IReadOnlyList<PerkDef> Perks { get; private set; } = Array.Empty<PerkDef>();
@@ -260,7 +262,9 @@ namespace PerformativeMail.Sim.Content
             }
             {
                 var list = new List<ItemDef>();
+                var weapons = new List<ItemDef>();
                 var ammoOf = new Dictionary<ItemDef, (string Id, JsonCtx Ctx)>();
+                var weaponAmmoOf = new Dictionary<WeaponDef, (string ItemId, string AmmoId, JsonCtx Ctx)>();
                 foreach (string file in source.ListJson("items"))
                 {
                     if (file == "items/containers.json") continue;
@@ -274,6 +278,8 @@ namespace PerformativeMail.Sim.Content
                         float shotDamage = 0f, shotCooldown = 0f, shotRange = 0f;
                         int shotsPerAmmo = 0;
                         string? ammoId = null;
+                        WeaponDef? weaponDef = null;
+                        string? weaponAmmoId = null;
                         bool toolBlock = false;
                         if (e.TryGetProperty("tool", out var tool))
                         {
@@ -288,7 +294,8 @@ namespace PerformativeMail.Sim.Content
                                 repairs = (float)J.Num(ctx, tool, "repairs", 0);
                                 repairCostRatio = (float)J.Num(ctx, tool, "repairCostRatio", 0);
                                 // Doc 05 §1.2 Slingshot: "12 | 0.8 s | 25 m | Shop 200 ¢; uses Stone as ammo (1 Stone = 5 shots)".
-                                if (tool.TryGetProperty("shoots", out var shoots))
+                                bool hasShoots = tool.TryGetProperty("shoots", out var shoots);
+                                if (hasShoots)
                                 {
                                     if (shoots.ValueKind != JsonValueKind.Object) ctx.Error($"'{id}': tool.shoots must be an object");
                                     else
@@ -302,7 +309,90 @@ namespace PerformativeMail.Sim.Content
                                             ctx.Error($"'{id}': tool.shoots needs damage, cooldown and range > 0 and shotsPerAmmo in 1..255");
                                     }
                                 }
-                                if (harvests.Count == 0 && repairs <= 0f && shotDamage <= 0f) ctx.Error($"'{id}': a tool harvests something, repairs or shoots");
+                                // Doc 05 §1.2 / ML-52 data-driven shop weapons: melee | hitscan | spread | boomerang.
+                                if (tool.TryGetProperty("weapon", out var weapon))
+                                {
+                                    if (hasShoots) ctx.Error($"'{id}': tool cannot declare both 'shoots' and 'weapon'");
+                                    else if (weapon.ValueKind != JsonValueKind.Object) ctx.Error($"'{id}': tool.weapon must be an object");
+                                    else if (weapons.Count >= WeaponDef.MaxWeapons) ctx.Error($"'{id}': at most {WeaponDef.MaxWeapons} weapon tools are supported");
+                                    else
+                                    {
+                                        string kindStr = J.Str(ctx, weapon, "kind");
+                                        WeaponKind kind;
+                                        bool kindOk = true;
+                                        switch (kindStr)
+                                        {
+                                            case "melee": kind = WeaponKind.Melee; break;
+                                            case "hitscan": kind = WeaponKind.Hitscan; break;
+                                            case "spread": kind = WeaponKind.Spread; break;
+                                            case "boomerang": kind = WeaponKind.Boomerang; break;
+                                            default: kind = WeaponKind.Melee; kindOk = false; ctx.Error($"'{id}': tool.weapon.kind must be 'melee', 'hitscan', 'spread' or 'boomerang', not '{kindStr}'"); break;
+                                        }
+                                        float wDamage = (float)J.Num(ctx, weapon, "damage");
+                                        float wFfaDamage = (float)J.Num(ctx, weapon, "ffaDamage", wDamage);
+                                        float wCooldown = (float)J.Num(ctx, weapon, "cooldown");
+                                        float wRange = (float)J.Num(ctx, weapon, "range");
+                                        float wArc = (float)J.Num(ctx, weapon, "arcDegrees", 0);
+                                        int wPellets = J.Int(ctx, weapon, "pellets", 1);
+                                        float wSpread = (float)J.Num(ctx, weapon, "spreadDegrees", 0);
+                                        int wPierce = J.Int(ctx, weapon, "pierce", 0);
+                                        bool wReturns = J.Bool(ctx, weapon, "returns", false);
+                                        float wSpeed = (float)J.Num(ctx, weapon, "speed", 0);
+                                        string wAmmo = J.Str(ctx, weapon, "ammo", "");
+                                        int wShotsPerAmmo = J.Int(ctx, weapon, "shotsPerAmmo", 0);
+                                        if (wDamage <= 0f || wFfaDamage <= 0f || wCooldown <= 0f || wRange <= 0f || wRange > 100f)
+                                            ctx.Error($"'{id}': tool.weapon needs damage, ffaDamage, cooldown > 0 and range in (0, 100]");
+                                        if (wPellets < 1 || wPellets > WeaponDef.MaxPellets)
+                                            ctx.Error($"'{id}': tool.weapon.pellets must be in 1..{WeaponDef.MaxPellets}");
+                                        if (wPierce < 0 || wPierce > 255)
+                                            ctx.Error($"'{id}': tool.weapon.pierce must be in 0..255");
+                                        if (kindOk)
+                                        {
+                                            if (kind == WeaponKind.Melee)
+                                            {
+                                                if (wArc <= 0f || wArc > 360f) ctx.Error($"'{id}': melee tool.weapon.arcDegrees must be in (0, 360]");
+                                                if (wAmmo.Length > 0 || wShotsPerAmmo != 0) ctx.Error($"'{id}': melee tool.weapon must not use ammo");
+                                            }
+                                            else if (kind == WeaponKind.Spread)
+                                            {
+                                                if (wPellets < 2) ctx.Error($"'{id}': spread tool.weapon.pellets must be >= 2");
+                                                if (wSpread <= 0f || wSpread > 180f) ctx.Error($"'{id}': spread tool.weapon.spreadDegrees must be in (0, 180]");
+                                            }
+                                            else if (kind == WeaponKind.Boomerang)
+                                            {
+                                                if (wSpeed <= 0f || wSpeed > 100f) ctx.Error($"'{id}': boomerang tool.weapon.speed must be in (0, 100]");
+                                                if (!wReturns) ctx.Error($"'{id}': boomerang tool.weapon.returns must be true");
+                                            }
+                                        }
+                                        if (wAmmo.Length > 0)
+                                        {
+                                            if (wShotsPerAmmo < 1 || wShotsPerAmmo > 255)
+                                                ctx.Error($"'{id}': tool.weapon.shotsPerAmmo must be in 1..255 when ammo is set");
+                                            weaponAmmoId = wAmmo;
+                                        }
+                                        else if (wShotsPerAmmo != 0)
+                                        {
+                                            ctx.Error($"'{id}': tool.weapon.shotsPerAmmo without ammo");
+                                        }
+                                        weaponDef = new WeaponDef
+                                        {
+                                            WeaponIndex = (byte)weapons.Count,
+                                            Kind = kind,
+                                            Damage = wDamage,
+                                            FfaDamage = wFfaDamage,
+                                            Cooldown = wCooldown,
+                                            Range = wRange,
+                                            ArcDegrees = wArc,
+                                            Pellets = wPellets,
+                                            SpreadDegrees = wSpread,
+                                            Pierce = wPierce,
+                                            Returns = wReturns,
+                                            Speed = wSpeed,
+                                            ShotsPerAmmo = wShotsPerAmmo,
+                                        };
+                                    }
+                                }
+                                if (harvests.Count == 0 && repairs <= 0f && shotDamage <= 0f && weaponDef == null) ctx.Error($"'{id}': a tool harvests something, repairs, shoots or has a weapon");
                                 if (yieldMultiplier <= 0f || swingSeconds <= 0f) ctx.Error($"'{id}': tool.yieldMultiplier and tool.swingTime must be > 0");
                                 if (repairs < 0f || repairCostRatio < 0f || (repairs == 0f && repairCostRatio > 0f)) ctx.Error($"'{id}': tool.repairs and tool.repairCostRatio must not be negative, nor a cost without repairs");
                             }
@@ -330,8 +420,10 @@ namespace PerformativeMail.Sim.Content
                             ShotCooldown = shotCooldown,
                             ShotRange = shotRange,
                             ShotsPerAmmo = shotsPerAmmo,
+                            Weapon = weaponDef,
                         };
                         if (ammoId != null) ammoOf[def] = (ammoId, ctx);
+                        if (weaponDef != null && weaponAmmoId != null) weaponAmmoOf[weaponDef] = (def.Id, weaponAmmoId, ctx);
                         if (toolBlock && def.Category != "tool") ctx.Error($"'{def.Id}': only an item of category 'tool' has a 'tool' block");
                         if (def.GridW <= 0 || def.GridH <= 0) ctx.Error($"'{def.Id}': grid sizes must be positive");
                         if (def.MaxStack <= 0) ctx.Error($"'{def.Id}': maxStack must be positive");
@@ -340,6 +432,7 @@ namespace PerformativeMail.Sim.Content
                         if (def.Heal == 0 && def.HealSeconds > 0) ctx.Error($"'{def.Id}': healSeconds without heal");
                         if (!AddUnique(ctx, db._itemsById, def.Id, def)) continue;
                         list.Add(def);
+                        if (weaponDef != null) weapons.Add(def);
                     }
                 }
                 foreach (var pair in ammoOf)
@@ -347,7 +440,13 @@ namespace PerformativeMail.Sim.Content
                     if (db._itemsById.TryGetValue(pair.Value.Id, out var ammo) && ammo.Category != "tool") pair.Key.Ammo = ammo;
                     else pair.Value.Ctx.Error($"'{pair.Key.Id}': tool.shoots.ammo '{pair.Value.Id}' is no item it can be loaded with");
                 }
+                foreach (var pair in weaponAmmoOf)
+                {
+                    if (db._itemsById.TryGetValue(pair.Value.AmmoId, out var ammo) && ammo.Category != "tool") pair.Key.Ammo = ammo;
+                    else pair.Value.Ctx.Error($"'{pair.Value.ItemId}': tool.weapon.ammo '{pair.Value.AmmoId}' is no item it can be loaded with");
+                }
                 db.Items = list;
+                db.Weapons = weapons;
             }
 
             // --- resource nodes --------------------------------------------------------------------

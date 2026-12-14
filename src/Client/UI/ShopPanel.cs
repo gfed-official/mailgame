@@ -238,10 +238,20 @@ namespace PerformativeMail.Client.UI
             Centred(display, _mark, new Vector2(swatch.GetCenter().X, swatch.Position.Y + 23f), 20, Ink, swatch.Size.X);
             if (_key.Length > 0) Badge(body, _key, new Vector2(3f, 3f), left: true);
             if (_count.Length > 0) Badge(body, _count, new Vector2(Size.X - 3f, 3f), left: false);
-            // The name, as large as fits (13 down to 9 px).
+            // The name, as large as fits (13 down to 9 px); if a long untagged name overflows, wrap onto two lines.
             int size = 13;
             while (size > 9 && body.GetStringSize(_name, HorizontalAlignment.Left, -1f, size).X > Size.X - 6f) size--;
-            Centred(body, _name, new Vector2(Size.X * 0.5f, 51f), size, Colors.White, Size.X - 4f);
+            if (_was.Length == 0 && _tag.Length == 0
+                && body.GetStringSize(_name, HorizontalAlignment.Left, -1f, size).X > Size.X - 4f
+                && TrySplitTwoLines(body, _name, out string line1, out string line2, out int wrapSize))
+            {
+                Centred(body, line1, new Vector2(Size.X * 0.5f, 48f), wrapSize, Colors.White, Size.X - 4f);
+                Centred(body, line2, new Vector2(Size.X * 0.5f, 60f), wrapSize, Colors.White, Size.X - 4f);
+            }
+            else
+            {
+                Centred(body, _name, new Vector2(Size.X * 0.5f, 51f), size, Colors.White, Size.X - 4f);
+            }
             // Under it a special's old price struck through (the gold frame says SPECIAL), else the tag.
             if (_was.Length > 0)
             {
@@ -257,6 +267,41 @@ namespace PerformativeMail.Client.UI
             var chip = new Rect2((Size.X - w) * 0.5f, Size.Y - 19f, w, 15f);
             DrawStyleBox(_chip, chip);
             Centred(display, _price, new Vector2(chip.GetCenter().X, chip.End.Y - 3f), 12, Colors.White, w);
+        }
+
+        private bool TrySplitTwoLines(Font font, string text, out string line1, out string line2, out int wrapSize)
+        {
+            line1 = "";
+            line2 = "";
+            wrapSize = 10;
+            int bestSplit = -1;
+            float bestWidth = float.PositiveInfinity;
+            for (int i = 1; i < text.Length - 1; i++)
+            {
+                if (text[i] != ' ') continue;
+                float w1 = font.GetStringSize(text.Substring(0, i), HorizontalAlignment.Left, -1f, 10).X;
+                float w2 = font.GetStringSize(text.Substring(i + 1), HorizontalAlignment.Left, -1f, 10).X;
+                float widest = Mathf.Max(w1, w2);
+                if (widest < bestWidth)
+                {
+                    bestWidth = widest;
+                    bestSplit = i;
+                }
+            }
+            if (bestSplit < 0) return false;
+            line1 = text.Substring(0, bestSplit);
+            line2 = text.Substring(bestSplit + 1);
+            int sz = 10;
+            while (sz > 9 && Mathf.Max(
+                font.GetStringSize(line1, HorizontalAlignment.Left, -1f, sz).X,
+                font.GetStringSize(line2, HorizontalAlignment.Left, -1f, sz).X) > Size.X - 6f)
+            {
+                sz--;
+            }
+            wrapSize = sz;
+            return Mathf.Max(
+                font.GetStringSize(line1, HorizontalAlignment.Left, -1f, sz).X,
+                font.GetStringSize(line2, HorizontalAlignment.Left, -1f, sz).X) <= Size.X - 4f;
         }
 
         private void Centred(Font font, string text, Vector2 baseline, int size, Color colour, float width)

@@ -2985,6 +2985,25 @@ namespace PerformativeMail.Client
             (shots > 0 ? $"[LMB] slingshot, {CountAndKind("shot", shots)}" : "[LMB] slingshot: no Stone")
             + $"   ·   [RMB] mail cannon{(cannonAmmo > 0 ? " x" + cannonAmmo.ToString(CultureInfo.InvariantCulture) : ": no Small Package")}";
 
+        /// <summary>Doc 05 §1.2 (ML-52): a data-driven shop weapon in the hand, showing shots/volleys loaded or boomerang flight state, with the cannon on RMB.</summary>
+        public static string HeldWeapon(ItemDef item, int shots, bool boomerangOut, int cannonAmmo)
+        {
+            var w = item.Weapon;
+            string name = item.Name.ToLowerInvariant();
+            string primary;
+            if (w == null) primary = $"[LMB] {name}";
+            else if (w.Ammo != null)
+            {
+                string unit = w.Kind == WeaponKind.Spread ? "volley" : "shot";
+                primary = shots > 0 ? $"[LMB] {name}, {CountAndKind(unit, shots)}" : $"[LMB] {name}: no {w.Ammo.Name}";
+            }
+            else if (w.Kind == WeaponKind.Boomerang)
+                primary = boomerangOut ? $"[LMB] {name}: in flight" : $"[LMB] {name}, throw";
+            else
+                primary = $"[LMB] {name}, stab";
+            return primary + $"   ·   [RMB] mail cannon{(cannonAmmo > 0 ? " x" + cannonAmmo.ToString(CultureInfo.InvariantCulture) : ": no Small Package")}";
+        }
+
         public static string Weapons(int cannonAmmo) =>
             cannonAmmo > 0 ? $"[LMB] hammer   ·   [RMB] mail cannon x{cannonAmmo}" : "[LMB] hammer   ·   [RMB] mail cannon: no Small Package";
 

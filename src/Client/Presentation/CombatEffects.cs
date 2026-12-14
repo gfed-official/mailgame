@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using Godot;
 using PerformativeMail.Sim;
+using PerformativeMail.Sim.Content;
 using PerformativeMail.Sim.Core;
 using PerformativeMail.Sim.Players;
+using PerformativeMail.Sim.Run;
 
 namespace PerformativeMail.Client.Presentation
 {
@@ -87,6 +89,29 @@ namespace PerformativeMail.Client.Presentation
         /// <summary>Stones loosed from a Slingshot drawn so far, and those that struck a raider (doc 05 §1.2).</summary>
         public int SlingStonesDrawn { get; private set; }
         public int SlingStonesThatHit { get; private set; }
+        /// <summary>Data-driven shop weapon effects played so far (ML-52).</summary>
+        public int WeaponEffectsPlayed { get; private set; }
+        /// <summary>Active spinning Boomerang Parcel flight meshes currently drawn.</summary>
+        public int BoomerangsActive => _boomerangs.Count;
+        /// <summary>Position and return state of the active visual boomerang matching <paramref name="boomerangId"/> (or first active if 0).</summary>
+        public bool TryGetBoomerangVisual(uint boomerangId, out Vector3 position, out bool returning)
+        {
+            for (int i = 0; i < _boomerangs.Count; i++)
+            {
+                var b = _boomerangs[i];
+                if (boomerangId != 0 && b.BoomerangId != boomerangId) continue;
+                position = b.Root.Position;
+                returning = b.Returning;
+                return true;
+            }
+            position = Vector3.Zero;
+            returning = false;
+            return false;
+        }
+        /// <summary>Boomerang throws, return reversals, and target impacts drawn so far.</summary>
+        public int BoomerangsThrown { get; private set; }
+        public int BoomerangReturnsSeen { get; private set; }
+        public int BoomerangHitsSeen { get; private set; }
         /// <summary>Wall Breakers seen going off.</summary>
         public int WallBreakerBlasts { get; private set; }
         /// <summary>Of them, those that went off at something built; and where the last one went off.</summary>
@@ -128,6 +153,68 @@ namespace PerformativeMail.Client.Presentation
         private readonly List<Arrow> _arrows = new List<Arrow>();
         /// <summary>Death bags drawn in the world right now.</summary>
         public int BagViewCount => _bags.Count;
+
+        /// <summary>A pooled glowing beam/streak (Letter Opener stab/arc, Stamp Shooter tracer, Bulk Mailer envelope rays).</summary>
+        private sealed class BeamFx
+        {
+            public MeshInstance3D Node = null!;
+            public StandardMaterial3D Material = null!;
+            public Color BaseColor;
+            public float Width, Height, Length, Age, Life;
+        }
+
+        /// <summary>A pooled postage-stamp square impact flash for the Stamp Shooter.</summary>
+        private sealed class StampFx
+        {
+            public Node3D Root = null!;
+            public StandardMaterial3D OuterMat = null!;
+            public StandardMaterial3D InnerMat = null!;
+            public float Age, Life;
+        }
+
+        /// <summary>A pooled particle sphere (Bulk Mailer muzzle puff, weapon hit sparks, boomerang trail).</summary>
+        private sealed class PooledPuff
+        {
+            public MeshInstance3D Node = null!;
+            public StandardMaterial3D Material = null!;
+            public Vector3 Velocity;
+            public Color BaseColor;
+            public float Age, Life, Gravity, Drag, StartScale, EndScale;
+        }
+
+        /// <summary>A pooled spinning Boomerang Parcel flying out and homing back to its thrower.</summary>
+        private sealed class BoomerangFx
+        {
+            public uint BoomerangId;
+            public EntityId Owner;
+            public Node3D Root = null!;
+            public Node3D TiltNode = null!;
+            public Node3D SpinNode = null!;
+            public MeshInstance3D[] OuterTrail = null!;
+            public MeshInstance3D[] InnerTrail = null!;
+            public float X, Z, DirX, DirZ, Speed, Range, Travelled, ReturnTravelled, Spin;
+            public float ReturnX, ReturnZ;
+            public bool Returning;
+        }
+
+        private const int MaxBeamPool = 64;
+        private const int MaxStampPool = 16;
+        private const int MaxPuffPool = 64;
+        private const int MaxBoomerangFxPool = 16;
+        private const int BoomerangTrailSegments = 5;
+
+        private readonly List<BeamFx> _beams = new List<BeamFx>(24);
+        private readonly Stack<BeamFx> _beamPool = new Stack<BeamFx>(24);
+        private readonly List<StampFx> _stamps = new List<StampFx>(8);
+        private readonly Stack<StampFx> _stampPool = new Stack<StampFx>(8);
+        private readonly List<PooledPuff> _puffs = new List<PooledPuff>(32);
+        private readonly Stack<PooledPuff> _puffPool = new Stack<PooledPuff>(32);
+        private readonly List<BoomerangFx> _boomerangs = new List<BoomerangFx>(8);
+        private readonly Stack<BoomerangFx> _boomerangPool = new Stack<BoomerangFx>(8);
+        private BoxMesh? _beamMesh;
+        private SphereMesh? _puffMesh;
+        private QuadMesh? _stampOuterMesh;
+        private QuadMesh? _stampInnerMesh;
 
         private readonly List<Particle> _particles = new List<Particle>();
         private readonly List<Shot> _shots = new List<Shot>();
@@ -197,6 +284,12 @@ namespace PerformativeMail.Client.Presentation
                     if (e.Hit != SlingHit.None) SlingStonesThatHit++;
                     break;
                 }
+                case WeaponFiredEvent e:
+                    PlayWeaponFired(e);
+                    break;
+                case BoomerangEvent e:
+                    PlayBoomerangEvent(e);
+                    break;
                 case BlastEvent e:
                     Blast(new Vector3(e.X, 0.7f, e.Z), cannon: true, _blastRadius);
                     if (e.Hits > 0) BlastsThatHit++;
@@ -245,6 +338,11 @@ namespace PerformativeMail.Client.Presentation
             StepBombs(dt, world.Paused);
             StepFlashes(dt);
             StepParticles(dt);
+            float vfxDt = Mathf.Min(dt, 0.05f);
+            StepBeams(vfxDt);
+            StepStamps(vfxDt);
+            StepPooledPuffs(vfxDt);
+            StepBoomerangs(Mathf.Min(dt, 5f * SimConstants.TickDt), world);
             StepCoins(dt);
         }
 
@@ -836,6 +934,642 @@ namespace PerformativeMail.Client.Presentation
                 coin.Node.Position = at;
                 coin.Node.Rotation = new Vector3(0f, coin.Age * 14f, 0f);
                 coin.Node.Scale = Vector3.One * (1f - 0.5f * t);
+            }
+        }
+
+        // --- shop weapons (ML-52, pooled, zero steady-state heap allocations) -------------------
+
+        private void EnsureWeaponMeshes()
+        {
+            if (_beamMesh != null) return;
+            _beamMesh = new BoxMesh { Size = Vector3.One };
+            _puffMesh = new SphereMesh { Radius = 0.5f, Height = 1f, RadialSegments = 8, Rings = 5 };
+            _stampOuterMesh = new QuadMesh { Size = new Vector2(0.52f, 0.52f) };
+            _stampInnerMesh = new QuadMesh { Size = new Vector2(0.36f, 0.36f) };
+        }
+
+        private void PlayWeaponFired(WeaponFiredEvent e)
+        {
+            var world = _client?.World;
+            if (world == null || e.Item >= world.Content.Items.Count) return;
+            var w = world.Content.Items[e.Item].Weapon;
+            if (w == null) return;
+            WeaponEffectsPlayed++;
+
+            float yaw = PlayerInput.YawToRadians(e.Yaw);
+            var forward = new Vector3(-Mathf.Sin(yaw), 0f, -Mathf.Cos(yaw));
+            var right = new Vector3(Mathf.Cos(yaw), 0f, -Mathf.Sin(yaw));
+            float groundY = Height(e.FromX, e.FromZ);
+            var origin = new Vector3(e.FromX, groundY, e.FromZ);
+
+            switch (w.Kind)
+            {
+                case WeaponKind.Melee:
+                {
+                    // Letter Opener: crisp, short silver stab streak and tapered crescent arc in front of the crosshair (no blobs).
+                    var stabStart = origin + forward * 0.48f + right * 0.12f + Vector3.Up * 1.40f;
+                    var stabTip = origin + forward * Mathf.Min(1.14f, w.Range * 0.64f) - right * 0.01f + Vector3.Up * 1.48f;
+                    SpawnBeam(stabStart, stabTip, width: 0.020f, height: 0.010f, new Color(0.97f, 0.99f, 1.0f, 0.98f), life: 0.18f);
+                    SpawnBeam(stabStart + Vector3.Up * 0.005f, stabTip, width: 0.038f, height: 0.006f, new Color(0.76f, 0.86f, 0.96f, 0.62f), life: 0.15f);
+
+                    // Crisp tapered silver crescent arc curving cleanly across the front of the crosshair (inner edge meets tips).
+                    float arcR = Mathf.Min(0.96f, w.Range * 0.54f);
+                    float halfArc = w.HalfArcRadians * 0.88f;
+                    const int segs = 8;
+                    Vector3 prevOuter = default, prevInner = default;
+                    for (int s = 0; s <= segs; s++)
+                    {
+                        float f = s / (float)segs;
+                        float a = yaw + Mathf.Lerp(-halfArc, halfArc, f);
+                        float curve = Mathf.Sin(f * Mathf.Pi);
+                        float rOut = arcR + curve * 0.13f;
+                        float rIn = rOut - 0.032f * curve;
+                        float dy = (f - 0.5f) * 0.14f;
+                        float sx = -Mathf.Sin(a), sz = -Mathf.Cos(a);
+                        var ptOut = origin + new Vector3(sx * rOut, 1.46f + dy, sz * rOut);
+                        var ptIn = origin + new Vector3(sx * rIn, 1.456f + dy, sz * rIn);
+                        if (s > 0)
+                        {
+                            float taper = Mathf.Sin(((s - 0.5f) / segs) * Mathf.Pi);
+                            SpawnBeam(prevOuter, ptOut, width: 0.006f + 0.022f * taper, height: 0.006f + 0.010f * taper,
+                                new Color(0.95f, 0.98f, 1.0f, 0.96f), life: 0.20f);
+                            SpawnBeam(prevInner, ptIn, width: 0.004f + 0.014f * taper, height: 0.004f + 0.007f * taper,
+                                new Color(0.70f, 0.82f, 0.94f, 0.58f), life: 0.16f);
+                        }
+                        prevOuter = ptOut;
+                        prevInner = ptIn;
+                    }
+
+                    // Short crisp metallic cross-glint needles at impact (no round puffs).
+                    if (e.Hits > 0)
+                    {
+                        var hitPos = origin + forward * Mathf.Min(1.06f, w.Range * 0.60f) + Vector3.Up * 1.46f;
+                        var up = Vector3.Up;
+                        var glintBright = new Color(1.0f, 0.99f, 0.95f, 0.96f);
+                        var glintSilver = new Color(0.82f, 0.90f, 0.99f, 0.88f);
+                        var d1 = (right * 0.85f + up * 0.52f).Normalized() * 0.105f;
+                        var d2 = (right * 0.52f - up * 0.85f).Normalized() * 0.095f;
+                        SpawnBeam(hitPos - d1, hitPos + d1, width: 0.009f, height: 0.009f, glintBright, life: 0.16f);
+                        SpawnBeam(hitPos - d2, hitPos + d2, width: 0.008f, height: 0.008f, glintSilver, life: 0.15f);
+                    }
+                    break;
+                }
+                case WeaponKind.Hitscan:
+                {
+                    // Stamp Shooter: thin bright tracer + small square stamp impact flash in front of target body.
+                    var muzzle = origin + forward * 0.58f + right * 0.16f + Vector3.Up * 1.24f;
+                    var tracerColor = new Color(1.0f, 0.92f, 0.36f, 0.96f);
+                    for (int i = 0; i < e.Rays.Count; i++)
+                    {
+                        var ray = e.Rays[i];
+                        float toY = ray.Hit == SlingHit.Air ? _bombDrop : Height(ray.ToX, ray.ToZ) + (ray.Hit == SlingHit.Ground ? 1.18f : 0.95f);
+                        var to = new Vector3(ray.ToX, toY, ray.ToZ);
+                        var delta = to - muzzle;
+                        float len = delta.Length();
+                        var surface = ray.Hit != SlingHit.None && len > 0.6f ? to - delta / len * 0.48f : to;
+                        SpawnBeam(muzzle, surface, width: 0.044f, height: 0.044f, tracerColor, life: 0.24f);
+                        if (ray.Hit != SlingHit.None)
+                        {
+                            SpawnStampFlash(surface, life: 0.32f);
+                            WeaponSparkBurst(surface, new Color(1.0f, 0.95f, 0.6f, 0.95f), new Color(0.95f, 0.3f, 0.25f, 0.92f), WorldView.Cheap ? 3 : 5);
+                        }
+                    }
+                    // Quick tiny muzzle glint.
+                    SpawnPooledPuff(muzzle, forward * 1.2f, new Color(1.0f, 0.95f, 0.65f, 0.85f), 0.12f, 0.12f, 0.04f, 0f, 3f);
+                    break;
+                }
+                case WeaponKind.Spread:
+                {
+                    // Bulk Mailer: 5 envelope-white tracers in a fan + crisp muzzle puff.
+                    var muzzle = origin + forward * 0.82f + right * 0.18f + Vector3.Up * 1.20f;
+                    int puffCount = WorldView.Cheap ? 4 : 6;
+                    for (int p = 0; p < puffCount; p++)
+                    {
+                        var vel = forward * Range(1.4f, 3.2f) + Ring(Range(0.5f, 1.3f)) + Vector3.Up * Range(0.15f, 0.8f);
+                        SpawnPooledPuff(muzzle + Ring(0.06f), vel, new Color(0.95f, 0.92f, 0.84f, 0.64f), Range(0.24f, 0.38f), 0.10f, 0.26f, -0.3f, 2.8f);
+                    }
+                    SpawnPooledPuff(muzzle, forward * 0.8f, new Color(1.0f, 0.96f, 0.82f, 0.82f), 0.12f, 0.15f, 0.04f, 0f, 2f);
+                    var envelopeWhite = new Color(0.99f, 0.97f, 0.91f, 0.95f);
+                    for (int i = 0; i < e.Rays.Count; i++)
+                    {
+                        var ray = e.Rays[i];
+                        float toY = ray.Hit == SlingHit.Air ? _bombDrop : Height(ray.ToX, ray.ToZ) + (ray.Hit == SlingHit.Ground ? 1.16f : 1.02f);
+                        var to = new Vector3(ray.ToX, toY, ray.ToZ);
+                        var delta = to - muzzle;
+                        float len = delta.Length();
+                        var surface = ray.Hit != SlingHit.None && len > 0.6f ? to - delta / len * 0.44f : to;
+                        SpawnBeam(muzzle, surface, width: 0.085f, height: 0.030f, envelopeWhite, life: 0.30f);
+                        if (ray.Hit != SlingHit.None)
+                            WeaponSparkBurst(surface, envelopeWhite, new Color(1.0f, 0.86f, 0.45f, 0.95f), 2);
+                    }
+                    break;
+                }
+            }
+        }
+
+        private void PlayBoomerangEvent(BoomerangEvent e)
+        {
+            var world = _client?.World;
+            if (world == null) return;
+            switch (e.Stage)
+            {
+                case BoomerangStage.Thrown:
+                {
+                    WeaponEffectsPlayed++;
+                    BoomerangsThrown++;
+                    // Remove any stale visual with the same id before spawning.
+                    RecycleBoomerangById(e.BoomerangId);
+                    var fx = AcquireBoomerang();
+                    float speed = 18f, range = 18f;
+                    if (e.Item < world.Content.Items.Count && world.Content.Items[e.Item].Weapon is { } w)
+                    {
+                        if (w.Speed > 0f) speed = w.Speed;
+                        if (w.Range > 0f) range = w.Range;
+                    }
+                    float yaw = PlayerInput.YawToRadians(e.Yaw);
+                    fx.BoomerangId = e.BoomerangId;
+                    fx.Owner = e.Owner;
+                    fx.X = e.X;
+                    fx.Z = e.Z;
+                    fx.DirX = -Mathf.Sin(yaw);
+                    fx.DirZ = -Mathf.Cos(yaw);
+                    fx.Speed = speed;
+                    fx.Range = range;
+                    fx.Travelled = 0f;
+                    fx.ReturnTravelled = 0f;
+                    fx.Spin = 0.45f;
+                    fx.Returning = false;
+                    if (_players.TryGetPosition(e.Owner, out var ownerPos))
+                    {
+                        fx.ReturnX = ownerPos.X;
+                        fx.ReturnZ = ownerPos.Z;
+                    }
+                    else
+                    {
+                        fx.ReturnX = e.X;
+                        fx.ReturnZ = e.Z;
+                    }
+                    UpdateBoomerangVisual(fx);
+                    fx.Root.Visible = true;
+                    _boomerangs.Add(fx);
+                    break;
+                }
+                case BoomerangStage.Return:
+                {
+                    BoomerangReturnsSeen++;
+                    for (int i = 0; i < _boomerangs.Count; i++)
+                    {
+                        var fx = _boomerangs[i];
+                        if (fx.BoomerangId != e.BoomerangId) continue;
+                        fx.X = e.X;
+                        fx.Z = e.Z;
+                        fx.Returning = true;
+                        fx.ReturnTravelled = 0f;
+                        UpdateBoomerangVisual(fx);
+                        SpawnPooledPuff(fx.Root.Position, Vector3.Up * 0.4f, new Color(0.86f, 0.54f, 0.20f, 0.72f), 0.22f, 0.20f, 0.42f, 0f, 2f);
+                        break;
+                    }
+                    break;
+                }
+                case BoomerangStage.Hit:
+                {
+                    BoomerangHitsSeen++;
+                    float y = e.Hit == SlingHit.Air ? _bombDrop : Height(e.X, e.Z) + 1.18f;
+                    WeaponSparkBurst(new Vector3(e.X, y, e.Z), new Color(0.95f, 0.72f, 0.30f, 0.95f), new Color(0.80f, 0.48f, 0.18f, 0.92f), WorldView.Cheap ? 4 : 6);
+                    break;
+                }
+                case BoomerangStage.Gone:
+                    RecycleBoomerangById(e.BoomerangId);
+                    break;
+            }
+        }
+
+        private void WeaponSparkBurst(Vector3 at, Color primary, Color accent, int count)
+        {
+            SpawnPooledPuff(at, Vector3.Zero, primary, 0.16f, 0.24f, 0.52f, 0f, 0f);
+            for (int i = 0; i < count; i++)
+            {
+                var vel = Ring(Range(1.4f, 3.6f)) + Vector3.Up * Range(0.4f, 2.6f);
+                SpawnPooledPuff(at, vel, (i & 1) == 0 ? primary : accent, Range(0.20f, 0.34f), 0.12f, 0.03f, 8f, 0.8f);
+            }
+        }
+
+        private void SpawnBeam(Vector3 from, Vector3 to, float width, float height, Color colour, float life)
+        {
+            var delta = to - from;
+            float len = delta.Length();
+            if (len < 0.02f) return;
+            EnsureWeaponMeshes();
+
+            BeamFx fx;
+            if (_beamPool.Count > 0)
+            {
+                fx = _beamPool.Pop();
+            }
+            else if (_beams.Count < MaxBeamPool)
+            {
+                var mat = new StandardMaterial3D
+                {
+                    ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                    Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                    DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
+                    NoDepthTest = false,
+                };
+                var node = new MeshInstance3D { Name = "WeaponBeam", Mesh = _beamMesh, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                AddChild(node);
+                fx = new BeamFx { Node = node, Material = mat };
+            }
+            else
+            {
+                // Recycle the oldest active beam when at capacity.
+                fx = _beams[0];
+                _beams.RemoveAt(0);
+            }
+
+            var dir = delta / len;
+            var up = Mathf.Abs(dir.Y) > 0.98f ? Vector3.Right : Vector3.Up;
+            fx.BaseColor = colour;
+            fx.Width = width;
+            fx.Height = height;
+            fx.Length = len;
+            fx.Age = 0f;
+            fx.Life = life;
+            fx.Material.AlbedoColor = colour;
+            fx.Node.Position = (from + to) * 0.5f;
+            fx.Node.Basis = Basis.LookingAt(dir, up);
+            fx.Node.Scale = new Vector3(width, height, len);
+            fx.Node.Visible = true;
+            _beams.Add(fx);
+        }
+
+        private void StepBeams(float dt)
+        {
+            for (int i = _beams.Count - 1; i >= 0; i--)
+            {
+                var fx = _beams[i];
+                fx.Age += dt;
+                if (fx.Age >= fx.Life)
+                {
+                    fx.Node.Visible = false;
+                    _beams.RemoveAt(i);
+                    _beamPool.Push(fx);
+                    continue;
+                }
+                float t = fx.Age / fx.Life;
+                float fade = 1f - t;
+                var c = fx.BaseColor;
+                c.A = fx.BaseColor.A * fade;
+                fx.Material.AlbedoColor = c;
+                float thin = Mathf.Lerp(1f, 0.25f, t);
+                fx.Node.Scale = new Vector3(fx.Width * thin, fx.Height * thin, fx.Length);
+            }
+        }
+
+        private void SpawnStampFlash(Vector3 at, float life)
+        {
+            EnsureWeaponMeshes();
+            StampFx fx;
+            if (_stampPool.Count > 0)
+            {
+                fx = _stampPool.Pop();
+            }
+            else if (_stamps.Count < MaxStampPool)
+            {
+                var root = new Node3D { Name = "StampImpact" };
+                var outerMat = new StandardMaterial3D
+                {
+                    ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                    Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                    DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
+                    BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled,
+                    BillboardKeepScale = true,
+                    RenderPriority = 1,
+                };
+                var innerMat = new StandardMaterial3D
+                {
+                    ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                    Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                    DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
+                    BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled,
+                    BillboardKeepScale = true,
+                    RenderPriority = 2,
+                };
+                var outer = new MeshInstance3D { Mesh = _stampOuterMesh, MaterialOverride = outerMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                var inner = new MeshInstance3D { Mesh = _stampInnerMesh, MaterialOverride = innerMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                root.AddChild(outer);
+                root.AddChild(inner);
+                AddChild(root);
+                fx = new StampFx { Root = root, OuterMat = outerMat, InnerMat = innerMat };
+            }
+            else
+            {
+                fx = _stamps[0];
+                _stamps.RemoveAt(0);
+            }
+
+            fx.Age = 0f;
+            fx.Life = life;
+            fx.OuterMat.AlbedoColor = new Color(0.98f, 0.94f, 0.82f, 0.96f);
+            fx.InnerMat.AlbedoColor = new Color(0.90f, 0.22f, 0.22f, 0.98f);
+            fx.Root.Position = at;
+            fx.Root.Scale = Vector3.One * 0.7f;
+            fx.Root.Visible = true;
+            _stamps.Add(fx);
+        }
+
+        private void StepStamps(float dt)
+        {
+            for (int i = _stamps.Count - 1; i >= 0; i--)
+            {
+                var fx = _stamps[i];
+                fx.Age += dt;
+                if (fx.Age >= fx.Life)
+                {
+                    fx.Root.Visible = false;
+                    _stamps.RemoveAt(i);
+                    _stampPool.Push(fx);
+                    continue;
+                }
+                float t = fx.Age / fx.Life;
+                float pop = t < 0.3f ? Mathf.Lerp(0.65f, 1.25f, t / 0.3f) : Mathf.Lerp(1.25f, 0.85f, (t - 0.3f) / 0.7f);
+                fx.Root.Scale = Vector3.One * pop;
+                float alpha = 1f - t * t;
+                var o = fx.OuterMat.AlbedoColor; o.A = 0.96f * alpha; fx.OuterMat.AlbedoColor = o;
+                var n = fx.InnerMat.AlbedoColor; n.A = 0.98f * alpha; fx.InnerMat.AlbedoColor = n;
+            }
+        }
+
+        private void SpawnPooledPuff(Vector3 at, Vector3 velocity, Color colour, float life, float startScale, float endScale, float gravity, float drag)
+        {
+            EnsureWeaponMeshes();
+            PooledPuff p;
+            if (_puffPool.Count > 0)
+            {
+                p = _puffPool.Pop();
+            }
+            else if (_puffs.Count < MaxPuffPool)
+            {
+                var mat = new StandardMaterial3D
+                {
+                    ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                    Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                    DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
+                };
+                var node = new MeshInstance3D { Name = "WeaponPuff", Mesh = _puffMesh, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                AddChild(node);
+                p = new PooledPuff { Node = node, Material = mat };
+            }
+            else
+            {
+                p = _puffs[0];
+                _puffs.RemoveAt(0);
+            }
+
+            p.Velocity = velocity;
+            p.BaseColor = colour;
+            p.Age = 0f;
+            p.Life = life;
+            p.Gravity = gravity;
+            p.Drag = drag;
+            p.StartScale = startScale;
+            p.EndScale = endScale;
+            p.Material.AlbedoColor = colour;
+            p.Node.Position = at;
+            p.Node.Scale = Vector3.One * startScale;
+            p.Node.Visible = true;
+            _puffs.Add(p);
+        }
+
+        private void StepPooledPuffs(float dt)
+        {
+            for (int i = _puffs.Count - 1; i >= 0; i--)
+            {
+                var p = _puffs[i];
+                p.Age += dt;
+                if (p.Age >= p.Life)
+                {
+                    p.Node.Visible = false;
+                    _puffs.RemoveAt(i);
+                    _puffPool.Push(p);
+                    continue;
+                }
+                p.Velocity.Y -= p.Gravity * dt;
+                p.Velocity *= Mathf.Exp(-p.Drag * dt);
+                p.Node.Position += p.Velocity * dt;
+                float t = p.Age / p.Life;
+                float scale = Mathf.Max(0.005f, Mathf.Lerp(p.StartScale, p.EndScale, t));
+                p.Node.Scale = Vector3.One * scale;
+                var c = p.BaseColor;
+                c.A = p.BaseColor.A * (1f - t);
+                p.Material.AlbedoColor = c;
+            }
+        }
+
+        private BoomerangFx AcquireBoomerang()
+        {
+            if (_boomerangPool.Count > 0) return _boomerangPool.Pop();
+            if (_boomerangs.Count >= MaxBoomerangFxPool)
+            {
+                var oldest = _boomerangs[0];
+                _boomerangs.RemoveAt(0);
+                return oldest;
+            }
+            EnsureWeaponMeshes();
+            var root = new Node3D { Name = "BoomerangFlight" };
+            var tiltNode = new Node3D { Name = "Tilt" };
+            var spinNode = new Node3D { Name = "Spin" };
+            // ~0.67 m span kraft-brown parcel boomerang with darker string band and red stamp.
+            var parcel = WeaponModels.BoomerangParcel(scale: 1.60f, flat: true);
+            spinNode.AddChild(parcel);
+            tiltNode.AddChild(spinNode);
+            root.AddChild(tiltNode);
+
+            // Pooled sleek tapered warm kraft/amber wake ribbon behind the parcel (outer kraft + inner warm amber core, zero white).
+            var outerTrail = new MeshInstance3D[BoomerangTrailSegments];
+            var innerTrail = new MeshInstance3D[BoomerangTrailSegments];
+            Color[] outerColors =
+            {
+                new Color(0.80f, 0.46f, 0.16f, 0.74f),
+                new Color(0.76f, 0.43f, 0.15f, 0.60f),
+                new Color(0.72f, 0.39f, 0.14f, 0.44f),
+                new Color(0.67f, 0.36f, 0.13f, 0.28f),
+                new Color(0.60f, 0.31f, 0.11f, 0.14f),
+            };
+            Color[] innerColors =
+            {
+                new Color(0.96f, 0.68f, 0.26f, 0.90f),
+                new Color(0.92f, 0.61f, 0.22f, 0.74f),
+                new Color(0.86f, 0.54f, 0.19f, 0.54f),
+                new Color(0.79f, 0.47f, 0.16f, 0.34f),
+                new Color(0.72f, 0.40f, 0.14f, 0.16f),
+            };
+            for (int k = 0; k < BoomerangTrailSegments; k++)
+            {
+                var matOut = new StandardMaterial3D
+                {
+                    ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                    Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                    DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
+                    AlbedoColor = outerColors[k],
+                };
+                var segOut = new MeshInstance3D
+                {
+                    Name = $"TrailOuter{k}",
+                    Mesh = _beamMesh,
+                    MaterialOverride = matOut,
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                    Visible = false,
+                };
+                root.AddChild(segOut);
+                outerTrail[k] = segOut;
+
+                var matIn = new StandardMaterial3D
+                {
+                    ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                    Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                    DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
+                    AlbedoColor = innerColors[k],
+                };
+                var segIn = new MeshInstance3D
+                {
+                    Name = $"TrailInner{k}",
+                    Mesh = _beamMesh,
+                    MaterialOverride = matIn,
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                    Visible = false,
+                };
+                root.AddChild(segIn);
+                innerTrail[k] = segIn;
+            }
+
+            AddChild(root);
+            return new BoomerangFx
+            {
+                Root = root,
+                TiltNode = tiltNode,
+                SpinNode = spinNode,
+                OuterTrail = outerTrail,
+                InnerTrail = innerTrail,
+            };
+        }
+
+        private void UpdateBoomerangVisual(BoomerangFx b)
+        {
+            float y = Height(b.X, b.Z) + 1.12f;
+            b.Root.Position = new Vector3(b.X, y, b.Z);
+
+            // Orient root -Z along current travel direction so local +Z always extends behind the parcel.
+            float vx = b.DirX, vz = b.DirZ;
+            if (b.Returning)
+            {
+                float dx = b.ReturnX - b.X, dz = b.ReturnZ - b.Z;
+                float dist = Mathf.Sqrt(dx * dx + dz * dz);
+                if (dist > 0.05f)
+                {
+                    vx = dx / dist;
+                    vz = dz / dist;
+                }
+                else
+                {
+                    vx = -b.DirX;
+                    vz = -b.DirZ;
+                }
+            }
+            if (vx * vx + vz * vz > 1e-4f)
+                b.Root.Basis = Basis.LookingAt(new Vector3(vx, 0f, vz), Vector3.Up);
+
+            // Bank the spinning parcel so its kraft-paper face, dark string band, and red stamp read clearly at 6-18 m.
+            b.TiltNode.RotationDegrees = b.Returning
+                ? new Vector3(-22f, 0f, -14f)
+                : new Vector3(22f, 0f, 16f);
+            b.SpinNode.Rotation = new Vector3(0f, b.Spin, 0f);
+
+            // Update the pooled sleek tapered kraft/amber trail strictly behind the parcel along local +Z.
+            float legDist = b.Returning ? b.ReturnTravelled : b.Travelled;
+            float trailLen = Mathf.Min(2.45f, legDist);
+            bool showTrail = trailLen >= 0.08f;
+            const float zStart = 0.34f;
+            float segLen = trailLen / BoomerangTrailSegments;
+            float rollRad = Mathf.DegToRad(b.Returning ? -10f : 10f);
+
+            for (int k = 0; k < BoomerangTrailSegments; k++)
+            {
+                var segOut = b.OuterTrail[k];
+                var segIn = b.InnerTrail[k];
+                segOut.Visible = showTrail;
+                segIn.Visible = showTrail;
+                if (!showTrail) continue;
+                float f = (k + 0.5f) / BoomerangTrailSegments;
+                float taper = 1f - f * f;
+                float zMid = zStart + (k + 0.5f) * segLen;
+                float yOff = b.Returning ? 0.01f * f : -0.04f - 0.025f * f;
+
+                segOut.Position = new Vector3(0f, yOff, zMid);
+                segOut.Rotation = new Vector3(0f, 0f, rollRad);
+                segOut.Scale = new Vector3(0.06f + 0.36f * taper, 0.012f + 0.020f * taper, segLen * 1.05f);
+
+                segIn.Position = new Vector3(0f, yOff + 0.010f, zMid);
+                segIn.Rotation = new Vector3(0f, 0f, rollRad);
+                segIn.Scale = new Vector3(0.03f + 0.16f * taper, 0.010f + 0.016f * taper, segLen * 1.05f);
+            }
+        }
+
+        private void RecycleBoomerangById(uint id)
+        {
+            for (int i = _boomerangs.Count - 1; i >= 0; i--)
+            {
+                if (_boomerangs[i].BoomerangId != id) continue;
+                var fx = _boomerangs[i];
+                fx.Root.Visible = false;
+                _boomerangs.RemoveAt(i);
+                _boomerangPool.Push(fx);
+            }
+        }
+
+        private void StepBoomerangs(float dt, ClientWorld world)
+        {
+            if (_boomerangs.Count == 0) return;
+            if (world.Global.Phase == RunPhase.Lobby)
+            {
+                for (int i = _boomerangs.Count - 1; i >= 0; i--)
+                {
+                    var fx = _boomerangs[i];
+                    fx.Root.Visible = false;
+                    _boomerangs.RemoveAt(i);
+                    _boomerangPool.Push(fx);
+                }
+                return;
+            }
+            if (world.Paused) return;
+            for (int i = 0; i < _boomerangs.Count; i++)
+            {
+                var b = _boomerangs[i];
+                b.Spin += dt * 22f;
+                if (!b.Returning)
+                {
+                    float step = Mathf.Min(b.Speed * dt, Mathf.Max(0f, b.Range - b.Travelled));
+                    b.X += b.DirX * step;
+                    b.Z += b.DirZ * step;
+                    b.Travelled += step;
+                }
+                else
+                {
+                    if (_players.TryGetPosition(b.Owner, out var ownerPos))
+                    {
+                        b.ReturnX = ownerPos.X;
+                        b.ReturnZ = ownerPos.Z;
+                    }
+                    float dx = b.ReturnX - b.X, dz = b.ReturnZ - b.Z;
+                    float dist = Mathf.Sqrt(dx * dx + dz * dz);
+                    if (dist > 0.05f)
+                    {
+                        float step = Mathf.Min(b.Speed * dt, dist);
+                        b.X += dx / dist * step;
+                        b.Z += dz / dist * step;
+                        b.ReturnTravelled += step;
+                    }
+                }
+                UpdateBoomerangVisual(b);
             }
         }
 
