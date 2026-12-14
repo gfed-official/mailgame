@@ -273,7 +273,7 @@ Three curve primitives:
 | `MeleeKnockback` | `union_muscle` | Upward C¹ soft-cap (`knee 1.00`, `maxBonus 2.50`) | 1.100× | 2.000× | 3.286× | `< 3.50×` |
 | `ConstructHp` | `reinforced` | Upward C¹ soft-cap (`knee 0.40`, `maxBonus 4.00`) | 1.040× | 1.400× | 3.200× | `< 5.00×` (max construct HP 3,840 ≪ `ushort` 65,535) |
 | `TurretDamage` | `hot_barrels` | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 4.00`) | 1.050× | 1.500× | 3.469× | `< 5.00×` |
-| `InsertHold` | `quick_hands` | Downward C¹ soft-cap (`kneeRed 0.50`, `maxRed 0.70`) | 0.950× (0.38 s) | 0.500× (0.20 s) | 0.3085× (0.123 s) | `> 0.30×` (`> 0.12 s`; server min interval stays ≥ 1 tick) |
+| `InsertHold` | `quick_hands` | Downward C¹ soft-cap (`kneeRed 0.50`, `maxRed 0.70`) | 0.950× (0.38 s) | 0.500× (0.20 s) | 0.3085× (0.123 s) | `> 0.30×` (`> 0.12 s`; server min interval floored at `MinDeliverIntervalFloorTicks = 2` ticks, capped by `max(1, floor(hold × 30))` so honest clients are never refused — ML-51b) |
 | `WeightPenalty` | `strong_back` | Downward C¹ soft-cap (`kneeRed 0.50`, `maxRed 0.85`) | 0.950× | 0.500× | 0.1753× | `> 0.15×` (max 85% reduction; never reaches 100%) |
 | `Quota` | `union_rep` | Downward C¹ soft-cap (`kneeRed 0.10`, `maxRed 0.50`) | 0.990× | 0.900× | 0.6231× | `> 0.50×` (max 50% quota reduction) |
 | `MisdeliveryPenalty` | `fragile_handling` | Downward C¹ soft-cap (`kneeRed 0.50`, `maxRed 0.85`) | 0.950× | 0.500× | 0.1753× | `> 0.15×` (max 85% reduction) |

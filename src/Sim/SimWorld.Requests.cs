@@ -286,9 +286,11 @@ namespace PerformativeMail.Sim
         /// <summary>
         /// The hold is timed on the client; the server only refuses deliveries that come
         /// implausibly fast: the shortest hold there is, as this carrier's perks have it, minus
-        /// 0.1 s of network slack.
+        /// 0.1 s of network slack, floored at <see cref="StatCurves.MinDeliverIntervalFloorTicks"/>
+        /// ticks (bounded by the carrier's own effective hold in ticks so honest clients are never
+        /// refused; ML-51b).
         /// </summary>
         private uint MinDeliverIntervalTicks(Player player) =>
-            SimConstants.SecondsToTicks(Math.Max(0.0, StatFor(player, Stat.InsertHold, _minInsertHold) - 0.1));
+            StatCurves.MinDeliverIntervalTicks(StatFor(player, Stat.InsertHold, _minInsertHold));
     }
 }
