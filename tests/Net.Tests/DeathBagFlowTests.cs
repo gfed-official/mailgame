@@ -31,26 +31,17 @@ namespace PerformativeMail.Net.Tests
             public IEnumerable<string> FeedLines => Feed.Entries.Select(e => e.Text);
         }
 
-        private sealed class Session
+        private sealed class Session : NetSession
         {
-            public readonly LoopbackHub Hub = new LoopbackHub();
-            public readonly ServerRuntime Server;
-            public readonly List<Seat> Seats = new List<Seat>();
             private uint _nextMailId = 700000;
 
-            public Session()
-            {
-                Server = new ServerRuntime(Shared.Content, new SimSettings { Seed = 3, QuickStart = true }, Hub);
-            }
+            public Session() : base(new SimSettings { Seed = 3, QuickStart = true }) { }
 
-            public SimWorld Sim => Server.World;
-
-            public Seat Join(string name)
+            public Seat JoinSeat(string name)
             {
-                var seat = new Seat { Client = new ClientRuntime(Shared.Content, Hub.CreateClient(), name) };
+                var seat = new Seat { Client = Join(name, settle: false) };
                 seat.Interaction = new InteractionController(seat.Client);
                 seat.Client.EventReceived += e => seat.Feed.OnEvent(seat.Client.World!, e);
-                Seats.Add(seat);
                 Run(10);
                 return seat;
             }
@@ -58,7 +49,7 @@ namespace PerformativeMail.Net.Tests
             public void Leave(Seat seat)
             {
                 seat.Client.Disconnect();
-                Seats.Remove(seat);
+                Clients.Remove(seat.Client);
                 Run(10);
             }
 
@@ -69,21 +60,6 @@ namespace PerformativeMail.Net.Tests
                 Run(10);
             }
 
-            public void Run(int ticks)
-            {
-                for (int i = 0; i < ticks; i++)
-                {
-                    foreach (var seat in Seats) seat.Client.Tick();
-                    Server.Tick();
-                }
-            }
-
-            public bool RunUntil(System.Func<bool> done, int maxSeconds)
-            {
-                for (int i = 0; i < maxSeconds * 30 && !done(); i++) Run(1);
-                return done();
-            }
-
             /// <summary>One frame at 30 fps for one seat: interaction, then one tick of every end.</summary>
             public void Frame(Seat seat, bool interact)
             {
@@ -91,15 +67,7 @@ namespace PerformativeMail.Net.Tests
                 Run(1);
             }
 
-            public Player Truth(Seat seat) => Sim.GetPlayer(seat.World.LocalId)!;
-
-            public void Teleport(Seat seat, float x, float z)
-            {
-                var p = Truth(seat);
-                p.Move.X = x;
-                p.Move.Z = z;
-                Run(6);
-            }
+            public void Teleport(Seat seat, float x, float z) => Put(seat.Client, x, z, ticks: 6);
 
             public uint GiveLetter(Seat seat)
             {
@@ -109,14 +77,14 @@ namespace PerformativeMail.Net.Tests
                     Id = _nextMailId++, Kind = kind.Index, Address = Sim.Map.Destinations[0].Address, Value = (ushort)kind.BaseValue,
                     SpawnShift = 1, DeadlineShift = 1,
                 };
-                Assert.True(Sim.Give(Truth(seat).Hotbar, ItemStack.OfMail(item)));
+                Assert.True(Sim.Give(Truth(seat.Client).Hotbar, ItemStack.OfMail(item)));
                 Run(3);
                 return item.Id;
             }
 
             public void Fell(Seat seat)
             {
-                Sim.DamagePlayer(Truth(seat), 999f, (byte)Shared.Content.Enemy("barbarian").Index);
+                Sim.DamagePlayer(Truth(seat.Client), 999f, (byte)Shared.Content.Enemy("barbarian").Index);
                 Run(6);
             }
 
@@ -136,8 +104,8 @@ namespace PerformativeMail.Net.Tests
         public void TheGuestSeesTheHostsBag_TakesTheMailOutOfIt_AndTheBagIsGoneForBoth()
         {
             var s = new Session();
-            var ada = s.Join("Ada");
-            var bo = s.Join("Bo");
+            var ada = s.JoinSeat("Ada");
+            var bo = s.JoinSeat("Bo");
             s.GiveLetter(ada);
             s.Teleport(ada, 50f, 28f);
             Assert.Empty(ada.World.Bags);
@@ -204,10 +172,10 @@ namespace PerformativeMail.Net.Tests
         public void ABagNobodyFetches_CountsDown_ThenTheMailIsBackInTheIntakeAndTheRestInItsOwnersPockets()
         {
             var s = new Session();
-            var ada = s.Join("Ada");
+            var ada = s.JoinSeat("Ada");
             uint letterId = s.GiveLetter(ada);
             var stone = Shared.Content.Item("stone");
-            Assert.True(s.Sim.Give(s.Truth(ada).Inventory, ItemStack.OfItem(stone, 3)));
+            Assert.True(s.Sim.Give(s.Truth(ada.Client).Inventory, ItemStack.OfItem(stone, 3)));
             s.Teleport(ada, 50f, 28f);
             s.Fell(ada);
             var bag = Assert.Single(ada.World.Bags.Values);
@@ -236,14 +204,14 @@ namespace PerformativeMail.Net.Tests
         public void WhoJoinsLaterSeesTheBagAlreadyLying_AndOnceItsOwnerHasLeftItIsNobodys()
         {
             var s = new Session();
-            var ada = s.Join("Ada");
+            var ada = s.JoinSeat("Ada");
             s.GiveLetter(ada);
             s.Teleport(ada, 50f, 28f);
             s.Fell(ada);
             var truth = Assert.Single(s.Sim.Bags);
             EntityId owner = ada.World.LocalId;
 
-            var bo = s.Join("Bo");
+            var bo = s.JoinSeat("Bo");
             var seen = Assert.Single(bo.World.Bags.Values);
             Assert.Equal((truth.Id, owner, truth.X, truth.Z, truth.DespawnTick), (seen.ContainerId, seen.Owner, seen.X, seen.Z, seen.DespawnTick));
             Assert.Equal("Ada's bag", HudText.BagName(bo.World, seen.Owner));
@@ -260,7 +228,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal("an unclaimed bag", HudText.BagName(bo.World, seen.Owner));
 
             // Whoever takes the seat is not told the bag is theirs.
-            var cy = s.Join("Cy");
+            var cy = s.JoinSeat("Cy");
             Assert.Equal(owner, cy.World.LocalId);
             Assert.Equal(EntityId.None, Assert.Single(cy.World.Bags.Values).Owner);
             Assert.Null(cy.World.LocalBag);

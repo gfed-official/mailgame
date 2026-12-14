@@ -24,44 +24,10 @@ namespace PerformativeMail.Net.Tests
         private const double Dt = 1.0 / 30.0;
         private const int Tx = 22, Tz = 15;
 
-        private sealed class Session
-        {
-            public readonly LoopbackHub Hub = new LoopbackHub();
-            public readonly ServerRuntime Server;
-            public readonly List<ClientRuntime> Clients = new List<ClientRuntime>();
-            public readonly ContentDb Content = Shared.Content;
-
-            public Session()
-            {
-                Server = new ServerRuntime(Content, new SimSettings { Seed = 3, Raids = false, StartingKits = false }, Hub);
-            }
-
-            public SimWorld Sim => Server.World;
-
-            public ClientRuntime Join(string name, int startShift = 0)
-            {
-                var client = new ClientRuntime(Content, Hub.CreateClient(), name, PlaytestFlags.None, startShift);
-                Clients.Add(client);
-                Run(10);
-                return client;
-            }
-
-            public void Run(int ticks)
-            {
-                for (int i = 0; i < ticks; i++)
-                {
-                    foreach (var c in Clients) c.Tick();
-                    Server.Tick();
-                }
-            }
-
-            public Player Truth(ClientRuntime client) => Sim.GetPlayer(client.World!.LocalId)!;
-        }
-
         [Fact]
         public void ABrokenWallsRuin_IsSeen_RebuiltInPrepForHalf_AndClearedInDelivery()
         {
-            var s = new Session();
+            var s = new NetSession(new SimSettings { Seed = 3, Raids = false, StartingKits = false });
             var ada = s.Join("Ada", startShift: 2);
             var a = ada.World!;
             var interaction = new InteractionController(ada);

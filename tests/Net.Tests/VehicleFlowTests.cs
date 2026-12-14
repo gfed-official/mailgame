@@ -24,44 +24,10 @@ namespace PerformativeMail.Net.Tests
         private const double Dt = 1.0 / 30.0;
         private const float StreetZ = 28f;
 
-        private sealed class Session
-        {
-            public readonly LoopbackHub Hub = new LoopbackHub();
-            public readonly ServerRuntime Server;
-            public readonly List<ClientRuntime> Clients = new List<ClientRuntime>();
-            public readonly ContentDb Content = Shared.Content;
-
-            public Session(string mapId = "test_street", uint seed = 3)
-            {
-                Server = new ServerRuntime(Content, new SimSettings { Seed = seed, MapId = mapId, Raids = false }, Hub);
-            }
-
-            public SimWorld Sim => Server.World;
-
-            public ClientRuntime Join(string name)
-            {
-                var client = new ClientRuntime(Content, Hub.CreateClient(), name);
-                Clients.Add(client);
-                Run(10);
-                return client;
-            }
-
-            public void Run(int ticks)
-            {
-                for (int i = 0; i < ticks; i++)
-                {
-                    foreach (var c in Clients) c.Tick();
-                    Server.Tick();
-                }
-            }
-
-            public Player Truth(ClientRuntime client) => Sim.GetPlayer(client.World!.LocalId)!;
-        }
-
         [Fact]
         public void ABikeIsBought_RiddenAndLeft_AsEverybodySeesIt()
         {
-            var s = new Session();
+            var s = new NetSession();
             var ada = s.Join("Ada");
             var bo = s.Join("Bo");
             ClientWorld a = ada.World!, b = bo.World!;
@@ -176,7 +142,7 @@ namespace PerformativeMail.Net.Tests
         public void OnTheGeneratedTown_TheRidersPredictionKeepsWithTheServer(uint seed)
         {
             // The client builds the seed's town itself; its ride must be the server's, tick by tick.
-            var s = new Session(WorldGenerator.SmallIsland, seed);
+            var s = new NetSession(new SimSettings { Seed = seed, MapId = WorldGenerator.SmallIsland, Raids = false });
             var ada = s.Join("Ada");
             var a = ada.World!;
             Assert.Equal(s.Sim.Map.MapHash, a.Map.MapHash);
