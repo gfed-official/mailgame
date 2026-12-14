@@ -37,13 +37,23 @@ namespace PerformativeMail.Sim.Tests
 
     public static class SimDriver
     {
-        /// <summary>Method names no test file may declare for itself, with what to call instead and the tests/ path prefix where that is reachable (SharedHelperTests).</summary>
+        /// <summary>Method names no file under the given repo-relative path prefix may declare for itself, with what to call instead (SharedHelperTests).</summary>
         public static readonly IReadOnlyDictionary<string, (string Use, string Under)> NoLocalCopies = new Dictionary<string, (string, string)>
         {
-            [nameof(RunUntil)] = ("SimDriver.RunUntil", "Sim.Tests/"),
-            [nameof(MailIn)] = ("SimDriver.MailIn", "Sim.Tests/"),
-            [nameof(Request)] = ("SimDriver.Request", "Sim.Tests/"),
-            ["Centre"] = ("BuildRules.TileCentre", ""),
+            [nameof(RunUntil)] = ("SimDriver.RunUntil", "tests/Sim.Tests/"),
+            [nameof(MailIn)] = ("SimDriver.MailIn", "tests/Sim.Tests/"),
+            [nameof(Request)] = ("SimDriver.Request", "tests/Sim.Tests/"),
+            ["Centre"] = ("BuildRules.TileCentre", "tests/"),
+            ["Check"] = ("ShotDriverBase.Check", "src/App/"),
+            ["SaveShot"] = ("ShotDriverBase.SaveShot", "src/App/"),
+            ["Shot"] = ("ShotDriverBase.SaveShot", "src/App/"),
+            ["SignalPath"] = ("ShotDriverBase.SignalPath", "src/App/"),
+            ["WriteSignal"] = ("ShotDriverBase.WriteSignal", "src/App/"),
+            ["HasSignal"] = ("ShotDriverBase.HasSignal", "src/App/"),
+            ["TryDelete"] = ("ShotDriverBase.ClearSignals", "src/App/"),
+            ["Sig"] = ("ShotDriverBase.SignalPath", "src/App/"),
+            ["Signal"] = ("ShotDriverBase.WriteSignal", "src/App/"),
+            ["Finish"] = ("ShotDriverBase.Finish", "src/App/"),
         };
 
         /// <summary>Puts a player somewhere without walking (tests only).</summary>

@@ -47,7 +47,7 @@ namespace PerformativeMail.App
     /// <c>guest-near-done</c>), verifies far view with 0 others (<c>guest-minimap-far.png</c> ->
     /// <c>guest-done</c>), and exits <c>GUEST OK</c>.
     /// </summary>
-    public partial class WatchShotDriver : Node
+    public partial class WatchShotDriver : ShotDriverBase
     {
         private enum HostStep
         {
@@ -115,13 +115,8 @@ namespace PerformativeMail.App
             "guest-done",
         };
 
-        public string? ShotDir;
-        public int WaitPlayers = 1;
-        public bool Guest;
+        protected override string Tag => "watch";
 
-        private GameSession _session = null!;
-        private GameScreen _screen = null!;
-        private readonly List<string> _failures = new List<string>();
         private readonly HudBounds _hudBounds = new HudBounds();
 
         private HostStep _hostStep = HostStep.WaitPlayers;
@@ -134,48 +129,11 @@ namespace PerformativeMail.App
         private bool _routeSwapSent;
         private bool _routeClearSent;
 
-        public void Setup(GameSession session, GameScreen screen)
+        public override void Setup(GameSession session, GameScreen screen)
         {
-            _session = session;
-            _screen = screen;
+            base.Setup(session, screen);
             if (!Guest && WaitPlayers <= 1) _session.FixedTicksPerFrame = 3;
-            if (!string.IsNullOrWhiteSpace(ShotDir))
-            {
-                DirAccess.MakeDirRecursiveAbsolute(ShotDir);
-                if (!Guest)
-                {
-                    foreach (string name in SignalFiles) TryDelete(SignalPath(name));
-                }
-            }
-        }
-
-        private static void TryDelete(string path)
-        {
-            try { if (File.Exists(path)) File.Delete(path); }
-            catch (IOException) { }
-        }
-
-        private string SignalPath(string name) =>
-            System.IO.Path.Combine(string.IsNullOrWhiteSpace(ShotDir) ? "/tmp" : ShotDir, name);
-
-        private void WriteSignal(string name, string content = "ok")
-        {
-            File.WriteAllText(SignalPath(name), content);
-        }
-
-        private bool HasSignal(string name) => File.Exists(SignalPath(name));
-
-        private void Check(bool ok, string failure)
-        {
-            if (!ok) _failures.Add(failure);
-        }
-
-        private void SaveShot(string name)
-        {
-            if (string.IsNullOrWhiteSpace(ShotDir)) return;
-            string path = System.IO.Path.Combine(ShotDir, name + ".png");
-            Harness.SaveFrame(this, path);
-            GD.Print($"[watch] saved {path}");
+            ClearSignals(SignalFiles);
         }
 
         private static bool ClientNear(ClientWorld world, float x, float z, float tol = 0.35f) =>
@@ -254,7 +212,7 @@ namespace PerformativeMail.App
             {
                 _failures.Add($"guest timed out at {_guestStep} (phase={world.Global.Phase}, owned={world.ShopOwned.Count}, visible={mm.Visible}, others={mm.OthersDrawn}, houses={mm.HousesDrawn})");
                 _guestStep = GuestStep.Done;
-                Harness.Finish(this, _failures, ok: "GUEST OK", fail: "GUEST FAIL: ");
+                Finish();
                 return;
             }
 
@@ -342,7 +300,7 @@ namespace PerformativeMail.App
                     if (_frames < FlushFrames) return;
                     WriteSignal("guest-done");
                     _guestStep = GuestStep.Done;
-                    Harness.Finish(this, _failures, ok: "GUEST OK", fail: "GUEST FAIL: ", delaySeconds: 0.5);
+                    Finish(delaySeconds: 0.5);
                     return;
             }
         }
@@ -370,7 +328,7 @@ namespace PerformativeMail.App
             {
                 _failures.Add($"host timed out at {_hostStep} (phase={server.Run.Phase}/{world.Global.Phase}, players={_session.Server!.PlayerCount}/{world.Players.Count}, owned={world.ShopOwned.Count}, visible={mm.Visible}, others={mm.OthersDrawn}, houses={mm.HousesDrawn}, route={mm.RouteSegmentsDrawn})");
                 _hostStep = HostStep.Done;
-                Harness.Finish(this, _failures, ok: "SHOTS OK", fail: "SHOTS FAIL: ");
+                Finish();
                 return;
             }
 
@@ -671,7 +629,7 @@ namespace PerformativeMail.App
                     if (WaitPlayers <= 1)
                     {
                         _hostStep = HostStep.Done;
-                        Harness.Finish(this, _failures, ok: "SHOTS OK", fail: "SHOTS FAIL: ", delaySeconds: 0.25);
+                        Finish(delaySeconds: 0.25);
                         return;
                     }
                     AdvanceHost(HostStep.WaitGuestDone);
@@ -680,7 +638,7 @@ namespace PerformativeMail.App
                 case HostStep.WaitGuestDone:
                     if (!HasSignal("guest-done")) return;
                     _hostStep = HostStep.Done;
-                    Harness.Finish(this, _failures, ok: "SHOTS OK", fail: "SHOTS FAIL: ", delaySeconds: 0.5);
+                    Finish(delaySeconds: 0.5);
                     return;
             }
         }

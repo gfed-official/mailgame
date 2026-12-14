@@ -24,7 +24,7 @@ namespace PerformativeMail.App
     /// the guest's counts too.
     /// Guest (<c>--nolimits-guest</c>): saves <c>guest-vehicles.png</c> / <c>guest-depots.png</c> on the host's signals.
     /// </summary>
-    public partial class NoLimitsShotDriver : Node
+    public partial class NoLimitsShotDriver : ShotDriverBase
     {
         private enum Step
         {
@@ -32,13 +32,8 @@ namespace PerformativeMail.App
             FrameVehicles, ShotVehicles, WaitGuestVehicles, FrameDepots, ShotDepots, WaitGuestDepots, Done,
         }
 
-        public string? ShotDir;
-        public int WaitPlayers = 1;
-        public bool Guest;
+        protected override string Tag => "nolimits";
 
-        private GameSession _session = null!;
-        private GameScreen _screen = null!;
-        private readonly List<string> _failures = new List<string>();
         private Step _step = Step.WaitPlayers;
         private int _frames, _settled, _buys;
         private bool _runStarted;
@@ -47,31 +42,14 @@ namespace PerformativeMail.App
         /// <summary>Depot tile, then the tile the builder stands on (the Vehicle Depot tests' spots).</summary>
         private static readonly (int Tx, int Tz, int StandTx, int StandTz)[] DepotSites = { (14, 21, 15, 24), (6, 20, 10, 21) };
 
-        public void Setup(GameSession session, GameScreen screen)
+        public override void Setup(GameSession session, GameScreen screen)
         {
-            _session = session;
-            _screen = screen;
+            base.Setup(session, screen);
             _session.FixedTicksPerFrame = 3;
-            if (!string.IsNullOrWhiteSpace(ShotDir))
-            {
-                DirAccess.MakeDirRecursiveAbsolute(ShotDir);
-                if (!Guest)
-                    foreach (var n in new[] { "host-vehicles-shot", "guest-vehicles-done", "host-depots-shot", "guest-depots-done" })
-                        try { if (File.Exists(Sig(n))) File.Delete(Sig(n)); } catch (IOException) { }
-            }
+            ClearSignals("host-vehicles-shot", "guest-vehicles-done", "host-depots-shot", "guest-depots-done");
         }
 
-        private string Sig(string n) => Path.Combine(string.IsNullOrWhiteSpace(ShotDir) ? "/tmp" : ShotDir, n);
-        private void Check(bool ok, string f) { if (!ok) _failures.Add(f); }
         private void Advance(Step s) { _step = s; _frames = 0; _settled = 0; }
-
-        private void SaveShot(string name)
-        {
-            if (string.IsNullOrWhiteSpace(ShotDir)) return;
-            string path = Path.Combine(ShotDir, name + ".png");
-            Harness.SaveFrame(this, path);
-            GD.Print($"[nolimits] saved {path}");
-        }
 
         private static int CountTrucks(IEnumerable<PerformativeMail.Sim.Vehicles.Vehicle> vs) => vs.Count(v => v.Def.Id == "mail_truck");
         private static int CountDepots(IEnumerable<Construct> cs) => cs.Count(c => c.Def.IsVehicleDepot);
@@ -91,13 +69,13 @@ namespace PerformativeMail.App
             {
                 _failures.Add($"guest timed out at {_step}");
                 _step = Step.Done;
-                Harness.Finish(this, _failures, ok: "GUEST OK", fail: "GUEST FAIL: ");
+                Finish();
                 return;
             }
             switch (_step)
             {
                 case Step.WaitPlayers:
-                    if (!File.Exists(Sig("host-vehicles-shot"))) return;
+                    if (!HasSignal("host-vehicles-shot")) return;
                     if (++_settled < 10) return;
                     var trucksHere = world.Vehicles.Values.Where(v => v.Def.Id == "mail_truck").ToList();
                     if (trucksHere.Count > 0)
@@ -111,19 +89,19 @@ namespace PerformativeMail.App
                     Check(trucks >= 3, $"guest sees {trucks} trucks, expected 3+");
                     GD.Print($"[nolimits] guest sees {trucks} trucks, {world.Vehicles.Count} vehicles");
                     SaveShot("guest-vehicles");
-                    File.WriteAllText(Sig("guest-vehicles-done"), "ok");
+                    WriteSignal("guest-vehicles-done");
                     Advance(Step.WaitGuestVehicles);
                     return;
                 case Step.WaitGuestVehicles:
-                    if (!File.Exists(Sig("host-depots-shot"))) return;
+                    if (!HasSignal("host-depots-shot")) return;
                     if (++_settled < 10) return;
                     int depots = world.Constructs.All.Count(c => c.Def.IsVehicleDepot);
                     Check(depots >= 2, $"guest sees {depots} depots, expected 2+");
                     GD.Print($"[nolimits] guest sees {depots} Vehicle Depots");
                     SaveShot("guest-depots");
-                    File.WriteAllText(Sig("guest-depots-done"), "ok");
+                    WriteSignal("guest-depots-done");
                     _step = Step.Done;
-                    Harness.Finish(this, _failures, ok: "GUEST OK", fail: "GUEST FAIL: ", delaySeconds: 0.5);
+                    Finish(delaySeconds: 0.5);
                     return;
             }
         }
@@ -160,7 +138,7 @@ namespace PerformativeMail.App
             {
                 _failures.Add($"host timed out at {_step} (phase={server.Run.Phase}, trucks={CountTrucks(server.Vehicles)}, depots={CountDepots(server.Constructs.All)})");
                 _step = Step.Done;
-                Harness.Finish(this, _failures, ok: "SHOTS OK", fail: "SHOTS FAIL: ");
+                Finish();
                 return;
             }
 
@@ -294,12 +272,12 @@ namespace PerformativeMail.App
                 case Step.ShotVehicles:
                     if (_frames < 5) return;
                     SaveShot("host-vehicles");
-                    File.WriteAllText(Sig("host-vehicles-shot"), "ok");
+                    WriteSignal("host-vehicles-shot");
                     Advance(Step.WaitGuestVehicles);
                     return;
 
                 case Step.WaitGuestVehicles:
-                    if (WaitPlayers > 1 && !File.Exists(Sig("guest-vehicles-done"))) return;
+                    if (WaitPlayers > 1 && !HasSignal("guest-vehicles-done")) return;
                     Advance(Step.FrameDepots);
                     return;
 
@@ -322,14 +300,14 @@ namespace PerformativeMail.App
                 case Step.ShotDepots:
                     if (_frames < 5) return;
                     SaveShot("host-depots");
-                    File.WriteAllText(Sig("host-depots-shot"), "ok");
+                    WriteSignal("host-depots-shot");
                     Advance(Step.WaitGuestDepots);
                     return;
 
                 case Step.WaitGuestDepots:
-                    if (WaitPlayers > 1 && !File.Exists(Sig("guest-depots-done"))) return;
+                    if (WaitPlayers > 1 && !HasSignal("guest-depots-done")) return;
                     _step = Step.Done;
-                    Harness.Finish(this, _failures, ok: "SHOTS OK", fail: "SHOTS FAIL: ", delaySeconds: 0.5);
+                    Finish(delaySeconds: 0.5);
                     return;
             }
         }

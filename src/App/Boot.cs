@@ -611,13 +611,25 @@ namespace PerformativeMail.App
     /// <summary>Shared screenshot capture and verdict exit helpers for the in-engine smoke/capture drivers.</summary>
     internal static class Harness
     {
-        public static void SaveFrame(Node node, string path)
+        public static void SaveFrame(Node node, string path, Rect2I? crop = null, string? cropPath = null)
         {
             Action? save = null;
             save = () =>
             {
                 RenderingServer.FramePostDraw -= save;
-                node.GetViewport().GetTexture().GetImage().SavePng(path);
+                if (!node.IsInsideTree()) return;
+                using var img = node.GetViewport().GetTexture().GetImage();
+                img.SavePng(path);
+                if (crop is { } rect && cropPath != null)
+                {
+                    int w = img.GetWidth(), h = img.GetHeight();
+                    int x = Math.Clamp(rect.Position.X, 0, Math.Max(0, w - 1));
+                    int y = Math.Clamp(rect.Position.Y, 0, Math.Max(0, h - 1));
+                    int rw = Math.Clamp(rect.Size.X, 1, w - x);
+                    int rh = Math.Clamp(rect.Size.Y, 1, h - y);
+                    using var sub = img.GetRegion(new Rect2I(x, y, rw, rh));
+                    sub.SavePng(cropPath);
+                }
             };
             RenderingServer.FramePostDraw += save;
         }
