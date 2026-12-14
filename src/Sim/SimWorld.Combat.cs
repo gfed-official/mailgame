@@ -38,7 +38,7 @@ namespace PerformativeMail.Sim
             public readonly uint ProtectionTicks, ProvokedTicks;
             public readonly float RaidStandoff, LeashMult, WaitDistance, YardRadius;
             public readonly int MaxAttackers;
-            public readonly float FfaRespawnSeconds;
+            public readonly float FfaRespawnSeconds, FfaMinKoSeconds;
             public readonly uint FfaProtectionTicks, FfaPickupRespawnTicks, FfaSuddenDeathTicks;
             public readonly int FfaPickupCount, FfaPickupAmmo, FfaStartAmmo, FfaKillLimit;
 
@@ -91,6 +91,9 @@ namespace PerformativeMail.Sim
                 MaxAttackers = b.GetInt("maxAttackersPerCarrier");
                 WaitDistance = b.GetFloat("attackerWaitMetres");
                 FfaRespawnSeconds = b.GetFloat("ffaRespawnSeconds");
+                FfaMinKoSeconds = MathF.Max(
+                    WeaponRules.FfaMinKoSeconds,
+                    WeaponRules.EffectiveFfaKoSeconds(CannonDamage, CannonCooldownTicks * SimConstants.TickDt));
                 FfaProtectionTicks = SimConstants.SecondsToTicks(b.GetDouble("ffaProtectionSeconds"));
                 FfaSuddenDeathTicks = Math.Max(1u, SimConstants.SecondsToTicks(b.GetDouble("ffaSuddenDeathSeconds")));
                 FfaKillLimit = Math.Max(1, b.GetInt("ffaKillLimit"));
@@ -217,7 +220,7 @@ namespace PerformativeMail.Sim
                 // Walked off the mailbox, they are in the raid like anybody else.
                 if (p.ProtectedAtPark && !AtPark(p)) p.ProtectedAtPark = false;
                 if (p.Hp < p.MaxHp && Tick - p.LastDamageTick >= _combat.RegenDelayTicks)
-                    p.Hp = MathF.Min(p.MaxHp, p.Hp + _combat.RegenPerTick);
+                    p.Hp = MathF.Min(p.MaxHp, p.Hp + StatFor(p, Stat.HealthRegen, _combat.RegenPerTick));
                 StepHealing(p);
             }
         }
@@ -401,6 +404,9 @@ namespace PerformativeMail.Sim
             }
             if (RunModes.IsFfa(Run.Mode))
             {
+                // Legacy Hammer keeps its base 25 FFA damage (2.1 s base KO, known limit) but melee perks
+                // may never push it past its base FFA damage.
+                float ffaDamage = MathF.Min(damage, _combat.HammerDamage);
                 float body = _move.Radius + MeleeHitSlack;
                 var phaseBefore = Run.Phase;
                 for (int i = _players.Count - 1; i >= 0; i--)
@@ -416,7 +422,7 @@ namespace PerformativeMail.Sim
                         if (angle > _combat.HammerHalfArc + MathF.Asin(body / dist)) continue;
                     }
                     hits++;
-                    DamagePlayer(target, damage, attacker: p);
+                    DamagePlayer(target, ffaDamage, attacker: p);
                     if (Run.Phase != phaseBefore) break;
                 }
             }
@@ -1481,10 +1487,12 @@ namespace PerformativeMail.Sim
         private void DropLoot(Enemy e)
         {
             int mult = e.Mega ? Math.Max(1, Content.Waves.MegaLootMult) : 1;
+            int rawCoins = (e.Def.CoinsMax > 0 ? _lootRng.NextRange(e.Def.CoinsMin, e.Def.CoinsMax) : 0) * mult;
+            int coins = rawCoins > 0 ? Math.Clamp((int)MathF.Round(TeamStat(Stat.LootCoins, rawCoins)), 0, ushort.MaxValue) : 0;
             var bundle = new LootBundle
             {
                 X = e.X, Z = e.Z, EnemyKind = e.Def.Index, Mega = e.Mega,
-                Coins = Math.Min(ushort.MaxValue, (e.Def.CoinsMax > 0 ? _lootRng.NextRange(e.Def.CoinsMin, e.Def.CoinsMax) : 0) * mult),
+                Coins = coins,
                 PickupTick = Tick + LootSettleTicks,
                 DespawnTick = Tick + _combat.LootDespawnTicks,
             };

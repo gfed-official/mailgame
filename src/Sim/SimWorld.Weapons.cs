@@ -77,30 +77,31 @@ namespace PerformativeMail.Sim
                 p.WeaponLoaded[idx] = loaded;
             }
 
-            p.WeaponReadyTicks[idx] = Tick + WeaponRules.CooldownTicks(w.Cooldown, StatFor(p, Stat.WeaponFireRate, 1f));
+            uint cooldownTicks = WeaponRules.CooldownTicks(w.Cooldown, StatFor(p, Stat.WeaponFireRate, 1f));
+            p.WeaponReadyTicks[idx] = Tick + cooldownTicks;
 
             switch (w.Kind)
             {
                 case WeaponKind.Melee:
-                    UseMeleeWeapon(p, item, w);
+                    UseMeleeWeapon(p, item, w, cooldownTicks);
                     break;
                 case WeaponKind.Hitscan:
                 case WeaponKind.Spread:
-                    FireRayWeapon(p, item, w, loaded);
+                    FireRayWeapon(p, item, w, loaded, cooldownTicks);
                     break;
                 case WeaponKind.Boomerang:
-                    ThrowBoomerang(p, item, w);
+                    ThrowBoomerang(p, item, w, cooldownTicks);
                     break;
             }
         }
 
-        private void UseMeleeWeapon(Player p, ItemDef item, WeaponDef w)
+        private void UseMeleeWeapon(Player p, ItemDef item, WeaponDef w, uint cooldownTicks)
         {
             bool ffa = RunModes.IsFfa(Run.Mode);
             float yaw = PlayerInput.YawToRadians(p.Move.Yaw);
             float fx = -MathF.Sin(yaw), fz = -MathF.Cos(yaw);
             float halfArc = w.HalfArcRadians;
-            float damage = StatFor(p, Stat.MeleeDamage, ffa ? w.FfaDamage : w.Damage);
+            float damage = StatFor(p, Stat.MeleeDamage, w.Damage);
             int hits = 0;
 
             for (int i = _enemies.Count - 1; i >= 0; i--)
@@ -124,6 +125,12 @@ namespace PerformativeMail.Sim
 
             if (ffa)
             {
+                float ffaDamage = WeaponRules.ClampFfaPerHitDamage(
+                    StatFor(p, Stat.MeleeDamage, w.FfaDamage),
+                    cooldownTicks,
+                    pellets: 1,
+                    playerHp: _combat.PlayerHp,
+                    minKoSeconds: _combat.FfaMinKoSeconds);
                 float body = _move.Radius + MeleeHitSlack;
                 var phaseBefore = Run.Phase;
                 for (int i = _players.Count - 1; i >= 0; i--)
@@ -139,7 +146,7 @@ namespace PerformativeMail.Sim
                         if (angle > halfArc + MathF.Asin(body / dist)) continue;
                     }
                     hits++;
-                    DamagePlayer(target, damage, attacker: p);
+                    DamagePlayer(target, ffaDamage, attacker: p);
                     if (Run.Phase != phaseBefore) break;
                 }
             }
@@ -156,7 +163,7 @@ namespace PerformativeMail.Sim
             });
         }
 
-        private void FireRayWeapon(Player p, ItemDef item, WeaponDef w, int loaded)
+        private void FireRayWeapon(Player p, ItemDef item, WeaponDef w, int loaded, uint cooldownTicks)
         {
             bool ffa = RunModes.IsFfa(Run.Mode);
             float baseYaw = PlayerInput.YawToRadians(p.Move.Yaw);
@@ -164,7 +171,10 @@ namespace PerformativeMail.Sim
                 ? WeaponRules.Pellets(w, StatFor(p, Stat.SpreadPellets, 0f))
                 : 1;
             int maxTargets = Math.Min(_rayHits.Length, WeaponRules.MaxTargets(w, StatFor(p, Stat.WeaponPierce, 0f)));
-            float damage = ffa ? w.FfaDamage : w.Damage;
+            float enemyDamage = w.Damage;
+            float ffaDamage = ffa
+                ? WeaponRules.ClampFfaPerHitDamage(w.FfaDamage, cooldownTicks, pellets, _combat.PlayerHp, _combat.FfaMinKoSeconds)
+                : 0f;
             var phaseBefore = Run.Phase;
             int totalHits = 0;
 
@@ -197,13 +207,13 @@ namespace PerformativeMail.Sim
                             if (rh.Enemy.Def.Airborne) hitKind = SlingHit.Air;
                             else if (hitKind == SlingHit.None) hitKind = SlingHit.Ground;
                             totalHits++;
-                            DamageEnemy(rh.Enemy, damage, p);
+                            DamageEnemy(rh.Enemy, enemyDamage, p);
                         }
                         else if (rh.Player != null)
                         {
                             if (hitKind == SlingHit.None) hitKind = SlingHit.Ground;
                             totalHits++;
-                            DamagePlayer(rh.Player, damage, attacker: p);
+                            DamagePlayer(rh.Player, ffaDamage, attacker: p);
                             if (Run.Phase != phaseBefore) { phaseChanged = true; break; }
                         }
                     }
@@ -260,7 +270,7 @@ namespace PerformativeMail.Sim
             _rayHits[pos] = candidate;
         }
 
-        private void ThrowBoomerang(Player p, ItemDef item, WeaponDef w)
+        private void ThrowBoomerang(Player p, ItemDef item, WeaponDef w, uint cooldownTicks)
         {
             bool ffa = RunModes.IsFfa(Run.Mode);
             float yaw = PlayerInput.YawToRadians(p.Move.Yaw);
@@ -289,7 +299,9 @@ namespace PerformativeMail.Sim
             b.Travelled = 0f;
             b.Range = w.Range;
             b.Speed = w.Speed;
-            b.Damage = ffa ? w.FfaDamage : w.Damage;
+            b.Damage = ffa
+                ? WeaponRules.ClampFfaPerHitDamage(w.FfaDamage, cooldownTicks, pellets: 1, playerHp: _combat.PlayerHp, minKoSeconds: _combat.FfaMinKoSeconds)
+                : w.Damage;
             b.MaxHits = Math.Min(Boomerang.MaxRecordedHits, WeaponRules.MaxTargets(w, StatFor(p, Stat.WeaponPierce, 0f)));
             b.Returning = blockedAtStart;
             b.TicksAlive = 0;

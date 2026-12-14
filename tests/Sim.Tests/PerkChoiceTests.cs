@@ -167,19 +167,19 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void ToggleOffParity_SeededRunMatchesPreChangeGoldenDigestAndEvents()
         {
-            // Golden updated for ML-51 perk rebalance (content hash 9707528c -> cadfa0fb, team stacking, 100 maxStacks).
+            // Golden updated for ML-52 part 2 (10 new perks, pool 29 -> 39, content hash 3777d339 -> a25eccb5).
             var defaultOff = RunSeededParityScenario(explicitPerkChoice: null);
             var explicitOff = RunSeededParityScenario(explicitPerkChoice: false);
 
             Assert.Equal(defaultOff, explicitOff);
-            Assert.Equal(0x19b2257eu, defaultOff.Digest);
+            Assert.Equal(0xdbe490d1u, defaultOff.Digest);
             Assert.Equal(25205u, defaultOff.Tick);
             Assert.Equal(9, defaultOff.Drops);
             Assert.Equal(9, defaultOff.Picks);
             Assert.Equal(0, defaultOff.Refuses);
             Assert.Equal(52, defaultOff.MailEv);
-            Assert.Equal(6, defaultOff.TeamPerks);
-            Assert.Equal(3, defaultOff.HostPerks);
+            Assert.Equal(7, defaultOff.TeamPerks);
+            Assert.Equal(2, defaultOff.HostPerks);
         }
 
         [Fact]
@@ -275,25 +275,28 @@ namespace PerformativeMail.Sim.Tests
             var host = world.Players[0];
             var list = new List<PerkDef>();
 
-            // Rank 1 Rare: postal_sprint (personal), priority_post (team), second_district (team).
-            // postmasters_eye (rank 5 + bp_sorting) and insured (rank 8) must NOT appear.
+            // Rank 1 Rare: postal_sprint (personal), priority_post (team), second_district (team), piercing_postage (personal).
+            // postmasters_eye (rank 5 + bp_sorting), insured / militia_drill / hazard_pay (rank 8) must NOT appear.
             world.FillEligibleChoicePerks(host, PerkRarity.Rare, list);
             Assert.All(list, p => Assert.Equal(PerkRarity.Rare, p.Rarity));
-            Assert.Equal(new[] { "postal_sprint", "priority_post", "second_district" }, list.Select(p => p.Id));
+            Assert.Equal(new[] { "postal_sprint", "priority_post", "second_district", "piercing_postage" }, list.Select(p => p.Id));
 
             // Rank 1 Uncommon without a bike: bike_courier (requires vehicleAny: bike) must NOT appear,
-            // nor rank 5+ team perks (express_lane, presort, union_muscle, hot_barrels).
+            // nor rank 5+ team perks (express_lane, presort, express_fleet, union_muscle, hot_barrels).
             world.FillEligibleChoicePerks(host, PerkRarity.Uncommon, list);
             Assert.All(list, p => Assert.Equal(PerkRarity.Uncommon, p.Rarity));
             Assert.DoesNotContain(list, p => p.Id == "bike_courier");
             Assert.DoesNotContain(list, p => p.Id == "express_lane");
+            Assert.DoesNotContain(list, p => p.Id == "express_fleet");
             Assert.Contains(list, p => p.Id == "bunny_hop");
             Assert.Contains(list, p => p.Id == "union_rep");
+            Assert.Contains(list, p => p.Id == "scatter_shot");
+            Assert.Contains(list, p => p.Id == "field_mechanic");
 
             // Take unique team perk priority_post -> removed from Rare list.
             Assert.Equal(OpResult.Ok, world.GrantPerk(host, Db.Perk("priority_post")));
             world.FillEligibleChoicePerks(host, PerkRarity.Rare, list);
-            Assert.Equal(new[] { "postal_sprint", "second_district" }, list.Select(p => p.Id));
+            Assert.Equal(new[] { "postal_sprint", "second_district", "piercing_postage" }, list.Select(p => p.Id));
 
             // Max stacks of long_legs (100) -> removed from Common list while big_pockets remains.
             for (int i = 0; i < 100; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(host, Db.Perk("long_legs")));
@@ -547,13 +550,13 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal((ada.Id, drop.Id, PerkDroppedEvent.NoPerk, OpResult.PerkCapped), (refused.Audience, refused.DropId, refused.Perk, refused.Reason));
             Assert.Single(world.PerkDrops);
 
-            // Uncapped Bob walks onto the same drop -> gets an offer for postal_sprint and can claim it!
+            // Uncapped Bob walks onto the same drop -> gets an offer for postal_sprint & piercing_postage and can claim postal_sprint!
             SimDriver.Teleport(bob, 26f, 28f);
             world.Events.Clear();
             world.Step();
             var bobOffer = Assert.Single(world.Events.OfType<PerkChoiceOfferEvent>());
             Assert.Equal(bob.Id, bobOffer.Audience);
-            Assert.Equal(new[] { Db.Perk("postal_sprint").Index }, bobOffer.Perks);
+            Assert.Equal(new[] { Db.Perk("postal_sprint").Index, Db.Perk("piercing_postage").Index }, bobOffer.Perks);
             Assert.Equal(OpResult.Ok, Submit(world, bob, SimRequest.ChoosePerk(0, drop.Id, Db.Perk("postal_sprint").Index)));
             Assert.Empty(world.PerkDrops);
             Assert.Contains(Db.Perk("postal_sprint"), bob.Perks);

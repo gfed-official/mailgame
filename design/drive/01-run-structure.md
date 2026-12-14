@@ -79,7 +79,7 @@ Nominal pacing: shifts 1–5 take ~25–29 minutes (Prep 60+90×4 = 420 s, Deliv
 - The specific perk is rolled at drop time so all players see the same perk and rarity on the ground. Rolls filter by prerequisites, host rank pool, exclusions, and eligibility (eligible for at least one living, present player; falling back to any present player if all are down; an uncollected team perk drop on the ground is excluded from further drops only once held stacks plus uncollected ground drops would reach that perk's `maxStacks`).
 Both `baseQuota(N)` and `playerScale(n)` are evaluated with deterministic integer arithmetic (half-up rounding; `playerScale` uses a fixed 1..10 millionths lookup table for the baseline 0.65 exponent) so server and clients never drift.
 
-- Pool exhaustion & pity (ML-51): stackable personal and team perks now stack up to `maxStacks = 100` (19 stackable perks, 10 rule/unlock perks at `maxStacks = 1`), so the default pool practically never exhausts in normal play. Dry-kill drop pity (`perkPityStartKills = 6`, `+10%`/dry kill up to 100% by dry kill 15, resetting to 0 on drop) stays active as drop-frequency bad-luck protection, and the zero-allocation empty-pool / empty-rarity safety guards remain in place for custom content, tests, or extreme late runs (once no eligible perk remains for any present player, kills simply drop no perk).
+- Pool exhaustion & pity (ML-51 / ML-52 part 2): stackable personal and team perks stack up to `maxStacks = 100` (29 stackable perks, 10 rule/unlock perks at `maxStacks = 1`; 39 perks total), so the default pool practically never exhausts in normal play. Dry-kill drop pity (`perkPityStartKills = 6`, `+10%`/dry kill up to 100% by dry kill 15, resetting to 0 on drop) stays active as drop-frequency bad-luck protection, and the zero-allocation empty-pool / empty-rarity safety guards remain in place for custom content, tests, or extreme late runs (once no eligible perk remains for any present player, kills simply drop no perk).
 - **Perk choice mode (optional host Lobby toggle, OFF by default)**: the lobby host can toggle **Perk choice** (`[L]`, `InputActions.PerkChoice`; replicated via `Global` bit `64` and copied into server-authoritative `RunState.PerkChoice` at run start, preserved across Restart to Lobby / next run). With the toggle OFF, every drop, hash, event, and toast behaves identically to the random-drop flow above. When ON:
   - Enemy kills still roll drop chance and rarity on the deterministic `perks` RNG stream using the same enemy/Mega/shift/Rank-4/pity/first-raid-wave rules (dropping nothing if no present player is eligible for any perk of any rarity), but the spawned ground drop carries **only its rarity** (`Common` / `Uncommon` / `Rare`) and never exposes a concrete perk id or name to clients.
   - Walking over a choice drop opens a real-time (non-pausing) chooser overlay for **that player only**, listing every perk of that exact drop's rarity that the player is currently eligible for (reusing `SimWorld.CanTake` + host rank pool + prerequisites). If nothing of that rarity is eligible for that player, no chooser opens — the existing refusal toast is shown and the drop remains on the ground for teammates.
@@ -129,10 +129,10 @@ Perks are run-scoped modifiers applied to data-driven stat blocks. They never re
 
 | Category | Scope | Examples |  
 | :-: | :-: | :-: |  
-| Carrier | Personal | +movement speed, +inventory rows, faster mailbox insert, double jump, bike sprint |  
-| Facility | Team | belt speed, sorter filter slots, inserter rate, depot capacity, shared build range |  
-| Postal Service | Team | quota −1%/stack, letter value +2.5%/stack, bulk letter bundles, misdelivery penalty −5%/stack, extra district preview |  
-| Defense | Team | wall HP, turret damage, hammer damage/knockback, raid warning earlier |
+| Carrier | Personal | +movement speed, +inventory rows, faster mailbox insert, double jump, bike sprint, weapon fire rate / ammo efficiency / spread pellets / pierce, health regen, faster repairs |  
+| Facility | Team | belt speed, sorter filter slots, inserter rate, depot capacity, shared build range, road & boat fleet speed |  
+| Postal Service | Team | quota −1%/stack, letter value +2.5%/stack, bulk letter bundles, misdelivery penalty −5%/stack, faster complaint decay, extra district preview |  
+| Defense | Team | wall HP, turret damage, hammer damage/knockback, team melee & weapon fire rate drill, raider coin bounty, raid warning earlier |
 
 ### 4.2 Rules
 
@@ -141,7 +141,7 @@ Perks are run-scoped modifiers applied to data-driven stat blocks. They never re
 - **Team stacking**: team perks apply to the whole team and stack up to `maxStacks` (100 for numeric team perks; 1 for rule/unlock team perks). Anyone — including a player at the 5-distinct personal cap — can pick up an eligible team perk drop. Uncollected team drops on the ground are only excluded from further rolls once `held + onGround >= maxStacks`.
 - **Stat curves and clamps**: high-stack stats that would otherwise explode, hit 0, exceed 100%, or overflow container grids are bounded deterministically in `StatCurves` / `StatSheet.Resolve` (C¹ soft-cap diminishing returns above the 10-stack knee, or hard clamps for integer rows/slots/ratios/floors; see chapter 10 §4.6).
 - Perk effects apply immediately on pickup and persist until Results.
-- Full initial pool (29 perks; no power-related perks) is in chapter 10.
+- Full pool (39 perks: 15 personal, 24 team; 17 Common, 14 Uncommon, 8 Rare; 29 stackable at `maxStacks = 100`, 10 rule/unlock at `maxStacks = 1`; no power-related perks) is in chapter 10.
 - In **Perk choice mode** (§2.5), both the chooser's eligible perk list and the server's confirm validation reuse these exact rules (`SimWorld.CanChoosePerk` / `SimWorld.CanTake`, host rank pool, prerequisites, distinct 5-personal cap, per-perk `maxStacks`, exclusions, and team stacking) with no duplicated eligibility logic: a perk is offered only while strictly below its `maxStacks`.
 
 ## 5. Meta-progression

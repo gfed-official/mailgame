@@ -32,7 +32,8 @@ namespace PerformativeMail.Sim
                 p.SlingLoaded = WeaponRules.ShotsPerAmmo(sling.ShotsPerAmmo, StatFor(p, Stat.AmmoEfficiency, 1f));
             }
             p.SlingLoaded--;
-            p.SlingReadyTick = Tick + WeaponRules.CooldownTicks(sling.ShotCooldown, StatFor(p, Stat.WeaponFireRate, 1f));
+            uint cooldownTicks = WeaponRules.CooldownTicks(sling.ShotCooldown, StatFor(p, Stat.WeaponFireRate, 1f));
+            p.SlingReadyTick = Tick + cooldownTicks;
             float yaw = PlayerInput.YawToRadians(p.Move.Yaw);
             float fx = -MathF.Sin(yaw), fz = -MathF.Cos(yaw);
             bool ffa = RunModes.IsFfa(Run.Mode);
@@ -52,6 +53,9 @@ namespace PerformativeMail.Sim
                 Loaded = (byte)Math.Min(p.SlingLoaded, byte.MaxValue),
             };
             Events.Add(ev);
+            float ffaDamage = ffa
+                ? WeaponRules.ClampFfaPerHitDamage(sling.ShotDamage, cooldownTicks, pellets: 1, playerHp: _combat.PlayerHp, minKoSeconds: _combat.FfaMinKoSeconds)
+                : 0f;
             var phaseBefore = Run.Phase;
             for (int h = 0; h < hitCount; h++)
             {
@@ -59,7 +63,7 @@ namespace PerformativeMail.Sim
                 if (rh.Enemy != null) DamageEnemy(rh.Enemy, sling.ShotDamage, p);
                 else if (rh.Player != null)
                 {
-                    DamagePlayer(rh.Player, sling.ShotDamage, attacker: p);
+                    DamagePlayer(rh.Player, ffaDamage, attacker: p);
                     if (Run.Phase != phaseBefore) break;
                 }
             }

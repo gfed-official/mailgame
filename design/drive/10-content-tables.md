@@ -173,9 +173,9 @@ Rotating specials: 2 slots per shift rolled from shop RNG among items tagged `sp
 | sea | Sea | 2 | Backpack, Axe, Rope ×2 | Rowboat blueprint (`bp_rowboat`), Log ×10 |  
 | pipes | Pipes | 10 | Backpack, Pickaxe | Pneumatics + Oil blueprints (`bp_pipes`, `bp_oil`), Iron Ingot ×10 |
 
-## 4. Perks (pool of 29; ML-51 100-stack rebalance)
+## 4. Perks (pool of 39; ML-51 100-stack rebalance + ML-52 part 2)
 
-Rarity: C common, U uncommon, R rare. Scope: T team, P personal. Every stackable numeric perk (19 total: 6 personal, 13 team) has `maxStacks = 100` with ~1/10 of its original per-stack effect so **10 stacks match original single-stack strength**; rule-changing and on/off unlock perks (10 total: 3 personal, 7 team) stay at `maxStacks = 1` with their full effect. The Main Menu's Perk codex (chapter 09 §2.14) mirrors this pool directly from `content/perks/perks.json`.
+Rarity: C common, U uncommon, R rare. Scope: T team, P personal. Every stackable numeric perk (29 total: 12 personal, 17 team) has `maxStacks = 100` with ~1/10 of its single-stack effect so **10 stacks match full single-stack strength**; rule-changing and on/off unlock perks (10 total: 3 personal, 7 team) stay at `maxStacks = 1` with their full effect. Across rarities: 17 Common, 14 Uncommon, 8 Rare (15 personal, 24 team). The Main Menu's Perk codex (chapter 09 §2.14) mirrors this pool directly from `content/perks/perks.json`.
 
 ### 4.1 Carrier (personal)
 
@@ -185,17 +185,24 @@ Rarity: C common, U uncommon, R rare. Scope: T team, P personal. Every stackable
 | big_pockets | Big Pockets | C | +0.1 inventory row (+1 row every 10 stacks) | 100 | Hard cap +4 extra rows (6×8) |
 | quick_hands | Quick Hands | C | Mailbox insert hold −5% | 100 | 10 stacks = −50%; DR floor 0.30× |
 | strong_back | Strong Back | C | Weight speed penalty −5% | 100 | 10 stacks = −50%; DR floor 0.15× |
+| quick_draw | Quick Draw | C | Weapon fire rate +5% | 100 | 10 stacks = 1.50×; DR cap 4.00×; cooldown ≥ 1 tick |
+| thrifty_stamps | Thrifty Stamps | C | Weapon shots per ammo +5% | 100 | 10 stacks = 1.50×; DR cap 4.00× (`ShotsPerAmmo` 1..255) |
+| coffee_break | Coffee Break | C | Health regeneration +5% | 100 | 10 stacks = 1.50× (3 HP/s); DR cap 4.00× (< 8 HP/s) |
 | bunny_hop | Bunny Hop | U | Double jump: press jump again in the air | 1 | On/off unlock |
 | bike_courier | Bike Courier | U | Bike +4% speed, +0.1 bike cargo row | 100 | Prereq: bike exists; DR cap 2.50× / +4 rows |
 | second_wind | Second Wind | U | Respawn in 3 s and keep hotbar on death | 1 | On/off death rule |
 | local_knowledge | Local Knowledge | U | Mail in hand shows a compass arrow to its mailbox | 1 | Rule flag |
+| scatter_shot | Scatter Shot | U | +0.1 spread pellet (+1 pellet every 10 stacks) | 100 | Hard cap +5 extra pellets (10 total on Bulk Mailer) |
+| field_mechanic | Field Mechanic | U | Repair Hammer mends +5% faster | 100 | 10 stacks = 1.50× (75 HP/s); DR cap 4.00× (< 200 HP/s) |
 | postal_sprint | Postal Sprint | R | Correct delivery grants +3% speed for +0.4 s | 100 | 10 stacks = +30% / 4 s; DR caps +90% / 12 s |
+| piercing_postage | Piercing Postage | R | +0.1 ranged pierce (+1 extra target every 10 stacks) | 100 | Hard cap +5 extra pierced targets |
 
 ### 4.2 Facility (team)
 
 | id | Name | Rarity | Per-stack effect | Max stacks | Notes |
 | :-: | :-: | :-: | :-: | :-: | :-: |
 | express_lane | Express Lane | U | Belt speed +5% | 100 | Rank 5; 10 stacks = +50%; DR cap 4.00× |
+| express_fleet | Express Fleet | U | Road vehicle speed +3% and boat speed +3% | 100 | Rank 5, prereq: any vehicle exists; 10 stacks = +30%; DR cap 1.80× |
 | greased_inserters | Greased Inserters | C | Inserter rate +10% | 100 | Rank 5; 10 stacks = ×2; DR cap 5.00× |
 | bulk_depot | Bulk Depot | C | Depot and chest grids +5% rows | 100 | Rank 5; 10 stacks = +50%; DR cap 2.00× |
 | extra_labels | Extra Labels | C | Sorter filter slots per output 1 → 3 | 1 | Rank 5, prereq: bp_sorting; unlock |
@@ -212,6 +219,7 @@ Power-related perks (Copper Wire, Overclock, Pneumatic Post, Conveyor Grease) ar
 | union_rep | Union Rep | U | Quota −1% | 100 | 10 stacks = −10%; DR floor 0.50× |
 | stamp_collector | Stamp Collector | C | Letter and postcard value +2.5% | 100 | 10 stacks = +25%; DR cap 4.00× |
 | fragile_handling | Fragile Handling | C | Misdelivery penalty −5% and complaint −5% | 100 | 10 stacks = −50%; DR floor 0.15× |
+| good_pr | Good PR | C | Complaint meter decays +5% faster | 100 | 10 stacks = 1.50×; DR cap 4.00× |
 | bulk_mailer | Bulk Mailer | U | Letter and postcard stack size +10% | 100 | 10 stacks = ×2 (40/80); DR cap 5.00× |
 | forecast_desk | Forecast Desk | C | Free Extended Forecast every shift | 1 | Rule flag |
 | grace_period | Grace Period | U | Mail one shift late pays 100% | 1 | On/off deadline rule (clamped [0, 1]) |
@@ -227,6 +235,8 @@ Power-related perks (Copper Wire, Overclock, Pneumatic Post, Conveyor Grease) ar
 | reinforced | Reinforced | C | All construct HP +4% | 100 | Rank 8; 10 stacks = +40%; DR cap 5.00× |
 | hot_barrels | Hot Barrels | U | Turret damage +5% | 100 | Rank 8, prereq: bp_turret; 10 stacks = +50%; DR cap 5.00× |
 | insured | Insured | R | Destroyed constructs rebuild free at next Prep | 1 | Rank 8; rule flag |
+| militia_drill | Militia Drill | R | All carriers gain +3% melee damage and +3% weapon fire rate | 100 | Rank 8; 10 stacks = +30% / +30%; DR caps 5.00× / 4.00× |
+| hazard_pay | Hazard Pay | R | Raiders drop +5% more coins | 100 | Rank 8; 10 stacks = 1.50×; DR cap 4.00× |
 
 ### 4.5 Perk drop table (content/enemies/enemies.json & content/balance.json)
 
@@ -269,7 +279,7 @@ Three curve primitives:
 | `PaperMailValue` | `stamp_collector` | Upward C¹ soft-cap (`knee 0.25`, `maxBonus 3.00`) | 1.025× | 1.250× | 2.488× | `< 4.00×` |
 | `PaperMailStack` | `bulk_mailer` | Upward C¹ soft-cap (`knee 1.00`, `maxBonus 4.00`) | 1.100× | 2.000× | 4.250× | `< 5.00×` (85 letters / 170 postcards at 100 stacks) |
 | `SpawnValue` | `second_district` | Upward C¹ soft-cap (`knee 0.15`, `maxBonus 1.50`) | 1.015× | 1.150× | 1.825× | `< 2.50×` |
-| `MeleeDamage` | `union_muscle` | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 4.00`) | 1.050× | 1.500× | 3.469× | `< 5.00×` |
+| `MeleeDamage` | `union_muscle`, `militia_drill` | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 4.00`) | 1.050× *(or 1.030×)* | 1.500× *(or 1.300×)* | 3.469× *(2.958×; 3.886× both)* | `< 5.00×` (FFA clamped; see doc 05 §8.1) |
 | `MeleeKnockback` | `union_muscle` | Upward C¹ soft-cap (`knee 1.00`, `maxBonus 2.50`) | 1.100× | 2.000× | 3.286× | `< 3.50×` |
 | `ConstructHp` | `reinforced` | Upward C¹ soft-cap (`knee 0.40`, `maxBonus 4.00`) | 1.040× | 1.400× | 3.200× | `< 5.00×` (max construct HP 3,840 ≪ `ushort` 65,535) |
 | `TurretDamage` | `hot_barrels` | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 4.00`) | 1.050× | 1.500× | 3.469× | `< 5.00×` |
@@ -288,12 +298,18 @@ Three curve primitives:
 | `AirJumps` | `bunny_hop` | Hard clamp `[0, 1]` | 1 | — (`maxStacks 1`) | — | `[0, 1]` double jump |
 | `LateValueRatio` | `grace_period` | Hard clamp `[0, 1]` | 1.0 | — (`maxStacks 1`) | — | `[0, 1]` (never > 100%) |
 | `RespawnSeconds` | `second_wind` | Hard floor `≥ 1.0 s` | 3.0 s | — (`maxStacks 1`) | — | `≥ 1.0 s` (never heads to 0 s) |
-| `WeaponFireRate` | *(reserved, ML-52)* | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 3.00`) | 1.050× *(at +5%/stack)* | 1.500× | 3.107× | `< 4.00×` (personal; cooldown floored ≥ 1 tick) |
-| `AmmoEfficiency` | *(reserved, ML-52)* | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 3.00`) | 1.050× *(at +5%/stack)* | 1.500× | 3.107× | `< 4.00×` (personal; `ShotsPerAmmo` clamped `1..255`) |
-| `WeaponPierce` | *(reserved, ML-52)* | Hard clamp `[0, 5]` extra targets (`FloorInt`) | 0.1 (0) | 1.0 (+1) | 5.0 (+5) | `[0, 5]` extra targets pierced (personal) |
-| `SpreadPellets` | *(reserved, ML-52)* | Hard clamp `[0, 5]` extra pellets (`FloorInt`) | 0.1 (0) | 1.0 (+1) | 5.0 (+5) | `[0, 5]` extra spread pellets (personal; volley clamped `1..16`) |
+| `WeaponFireRate` | `quick_draw`, `militia_drill` | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 3.00`) | 1.050× *(or 1.030×)* | 1.500× *(or 1.300×)* | 3.107× *(2.750×; 3.375× both)* | `< 4.00×` (carrier; cooldown ≥ 1 tick; FFA clamped) |
+| `AmmoEfficiency` | `thrifty_stamps` | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 3.00`) | 1.050× | 1.500× | 3.107× | `< 4.00×` (carrier; `ShotsPerAmmo` clamped `1..255`) |
+| `WeaponPierce` | `piercing_postage` | Hard clamp `[0, 5]` extra targets (`FloorInt`) | 0.1 (0) | 1.0 (+1) | 5.0 (+5) | `[0, 5]` extra targets pierced (carrier) |
+| `SpreadPellets` | `scatter_shot` | Hard clamp `[0, 5]` extra pellets (`FloorInt`) | 0.1 (0) | 1.0 (+1) | 5.0 (+5) | `[0, 5]` extra spread pellets (carrier; volley `1..16`; FFA clamped) |
+| `HealthRegen` | `coffee_break` | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 3.00`) | 1.050× (2.10 HP/s) | 1.500× (3.00 HP/s) | 3.107× (6.21 HP/s) | `< 4.00×` (`< 8.0 HP/s` after 5 s delay; carrier) |
+| `RepairSpeed` | `field_mechanic` | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 3.00`) | 1.050× (52.5 HP/s) | 1.500× (75.0 HP/s) | 3.107× (155.4 HP/s) | `< 4.00×` (`< 200 HP/s`; material cost/HP unchanged; carrier) |
+| `ComplaintDecay` | `good_pr` | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 3.00`) | 1.050× | 1.500× | 3.107× | `< 4.00×` (team; Postal Audit `×0.5` preserved multiplicatively) |
+| `VehicleRoadSpeed` | `express_fleet` | Upward C¹ soft-cap (`knee 0.30`, `maxBonus 0.80`) | 1.030× | 1.300× | 1.722× | `< 1.80×` (team; No Roads `×0.6` preserved multiplicatively) |
+| `BoatSpeed` | `express_fleet` | Upward C¹ soft-cap (`knee 0.30`, `maxBonus 0.80`) | 1.030× | 1.300× | 1.722× | `< 1.80×` (team; Sea Fog `×0.7` preserved multiplicatively) |
+| `LootCoins` | `hazard_pay` | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 3.00`) | 1.050× | 1.500× | 3.107× | `< 4.00×` (team; bundle coins clamped `0..65,535`) |
 
-The four ML-52 weapon stats (`WeaponFireRate`, `AmmoEfficiency`, `WeaponPierce`, `SpreadPellets`) are appended at the end of `Stat` as personal stats (`!Stats.IsTeam`) and routed through `WeaponRules`, `SimWorld.Weapons.cs`, and `SimWorld.Slingshot.cs`. No perk in `content/perks/perks.json` modifies them yet, so base weapon numbers are unchanged; melee weapons (`Letter Opener`) reuse existing `Stat.MeleeDamage`.
+The ML-52 stats (`WeaponFireRate`, `AmmoEfficiency`, `WeaponPierce`, `SpreadPellets`, `HealthRegen`, `RepairSpeed` as carrier/personal stats, and `LootCoins` as a team stat) are appended at the end of `Stat` so existing enum values never shift, and `Stats.IsTeam` checks an explicit set rather than an ordinal range. Team perks such as `union_muscle` and `militia_drill` may modify carrier stats for every carrier, while personal perks remain forbidden from touching team stats.
 
 ## 5. Enemies
 

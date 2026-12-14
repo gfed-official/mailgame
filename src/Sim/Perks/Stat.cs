@@ -98,6 +98,14 @@ namespace PerformativeMail.Sim.Perks
         WeaponPierce,
         /// <summary>Additive extra pellets per volley for spread weapons; base 0 (integer floored).</summary>
         SpreadPellets,
+
+        // --- ML-52 part 2 stats: appended at the end so existing enum values never shift ---
+        /// <summary>Carrier passive HP regeneration rate multiplier (over hpRegenPerSecond); base 1.</summary>
+        HealthRegen,
+        /// <summary>Carrier Repair Hammer repair speed multiplier (over hammer.RepairPerSecond); base 1.</summary>
+        RepairSpeed,
+        /// <summary>Team multiplier on coins dropped by defeated enemies; base 1.</summary>
+        LootCoins,
     }
 
     /// <summary>
@@ -159,7 +167,35 @@ namespace PerformativeMail.Sim.Perks
         }
 
         /// <summary>A team stat has one value for the whole team; a personal perk cannot change it.</summary>
-        public static bool IsTeam(Stat stat) => stat >= Stat.Quota && stat < Stat.WeaponFireRate;
+        public static bool IsTeam(Stat stat) => stat switch
+        {
+            Stat.Quota or
+            Stat.PaperMailValue or
+            Stat.MisdeliveryPenalty or
+            Stat.MisdeliveryComplaint or
+            Stat.LateValueRatio or
+            Stat.RaidWarningSeconds or
+            Stat.BeltSpeed or
+            Stat.InserterRate or
+            Stat.TurretDamage or
+            Stat.ConstructHp or
+            Stat.SpawnValue or
+            Stat.DistrictsEarly or
+            Stat.StorageRows or
+            Stat.PaperMailStack or
+            Stat.SorterFilterSlots or
+            Stat.SorterThroughput or
+            Stat.DeliverySeconds or
+            Stat.MegaChance or
+            Stat.ComplaintDecay or
+            Stat.QuotaPlayers or
+            Stat.VehicleRoadSpeed or
+            Stat.DeliveryEarnings or
+            Stat.InspectorComplaint or
+            Stat.BoatSpeed or
+            Stat.LootCoins => true,
+            _ => false,
+        };
 
         /// <summary>The stat a content file names, exactly as the enum spells it.</summary>
         public static bool TryParse(string name, out Stat stat) => ByName.TryGetValue(name, out stat);

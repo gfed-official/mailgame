@@ -364,11 +364,11 @@ namespace PerformativeMail.Net.Tests
             Assert.Contains("Personal perk cap (5/5)", adaToast.Headline);
             Assert.Contains(adaFeed.Entries, e => e.Bad && e.Text.Contains("Personal perk cap (5/5)"));
 
-            // Uncapped Bob walks onto it -> Bob's chooser opens with postal_sprint and Bob claims it.
+            // Uncapped Bob walks onto it -> Bob's chooser opens with postal_sprint & piercing_postage and Bob claims postal_sprint.
             sBob.Move.X = 26f; sBob.Move.Z = 28f;
             Pump(4, server, ada, bob);
             Assert.True(bob.World!.PerkChoiceOpen);
-            Assert.Equal(new[] { "postal_sprint" }, bob.World.ActivePerkChoice!.Options.Select(p => p.Id));
+            Assert.Equal(new[] { "postal_sprint", "piercing_postage" }, bob.World.ActivePerkChoice!.Options.Select(p => p.Id));
             Assert.NotEqual(0u, bob.ConfirmSelectedPerkChoice());
             Pump(6, server, ada, bob);
             Assert.Empty(server.World.PerkDrops);
