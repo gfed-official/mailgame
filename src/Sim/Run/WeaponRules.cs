@@ -61,6 +61,19 @@ namespace PerformativeMail.Sim.Run
         }
 
         /// <summary>
+        /// Minimum effective FFA knockout time in seconds (doc 05 §8.1, ML-52 part 2): matches the
+        /// Package Cannon's 4.0 s KO floor against a 100 HP carrier so no perk/weapon combination in
+        /// FFA can beat the cannon's time-to-KO.
+        /// </summary>
+        public const float FfaMinKoSeconds = 4.0f;
+
+        /// <summary>
+        /// Headroom subtracted from <c>playerHp</c> when deriving the per-attack FFA damage ceiling so
+        /// <c>intervals</c> hits strictly fail to knock out a full-HP carrier even under float32 rounding.
+        /// </summary>
+        public const float FfaKoDamageHeadroom = 0.1f;
+
+        /// <summary>
         /// Effective FFA knockout time in seconds against a full 100 HP carrier (first hit at t = 0,
         /// regen ignored): <c>(ceil(100 / damagePerAttack) - 1) * cooldown</c>.
         /// </summary>
@@ -69,6 +82,32 @@ namespace PerformativeMail.Sim.Run
             if (ffaDamagePerAttack <= 0f) return float.PositiveInfinity;
             float hits = MathF.Ceiling(100f / ffaDamagePerAttack);
             return MathF.Max(0f, hits - 1f) * cooldownSeconds;
+        }
+
+        /// <summary>
+        /// Clamps per-hit FFA weapon damage so that even with arbitrary perk stacks (fire rate, melee
+        /// damage, extra spread pellets), the weapon's effective KO time against a <paramref name="playerHp"/>
+        /// carrier at <paramref name="cooldownTicks"/> ticks per attack and <paramref name="pellets"/>
+        /// simultaneous hits per attack never drops below <paramref name="minKoSeconds"/> (default
+        /// <see cref="FfaMinKoSeconds"/>, 4.0 s). Non-FFA co-op damage is untouched.
+        /// </summary>
+        public static float ClampFfaPerHitDamage(
+            float rawPerHitDamage,
+            uint cooldownTicks,
+            int pellets = 1,
+            float playerHp = 100f,
+            float minKoSeconds = FfaMinKoSeconds)
+        {
+            if (rawPerHitDamage <= 0f) return 0f;
+            uint cd = Math.Max(1u, cooldownTicks);
+            int pel = Math.Max(1, pellets);
+            uint minKoTicks = Math.Max(1u, SimConstants.SecondsToTicks(minKoSeconds));
+            // Exact integer ceiling division: intervals * cd >= minKoTicks, so requiring (intervals + 1)
+            // attacks guarantees both discrete KO time and continuous HP / DPS stay >= minKoSeconds.
+            uint intervals = (minKoTicks + cd - 1u) / cd;
+            float maxAttackDamage = MathF.Max(0f, playerHp - FfaKoDamageHeadroom) / intervals;
+            float maxPerHit = maxAttackDamage / pel;
+            return MathF.Min(rawPerHitDamage, maxPerHit);
         }
 
         /// <summary>Total base FFA damage per attack for a weapon (all pellets for spread, single hit per throw for boomerang).</summary>

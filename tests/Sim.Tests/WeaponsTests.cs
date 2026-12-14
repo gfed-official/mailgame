@@ -153,12 +153,15 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void EveryContentWeaponWithFfaDamage_HasEffectiveKoTimeAtLeastThePackageCannons()
         {
+            float playerHp = Db.Balance.GetFloat("playerHp");
             float cannonDmg = Db.Balance.GetFloat("cannonDamage");
             float cannonCd = Db.Balance.GetFloat("cannonCooldownSeconds");
             float cannonKo = WeaponRules.EffectiveFfaKoSeconds(cannonDmg, cannonCd);
             Assert.Equal(4.0f, cannonKo, 4);
+            Assert.Equal(WeaponRules.FfaMinKoSeconds, cannonKo, 4);
 
-            // Every data-driven weapon tool must have KO time >= cannon KO time (4.0 s).
+            // 1. Base values (0 perks): every data-driven weapon and Slingshot has base KO time >= 4.0 s,
+            //    and the FFA damage clamp leaves base FFA damage completely untouched.
             Assert.NotEmpty(Db.Weapons);
             foreach (var item in Db.Weapons)
             {
@@ -166,15 +169,95 @@ namespace PerformativeMail.Sim.Tests
                 float dmgPerAttack = WeaponRules.BaseFfaDamagePerAttack(w);
                 float ko = WeaponRules.EffectiveFfaKoSeconds(dmgPerAttack, w.Cooldown);
                 Assert.True(ko + 1e-4f >= cannonKo,
-                    $"Weapon '{item.Id}' FFA KO time {ko:0.###} s is faster than Package Cannon {cannonKo:0.###} s (dmg/attack={dmgPerAttack}, cd={w.Cooldown})");
+                    $"Weapon '{item.Id}' base FFA KO time {ko:0.###} s is faster than Package Cannon {cannonKo:0.###} s (dmg/attack={dmgPerAttack}, cd={w.Cooldown})");
+                uint baseCdTicks = WeaponRules.CooldownTicks(w.Cooldown, 1f);
+                int basePellets = w.Kind == WeaponKind.Spread ? w.Pellets : 1;
+                Assert.Equal(w.FfaDamage, WeaponRules.ClampFfaPerHitDamage(w.FfaDamage, baseCdTicks, basePellets, playerHp, cannonKo), 4);
             }
 
-            // Also check the Slingshot (legacy tool.shoots ranged weapon).
             foreach (var item in Db.Items.Where(i => i.Shoots))
             {
                 float ko = WeaponRules.EffectiveFfaKoSeconds(item.ShotDamage, item.ShotCooldown);
                 Assert.True(ko + 1e-4f >= cannonKo,
-                    $"Tool '{item.Id}' FFA KO time {ko:0.###} s is faster than Package Cannon {cannonKo:0.###} s");
+                    $"Tool '{item.Id}' base FFA KO time {ko:0.###} s is faster than Package Cannon {cannonKo:0.###} s");
+                uint baseCdTicks = WeaponRules.CooldownTicks(item.ShotCooldown, 1f);
+                Assert.Equal(item.ShotDamage, WeaponRules.ClampFfaPerHitDamage(item.ShotDamage, baseCdTicks, 1, playerHp, cannonKo), 4);
+            }
+
+            // 2. Extended ML-52 part 2 invariant: with MAX STACKS (100) of EVERY perk in content (old and new,
+            //    personal and team together) that touches WeaponFireRate, MeleeDamage, SpreadPellets,
+            //    WeaponPierce, or AmmoEfficiency — as well as every single-perk max-stack configuration —
+            //    the sim's effective KO time (discrete hits & continuous HP/DPS, including the 1-tick cooldown floor)
+            //    must NEVER drop below the Package Cannon's 4.0 s KO floor.
+            var combatStats = new HashSet<Stat>
+            {
+                Stat.WeaponFireRate, Stat.MeleeDamage, Stat.SpreadPellets, Stat.WeaponPierce, Stat.AmmoEfficiency,
+            };
+            var combatPerks = Db.Perks.Where(p => p.Modifiers.Any(m => combatStats.Contains(m.Stat))).ToList();
+            Assert.True(combatPerks.Count >= 6, $"expected at least 6 combat/weapon perks in content, found {combatPerks.Count}");
+
+            var allTeam = new StatSheet();
+            var allPersonal = new StatSheet();
+            foreach (var perk in combatPerks)
+            {
+                var target = perk.Team ? allTeam : allPersonal;
+                for (int s = 0; s < perk.MaxStacks; s++) target.Apply(perk);
+            }
+
+            // Check both all combat perks maxed together AND each individual combat perk maxed alone.
+            var configs = new List<(string Label, StatSheet Team, StatSheet Personal)>
+            {
+                ("ALL_COMBAT_PERKS_MAXED", allTeam, allPersonal),
+            };
+            foreach (var perk in combatPerks)
+            {
+                var t = new StatSheet();
+                var p = new StatSheet();
+                var target = perk.Team ? t : p;
+                for (int s = 0; s < perk.MaxStacks; s++) target.Apply(perk);
+                configs.Add(($"{perk.Id}x{perk.MaxStacks}", t, p));
+            }
+
+            foreach (var (label, teamSheet, personalSheet) in configs)
+            {
+                float fireRate = teamSheet.Resolve(Stat.WeaponFireRate, 1f, personalSheet);
+                float extraPellets = teamSheet.Resolve(Stat.SpreadPellets, 0f, personalSheet);
+
+                foreach (var item in Db.Weapons)
+                {
+                    var w = item.Weapon!;
+                    uint cdTicks = WeaponRules.CooldownTicks(w.Cooldown, fireRate);
+                    float cdSec = cdTicks * SimConstants.TickDt;
+                    int pellets = w.Kind == WeaponKind.Spread ? WeaponRules.Pellets(w, extraPellets) : 1;
+                    float rawPerHit = w.Kind == WeaponKind.Melee
+                        ? teamSheet.Resolve(Stat.MeleeDamage, w.FfaDamage, personalSheet)
+                        : w.FfaDamage;
+                    float clampedPerHit = WeaponRules.ClampFfaPerHitDamage(rawPerHit, cdTicks, pellets, playerHp, cannonKo);
+                    float attackDmg = clampedPerHit * pellets;
+
+                    float discreteKo = WeaponRules.EffectiveFfaKoSeconds(attackDmg, cdSec);
+                    float dps = attackDmg * (SimConstants.TickRate / (float)cdTicks);
+                    float continuousKo = playerHp / dps;
+
+                    Assert.True(discreteKo + 1e-4f >= cannonKo,
+                        $"Weapon '{item.Id}' under {label}: discrete FFA KO {discreteKo:0.###} s < {cannonKo:0.###} s (cdTicks={cdTicks}, pellets={pellets}, perHit={clampedPerHit:0.###})");
+                    Assert.True(continuousKo + 1e-4f >= cannonKo,
+                        $"Weapon '{item.Id}' under {label}: continuous FFA KO {continuousKo:0.###} s < {cannonKo:0.###} s (dps={dps:0.###})");
+                }
+
+                foreach (var item in Db.Items.Where(i => i.Shoots))
+                {
+                    uint cdTicks = WeaponRules.CooldownTicks(item.ShotCooldown, fireRate);
+                    float cdSec = cdTicks * SimConstants.TickDt;
+                    float clampedPerHit = WeaponRules.ClampFfaPerHitDamage(item.ShotDamage, cdTicks, 1, playerHp, cannonKo);
+                    float discreteKo = WeaponRules.EffectiveFfaKoSeconds(clampedPerHit, cdSec);
+                    float continuousKo = playerHp / (clampedPerHit * (SimConstants.TickRate / (float)cdTicks));
+
+                    Assert.True(discreteKo + 1e-4f >= cannonKo,
+                        $"Tool '{item.Id}' under {label}: discrete FFA KO {discreteKo:0.###} s < {cannonKo:0.###} s");
+                    Assert.True(continuousKo + 1e-4f >= cannonKo,
+                        $"Tool '{item.Id}' under {label}: continuous FFA KO {continuousKo:0.###} s < {cannonKo:0.###} s");
+                }
             }
         }
 

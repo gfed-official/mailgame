@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PerformativeMail.Sim.Content;
 using PerformativeMail.Sim.Core;
+using PerformativeMail.Sim.Perks;
 using PerformativeMail.Sim.Players;
 using PerformativeMail.Sim.Run;
 using PerformativeMail.Sim.World;
@@ -42,7 +43,7 @@ namespace PerformativeMail.Sim
                 p.HammerReadyTick = Tick + _combat.HammerCooldownTicks;
                 Events.Add(new AttackEvent { Player = p.Id, Weapon = Weapon.Hammer, X = p.Move.X, Z = p.Move.Z, Yaw = p.Move.Yaw });
             }
-            p.RepairOwed += hammer.RepairPerSecond * SimConstants.TickDt;
+            p.RepairOwed += StatFor(p, Stat.RepairSpeed, hammer.RepairPerSecond) * SimConstants.TickDt;
             if (p.RepairOwed < RepairRules.Chunk) return true;
             p.RepairOwed -= RepairRules.Chunk;
             if (postOffice) MendPostOffice(p, hammer);

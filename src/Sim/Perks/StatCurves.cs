@@ -76,6 +76,18 @@ namespace PerformativeMail.Sim.Perks
                     return ResolveUpMul(baseValue, mulUp, mulDown, zeroed, add, knee: 0.50f, maxBonus: 3.00f);
                 case Stat.AmmoEfficiency:
                     return ResolveUpMul(baseValue, mulUp, mulDown, zeroed, add, knee: 0.50f, maxBonus: 3.00f);
+                case Stat.HealthRegen:
+                    return ResolveUpMul(baseValue, mulUp, mulDown, zeroed, add, knee: 0.50f, maxBonus: 3.00f);
+                case Stat.RepairSpeed:
+                    return ResolveUpMul(baseValue, mulUp, mulDown, zeroed, add, knee: 0.50f, maxBonus: 3.00f);
+                case Stat.LootCoins:
+                    return ResolveUpMul(baseValue, mulUp, mulDown, zeroed, add, knee: 0.50f, maxBonus: 3.00f);
+                case Stat.ComplaintDecay:
+                    return ResolveUpMul(baseValue, mulUp, mulDown, zeroed, add, knee: 0.50f, maxBonus: 3.00f);
+                case Stat.VehicleRoadSpeed:
+                    return ResolveUpMul(baseValue, mulUp, mulDown, zeroed, add, knee: 0.30f, maxBonus: 0.80f);
+                case Stat.BoatSpeed:
+                    return ResolveUpMul(baseValue, mulUp, mulDown, zeroed, add, knee: 0.30f, maxBonus: 0.80f);
 
                 // --- Downward multiplicative stats: C¹ soft-cap reduction above non-zero floor ---
                 case Stat.InsertHold:

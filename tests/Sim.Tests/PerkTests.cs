@@ -141,17 +141,19 @@ namespace PerformativeMail.Sim.Tests
                 "express_lane", "greased_inserters", "bulk_depot", "extra_labels", "presort", "shared_build", "postmasters_eye",
                 "union_rep", "stamp_collector", "fragile_handling", "bulk_mailer", "forecast_desk", "grace_period", "priority_post", "second_district",
                 "early_warning", "union_muscle", "reinforced", "hot_barrels", "insured",
+                "quick_draw", "thrifty_stamps", "coffee_break", "scatter_shot", "field_mechanic", "piercing_postage",
+                "good_pr", "express_fleet", "militia_drill", "hazard_pay",
             }, Db.Perks.Select(p => p.Id));
             for (int i = 0; i < Db.Perks.Count; i++) Assert.Equal(i, Db.Perks[i].Index);
-            Assert.Equal(9, Db.Perks.Count(p => !p.Team));
+            Assert.Equal(15, Db.Perks.Count(p => !p.Team));
             Assert.All(Db.Perks, p => Assert.True(p.Modifiers.Count + p.Rules.Count > 0, p.Id));
             // Doc 12 M4: the rule-flag perks are data over the closed RuleFlag set.
             Assert.Equal(new[] { RuleFlag.InsuredRebuild }, Db.Perk("insured").Rules);
             Assert.Equal(new[] { "bp_turret" }, Db.Perk("hot_barrels").BlueprintAny);
             Assert.All(Db.Perks, p => Assert.False(string.IsNullOrWhiteSpace(p.Name) || string.IsNullOrWhiteSpace(p.Description)));
-            // ML-51: stackable perks (personal & team) have maxStacks 100; rule/unlock perks have maxStacks 1.
+            // ML-51 / ML-52 part 2: stackable perks (personal & team) have maxStacks 100; rule/unlock perks have maxStacks 1.
             Assert.All(Db.Perks, p => Assert.True(p.MaxStacks == 1 || p.MaxStacks == 100, $"{p.Id}: maxStacks={p.MaxStacks}"));
-            Assert.Equal(19, Db.Perks.Count(p => p.MaxStacks == 100));
+            Assert.Equal(29, Db.Perks.Count(p => p.MaxStacks == 100));
             Assert.Equal(10, Db.Perks.Count(p => p.MaxStacks == 1));
             // A personal perk never touches a number that is the whole team's.
             Assert.All(Db.Perks.Where(p => !p.Team), p => Assert.All(p.Modifiers, m => Assert.False(Stats.IsTeam(m.Stat))));
