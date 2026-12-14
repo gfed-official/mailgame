@@ -1,4 +1,5 @@
 using System;
+using PerformativeMail.Sim.Core;
 
 namespace PerformativeMail.Sim.Perks
 {
@@ -26,6 +27,15 @@ namespace PerformativeMail.Sim.Perks
 
         /// <summary>Tiny positive bias added before <see cref="MathF.Floor"/> on fractional row/shift sums (e.g. 10 × 0.1f).</summary>
         public const float FloorBias = 1e-4f;
+
+        /// <summary>
+        /// Minimum server anti-spam interval between manual mailbox deliveries in ticks (ML-51b:
+        /// 2 ticks ≈ 0.067 s at 30 Hz, bounded above by the carrier's own effective hold in ticks).
+        /// </summary>
+        public const uint MinDeliverIntervalFloorTicks = 2;
+
+        /// <summary>Network jitter slack subtracted from the carrier's effective <see cref="Stat.InsertHold"/> before rounding to ticks.</summary>
+        public const double DeliverNetworkSlackSeconds = 0.1;
 
         /// <summary>
         /// Resolves a stat from accumulated raw modifiers on one or two <see cref="StatSheet"/>s.
@@ -162,5 +172,21 @@ namespace PerformativeMail.Sim.Perks
 
         /// <summary>Integer floor with small float-sum tolerance (so 10 × 0.1f = 1, 30 × 0.1f = 3).</summary>
         public static int FloorInt(float value) => Math.Max(0, (int)MathF.Floor(value + FloorBias));
+
+        /// <summary>
+        /// Server anti-spam minimum interval (in ticks) between consecutive manual deliveries for an
+        /// effective <see cref="Stat.InsertHold"/> duration (ML-51b; doc 10 §4.6). Preserves the
+        /// slack-adjusted interval at low stacks while enforcing a floor of
+        /// <see cref="MinDeliverIntervalFloorTicks"/> ticks, capped by the carrier's own hold in ticks
+        /// (<c>max(1, floor(hold * TickRate))</c>) so an honest client holding for the full
+        /// <see cref="Stat.InsertHold"/> is never refused. Pure deterministic math; 0 bytes allocated.
+        /// </summary>
+        public static uint MinDeliverIntervalTicks(double holdSeconds)
+        {
+            double hold = holdSeconds > 0.0 ? holdSeconds : 0.0;
+            uint interval = SimConstants.SecondsToTicks(Math.Max(0.0, hold - DeliverNetworkSlackSeconds));
+            uint floorTicks = (uint)Math.Min((double)MinDeliverIntervalFloorTicks, Math.Max(1.0, Math.Floor(hold * SimConstants.TickRate)));
+            return Math.Max(interval, floorTicks);
+        }
     }
 }
