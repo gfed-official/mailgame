@@ -21,10 +21,10 @@ namespace PerformativeMail.Client.Presentation
         {
             var frame = HouseBuilder.Frame(dest, out float w, out float d);
             batch.Frame = frame;
-            var brick = MeshKit.Mat(Bricks[Mod(dest.Variant, Bricks.Length)], 0.85f);
-            var trim = MeshKit.Mat(Trim, 0.6f);
-            var stone = MeshKit.Mat(new Color("8d8794"), 0.9f);
-            var roof = MeshKit.Mat(new Color("3a3744"), 0.8f);
+            var brick = MeshKit.Mat(Bricks[Mod(dest.Variant, Bricks.Length)], MeshKit.MatteRough);
+            var trim = MeshKit.Mat(Trim, MeshKit.Satin);
+            var stone = MeshKit.Mat(new Color("8d8794"), MeshKit.MatteRough);
+            var roof = MeshKit.Mat(new Color("3a3744"), MeshKit.Matte);
             float hw = w * 0.5f, hd = d * 0.5f, top = Height;
 
             batch.Box(new Vector3(0f, Foundation * 0.5f, 0f), new Vector3(w + 0.2f, Foundation, d + 0.2f), stone, 0.05f);
@@ -40,7 +40,7 @@ namespace PerformativeMail.Client.Presentation
                 batch.Box(new Vector3(0f, top + 0.74f, s * (hd - 0.1f)), new Vector3(w + 0.2f, 0.1f, 0.32f), trim, 0.02f);
             }
             // A water tank on the roof, as such blocks have.
-            batch.Add(MeshKit.Cylinder(0.6f, 0.6f, 1.2f, 12), MeshKit.Mat(new Color("6e4a35"), 0.8f), new Vector3(-hw * 0.5f, top + 0.7f, -hd * 0.3f));
+            batch.Add(MeshKit.Cylinder(0.6f, 0.6f, 1.2f, 12), MeshKit.Mat(new Color("6e4a35"), MeshKit.Matte), new Vector3(-hw * 0.5f, top + 0.7f, -hd * 0.3f));
 
             // Windows: four across each floor of the front (the door's bay left on the ground floor), two on each side.
             int across = Mathf.Max(3, Mathf.RoundToInt(w / 2.4f));
@@ -86,13 +86,13 @@ namespace PerformativeMail.Client.Presentation
             Scenery.Front(dest, out int fx, out int fz);
             var at = new Vector3(dest.MailboxX, 0f, dest.MailboxZ);
             batch.Frame = new Transform3D(new Basis(Vector3.Up, Mathf.Atan2(fx, fz)), at);
-            var steel = MeshKit.Mat(new Color("9aa3ad"), 0.45f, 0.5f);
-            var door = MeshKit.Mat(new Color("b8c0c8"), 0.4f, 0.5f);
+            var steel = MeshKit.Mat(new Color("9aa3ad"), MeshKit.Steel);
+            var door = MeshKit.Mat(new Color("b8c0c8"), MeshKit.Steel);
             int units = Mathf.Max(1, dest.Units), cols = (units + 1) / 2;
             float width = 0.26f * cols + 0.1f;
-            batch.Box(new Vector3(0f, 0.45f, 0f), new Vector3(0.14f, 0.9f, 0.14f), MeshKit.Mat(new Color("4a4f57"), 0.6f), 0.03f);
+            batch.Box(new Vector3(0f, 0.45f, 0f), new Vector3(0.14f, 0.9f, 0.14f), MeshKit.Mat(new Color("4a4f57"), MeshKit.Iron), 0.03f);
             batch.Box(new Vector3(0f, 1.2f, 0f), new Vector3(width, 0.62f, 0.36f), steel, 0.04f);
-            batch.Box(new Vector3(0f, 1.56f, 0f), new Vector3(width + 0.08f, 0.08f, 0.42f), MeshKit.Mat(colour, 0.5f), 0.02f);
+            batch.Box(new Vector3(0f, 1.56f, 0f), new Vector3(width + 0.08f, 0.08f, 0.42f), MeshKit.Mat(colour, MeshKit.PaintedMetal), 0.02f);
             for (int u = 0; u < units; u++)
             {
                 int c = u % cols, r = u / cols;
