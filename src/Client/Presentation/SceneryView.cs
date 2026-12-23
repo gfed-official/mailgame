@@ -56,7 +56,7 @@ namespace PerformativeMail.Client.Presentation
             variant %= Crowns.Length;
             var basis = new Basis(Vector3.Up, yaw).Scaled(Vector3.One * scale);
             float trunk = variant == 2 ? 1.8f : 2.9f;
-            batch.Add(MeshKit.Cylinder(0.26f, 0.15f, trunk, 12), MeshKit.Mat(new Color("5b3a26"), 0.9f), new Transform3D(basis, at + new Vector3(0f, trunk * 0.5f * scale, 0f)));
+            batch.Add(MeshKit.Cylinder(0.26f, 0.15f, trunk, 12), MeshKit.Mat(new Color("5b3a26"), MeshKit.MatteRough), new Transform3D(basis, at + new Vector3(0f, trunk * 0.5f * scale, 0f)));
             batch.Add(MeshKit.Clump($"crown{variant}", Crowns[variant], 0.16f, 2.1f, variant + 1), Shaders.Foliage(Leaves[variant], LeafTips[variant], 2.2f, 3.2f), new Transform3D(basis, at));
         }
 
@@ -72,7 +72,7 @@ namespace PerformativeMail.Client.Presentation
         {
             variant %= 3;
             var basis = new Basis(Vector3.Up, yaw).Scaled(Vector3.One * scale);
-            batch.Add(MeshKit.Blob(0.62f, 0.2f, 1.25f, 23 + variant, new Vector3(1.2f, 0.72f, 0.95f)), MeshKit.Mat(new Color("6d6878"), 0.9f),
+            batch.Add(MeshKit.Blob(0.62f, 0.2f, 1.25f, 23 + variant, new Vector3(1.2f, 0.72f, 0.95f)), MeshKit.Mat(new Color("6d6878"), MeshKit.MatteRough),
                 new Transform3D(basis, at + new Vector3(0f, 0.22f * scale, 0f)));
         }
 
@@ -85,7 +85,7 @@ namespace PerformativeMail.Client.Presentation
         public static void SandPile(MeshBatch batch, Vector3 at, float yaw, float scale, int variant, bool depleted)
         {
             var basis = new Basis(Vector3.Up, yaw).Scaled(Vector3.One * scale);
-            var sand = MeshKit.Mat(Sand, 1f);
+            var sand = MeshKit.Mat(Sand, MeshKit.MatteRough);
             if (depleted)
             {
                 for (int i = 0; i < 5; i++)
@@ -97,8 +97,8 @@ namespace PerformativeMail.Client.Presentation
                 return;
             }
             batch.Add(MeshKit.Blob(0.7f, 0.18f, 1.1f, 31 + variant % 3, new Vector3(1.05f, 0.55f, 0.95f)), sand, new Transform3D(basis, at + new Vector3(0f, 0.05f * scale, 0f)));
-            var shell = MeshKit.Mat(new Color("f4e6da"), 0.5f);
-            var pebble = MeshKit.Mat(new Color("8a8278"), 0.9f);
+            var shell = MeshKit.Mat(new Color("f4e6da"), MeshKit.Satin);
+            var pebble = MeshKit.Mat(new Color("8a8278"), MeshKit.MatteRough);
             for (int i = 0; i < 5; i++)
             {
                 float a = i * 2.39996f + variant, up = 0.3f + 0.12f * i, flat = Mathf.Sqrt(1f - up * up);
@@ -120,8 +120,8 @@ namespace PerformativeMail.Client.Presentation
             {
                 case PropKind.Tree:
                     if (!depleted) { Tree(batch, at, prop.Yaw, prop.Scale, prop.Variant); break; }
-                    batch.Add(MeshKit.Cylinder(0.3f, 0.22f, 0.42f, 12), MeshKit.Mat(new Color("5b3a26"), 0.9f), new Transform3D(basis, at + new Vector3(0f, 0.21f * prop.Scale, 0f)));
-                    batch.Add(MeshKit.Cylinder(0.2f, 0.2f, 0.02f, 12), MeshKit.Mat(new Color("d2a86c"), 0.8f), new Transform3D(basis, at + new Vector3(0f, 0.43f * prop.Scale, 0f)));
+                    batch.Add(MeshKit.Cylinder(0.3f, 0.22f, 0.42f, 12), MeshKit.Mat(new Color("5b3a26"), MeshKit.MatteRough), new Transform3D(basis, at + new Vector3(0f, 0.21f * prop.Scale, 0f)));
+                    batch.Add(MeshKit.Cylinder(0.2f, 0.2f, 0.02f, 12), MeshKit.Mat(new Color("d2a86c"), MeshKit.Matte), new Transform3D(basis, at + new Vector3(0f, 0.43f * prop.Scale, 0f)));
                     break;
 
                 case PropKind.Bush:
@@ -139,7 +139,7 @@ namespace PerformativeMail.Client.Presentation
                         // Round the upper half of the bush, a golden angle apart.
                         float a = i * 2.39996f, up = 0.25f + 0.7f * ((i * 5) % 9) / 9f, flat = Mathf.Sqrt(1f - up * up);
                         var on = new Vector3(Mathf.Cos(a) * flat, up * 0.82f, Mathf.Sin(a) * flat) * 0.63f;
-                        batch.Add(MeshKit.Sphere(0.065f, 8), MeshKit.Mat(new Color("d0243c"), 0.35f), new Transform3D(basis, at + new Vector3(0f, 0.4f * prop.Scale, 0f) + basis * on));
+                        batch.Add(MeshKit.Sphere(0.065f, 8), MeshKit.Mat(new Color("d0243c"), MeshKit.Glossy), new Transform3D(basis, at + new Vector3(0f, 0.4f * prop.Scale, 0f) + basis * on));
                     }
                     break;
 
@@ -149,7 +149,7 @@ namespace PerformativeMail.Client.Presentation
                         for (int i = 0; i < 4; i++)
                         {
                             float a = i * 1.7f + prop.Yaw, r = (0.18f + 0.1f * i) * prop.Scale;
-                            batch.Add(MeshKit.Blob(0.62f, 0.2f, 1.25f, 23 + (prop.Variant + i) % 3, new Vector3(1.2f, 0.72f, 0.95f)), MeshKit.Mat(new Color("6d6878"), 0.9f),
+                            batch.Add(MeshKit.Blob(0.62f, 0.2f, 1.25f, 23 + (prop.Variant + i) % 3, new Vector3(1.2f, 0.72f, 0.95f)), MeshKit.Mat(new Color("6d6878"), MeshKit.MatteRough),
                                 new Transform3D(new Basis(Vector3.Up, a * 2f).Scaled(Vector3.One * prop.Scale * (0.3f - 0.04f * i)), at + new Vector3(Mathf.Cos(a) * r, 0.06f * prop.Scale, Mathf.Sin(a) * r)));
                         }
                         break;
@@ -161,7 +161,7 @@ namespace PerformativeMail.Client.Presentation
                         // Rust-bright lumps over the top of the rock.
                         float a = i * 2.39996f, up = 0.3f + 0.65f * ((i * 3) % 7) / 7f, flat = Mathf.Sqrt(1f - up * up);
                         var on = new Vector3(Mathf.Cos(a) * flat * 1.2f, up * 0.72f, Mathf.Sin(a) * flat * 0.95f) * 0.6f;
-                        batch.Add(MeshKit.RoundedBox(new Vector3(0.16f, 0.1f, 0.13f), 0.03f), MeshKit.Mat(new Color("c9713a"), 0.4f, 0.7f),
+                        batch.Add(MeshKit.RoundedBox(new Vector3(0.16f, 0.1f, 0.13f), 0.03f), MeshKit.Mat(new Color("c9713a"), MeshKit.Iron),
                             new Transform3D(basis * new Basis(Vector3.Up, a), at + new Vector3(0f, 0.22f * prop.Scale, 0f) + basis * on));
                     }
                     break;
@@ -175,8 +175,8 @@ namespace PerformativeMail.Client.Presentation
         /// <returns>The lantern's position.</returns>
         public static Vector3 Lamp(MeshBatch batch, Vector3 at)
         {
-            var red = MeshKit.Mat(new Color("a8322c"), 0.45f, 0.2f);
-            var iron = MeshKit.Mat(new Color("26222b"), 0.5f, 0.4f);
+            var red = MeshKit.Mat(new Color("a8322c"), MeshKit.PaintedMetal);
+            var iron = MeshKit.Mat(new Color("26222b"), MeshKit.Iron);
             batch.Add(MeshKit.Cylinder(0.16f, 0.11f, 0.6f, 14), red, at + new Vector3(0f, 0.3f, 0f));
             batch.Add(MeshKit.Cylinder(0.075f, 0.06f, 2.7f, 12), red, at + new Vector3(0f, 1.95f, 0f));
             batch.Add(MeshKit.Sphere(0.1f, 12), red, at + new Vector3(0f, 0.62f, 0f));
@@ -192,8 +192,8 @@ namespace PerformativeMail.Client.Presentation
         {
             var saved = batch.Frame;
             batch.Frame = saved * new Transform3D(new Basis(Vector3.Up, yaw), centre);
-            var wood = MeshKit.Mat(new Color("7a4a2c"), 0.65f);
-            var iron = MeshKit.Mat(new Color("26222b"), 0.5f, 0.4f);
+            var wood = MeshKit.Mat(new Color("7a4a2c"), MeshKit.SatinSoft);
+            var iron = MeshKit.Mat(new Color("26222b"), MeshKit.Iron);
             for (int i = 0; i < 3; i++)
                 batch.Box(new Vector3(0f, 0.46f, -0.14f + i * 0.15f), new Vector3(1.6f, 0.045f, 0.13f), wood, 0.02f);
             for (int i = 0; i < 2; i++)
@@ -214,10 +214,10 @@ namespace PerformativeMail.Client.Presentation
             var saved = batch.Frame;
             // Local −Z is the front.
             batch.Frame = saved * new Transform3D(new Basis(Vector3.Up, yaw), at);
-            var wood = MeshKit.Mat(new Color("8a5a3c"), 0.7f);
-            var dark = MeshKit.Mat(new Color("6b422a"), 0.75f);
-            var iron = MeshKit.Mat(new Color("2e2a33"), 0.45f, 0.5f);
-            var brass = MeshKit.Mat(new Color("d9a441"), 0.35f, 0.7f);
+            var wood = MeshKit.Mat(new Color("8a5a3c"), MeshKit.SatinSoft);
+            var dark = MeshKit.Mat(new Color("6b422a"), MeshKit.SatinSoft);
+            var iron = MeshKit.Mat(new Color("2e2a33"), MeshKit.Iron);
+            var brass = MeshKit.Mat(new Color("d9a441"), MeshKit.Brass);
             batch.Box(new Vector3(0f, 0.27f, 0f), new Vector3(0.92f, 0.5f, 0.62f), wood, 0.05f);
             batch.Box(new Vector3(0f, 0.04f, 0f), new Vector3(0.98f, 0.08f, 0.68f), dark, 0.03f);
             // The lid: a box whose edges are rounded all the way, so it reads as a barrel top.
@@ -234,7 +234,7 @@ namespace PerformativeMail.Client.Presentation
 
         public static void Fence(MeshBatch batch, Vector3 from, Vector3 to)
         {
-            var white = MeshKit.Mat(White, 0.6f);
+            var white = MeshKit.Mat(White, MeshKit.Satin);
             var along = to - from;
             float length = along.Length();
             if (length < 0.1f) return;
@@ -258,9 +258,9 @@ namespace PerformativeMail.Client.Presentation
 
         public static void Flowers(MeshBatch batch, Vector3 at, float scale, int variant)
         {
-            var stem = MeshKit.Mat(new Color("4c8a2a"), 0.9f);
-            var petal = MeshKit.Mat(Petals[variant % Petals.Length], 0.6f);
-            var heart = MeshKit.Mat(new Color("e89b1c"), 0.6f);
+            var stem = MeshKit.Mat(new Color("4c8a2a"), MeshKit.Matte);
+            var petal = MeshKit.Mat(Petals[variant % Petals.Length], MeshKit.SatinSoft);
+            var heart = MeshKit.Mat(new Color("e89b1c"), MeshKit.SatinSoft);
             int count = 5 + (int)(MeshKit.Noise3(at * 3.1f) * 4f);
             for (int i = 0; i < count; i++)
             {

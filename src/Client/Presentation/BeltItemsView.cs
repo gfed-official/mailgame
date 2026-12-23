@@ -65,7 +65,7 @@ namespace PerformativeMail.Client.Presentation
             {
                 Name = "BeltItems",
                 Multimesh = _mesh,
-                MaterialOverride = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.8f },
+                MaterialOverride = MeshKit.ApplyPreset(new StandardMaterial3D { VertexColorUseAsAlbedo = true }, MeshKit.Matte),
             };
             AddChild(_instances);
             _farMesh = new MultiMesh

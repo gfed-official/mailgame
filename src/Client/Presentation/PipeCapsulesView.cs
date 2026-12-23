@@ -32,7 +32,7 @@ namespace PerformativeMail.Client.Presentation
             {
                 Name = "PipeCapsules",
                 Multimesh = _mesh,
-                MaterialOverride = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.35f, Metallic = 0.3f },
+                MaterialOverride = MeshKit.ApplyPreset(new StandardMaterial3D { VertexColorUseAsAlbedo = true }, MeshKit.Glossy),
             });
         }
 
