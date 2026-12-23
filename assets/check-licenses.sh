@@ -1,39 +1,44 @@
 #!/usr/bin/env bash
 # Validates assets/LICENSES.md against every asset file under assets/.
 # Exit code 0: valid; 1: problems found (one "error: ..." line each on stderr); 2: wrong usage.
-#   assets/check-licenses.sh [--quiet] [--assets-dir=DIR]
+#   assets/check-licenses.sh [--quiet] [--assets-dir=DIR] [--self-test]
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ASSETS_DIR="$REPO_ROOT/assets"
 QUIET=0
+SELF_TEST=0
 
 for arg in "$@"; do
     case "$arg" in
         --quiet|-q) QUIET=1 ;;
         --assets-dir=*) ASSETS_DIR="${arg#--assets-dir=}" ;;
+        --self-test) SELF_TEST=1 ;;
         --help|-h)
-            echo "usage: assets/check-licenses.sh [--quiet] [--assets-dir=DIR]"
+            echo "usage: assets/check-licenses.sh [--quiet] [--assets-dir=DIR] [--self-test]"
             echo "  Checks assets/LICENSES.md against files in assets/; exits 0 if valid, 1 on problems."
+            echo "  --self-test runs positive and negative ledger test cases in a temporary copy."
             exit 0
             ;;
         *)
-            echo "check-licenses: unexpected argument '$arg' (usage: assets/check-licenses.sh [--quiet] [--assets-dir=DIR])" >&2
+            echo "check-licenses: unexpected argument '$arg' (usage: assets/check-licenses.sh [--quiet] [--assets-dir=DIR] [--self-test])" >&2
             exit 2
             ;;
     esac
 done
 
-exec python3 - "$REPO_ROOT" "$ASSETS_DIR" "$QUIET" <<'PY'
+exec python3 - "$REPO_ROOT" "$ASSETS_DIR" "$QUIET" "$SELF_TEST" <<'PY'
 import json
 import os
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 repo_root = Path(sys.argv[1]).resolve()
 assets_dir = Path(sys.argv[2]).resolve()
 quiet = sys.argv[3] == "1"
+self_test = sys.argv[4] == "1"
 
 SHIPPED_CC0_LICENCES = {"CC0", "CC0-1.0", "CC0 1.0"}
 SHIPPED_MIT_LICENCES = {"MIT", "MIT LICENSE", "MIT LICENCE"}
@@ -76,28 +81,96 @@ AI_GENERATOR_TERMS = (
 AI_GENERATOR_PATTERN = re.compile(rf"\b({AI_GENERATOR_TERMS})\b", re.IGNORECASE)
 AI_PATTERN = re.compile(rf"\b({AI_GENERIC_TERMS}|{AI_GENERATOR_TERMS})\b", re.IGNORECASE)
 
-# Evidence that an AI base mesh was cleaned up before shipping (checked in Edits or Kind).
-CLEANUP_PATTERN = re.compile(
+# Real Blender clean-up evidence for shipped AI-derived assets (checked in Edits or Kind).
+# A qualifying clause must mention Blender together with a clean-up action, and must not
+# contain a negation/missing/pending/skipped marker or a raw-output/auto-generator statement.
+# Clauses split on ',', ';', sentence-ending '.', clause conjunctions ('but', 'however',
+# 'then', 'although', 'though', 'whereas'), and 'and' when introducing a negated clause
+# (e.g. "cleaned up in Blender and no texture edits") without breaking coordinated negations
+# like "without retopo and UVs in Blender".
+CLAUSE_SPLIT_PATTERN = re.compile(
+    r"(?:"
+    r"[,;]+"
+    r"|\.(?=\s|$)"
+    r"|\b(?:but|however|then|although|though|whereas)\b"
+    r"|\band\b(?=\s+(?:no|not|without|w/o|never|none|nothing|neither|nor|[a-z]+n['’]t)\b)"
+    r")",
+    re.IGNORECASE,
+)
+
+BLENDER_PATTERN = re.compile(r"\bblender\b", re.IGNORECASE)
+
+CLEANUP_ACTION_PATTERN = re.compile(
     r"\b("
-    r"blender|"
     r"clean[- ]?up|"
-    r"cleaned(?:\s+up)?|"
+    r"cleaned(?:[- ]+up)?|"
+    r"cleaning(?:[- ]+up)?|"
     r"re-?topo\w*|"
-    r"uvs?"
+    r"re-?model\w*|"
+    r"re-?mesh\w*|"
+    r"re-?buil(?:t|d\w*)|"
+    r"re-?work\w*|"
+    r"decimat\w*|"
+    r"simplif\w*|"
+    r"optimi[sz]\w*|"
+    r"(?:re-?)?sculpt\w*|"
+    r"uvs?|"
+    r"(?:re-?)?unwrap\w*|"
+    r"re-?textur\w*|textured|texturing|"
+    r"(?:hand[- ]?|texture[- ]?|re-?)?paint(?:ed|ing)|"
+    r"(?:re-?)?bak(?:ed|ing)|"
+    r"(?:re-?)?rigg(?:ed|ing)|"
+    r"(?:re-?)?skinn(?:ed|ing)|"
+    r"repaired|fixed|edited|mesh\s+edits?|reduced"
     r")\b",
     re.IGNORECASE,
 )
-NEGATION_PREFIX = re.compile(r"\b(?:no|not|without|never)\s+$", re.IGNORECASE)
+
+CLEANUP_NEGATION_PATTERN = re.compile(
+    r"(?:"
+    r"\b(?:no|not|without|never|none|nothing|neither|nor|zero)\b"
+    r"|\bw/o\b"
+    r"|\b[a-z]+n['’]t\b"
+    r"|\bun-(?!wrap)\w+"
+    r"|\bun(?:cleaned|edited|modified|touched|changed|finished|done|processed|fixed|repaired|worked|polished|retopo\w*|remodel\w*|remesh\w*|optimi[sz]\w*)\b"
+    r"|\byet[- ]to\b"
+    r"|\b(?:pending|skip|skipped|skipping|to[- ]?do|tbd|tba|missing|omitted|deferred|postponed|planned|incomplete|needs|awaiting)\b"
+    r"|(?<!\bas\s)\bneeded\b"
+    r")",
+    re.IGNORECASE,
+)
+
+RAW_OUTPUT_PATTERN = re.compile(
+    r"\b("
+    r"raw|"
+    r"as[- ]generated|"
+    r"auto(?:matic)?[- ]?generated|"
+    r"(?:direct(?:ly)?|straight)\s+from\s+(?:the\s+)?(?:generator|ai|"
+    + AI_GENERATOR_TERMS
+    + r")|"
+    r"auto(?:matic)?[- ]?uvs?|"
+    r"generator(?:'s)?[- ]?uvs?|"
+    r"auto(?:matic)?[- ]?re-?topo\w*|"
+    r"generator(?:'s)?[- ]?re-?topo\w*|"
+    r"(?:uvs?|re-?topo\w*)\s+from\s+(?:the\s+)?(?:generator|ai|"
+    + AI_GENERATOR_TERMS
+    + r")"
+    r")\b",
+    re.IGNORECASE,
+)
+
+BARE_UNFINISHED_CLAUSE_PATTERN = re.compile(
+    r"^\s*(?:still\s+|clean[- ]?up\s+)?(?:"
+    r"not\s+(?:yet\s+)?(?:done|cleaned|started|finished|completed)|"
+    r"not\s+yet|"
+    r"pending|skipped|to[- ]?do|tbd|tba|none|missing|deferred|postponed"
+    r")\s*$",
+    re.IGNORECASE,
+)
 
 QUATERNIUS_PATTERN = re.compile(r"quaternius", re.IGNORECASE)
 
 NON_HELPER_VALUES = {"no", "none", "false", "-", "n/a", ""}
-
-errors = []
-
-
-def add_error(msg: str) -> None:
-    errors.append(msg)
 
 
 def is_placeholder_licence(raw: str) -> bool:
@@ -109,13 +182,30 @@ def is_placeholder_licence(raw: str) -> bool:
     return False
 
 
+def _clause_has_cleanup_evidence(clause: str) -> bool:
+    if not clause.strip():
+        return False
+    if CLEANUP_NEGATION_PATTERN.search(clause):
+        return False
+    if RAW_OUTPUT_PATTERN.search(clause):
+        return False
+    return (
+        BLENDER_PATTERN.search(clause) is not None
+        and CLEANUP_ACTION_PATTERN.search(clause) is not None
+    )
+
+
+def _field_has_cleanup_evidence(text: str) -> bool:
+    clauses = [c.strip() for c in CLAUSE_SPLIT_PATTERN.split(text) if c.strip()]
+    if not clauses:
+        return False
+    if any(BARE_UNFINISHED_CLAUSE_PATTERN.fullmatch(c) for c in clauses):
+        return False
+    return any(_clause_has_cleanup_evidence(c) for c in clauses)
+
+
 def has_cleanup_evidence(kind: str, edits: str) -> bool:
-    for text in (edits, kind):
-        for match in CLEANUP_PATTERN.finditer(text):
-            if NEGATION_PREFIX.search(text[: match.start()]):
-                continue
-            return True
-    return False
+    return _field_has_cleanup_evidence(edits) or _field_has_cleanup_evidence(kind)
 
 
 def norm_cell(cell: str) -> str:
@@ -140,25 +230,24 @@ def is_separator_row(cells) -> bool:
     return all(re.fullmatch(r":?-{3,}:?", c.strip()) is not None for c in cells)
 
 
-if not assets_dir.is_dir():
-    add_error(f"{assets_dir}: assets directory does not exist")
-else:
-    ledger_path = assets_dir / "LICENSES.md"
+def validate_assets(check_repo_root: Path, check_assets_dir: Path):
+    errors = []
+    seen_paths = {}
+
+    def add_error(msg: str) -> None:
+        errors.append(msg)
+
+    if not check_assets_dir.is_dir():
+        add_error(f"{check_assets_dir}: assets directory does not exist")
+        return errors, 0
+
+    ledger_path = check_assets_dir / "LICENSES.md"
     if not ledger_path.is_file():
-        add_error(f"{ledger_path.relative_to(repo_root) if ledger_path.is_relative_to(repo_root) else ledger_path}: missing licence ledger")
+        add_error(f"{ledger_path.relative_to(check_repo_root) if ledger_path.is_relative_to(check_repo_root) else ledger_path}: missing licence ledger")
         ledger_rows = []
     else:
         lines = ledger_path.read_text(encoding="utf-8").splitlines()
         header_idx = None
-        expected_headers = [
-            "file path",
-            "kind",
-            "source url",
-            "author",
-            "licence",
-            "edits",
-            "helper?",
-        ]
         for idx, line in enumerate(lines):
             cells = split_md_row(line)
             if cells is not None:
@@ -190,27 +279,25 @@ else:
                             continue
                         ledger_rows.append((line_no + 1, [norm_cell(c) for c in cells]))
 
-    # Discover all asset files inside assets_dir.
+    # Discover all asset files inside check_assets_dir.
     try:
-        assets_rel_prefix = assets_dir.relative_to(repo_root).as_posix()
+        assets_rel_prefix = check_assets_dir.relative_to(check_repo_root).as_posix()
     except ValueError:
         assets_rel_prefix = "assets"
 
     discovered_assets = set()
-    for root, dirs, files in os.walk(assets_dir):
+    for root, dirs, files in os.walk(check_assets_dir):
         dirs.sort()
         files.sort()
         root_path = Path(root)
-        # Skip non-shipped ignored reference folders if explicitly marked with .gdignore,
-        # unless a ledger row points to them. Wait: every asset file under assets/ should
-        # still be accounted for in LICENSES.md so nothing sneaks in unrecorded!
+        # Every asset file under assets/ must be accounted for in LICENSES.md so nothing sneaks in unrecorded.
         for fname in files:
             if fname in IGNORED_BASENAMES:
                 continue
             if fname.endswith(IGNORED_SUFFIXES):
                 continue
             full = root_path / fname
-            rel_inside_assets = full.relative_to(assets_dir).as_posix()
+            rel_inside_assets = full.relative_to(check_assets_dir).as_posix()
             if rel_inside_assets in CONTROL_FILES:
                 continue
             rel_repo = f"{assets_rel_prefix}/{rel_inside_assets}"
@@ -218,13 +305,12 @@ else:
 
     def resolve_disk_path(rel_path: str) -> Path:
         if rel_path.startswith(f"{assets_rel_prefix}/"):
-            return assets_dir / rel_path[len(assets_rel_prefix) + 1:]
+            return check_assets_dir / rel_path[len(assets_rel_prefix) + 1:]
         if rel_path.startswith("assets/"):
-            return assets_dir / rel_path[len("assets/"):]
-        return repo_root / rel_path
+            return check_assets_dir / rel_path[len("assets/"):]
+        return check_repo_root / rel_path
 
     # Validate each ledger row.
-    seen_paths = {}
     helper_paths = set()
     quaternius_helper_paths = set()
     for line_no, cells in ledger_rows:
@@ -341,7 +427,7 @@ else:
                     )
                 if not has_cleanup_evidence(kind, edits):
                     add_error(
-                        f"{norm_path}: raw AI output cannot be shipped as a game asset (record Blender clean-up evidence such as Blender, cleanup/cleaned, retopo, or UV in Edits or Kind, or mark as helper/reference outside shipped directories)"
+                        f"{norm_path}: raw AI output cannot be shipped as a game asset (record real Blender clean-up evidence mentioning Blender together with a clean-up action such as 'cleaned up in Blender', 'retopo and UVs in Blender', 'Blender cleanup', or 'remodelled in Blender' in Edits or Kind, or mark as helper/reference outside shipped directories)"
                     )
                 if not (is_cc0 or is_mit):
                     add_error(
@@ -363,7 +449,7 @@ else:
             add_error(f"{asset_path}: asset file has no row in assets/LICENSES.md")
 
     # Validate assets/views.json if present.
-    views_path = assets_dir / "views.json"
+    views_path = check_assets_dir / "views.json"
     if views_path.is_file():
         try:
             manifest = json.loads(views_path.read_text(encoding="utf-8"))
@@ -403,6 +489,99 @@ else:
                     if not disk.is_file():
                         add_error(f"assets/views.json: '{section}.{view_id}' references missing file '{rel}'")
 
+    return errors, len(seen_paths)
+
+
+def run_self_test() -> int:
+    def run_case(name: str, expected_exit: int, files: list[str], rows: list[tuple[str, str, str, str, str, str, str]], views=None) -> bool:
+        with tempfile.TemporaryDirectory(prefix="check-licenses-selftest-") as tmp:
+            tmp_repo = Path(tmp)
+            tmp_assets = tmp_repo / "assets"
+            tmp_assets.mkdir(parents=True, exist_ok=True)
+            for rel in files:
+                p = tmp_repo / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(b"test")
+            table_lines = [
+                "# Asset Licence Ledger",
+                "",
+                "| File path | Kind | Source URL | Author | Licence | Edits | Helper? |",
+                "| --- | --- | --- | --- | --- | --- | --- |",
+            ]
+            for row in rows:
+                table_lines.append("| " + " | ".join(row) + " |")
+            (tmp_assets / "LICENSES.md").write_text("\n".join(table_lines) + "\n", encoding="utf-8")
+            if views is not None:
+                (tmp_assets / "views.json").write_text(json.dumps(views), encoding="utf-8")
+            errs, _ = validate_assets(tmp_repo, tmp_assets)
+            actual_exit = 1 if errs else 0
+            ok = actual_exit == expected_exit
+            status = "PASS" if ok else "FAIL"
+            print(f"{status}: {name} (expected exit {expected_exit}, got {actual_exit})")
+            if not ok and errs:
+                for e in errs:
+                    print(f"  unexpected error: {e}", file=sys.stderr)
+            return ok
+
+    ai_file = "assets/models/test_mailbox.glb"
+
+    def ai_row(edits: str, kind: str = "model (TRELLIS.2 base)", licence: str = "MIT", helper: str = "no", source: str = "TRELLIS.2", author: str = "Performative Mail project"):
+        return (f"`{ai_file}`", kind, source, author, licence, edits, helper)
+
+    cases = [
+        # Negative clean-up evidence cases (must FAIL, exit 1)
+        ("neg 1: no Blender cleanup", 1, [ai_file], [ai_row("no Blender cleanup")]),
+        ("neg 2: not cleaned in Blender", 1, [ai_file], [ai_row("not cleaned in Blender")]),
+        ("neg 3: not yet cleaned", 1, [ai_file], [ai_row("not yet cleaned")]),
+        ("neg 4: raw TRELLIS.2 output, auto UV from generator", 1, [ai_file], [ai_row("raw TRELLIS.2 output, auto UV from generator")]),
+        ("neg 5: raw TRELLIS.2 output, auto retopo from generator", 1, [ai_file], [ai_row("raw TRELLIS.2 output, auto retopo from generator")]),
+        ("neg 6: without Blender cleanup", 1, [ai_file], [ai_row("without Blender cleanup")]),
+        ("neg 7: Blender cleanup pending", 1, [ai_file], [ai_row("Blender cleanup pending")]),
+        ("neg 8: opened in Blender to inspect", 1, [ai_file], [ai_row("opened in Blender to inspect")]),
+        ("neg 9a: retopo alone (no Blender)", 1, [ai_file], [ai_row("retopo")]),
+        ("neg 9b: UVs alone (no Blender)", 1, [ai_file], [ai_row("UVs")]),
+        ("neg 10: none", 1, [ai_file], [ai_row("none")]),
+        ("neg extra: never cleaned up in Blender", 1, [ai_file], [ai_row("never cleaned up in Blender")]),
+        ("neg extra: no cleanup in Blender", 1, [ai_file], [ai_row("no cleanup in Blender")]),
+        ("neg extra: Blender cleanup not done", 1, [ai_file], [ai_row("Blender cleanup not done")]),
+        ("neg extra: Blender cleanup skipped", 1, [ai_file], [ai_row("Blender cleanup skipped")]),
+        ("neg extra: Blender cleanup todo", 1, [ai_file], [ai_row("Blender cleanup todo")]),
+        ("neg extra: without retopo and UVs in Blender", 1, [ai_file], [ai_row("without retopo and UVs in Blender")]),
+        ("neg extra: uncleaned in Blender", 1, [ai_file], [ai_row("uncleaned in Blender")]),
+        ("neg extra: Blender auto-retopo", 1, [ai_file], [ai_row("Blender auto-retopo")]),
+        ("neg extra: generator UV in Blender", 1, [ai_file], [ai_row("generator UV in Blender")]),
+        # Positive clean-up evidence cases (must PASS, exit 0)
+        ("pos 11: retopo and UVs in Blender", 0, [ai_file], [ai_row("retopo and UVs in Blender")]),
+        ("pos 12: cleaned up in Blender", 0, [ai_file], [ai_row("cleaned up in Blender")]),
+        ("pos 13: Blender cleanup: retopo, new UVs, stylised texture", 0, [ai_file], [ai_row("Blender cleanup: retopo, new UVs, stylised texture")]),
+        ("pos 14: retopo and UVs in Blender, no texture edits", 0, [ai_file], [ai_row("retopo and UVs in Blender, no texture edits")]),
+        ("pos extra: remodelled in Blender", 0, [ai_file], [ai_row("remodelled in Blender")]),
+        ("pos extra: UV unwrap in Blender", 0, [ai_file], [ai_row("retopo and UV unwrap in Blender")]),
+        ("pos extra: raw base, then cleaned up in Blender", 0, [ai_file], [ai_row("raw TRELLIS.2 base, then cleaned up in Blender")]),
+        # Earlier ledger rules regression cases
+        ("reg: non-shipped TRELLIS.2 helper with MIT", 0, ["assets/reference/trellis_base.glb"], [("`assets/reference/trellis_base.glb`", "3D base mesh (TRELLIS.2)", "https://example.invalid/trellis", "TRELLIS.2", "MIT", "none", "helper")]),
+        ("reg: non-shipped reference with CC-BY-4.0", 0, ["assets/reference/ref.png"], [("`assets/reference/ref.png`", "photo reference", "https://example.invalid/ref", "Someone", "CC-BY-4.0", "none", "reference")]),
+        ("reg: shipped third-party MIT (not AI)", 1, [ai_file], [("`assets/models/test_mailbox.glb`", "model", "https://example.invalid/m", "Third Party", "MIT", "cleaned up in Blender", "no")]),
+        ("reg: shipped CC-BY-4.0", 1, [ai_file], [("`assets/models/test_mailbox.glb`", "model", "https://example.invalid/m", "Third Party", "CC-BY-4.0", "none", "no")]),
+        ("reg: shipped Quaternius CC0", 1, [ai_file], [("`assets/models/test_mailbox.glb`", "model", "https://quaternius.com/pack", "Quaternius", "CC0-1.0", "none", "no")]),
+        ("reg: unlisted asset file", 1, [ai_file], []),
+        ("reg: shipped AI-derived MIT with generator not named", 1, [ai_file], [("`assets/models/test_mailbox.glb`", "AI-assisted model", "local AI run", "Performative Mail project", "MIT", "cleaned up in Blender", "no")]),
+    ]
+
+    passed = 0
+    for name, expected_exit, files, rows in cases:
+        if run_case(name, expected_exit, files, rows):
+            passed += 1
+    total = len(cases)
+    print(f"self-test: {passed}/{total} passed")
+    return 0 if passed == total else 1
+
+
+if self_test:
+    sys.exit(run_self_test())
+
+errors, verified_count = validate_assets(repo_root, assets_dir)
+
 if errors:
     for err in errors:
         print(f"error: {err}", file=sys.stderr)
@@ -413,7 +592,6 @@ if errors:
     sys.exit(1)
 
 if not quiet:
-    count = len(seen_paths)
-    print(f"assets OK: {count} {'asset' if count == 1 else 'assets'} verified ({assets_dir / 'LICENSES.md'})")
+    print(f"assets OK: {verified_count} {'asset' if verified_count == 1 else 'assets'} verified ({assets_dir / 'LICENSES.md'})")
 sys.exit(0)
 PY
