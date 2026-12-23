@@ -4,12 +4,20 @@ Every asset file in `assets/` must have a row in the table below. Validated by `
 
 ## Rules
 
-- **Allowed licences:** `CC0`, `CC0-1.0`, `CC0 1.0`.
-- **File path:** Repository-relative path (e.g. `assets/models/example.glb`).
-- **Helper?:**
-  - `no` for shipped game assets and pipeline samples under `assets/models/`, `assets/textures/`, `assets/audio/`.
-  - `helper` or `reference` (e.g. `helper/reference`, `ai-helper`) for non-shipped helper/reference assets.
-  - AI-generated outputs are **helpers only**: any AI-generated row must be flagged `helper` or `reference` and must **not** live in shipped runtime directories (`assets/models/`, `assets/textures/`, `assets/audio/`) or be mapped in `assets/views.json`.
+- **File path:** Repository-relative path (e.g. `assets/models/example.glb`). Every asset file in `assets/` must have a row, and every row's file must exist on disk.
+- **Shipped third-party and self-made assets (`Helper? = no`):**
+  - Allowed licences: `CC0`, `CC0-1.0`, `CC0 1.0`. Self-made Blender models and generated textures are dedicated as `CC0-1.0` (`Author`: `Performative Mail project`).
+  - Attribution and copyleft licences (`CC-BY`, `CC-BY-4.0`, `CC-BY-SA`, `CC-BY-NC`, `GPL`, etc.) are **not** allowed on shipped assets.
+- **Shipped AI-derived assets cleaned up in Blender (`Helper? = no`, exception):**
+  - A shipped asset that started from an AI base mesh or AI helper and was cleaned up in Blender may ship under the generator's licence (`MIT` or `CC0` / `CC0-1.0` / `CC0 1.0`) **only** when the row records all three:
+    1. **Generator:** A recognised AI generator name (e.g. `TRELLIS.2`, `Meshy`, `Tripo`, `Rodin`, `Higgsfield`, `Midjourney`, `DALL-E`, `Stable Diffusion`, `Sora`, `Flux`) in `Kind`, `Source URL`, `Author`, or `Edits`.
+    2. **Licence:** `MIT` (allowed on shipped assets **only** for this AI-derived case) or `CC0` / `CC0-1.0` / `CC0 1.0`. Attribution and copyleft licences (`CC-BY`, `CC-BY-SA`, `CC-BY-NC`, `GPL`, etc.) remain forbidden on shipped assets, including AI-derived ones.
+    3. **Clean-up evidence:** Raw AI outputs may **not** ship. The `Edits` cell (or `Kind`) must record evidence of clean-up by mentioning `Blender` or clean-up work (`cleanup`, `clean-up`, `cleaned`, `retopo`, or `UV`).
+- **Non-shipped helper / reference rows (`Helper?` contains `helper` or `reference`, e.g. `helper`, `reference`, `ai-helper`):**
+  - Record the generator's or source's **real licence** (e.g. `MIT` for `TRELLIS.2`, `CC-BY-4.0` for a reference). Any stated licence is allowed; empty cells and placeholders (`-`, `n/a`, `unknown`, `none`, `tbd`) are rejected.
+  - Helper/reference files must **not** live in shipped directories (`assets/models/`, `assets/textures/`, `assets/audio/`, or directly under `assets/`) and must **not** be mapped in `assets/views.json`. Place them under `assets/reference/` (with `.gdignore`) or `design/reference/`.
+- **No Quaternius in shipped assets:**
+  - Any shipped row (`Helper? = no`, or a file in a shipped folder or mapped in `assets/views.json`) mentioning `Quaternius` in any cell (case-insensitive) fails, even if its licence says `CC0`. Non-shipped `helper`/`reference` rows outside shipped directories may mention it.
 
 ## Ledger
 

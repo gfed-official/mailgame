@@ -35,7 +35,24 @@ repo_root = Path(sys.argv[1]).resolve()
 assets_dir = Path(sys.argv[2]).resolve()
 quiet = sys.argv[3] == "1"
 
-ALLOWED_LICENCES = {"CC0", "CC0-1.0", "CC0 1.0"}
+SHIPPED_CC0_LICENCES = {"CC0", "CC0-1.0", "CC0 1.0"}
+SHIPPED_MIT_LICENCES = {"MIT", "MIT LICENSE", "MIT LICENCE"}
+PLACEHOLDER_LICENCES = {
+    "",
+    "-",
+    "--",
+    "—",
+    "–",
+    "n/a",
+    "na",
+    "none",
+    "unknown",
+    "tbd",
+    "todo",
+    "?",
+    "??",
+    "???",
+}
 CONTROL_FILES = {
     "README.md",
     "LICENSES.md",
@@ -44,17 +61,35 @@ CONTROL_FILES = {
 }
 IGNORED_BASENAMES = {".gitkeep", ".gdignore", ".DS_Store"}
 IGNORED_SUFFIXES = (".import", ".uid")
-SHIPPED_PREFIXES = ("assets/models/", "assets/textures/", "assets/audio/")
+SHIPPED_SUBDIRS = ("models/", "textures/", "audio/")
+SHIPPED_PREFIXES = tuple(f"assets/{sub}" for sub in SHIPPED_SUBDIRS)
 
-# Word-boundary regex to detect AI-generated mentions without matching words like "mail" or "paint".
-AI_PATTERN = re.compile(
-    r"\b("
+# Word-boundary regexes to detect AI mentions and recognised AI generators without matching words like "mail" or "paint".
+AI_GENERIC_TERMS = (
     r"ai|ai[- ]generated|ai[- ]assisted|ai[- ]helper|ai[- ]ref(?:erence)?|"
-    r"gen-?ai|generative\s+ai|llm|midjourney|dall-?e|stable\s*diffusion|"
-    r"meshy|tripo|rodin|higgsfield|sora|flux"
+    r"gen-?ai|generative\s+ai|llm"
+)
+AI_GENERATOR_TERMS = (
+    r"midjourney|dall-?e|stable\s*diffusion|"
+    r"meshy|tripo|rodin|higgsfield|sora|flux|trellis(?:\.?\d+(?:\.\d+)*)?"
+)
+AI_GENERATOR_PATTERN = re.compile(rf"\b({AI_GENERATOR_TERMS})\b", re.IGNORECASE)
+AI_PATTERN = re.compile(rf"\b({AI_GENERIC_TERMS}|{AI_GENERATOR_TERMS})\b", re.IGNORECASE)
+
+# Evidence that an AI base mesh was cleaned up before shipping (checked in Edits or Kind).
+CLEANUP_PATTERN = re.compile(
+    r"\b("
+    r"blender|"
+    r"clean[- ]?up|"
+    r"cleaned(?:\s+up)?|"
+    r"re-?topo\w*|"
+    r"uvs?"
     r")\b",
     re.IGNORECASE,
 )
+NEGATION_PREFIX = re.compile(r"\b(?:no|not|without|never)\s+$", re.IGNORECASE)
+
+QUATERNIUS_PATTERN = re.compile(r"quaternius", re.IGNORECASE)
 
 NON_HELPER_VALUES = {"no", "none", "false", "-", "n/a", ""}
 
@@ -63,6 +98,24 @@ errors = []
 
 def add_error(msg: str) -> None:
     errors.append(msg)
+
+
+def is_placeholder_licence(raw: str) -> bool:
+    norm = re.sub(r"\s+", " ", raw.strip()).lower()
+    if norm in PLACEHOLDER_LICENCES:
+        return True
+    if re.fullmatch(r"[-—–_.?/\s]+", norm):
+        return True
+    return False
+
+
+def has_cleanup_evidence(kind: str, edits: str) -> bool:
+    for text in (edits, kind):
+        for match in CLEANUP_PATTERN.finditer(text):
+            if NEGATION_PREFIX.search(text[: match.start()]):
+                continue
+            return True
+    return False
 
 
 def norm_cell(cell: str) -> str:
@@ -173,6 +226,7 @@ else:
     # Validate each ledger row.
     seen_paths = {}
     helper_paths = set()
+    quaternius_helper_paths = set()
     for line_no, cells in ledger_rows:
         file_path, kind, source_url, author, licence, edits, helper = cells
 
@@ -180,10 +234,13 @@ else:
             add_error(f"assets/LICENSES.md:{line_no}: empty file path")
             continue
 
-        norm_path = file_path.replace("\\", "/").lstrip("./")
-        if ".." in Path(norm_path).parts or norm_path.startswith("/"):
-            add_error(f"{norm_path}: invalid file path (must be repository-relative with no '..')")
+        raw_path = file_path.replace("\\", "/")
+        if raw_path.startswith("/") or ".." in Path(raw_path).parts:
+            add_error(f"{raw_path}: invalid file path (must be repository-relative with no '..')")
             continue
+        norm_path = raw_path
+        while norm_path.startswith("./"):
+            norm_path = norm_path[2:]
 
         if norm_path in seen_paths:
             add_error(f"{norm_path}: duplicate ledger row (first seen on line {seen_paths[norm_path]}, again on line {line_no})")
@@ -204,14 +261,7 @@ else:
         if not disk_path.is_file():
             add_error(f"{norm_path}: ledger row file is missing on disk")
 
-        # Check licence.
-        norm_lic = re.sub(r"\s+", " ", licence.strip()).upper()
-        if norm_lic not in ALLOWED_LICENCES:
-            add_error(
-                f"{norm_path}: licence '{licence}' is not allowed (allowed: CC0, CC0-1.0, CC0 1.0)"
-            )
-
-        # Check AI / helper policy.
+        # Determine helper/reference vs shipped status and folder placement.
         helper_low = helper.strip().lower()
         kind_low = kind.strip().lower()
         is_marked_helper = (
@@ -220,35 +270,92 @@ else:
         )
         is_non_helper = helper_low in NON_HELPER_VALUES
 
-        combined_text = " | ".join((kind, source_url, author, licence, edits, helper))
-        is_ai = AI_PATTERN.search(combined_text) is not None
-
-        if not is_marked_helper and not is_non_helper:
-            if is_ai:
-                add_error(
-                    f"{norm_path}: AI-generated row must be flagged as helper/reference (Helper?='{helper}')"
-                )
-            else:
-                add_error(
-                    f"{norm_path}: invalid Helper? value '{helper}' (use 'no' for shipped assets, or 'helper' / 'reference' for non-shipped helpers)"
-                )
-        elif is_ai and not is_marked_helper:
-            add_error(
-                f"{norm_path}: AI-generated asset is not marked as a helper/reference (AI outputs cannot be shipped as game assets)"
-            )
-
-        if is_marked_helper:
-            helper_paths.add(norm_path)
-            # Helpers/references must never live in shipped asset directories or directly under assets/.
-            in_shipped_dir = any(norm_path.startswith(p) for p in SHIPPED_PREFIXES)
-            directly_in_assets = (
+        in_shipped_dir = any(
+            norm_path.startswith(p) for p in SHIPPED_PREFIXES
+        ) or any(
+            norm_path.startswith(f"{assets_rel_prefix}/{sub}") for sub in SHIPPED_SUBDIRS
+        )
+        directly_in_assets = (
+            (
                 norm_path.startswith(f"{assets_rel_prefix}/")
                 and "/" not in norm_path[len(assets_rel_prefix) + 1:]
             )
-            if in_shipped_dir or directly_in_assets:
+            or (
+                norm_path.startswith("assets/")
+                and "/" not in norm_path[len("assets/"):]
+            )
+        )
+        in_shipped_location = in_shipped_dir or directly_in_assets
+
+        all_row_text = " | ".join(cells)
+        mentions_quaternius = QUATERNIUS_PATTERN.search(all_row_text) is not None
+
+        combined_text = " | ".join((kind, source_url, author, licence, edits, helper))
+        is_ai = AI_PATTERN.search(combined_text) is not None
+        generator_text = " | ".join((kind, source_url, author, edits))
+        has_named_generator = AI_GENERATOR_PATTERN.search(generator_text) is not None
+
+        norm_lic = re.sub(r"\s+", " ", licence.strip()).upper()
+
+        if is_marked_helper:
+            helper_paths.add(norm_path)
+            # Rule 1: Non-shipped helper/reference rows record the real licence (any non-placeholder value).
+            if is_placeholder_licence(licence):
+                add_error(
+                    f"{norm_path}: non-shipped helper/reference row must record a real licence (got '{licence}'; empty or placeholder values like '-', 'n/a', 'unknown', 'none', 'tbd' are not allowed)"
+                )
+            # Helpers/references must never live in shipped asset directories or directly under assets/.
+            if in_shipped_location:
                 add_error(
                     f"{norm_path}: helper/reference asset must not be placed in a shipped asset directory (move to assets/reference/ or design/reference/)"
                 )
+                if mentions_quaternius:
+                    add_error(
+                        f"{norm_path}: Quaternius assets are not allowed in shipped asset directories (even under CC0)"
+                    )
+            elif mentions_quaternius:
+                # Non-shipped helper/reference outside shipped dirs may mention Quaternius,
+                # unless mapped in assets/views.json (checked below).
+                quaternius_helper_paths.add(norm_path)
+        else:
+            if not is_non_helper:
+                add_error(
+                    f"{norm_path}: invalid Helper? value '{helper}' (use 'no' for shipped assets, or 'helper' / 'reference' for non-shipped helpers)"
+                )
+
+            # Rule 4: Keep Quaternius out of shipped assets even under CC0.
+            if mentions_quaternius:
+                add_error(
+                    f"{norm_path}: Quaternius assets are not allowed as shipped assets (even under CC0)"
+                )
+
+            # Rule 2: Shipped assets stay CC0, except AI-derived assets cleaned up in Blender
+            # that record a recognised AI generator and carry MIT or CC0.
+            is_cc0 = norm_lic in SHIPPED_CC0_LICENCES
+            is_mit = norm_lic in SHIPPED_MIT_LICENCES
+
+            if is_ai:
+                if not has_named_generator:
+                    add_error(
+                        f"{norm_path}: AI-derived shipped asset must record a recognised AI generator name (e.g. TRELLIS.2) in Kind, Source URL, Author, or Edits"
+                    )
+                if not has_cleanup_evidence(kind, edits):
+                    add_error(
+                        f"{norm_path}: raw AI output cannot be shipped as a game asset (record Blender clean-up evidence such as Blender, cleanup/cleaned, retopo, or UV in Edits or Kind, or mark as helper/reference outside shipped directories)"
+                    )
+                if not (is_cc0 or is_mit):
+                    add_error(
+                        f"{norm_path}: licence '{licence}' is not allowed for shipped AI-derived assets (allowed: MIT or CC0 / CC0-1.0 / CC0 1.0)"
+                    )
+            else:
+                if is_mit:
+                    add_error(
+                        f"{norm_path}: licence '{licence}' is only allowed on shipped assets derived from a recognised AI generator and cleaned up in Blender (other shipped assets must be CC0, CC0-1.0, or CC0 1.0)"
+                    )
+                elif not is_cc0:
+                    add_error(
+                        f"{norm_path}: licence '{licence}' is not allowed for shipped assets (allowed: CC0, CC0-1.0, CC0 1.0; MIT only for Blender-cleaned AI-derived assets naming the generator)"
+                    )
 
     # Every discovered asset file must have a ledger row.
     for asset_path in sorted(discovered_assets):
@@ -283,9 +390,13 @@ else:
                     if not isinstance(res_path, str) or not res_path.startswith("res://"):
                         add_error(f"assets/views.json: '{section}.{view_id}' path '{res_path}' must start with 'res://'")
                         continue
-                    rel = res_path[len("res://"):]
+                    rel = res_path[len("res://"):].replace("\\", "/")
+                    while rel.startswith("./"):
+                        rel = rel[2:]
                     if rel in helper_paths:
                         add_error(f"assets/views.json: '{section}.{view_id}' maps helper/reference file '{rel}' (helpers cannot be shipped)")
+                    if rel in quaternius_helper_paths:
+                        add_error(f"assets/views.json: '{section}.{view_id}' maps Quaternius asset '{rel}' (Quaternius assets cannot be shipped)")
                     if rel.startswith(f"{assets_rel_prefix}/") and rel not in seen_paths:
                         add_error(f"assets/views.json: '{section}.{view_id}' references '{rel}' which has no row in assets/LICENSES.md")
                     disk = resolve_disk_path(rel)

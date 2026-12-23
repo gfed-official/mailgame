@@ -67,9 +67,11 @@ Per ADR-0019 (`docs/architecture/adr-0019-godot-scene-architecture.md`):
 
 ## Licensing & AI Policy
 
-- **Allowed licence for shipped assets:** CC0 only (`CC0`, `CC0-1.0`, or `CC0 1.0`). Self-made Blender models and scripts are dedicated as CC0 (`Author`: `Performative Mail project`).
-- **AI tools are helpers only:** AI-generated outputs may never be shipped as game assets. If recorded as inspiration/reference, they must live outside shipped asset directories, must not be mapped in `views.json`, and must be flagged `helper` or `reference` in `assets/LICENSES.md`.
-- Run `assets/check-licenses.sh` (or `bash tools/validate-content.sh`) to verify every asset file and ledger row.
+- **Shipped third-party and self-made assets (`Helper? = no`):** CC0 only (`CC0`, `CC0-1.0`, or `CC0 1.0`). Self-made Blender models and scripts are dedicated as CC0 (`Author`: `Performative Mail project`). Attribution and copyleft licences (`CC-BY`, `CC-BY-SA`, `CC-BY-NC`, `GPL`, etc.) are never allowed on shipped assets.
+- **Shipped AI-derived assets cleaned up in Blender (`Helper? = no`, exception):** A mesh started from an AI base mesh / AI helper and cleaned up in Blender may ship carrying `MIT` (or `CC0` / `CC0-1.0` / `CC0 1.0`) when the ledger row names the recognised AI generator (e.g. `TRELLIS.2`) in `Kind`, `Source URL`, `Author`, or `Edits`, records that generator's licence in `Licence`, and records Blender / clean-up evidence (`Blender`, `cleanup`, `cleaned`, `retopo`, or `UV`) in `Edits` or `Kind`. Raw AI outputs may not ship.
+- **Non-shipped helpers & references (`Helper?` contains `helper` or `reference`):** Record the real licence (e.g. `MIT` for `TRELLIS.2`, `CC-BY-4.0` for a reference; no empty cells or placeholders like `-`, `n/a`, `unknown`, `none`, `tbd`). They must live outside shipped asset directories and must not be mapped in `assets/views.json`.
+- **No Quaternius in shipped assets:** Shipped rows (and files in shipped folders or `assets/views.json`) mentioning `Quaternius` fail even under `CC0`. Non-shipped `helper`/`reference` rows may mention it.
+- See `assets/LICENSES.md` for full ledger rules, and run `assets/check-licenses.sh` (or `bash tools/validate-content.sh`) to verify every asset file and ledger row.
 
 ## Pipeline Sample Assets
 
