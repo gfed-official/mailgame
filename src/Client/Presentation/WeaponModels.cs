@@ -53,6 +53,11 @@ namespace PerformativeMail.Client.Presentation
         /// <summary>Letter Opener (ML-52): slim silver blade with a red handle and brass guard.</summary>
         public static Node3D LetterOpener()
         {
+            if (AssetLibrary.Default.TryInstantiate("weapon.letter_opener") is Node3D imported)
+            {
+                imported.Name = "Letter Opener";
+                return imported;
+            }
             var root = new Node3D { Name = "Letter Opener" };
             var red = MeshKit.Mat(Band, 0.5f);
             var pommel = MeshKit.Mat(Band.Darkened(0.28f), 0.5f);
