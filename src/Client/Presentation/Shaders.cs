@@ -207,42 +207,68 @@ void fragment() {
 
         private const string SkyCode = @"
 shader_type sky;
-uniform vec3 top_colour : source_color = vec3(0.30, 0.25, 0.52);
-uniform vec3 mid_colour : source_color = vec3(0.72, 0.42, 0.62);
-uniform vec3 horizon_colour : source_color = vec3(1.0, 0.66, 0.50);
-uniform vec3 sun_colour : source_color = vec3(1.0, 0.86, 0.66);
-uniform vec3 night_top : source_color = vec3(0.02, 0.04, 0.12);
-uniform vec3 night_horizon : source_color = vec3(0.07, 0.13, 0.27);
+uniform vec3 top_colour : source_color = vec3(0.20, 0.25, 0.45);
+uniform vec3 mid_colour : source_color = vec3(0.48, 0.43, 0.53);
+uniform vec3 horizon_colour : source_color = vec3(0.96, 0.70, 0.50);
+uniform vec3 anti_horizon_colour : source_color = vec3(0.68, 0.58, 0.58);
+uniform vec3 sun_colour : source_color = vec3(1.0, 0.83, 0.56);
+uniform vec3 ground_colour : source_color = vec3(0.07, 0.09, 0.14);
+uniform vec3 night_top : source_color = vec3(0.048, 0.072, 0.138);
+uniform vec3 night_horizon : source_color = vec3(0.090, 0.138, 0.240);
+uniform vec3 night_ground : source_color = vec3(0.045, 0.065, 0.130);
 uniform float night = 0.0;
 " + Noise + @"
 void sky() {
     vec3 dir = normalize(EYEDIR);
     float h = max(dir.y, 0.0);
-    vec3 day = mix(horizon_colour, mid_colour, smoothstep(0.0, 0.22, h));
-    day = mix(day, top_colour, smoothstep(0.15, 0.75, h));
+    float sun_dot = dot(dir, LIGHT0_DIRECTION);
+    float toward = max(sun_dot, 0.0);
+    float sun_side = smoothstep(-0.55, 0.65, sun_dot);
+
+    vec3 hor = mix(anti_horizon_colour, horizon_colour, sun_side);
+    vec3 mid = mix(mix(top_colour, mid_colour, 0.65), mid_colour, sun_side);
+    vec3 day = mix(hor, mid, smoothstep(0.0, 0.23, h));
+    day = mix(day, top_colour, smoothstep(0.14, 0.65, h));
     vec3 dark = mix(night_horizon, night_top, smoothstep(0.0, 0.6, h));
 
-    float toward = max(dot(dir, LIGHT0_DIRECTION), 0.0);
-    // The low sun warms the whole side of the sky it sits in, then a wide bloom, then the disc.
-    day += sun_colour * (0.2 * pow(toward, 3.0) + 0.35 * pow(toward, 60.0));
-    day = mix(day, vec3(1.0, 0.95, 0.85) * 2.2, smoothstep(0.9986, 0.9993, toward));
-    dark += vec3(0.55, 0.65, 0.9) * (0.25 * pow(toward, 60.0) + 2.0 * smoothstep(0.9990, 0.9995, toward));
+    // Warm Mie scatter concentrated near the low sun and lower sky so the zenith stays cool blue-violet.
+    float low_band = 1.0 - smoothstep(0.10, 0.50, h);
+    float sun_glow = 0.26 * pow(toward, 4.5) + 0.14 * pow(toward, 2.0) * low_band;
+    day += sun_colour * (sun_glow + (AT_CUBEMAP_PASS ? 0.0 : 0.35 * pow(toward, 55.0)));
+    if (!AT_CUBEMAP_PASS) {
+        day = mix(day, vec3(1.0, 0.95, 0.85) * 2.2, smoothstep(0.9986, 0.9993, toward));
+    }
+    dark += vec3(0.55, 0.65, 0.9) * (0.25 * pow(toward, 60.0) + (AT_CUBEMAP_PASS ? 0.0 : 2.0 * smoothstep(0.9990, 0.9995, toward)));
 
-    // Soft streaks of cloud, lit pink from below by the sun. They stand still: a sky that moves
-    // has its reflections filtered again every frame.
+    // Soft streaks of cloud: dusty mauve-taupe away from the sun, warm apricot toward it.
+    // They stand still: a sky that moves has its reflections filtered again every frame.
     vec2 cp = dir.xz / (dir.y + 0.18) * 1.3;
     float cloud = smoothstep(0.50, 0.85, fbm(cp * vec2(0.55, 1.2))) * smoothstep(0.02, 0.25, dir.y);
-    day = mix(day, mix(vec3(0.98, 0.62, 0.62), vec3(1.0, 0.9, 0.82), toward), cloud * 0.55);
-    dark = mix(dark, vec3(0.10, 0.14, 0.26), cloud * 0.5);
+    vec3 day_cloud = mix(vec3(0.36, 0.29, 0.32), vec3(0.86, 0.58, 0.39), smoothstep(-0.10, 0.85, sun_dot));
+    day = mix(day, day_cloud, cloud * 0.38);
+    dark = mix(dark, vec3(0.08, 0.11, 0.19), cloud * 0.45);
 
     // Stars come out with the night.
     vec2 sp = dir.xz / (abs(dir.y) + 0.35) * 70.0;
     float star = step(0.992, hash21(floor(sp))) * smoothstep(0.35, 0.0, length(fract(sp) - 0.5)) * smoothstep(0.05, 0.3, dir.y);
     dark += vec3(0.9, 0.95, 1.0) * star * (1.0 - cloud);
 
+    if (AT_CUBEMAP_PASS) {
+        // In the radiance map: moderately reinforce cool zenith and anti-sun fill consistent with
+        // the cooler visible sky, while keeping warm golden horizon bounce on sun-facing surfaces.
+        float cool = smoothstep(0.30, -0.45, sun_dot) * 0.62 + smoothstep(0.15, 0.65, h) * 0.45;
+        day = mix(day, vec3(0.05, 0.11, 0.26), clamp(cool, 0.0, 0.78));
+    }
+
     vec3 col = mix(day, dark, night);
-    // Below the horizon: the haze the sea fades into.
-    col = mix(col, mix(horizon_colour * 0.75, night_horizon, night), smoothstep(0.0, -0.08, dir.y));
+    if (AT_CUBEMAP_PASS) {
+        // Below the horizon in the radiance map: fade straight into cool dark ground bounce so
+        // undersides and shaded walls shade naturally rather than picking up sea-horizon haze.
+        col = mix(col, mix(ground_colour, night_ground, night), smoothstep(0.0, -0.35, dir.y));
+    } else {
+        // Below the horizon: the haze the sea fades into.
+        col = mix(col, mix(hor * 0.78, night_horizon, night), smoothstep(0.0, -0.08, dir.y));
+    }
     COLOR = col;
 }
 ";
