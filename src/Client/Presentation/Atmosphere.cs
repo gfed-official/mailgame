@@ -67,17 +67,21 @@ namespace PerformativeMail.Client.Presentation
                 AdjustmentContrast = 1.04f,
             };
             AddChild(new WorldEnvironment { Name = "Environment", Environment = _environment });
+            bool compatibility = RenderingServer.GetCurrentRenderingMethod() == "gl_compatibility";
             Sun = new DirectionalLight3D
             {
                 Name = "Sun",
                 ShadowEnabled = !cheap,
                 DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits,
+                // 90 m cuts off town/harbour shadows in elevated views (above.png, harbour.png); keep 110 m.
                 DirectionalShadowMaxDistance = 110f,
+                DirectionalShadowSplit1 = 0.15f,
                 DirectionalShadowBlendSplits = true,
                 ShadowBias = 0.05f,
                 ShadowNormalBias = 1.5f,
                 ShadowBlur = 1.5f,
-                LightAngularDistance = 1.2f,
+                // Directional PCSS is Forward+ only; skip it on Compatibility where it has no effect.
+                LightAngularDistance = compatibility ? 0f : 1.2f,
             };
             AddChild(Sun);
             Apply();
