@@ -221,10 +221,10 @@ namespace PerformativeMail.Client.Presentation
         public static void RowboatHull(MeshBatch batch, Vector3 at, float yaw, Material? only)
         {
             var basis = new Basis(Vector3.Up, yaw);
-            var paint = only ?? MeshKit.Mat(HullPaint, 0.6f);
-            var wood = only ?? MeshKit.Mat(HullWood, 0.8f);
-            var inside = only ?? MeshKit.Mat(HullInside, 0.85f);
-            var trim = only ?? MeshKit.Mat(Gunwale, 0.6f);
+            var paint = only ?? MeshKit.Mat(HullPaint, MeshKit.Satin);
+            var wood = only ?? MeshKit.Mat(HullWood, MeshKit.Matte);
+            var inside = only ?? MeshKit.Mat(HullInside, MeshKit.Matte);
+            var trim = only ?? MeshKit.Mat(Gunwale, MeshKit.Satin);
             void Part(Mesh mesh, Material m, Vector3 local, float yawLocal = 0f) =>
                 batch.Add(mesh, m, new Transform3D(basis * new Basis(Vector3.Up, yawLocal), at + basis * local));
             // The hull: a flat bottom, straight sides aft and a V of planks closing to the stem at the bow.
@@ -260,8 +260,8 @@ namespace PerformativeMail.Client.Presentation
             var batch = new MeshBatch();
             RowboatHull(batch, Vector3.Zero, 0f, null);
             batch.Flush(root, "Hull");
-            var oarWood = MeshKit.Mat(new Color("c9a06a"), 0.75f);
-            var blade = MeshKit.Mat(new Color("d8d0bd"), 0.7f);
+            var oarWood = MeshKit.Mat(new Color("c9a06a"), MeshKit.SatinSoft);
+            var blade = MeshKit.Mat(new Color("d8d0bd"), MeshKit.SatinSoft);
             Node3D Oar(float side)
             {
                 var pivot = new Node3D { Name = side < 0f ? "LeftOar" : "RightOar", Position = new Vector3(side * 0.55f, 0.36f, -0.05f) };
@@ -288,13 +288,13 @@ namespace PerformativeMail.Client.Presentation
             var root = new Node3D { Name = $"MotorBoat{id.Counter}" };
             AddChild(root);
             var batch = new MeshBatch();
-            var white = MeshKit.Mat(new Color("eceae3"), 0.5f);
-            var red = MeshKit.Mat(new Color("c0392b"), 0.55f);
-            var bottom = MeshKit.Mat(new Color("2b3440"), 0.7f);
-            var glass = MeshKit.Mat(new Color("1d2a33"), 0.15f, 0.3f);
-            var amber = MeshKit.Mat(new Color("e0902a"), 0.5f);
-            var rub = MeshKit.Mat(new Color("3a3a3a"), 0.8f);
-            var deck = MeshKit.Mat(new Color("9c7b58"), 0.85f);
+            var white = MeshKit.Mat(new Color("eceae3"), MeshKit.PaintedMetal);
+            var red = MeshKit.Mat(new Color("c0392b"), MeshKit.PaintedMetal);
+            var bottom = MeshKit.Mat(new Color("2b3440"), MeshKit.SatinSoft);
+            var glass = MeshKit.Mat(new Color("1d2a33"), MeshKit.Glass);
+            var amber = MeshKit.Mat(new Color("e0902a"), MeshKit.PaintedMetal);
+            var rub = MeshKit.Mat(new Color("3a3a3a"), MeshKit.MatteRough);
+            var deck = MeshKit.Mat(new Color("9c7b58"), MeshKit.Matte);
             float half = def.Length * 0.5f, beam = 0.85f;
             // The hull aft of the bow, the bow a V of two plates closing to the stem.
             batch.Add(MeshKit.RoundedBox(new Vector3(2f * beam, 0.75f, half + 0.9f), 0.15f), white, new Vector3(0f, 0.1f, (half - 0.9f) * 0.5f + 0.45f - 0.45f));
@@ -330,13 +330,13 @@ namespace PerformativeMail.Client.Presentation
             // Its NPC captain (doc 04 §3.3): navy and a white peaked cap, at the wheel behind the glass.
             var captain = new Node3D { Name = "Captain", Visible = false };
             root.AddChild(captain);
-            var navy = MeshKit.Mat(new Color("23324f"), 0.7f);
-            var skin = MeshKit.Mat(new Color("d9a679"), 0.8f);
-            var cap = MeshKit.Mat(new Color("f2f0ea"), 0.5f);
+            var navy = MeshKit.Mat(new Color("23324f"), MeshKit.Matte);
+            var skin = MeshKit.Mat(new Color("d9a679"), MeshKit.SatinSoft);
+            var cap = MeshKit.Mat(new Color("f2f0ea"), MeshKit.Matte);
             captain.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.42f, 0.5f, 0.3f), 0.1f), navy, new Vector3(0f, 0.85f, -0.3f)));
             captain.AddChild(MeshKit.Instance(MeshKit.Sphere(0.14f, 12), skin, new Vector3(0f, 1.2f, -0.32f)));
             captain.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.15f, 0.15f, 0.08f, 12), cap, new Vector3(0f, 1.33f, -0.32f)));
-            captain.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(0.2f, 0.02f, 0.12f)), MeshKit.Mat(new Color("1a1a1a"), 0.6f), new Vector3(0f, 1.3f, -0.47f)));
+            captain.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(0.2f, 0.02f, 0.12f)), MeshKit.Mat(new Color("1a1a1a"), MeshKit.Satin), new Vector3(0f, 1.3f, -0.47f)));
             var none = new Node3D { Name = "NoWindow" };
             root.AddChild(none);
             return new Drawn { Root = root, FrontWheel = front, RearWheel = rear, WheelRadius = 1000f, Driver = captain, LeftWindow = none, RightWindow = none };
@@ -347,10 +347,10 @@ namespace PerformativeMail.Client.Presentation
         {
             var root = new Node3D { Name = $"Bike{id.Counter}" };
             AddChild(root);
-            var frame = MeshKit.Mat(Frame, 0.45f, 0.35f);
-            var steel = MeshKit.Mat(Steel, 0.35f, 0.8f);
-            var tyre = MeshKit.Mat(Tyre, 0.9f);
-            var leather = MeshKit.Mat(Leather, 0.7f);
+            var frame = MeshKit.Mat(Frame, MeshKit.PaintedMetal);
+            var steel = MeshKit.Mat(Steel, MeshKit.Steel);
+            var tyre = MeshKit.Mat(Tyre, MeshKit.MatteRough);
+            var leather = MeshKit.Mat(Leather, MeshKit.SatinSoft);
 
             var front = Wheel(root, "FrontWheel", new Vector3(0f, WheelRadius, -WheelBase), tyre, steel);
             var rear = Wheel(root, "RearWheel", new Vector3(0f, WheelRadius, WheelBase), tyre, steel);
@@ -389,18 +389,18 @@ namespace PerformativeMail.Client.Presentation
                 Tube(root, crank + new Vector3(side * 0.07f, 0f, 0f), pedal, 0.012f, steel);
                 root.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(0.09f, 0.02f, 0.06f)), tyre, pedal + new Vector3(side * 0.04f, 0f, 0f)));
             }
-            Tube(root, crank + new Vector3(0.07f, 0f, 0f), hubR + new Vector3(0.07f, 0f, 0f), 0.008f, MeshKit.Mat(Tyre, 0.4f, 0.6f));
+            Tube(root, crank + new Vector3(0.07f, 0f, 0f), hubR + new Vector3(0.07f, 0f, 0f), 0.008f, MeshKit.Mat(Tyre, MeshKit.Iron));
 
             // The rack over the rear wheel, and the satchel strapped to it: the cargo.
             var rackTop = hubR + new Vector3(0f, 0.42f, 0.02f);
             root.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(0.24f, 0.02f, 0.4f)), steel, rackTop));
             foreach (float side in new[] { -0.11f, 0.11f })
                 Tube(root, rackTop + new Vector3(side, 0f, 0.16f), hubR + new Vector3(side * 0.6f, 0f, 0f), 0.01f, steel);
-            var satchel = MeshKit.Mat(Canvas, 0.85f);
+            var satchel = MeshKit.Mat(Canvas, MeshKit.Matte);
             root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.34f, 0.24f, 0.36f), 0.06f), satchel, rackTop + new Vector3(0f, 0.13f, 0f)));
-            root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.36f, 0.06f, 0.3f), 0.03f), MeshKit.Mat(Canvas.Darkened(0.15f), 0.85f), rackTop + new Vector3(0f, 0.25f, 0f)));
-            root.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(0.37f, 0.25f, 0.04f)), MeshKit.Mat(Strap, 0.7f), rackTop + new Vector3(0f, 0.13f, 0f)));
-            root.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(0.01f, 0.1f, 0.12f)), MeshKit.Mat(Palette.Intake, 0.6f), rackTop + new Vector3(0.175f, 0.13f, 0.08f)));
+            root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.36f, 0.06f, 0.3f), 0.03f), MeshKit.Mat(Canvas.Darkened(0.15f), MeshKit.Matte), rackTop + new Vector3(0f, 0.25f, 0f)));
+            root.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(0.37f, 0.25f, 0.04f)), MeshKit.Mat(Strap, MeshKit.SatinSoft), rackTop + new Vector3(0f, 0.13f, 0f)));
+            root.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(0.01f, 0.1f, 0.12f)), MeshKit.Mat(Palette.Intake, MeshKit.Satin), rackTop + new Vector3(0.175f, 0.13f, 0.08f)));
 
             // Mudguards and the kickstand it stands on.
             foreach (var hub in new[] { hubF, hubR })
@@ -424,12 +424,12 @@ namespace PerformativeMail.Client.Presentation
             var root = new Node3D { Name = $"Truck{id.Counter}" };
             AddChild(root);
             float len = def.Length, half = len * 0.5f, w = 1.8f;
-            var body = MeshKit.Mat(VanBody, 0.55f, 0.1f);
-            var stripe = MeshKit.Mat(VanStripe, 0.5f, 0.1f);
-            var glass = MeshKit.Mat(VanGlass, 0.15f, 0.5f);
-            var trim = MeshKit.Mat(VanTrim, 0.6f, 0.4f);
-            var tyre = MeshKit.Mat(Tyre, 0.9f);
-            var steel = MeshKit.Mat(Steel, 0.35f, 0.8f);
+            var body = MeshKit.Mat(VanBody, MeshKit.PaintedMetal);
+            var stripe = MeshKit.Mat(VanStripe, MeshKit.PaintedMetal);
+            var glass = MeshKit.Mat(VanGlass, MeshKit.Glass);
+            var trim = MeshKit.Mat(VanTrim, MeshKit.Iron);
+            var tyre = MeshKit.Mat(Tyre, MeshKit.MatteRough);
+            var steel = MeshKit.Mat(Steel, MeshKit.Steel);
             // Chassis and bumpers.
             root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(w - 0.1f, 0.3f, len - 0.1f), 0.08f), trim, new Vector3(0f, TruckWheel + 0.05f, 0f)));
             root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(w, 0.22f, 0.16f), 0.06f), trim, new Vector3(0f, 0.42f, -half + 0.02f)));
@@ -454,7 +454,7 @@ namespace PerformativeMail.Client.Presentation
             root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(w + 0.04f, 1.55f, boxLen), 0.12f), body, new Vector3(0f, 1.37f, boxZ)));
             root.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(w + 0.07f, 0.2f, boxLen - 0.2f)), stripe, new Vector3(0f, 1.25f, boxZ)));
             // Its rear: a roll-up door in amber slats, the loading face.
-            var amber = MeshKit.Mat(new Color("e0a526"), 0.6f);
+            var amber = MeshKit.Mat(new Color("e0a526"), MeshKit.PaintedMetal);
             root.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(w - 0.25f, 1.25f, 0.04f)), trim, new Vector3(0f, 1.3f, half + 0.01f)));
             for (int k = 0; k < 5; k++)
                 root.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(w - 0.35f, 0.18f, 0.03f)), amber, new Vector3(0f, 0.8f + k * 0.24f, half + 0.04f)));
@@ -472,12 +472,12 @@ namespace PerformativeMail.Client.Presentation
             // Its NPC driver: a carrier in the post's blue with a cap, seen through the rolled-down window.
             var driver = new Node3D { Name = "Driver", Visible = false };
             root.AddChild(driver);
-            var uniform = MeshKit.Mat(new Color("2f5fa8"), 0.7f);
-            var skin = MeshKit.Mat(new Color("d9a679"), 0.8f);
+            var uniform = MeshKit.Mat(new Color("2f5fa8"), MeshKit.Matte);
+            var skin = MeshKit.Mat(new Color("d9a679"), MeshKit.SatinSoft);
             driver.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.46f, 0.42f, 0.3f), 0.1f), uniform, new Vector3(0f, 1.3f, cabZ + 0.15f)));
             driver.AddChild(MeshKit.Instance(MeshKit.Sphere(0.15f, 12), skin, new Vector3(0f, 1.62f, cabZ + 0.12f)));
             driver.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.16f, 0.16f, 0.09f, 12), uniform, new Vector3(0f, 1.75f, cabZ + 0.12f)));
-            driver.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(0.22f, 0.025f, 0.14f)), MeshKit.Mat(VanTrim, 0.6f), new Vector3(0f, 1.72f, cabZ - 0.04f)));
+            driver.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(0.22f, 0.025f, 0.14f)), MeshKit.Mat(VanTrim, MeshKit.Satin), new Vector3(0f, 1.72f, cabZ - 0.04f)));
             return new Drawn
             {
                 Root = root, FrontWheel = front, RearWheel = rear, WheelRadius = TruckWheel, Driver = driver, LeftWindow = windows[0], RightWindow = windows[1], CabShell = shell,

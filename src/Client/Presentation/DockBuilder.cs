@@ -26,13 +26,13 @@ namespace PerformativeMail.Client.Presentation
         /// <returns>Where the lamp over the door sits, in world space.</returns>
         public static Vector3 Build(MeshBatch batch, DestinationDef dest)
         {
-            var concrete = MeshKit.Mat(Concrete, 0.95f);
-            var steel = MeshKit.Mat(Steel, 0.5f, 0.35f);
-            var rib = MeshKit.Mat(Rib, 0.5f, 0.4f);
-            var amber = MeshKit.Mat(Amber, 0.5f, 0.2f);
-            var yellow = MeshKit.Mat(Yellow, 0.6f);
-            var iron = MeshKit.Mat(Iron, 0.6f, 0.5f);
-            var wood = MeshKit.Mat(Wood, 0.85f);
+            var concrete = MeshKit.Mat(Concrete, MeshKit.MatteRough);
+            var steel = MeshKit.Mat(Steel, MeshKit.PaintedMetal);
+            var rib = MeshKit.Mat(Rib, MeshKit.PaintedMetal);
+            var amber = MeshKit.Mat(Amber, MeshKit.PaintedMetal);
+            var yellow = MeshKit.Mat(Yellow, MeshKit.Satin);
+            var iron = MeshKit.Mat(Iron, MeshKit.Iron);
+            var wood = MeshKit.Mat(Wood, MeshKit.Matte);
 
             // The yard: concrete over the whole lot.
             var lot = dest.Lot;
@@ -42,7 +42,7 @@ namespace PerformativeMail.Client.Presentation
             var frame = HouseBuilder.Frame(dest, out float w, out float d);
             batch.Frame = frame;
             float hw = w * 0.5f, hd = d * 0.5f, top = Foundation + WallHeight;
-            batch.Box(new Vector3(0f, Foundation * 0.5f, 0f), new Vector3(w + 0.2f, Foundation, d + 0.2f), MeshKit.Mat(Concrete.Darkened(0.15f), 0.9f), 0.04f);
+            batch.Box(new Vector3(0f, Foundation * 0.5f, 0f), new Vector3(w + 0.2f, Foundation, d + 0.2f), MeshKit.Mat(Concrete.Darkened(0.15f), MeshKit.MatteRough), 0.04f);
             batch.Box(new Vector3(0f, Foundation + WallHeight * 0.5f, 0f), new Vector3(w, WallHeight, d), steel, 0.03f);
             // Ribs down every wall.
             for (float x = -hw + 0.3f; x <= hw - 0.3f; x += 0.6f)
@@ -54,7 +54,7 @@ namespace PerformativeMail.Client.Presentation
             // A shallow roof: steel gable ends, two slabs meeting at a dark ridge cap.
             const float rise = 0.9f, overhang = 0.35f, thick = 0.12f;
             batch.Add(MeshKit.Gable(w, rise, d), steel, new Vector3(0f, top, 0f));
-            var roof = MeshKit.Mat(new Color("3b4148"), 0.6f, 0.3f);
+            var roof = MeshKit.Mat(new Color("3b4148"), MeshKit.PaintedMetal);
             float alpha = Mathf.Atan2(rise, hw), run = hw + overhang, length = run / Mathf.Cos(alpha) + 0.06f;
             for (int side = -1; side <= 1; side += 2)
             {
@@ -68,10 +68,10 @@ namespace PerformativeMail.Client.Presentation
             float doorW = Mathf.Min(w - 1.2f, 3.6f);
             batch.Box(new Vector3(0f, Foundation + 1.6f, hd + 0.05f), new Vector3(doorW, 3.2f, 0.06f), amber, 0.01f);
             for (float y = Foundation + 0.2f; y < Foundation + 3.2f; y += 0.3f)
-                batch.Box(new Vector3(0f, y, hd + 0.09f), new Vector3(doorW - 0.06f, 0.03f, 0.02f), MeshKit.Mat(Amber.Darkened(0.25f), 0.5f), 0.005f);
+                batch.Box(new Vector3(0f, y, hd + 0.09f), new Vector3(doorW - 0.06f, 0.03f, 0.02f), MeshKit.Mat(Amber.Darkened(0.25f), MeshKit.PaintedMetal), 0.005f);
             for (int sx = -1; sx <= 1; sx += 2)
                 batch.Box(new Vector3(sx * (doorW * 0.5f + 0.1f), Foundation + 1.7f, hd + 0.08f), new Vector3(0.2f, 3.4f, 0.12f), iron, 0.02f);
-            batch.Box(new Vector3(0f, Foundation + 3.55f, hd + 0.08f), new Vector3(w * 0.8f, 0.4f, 0.08f), MeshKit.Mat(new Color("c8322c"), 0.55f), 0.02f);
+            batch.Box(new Vector3(0f, Foundation + 3.55f, hd + 0.08f), new Vector3(w * 0.8f, 0.4f, 0.08f), MeshKit.Mat(new Color("c8322c"), MeshKit.PaintedMetal), 0.02f);
             var lamp = new Vector3(0f, Foundation + 3.95f, hd + 0.35f);
             batch.Box(lamp, new Vector3(0.5f, 0.12f, 0.3f), iron, 0.03f);
             batch.Box(lamp + new Vector3(0f, -0.1f, 0f), new Vector3(0.36f, 0.06f, 0.2f), MeshKit.Glow(LampLight, 3f), 0.02f);
@@ -82,8 +82,8 @@ namespace PerformativeMail.Client.Presentation
                 var at = new Vector3(-hw + 0.7f + i * 0.05f, 0f, hd + 1.2f + i * 1.15f);
                 if (Mathf.Abs(at.X) > hw + 0.5f) continue;
                 batch.Box(at + new Vector3(0f, 0.08f, 0f), new Vector3(1.1f, 0.14f, 1.0f), wood, 0.01f);
-                batch.Box(at + new Vector3(0f, 0.5f, 0f), new Vector3(0.95f, 0.7f, 0.85f), MeshKit.Mat(new Color("b98e5a"), 0.8f), 0.03f);
-                if (i != 1) batch.Box(at + new Vector3(0.05f, 1.15f, 0f), new Vector3(0.8f, 0.6f, 0.7f), MeshKit.Mat(new Color("a77d4c"), 0.8f), 0.03f);
+                batch.Box(at + new Vector3(0f, 0.5f, 0f), new Vector3(0.95f, 0.7f, 0.85f), MeshKit.Mat(new Color("b98e5a"), MeshKit.Matte), 0.03f);
+                if (i != 1) batch.Box(at + new Vector3(0.05f, 1.15f, 0f), new Vector3(0.8f, 0.6f, 0.7f), MeshKit.Mat(new Color("a77d4c"), MeshKit.Matte), 0.03f);
             }
 
             // The unloading zone, in world space: a yellow frame round its middle at the quay's edge, hatched.

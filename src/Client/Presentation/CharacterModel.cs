@@ -268,22 +268,22 @@ namespace PerformativeMail.Client.Presentation
         public static CharacterModel Carrier(Color colour, Color? capColour = null)
         {
             var m = new CharacterModel { Name = "Carrier", Height = 1.86f };
-            var jacket = MeshKit.Mat(colour, 0.8f);
-            var trousers = MeshKit.Mat(Navy, 0.85f);
-            var skin = MeshKit.Mat(Skin, 0.7f);
-            Humanoid(m, jacket, jacket, trousers, skin, MeshKit.Mat(new Color("2a2422"), 0.6f), shoulder: 0.31f, torsoRadius: 0.25f, limb: 0.085f);
+            var jacket = MeshKit.Mat(colour, MeshKit.Matte);
+            var trousers = MeshKit.Mat(Navy, MeshKit.Matte);
+            var skin = MeshKit.Mat(Skin, MeshKit.SatinSoft);
+            Humanoid(m, jacket, jacket, trousers, skin, MeshKit.Mat(new Color("2a2422"), MeshKit.SatinSoft), shoulder: 0.31f, torsoRadius: 0.25f, limb: 0.085f);
 
             // The cap: a low crown and a brim over the eyes.
-            var cap = MeshKit.Mat(capColour ?? colour.Darkened(0.35f), 0.7f);
+            var cap = MeshKit.Mat(capColour ?? colour.Darkened(0.35f), MeshKit.Matte);
             m.Part(m.Trunk, MeshKit.Sphere(0.215f), cap, new Vector3(0f, 1.74f, 0.01f), scale: new Vector3(1f, 0.62f, 1f));
             m.Part(m.Trunk, MeshKit.RoundedBox(new Vector3(0.3f, 0.035f, 0.2f), 0.017f), cap, new Vector3(0f, 1.71f, -0.24f), new Vector3(-8f, 0f, 0f));
-            m.Part(m.Trunk, MeshKit.Sphere(0.03f, 10), MeshKit.Mat(new Color("f2c14e"), 0.4f, 0.6f), new Vector3(0f, 1.78f, -0.2f));
+            m.Part(m.Trunk, MeshKit.Sphere(0.03f, 10), MeshKit.Mat(new Color("f2c14e"), MeshKit.Brass), new Vector3(0f, 1.78f, -0.2f));
             // Eyes, so the facing reads from across the street.
-            var eye = MeshKit.Mat(new Color("1b1b1e"), 0.4f);
+            var eye = MeshKit.Mat(new Color("1b1b1e"), MeshKit.Glossy);
             m.Part(m.Trunk, MeshKit.Sphere(0.028f, 10), eye, new Vector3(-0.075f, 1.63f, -0.185f));
             m.Part(m.Trunk, MeshKit.Sphere(0.028f, 10), eye, new Vector3(0.075f, 1.63f, -0.185f));
             // The satchel and its strap.
-            var leather = MeshKit.Mat(Leather, 0.8f);
+            var leather = MeshKit.Mat(Leather, MeshKit.Matte);
             m.Part(m.Trunk, MeshKit.RoundedBox(new Vector3(0.14f, 0.3f, 0.36f), 0.05f), leather, new Vector3(-0.3f, 0.92f, 0.02f));
             m.Part(m.Trunk, MeshKit.RoundedBox(new Vector3(0.62f, 0.05f, 0.03f), 0.012f), leather, new Vector3(0f, 1.2f, -0.235f), new Vector3(0f, 0f, -38f));
             return m;
@@ -307,22 +307,22 @@ namespace PerformativeMail.Client.Presentation
         {
             // Keep the raised club silhouetted cleanly above the head rather than tucked behind the shoulder.
             var m = new CharacterModel { Name = "Raider", Height = 1.9f, RaisedArm = 2.05f };
-            var tunic = MeshKit.Mat(RaiderRed, 0.85f);
-            var skin = MeshKit.Mat(new Color("c99a7c"), 0.75f);
-            Humanoid(m, tunic, skin, MeshKit.Mat(new Color("3b2a25"), 0.9f), skin, MeshKit.Mat(new Color("2a1f1c"), 0.8f), shoulder: 0.36f, torsoRadius: 0.3f, limb: 0.1f);
+            var tunic = MeshKit.Mat(RaiderRed, MeshKit.Matte);
+            var skin = MeshKit.Mat(new Color("c99a7c"), MeshKit.SatinSoft);
+            Humanoid(m, tunic, skin, MeshKit.Mat(new Color("3b2a25"), MeshKit.Matte), skin, MeshKit.Mat(new Color("2a1f1c"), MeshKit.Matte), shoulder: 0.36f, torsoRadius: 0.3f, limb: 0.1f);
 
-            var iron = MeshKit.Mat(Iron, 0.45f, 0.7f);
+            var iron = MeshKit.Mat(Iron, MeshKit.Iron);
             // Helmet with a nose guard, a belt, and fur on the shoulders.
             m.Part(m.Trunk, MeshKit.Sphere(0.235f), iron, new Vector3(0f, 1.71f, 0.02f), scale: new Vector3(1f, 0.8f, 1f));
             m.Part(m.Trunk, MeshKit.RoundedBox(new Vector3(0.05f, 0.17f, 0.04f), 0.018f), iron, new Vector3(0f, 1.63f, -0.21f));
-            m.Part(m.Trunk, MeshKit.Cylinder(0.31f, 0.31f, 0.09f), MeshKit.Mat(Leather, 0.7f), new Vector3(0f, 0.95f, 0f));
-            var fur = MeshKit.Mat(new Color("5a4638"), 1f);
+            m.Part(m.Trunk, MeshKit.Cylinder(0.31f, 0.31f, 0.09f), MeshKit.Mat(Leather, MeshKit.SatinSoft), new Vector3(0f, 0.95f, 0f));
+            var fur = MeshKit.Mat(new Color("5a4638"), MeshKit.MatteRough);
             m.Part(m.Trunk, MeshKit.Blob(0.17f, 0.2f, 3f, 5, new Vector3(1.1f, 0.7f, 1.2f), 6), fur, new Vector3(-0.33f, 1.45f, 0f));
             m.Part(m.Trunk, MeshKit.Blob(0.17f, 0.2f, 3f, 9, new Vector3(1.1f, 0.7f, 1.2f), 6), fur, new Vector3(0.33f, 1.45f, 0f));
             Eyes(m, new Vector3(0f, 1.62f, -0.18f), 0.08f, 0.03f, mega);
 
             // The club, thick end up.
-            var wood = MeshKit.Mat(new Color("6b4a2e"), 0.9f);
+            var wood = MeshKit.Mat(new Color("6b4a2e"), MeshKit.Matte);
             m.Part(m.Hand, MeshKit.Cylinder(0.035f, 0.075f, 0.8f, 12), wood, new Vector3(0f, 0.05f, -0.3f), new Vector3(-80f, 0f, 0f));
             m.Part(m.Hand, MeshKit.Sphere(0.08f, 12), wood, new Vector3(0f, 0.12f, -0.7f));
             return m;
@@ -335,26 +335,26 @@ namespace PerformativeMail.Client.Presentation
         public static CharacterModel Archer(bool mega)
         {
             var m = new CharacterModel { Name = "Archer", Height = 1.85f, RaisedArm = 1.6f };
-            var cloak = MeshKit.Mat(ArcherGreen, 0.9f);
-            var skin = MeshKit.Mat(new Color("c99a7c"), 0.75f);
-            var leather = MeshKit.Mat(Leather, 0.8f);
-            Humanoid(m, cloak, MeshKit.Mat(ArcherGreen.Darkened(0.25f), 0.9f), MeshKit.Mat(new Color("4a3b2a"), 0.9f), skin, MeshKit.Mat(new Color("2a1f1c"), 0.8f), shoulder: 0.32f, torsoRadius: 0.25f, limb: 0.085f);
+            var cloak = MeshKit.Mat(ArcherGreen, MeshKit.Matte);
+            var skin = MeshKit.Mat(new Color("c99a7c"), MeshKit.SatinSoft);
+            var leather = MeshKit.Mat(Leather, MeshKit.Matte);
+            Humanoid(m, cloak, MeshKit.Mat(ArcherGreen.Darkened(0.25f), MeshKit.Matte), MeshKit.Mat(new Color("4a3b2a"), MeshKit.Matte), skin, MeshKit.Mat(new Color("2a1f1c"), MeshKit.Matte), shoulder: 0.32f, torsoRadius: 0.25f, limb: 0.085f);
 
             // The hood, its point falling back, and a dark face under it.
             m.Part(m.Trunk, MeshKit.Sphere(0.245f), cloak, new Vector3(0f, 1.68f, 0.03f), scale: new Vector3(1f, 1.05f, 1.05f));
             m.Part(m.Trunk, MeshKit.Cone(0.12f, 0.3f, 10), cloak, new Vector3(0f, 1.8f, 0.24f), new Vector3(-118f, 0f, 0f));
-            m.Part(m.Trunk, MeshKit.Sphere(0.17f), MeshKit.Mat(new Color("2b2320"), 0.9f), new Vector3(0f, 1.63f, -0.08f), scale: new Vector3(1f, 1f, 0.8f));
+            m.Part(m.Trunk, MeshKit.Sphere(0.17f), MeshKit.Mat(new Color("2b2320"), MeshKit.Matte), new Vector3(0f, 1.63f, -0.08f), scale: new Vector3(1f, 1f, 0.8f));
             Eyes(m, new Vector3(0f, 1.65f, -0.22f), 0.06f, 0.025f, mega);
             // The cloak's hem over the shoulders and down the back.
             m.Part(m.Trunk, MeshKit.RoundedBox(new Vector3(0.62f, 0.9f, 0.08f), 0.04f), cloak, new Vector3(0f, 1.05f, 0.27f), new Vector3(6f, 0f, 0f));
             // The quiver, fletchings out of its top.
             m.Part(m.Trunk, MeshKit.Cylinder(0.08f, 0.07f, 0.6f, 12), leather, new Vector3(0.16f, 1.3f, 0.3f), new Vector3(0f, 0f, -20f));
-            var fletch = MeshKit.Mat(new Color("e9dfc8"), 0.7f);
+            var fletch = MeshKit.Mat(new Color("e9dfc8"), MeshKit.Matte);
             for (int k = 0; k < 3; k++)
                 m.Part(m.Trunk, MeshKit.Box(new Vector3(0.03f, 0.12f, 0.06f)), fletch, new Vector3(0.24f + k * 0.025f, 1.66f, 0.29f + (k - 1) * 0.03f), new Vector3(0f, 0f, -20f));
 
             // The bow: a curved stave of three pieces and its string, held upright out in front.
-            var wood = MeshKit.Mat(new Color("8a5a32"), 0.7f);
+            var wood = MeshKit.Mat(new Color("8a5a32"), MeshKit.SatinSoft);
             m.Part(m.Hand, MeshKit.Cylinder(0.025f, 0.025f, 0.5f, 8), wood, new Vector3(0f, 0f, -0.12f));
             m.Part(m.Hand, MeshKit.Cylinder(0.02f, 0.025f, 0.45f, 8), wood, new Vector3(0f, 0.43f, -0.04f), new Vector3(-22f, 0f, 0f));
             m.Part(m.Hand, MeshKit.Cylinder(0.025f, 0.02f, 0.45f, 8), wood, new Vector3(0f, -0.43f, -0.04f), new Vector3(22f, 0f, 0f));
@@ -369,19 +369,19 @@ namespace PerformativeMail.Client.Presentation
         public static CharacterModel WallBreaker(bool mega)
         {
             var m = new CharacterModel { Name = "WallBreaker", Height = 1.6f, RaisedArm = 2.9f };
-            var rags = MeshKit.Mat(new Color("8c6b3f"), 0.95f);
-            var skin = MeshKit.Mat(new Color("b58a6c"), 0.8f);
-            Humanoid(m, rags, skin, MeshKit.Mat(new Color("3b2a25"), 0.9f), skin, MeshKit.Mat(new Color("2a1f1c"), 0.8f), shoulder: 0.3f, torsoRadius: 0.24f, limb: 0.08f);
+            var rags = MeshKit.Mat(new Color("8c6b3f"), MeshKit.MatteRough);
+            var skin = MeshKit.Mat(new Color("b58a6c"), MeshKit.SatinSoft);
+            Humanoid(m, rags, skin, MeshKit.Mat(new Color("3b2a25"), MeshKit.Matte), skin, MeshKit.Mat(new Color("2a1f1c"), MeshKit.Matte), shoulder: 0.3f, torsoRadius: 0.24f, limb: 0.08f);
             // A rag mask over the face, two eye holes.
-            m.Part(m.Trunk, MeshKit.Sphere(0.215f), MeshKit.Mat(new Color("d9c9a3"), 0.95f), new Vector3(0f, 1.65f, 0.01f), scale: new Vector3(1f, 0.95f, 1f));
+            m.Part(m.Trunk, MeshKit.Sphere(0.215f), MeshKit.Mat(new Color("d9c9a3"), MeshKit.MatteRough), new Vector3(0f, 1.65f, 0.01f), scale: new Vector3(1f, 0.95f, 1f));
             Eyes(m, new Vector3(0f, 1.66f, -0.19f), 0.075f, 0.035f, glow: true);
             // The keg on the left shoulder, banded, its fuse burning.
-            var keg = MeshKit.Mat(new Color("26221f"), 0.6f, 0.2f);
-            var band = MeshKit.Mat(new Color("8b9099"), 0.4f, 0.7f);
+            var keg = MeshKit.Mat(new Color("26221f"), MeshKit.Matte);
+            var band = MeshKit.Mat(new Color("8b9099"), MeshKit.Steel);
             m.Part(m.Trunk, MeshKit.Cylinder(0.24f, 0.24f, 0.46f, 16), keg, new Vector3(-0.32f, 1.72f, 0.06f), new Vector3(0f, 0f, 70f));
             m.Part(m.Trunk, MeshKit.Cylinder(0.25f, 0.25f, 0.05f, 16), band, new Vector3(-0.24f, 1.69f, 0.06f), new Vector3(0f, 0f, 70f));
             m.Part(m.Trunk, MeshKit.Cylinder(0.25f, 0.25f, 0.05f, 16), band, new Vector3(-0.4f, 1.75f, 0.06f), new Vector3(0f, 0f, 70f));
-            m.Part(m.Trunk, MeshKit.Cylinder(0.015f, 0.015f, 0.18f, 6), MeshKit.Mat(new Color("c9b48a"), 0.9f), new Vector3(-0.58f, 1.86f, 0.06f), new Vector3(0f, 0f, 40f));
+            m.Part(m.Trunk, MeshKit.Cylinder(0.015f, 0.015f, 0.18f, 6), MeshKit.Mat(new Color("c9b48a"), MeshKit.MatteRough), new Vector3(-0.58f, 1.86f, 0.06f), new Vector3(0f, 0f, 40f));
             m.Part(m.Trunk, MeshKit.Sphere(0.05f, 8), MeshKit.Glow(new Color("ffb347"), 4f), new Vector3(-0.64f, 1.93f, 0.06f));
             return m;
         }
@@ -393,10 +393,10 @@ namespace PerformativeMail.Client.Presentation
         public static CharacterModel HogRider(bool mega)
         {
             var m = new CharacterModel { Name = "HogRider", Height = 1.95f, RaisedArm = 2.6f };
-            var hide = MeshKit.Mat(new Color("6e4b36"), 0.95f);
-            var bristle = MeshKit.Mat(new Color("3b2a20"), 1f);
-            var snout = MeshKit.Mat(new Color("c98f7a"), 0.8f);
-            var bone = MeshKit.Mat(Bone, 0.55f);
+            var hide = MeshKit.Mat(new Color("6e4b36"), MeshKit.MatteRough);
+            var bristle = MeshKit.Mat(new Color("3b2a20"), MeshKit.MatteRough);
+            var snout = MeshKit.Mat(new Color("c98f7a"), MeshKit.SatinSoft);
+            var bone = MeshKit.Mat(Bone, MeshKit.Satin);
             // The hog: a long round body, a heavy head low in front, a ridge of bristles down the back.
             m.Part(m.Trunk, MeshKit.Blob(0.42f, 0.06f, 2.4f, 13, new Vector3(0.95f, 0.85f, 1.55f), 9), hide, new Vector3(0f, 0.68f, 0.05f));
             m.Part(m.Trunk, MeshKit.Sphere(0.27f), hide, new Vector3(0f, 0.66f, -0.6f), scale: new Vector3(1f, 0.95f, 1.15f));
@@ -406,7 +406,7 @@ namespace PerformativeMail.Client.Presentation
             {
                 m.Part(m.Trunk, MeshKit.Cone(0.035f, 0.2f, 8), bone, new Vector3(side * 0.12f, 0.58f, -0.86f), new Vector3(-60f, 0f, side * -25f));
                 m.Part(m.Trunk, MeshKit.Cone(0.07f, 0.16f, 8), bristle, new Vector3(side * 0.16f, 0.9f, -0.62f), new Vector3(-20f, 0f, side * -35f));
-                m.Part(m.Trunk, MeshKit.Sphere(0.03f, 8), MeshKit.Mat(new Color("1b1b1e"), 0.4f), new Vector3(side * 0.13f, 0.74f, -0.8f));
+                m.Part(m.Trunk, MeshKit.Sphere(0.03f, 8), MeshKit.Mat(new Color("1b1b1e"), MeshKit.Glossy), new Vector3(side * 0.13f, 0.74f, -0.8f));
             }
             // Its legs: the front pair walks, the hind pair stands.
             var legL = m.Pivot("LegL", new Vector3(-0.2f, 0.46f, -0.38f), onTrunk: false);
@@ -423,15 +423,15 @@ namespace PerformativeMail.Client.Presentation
             }
 
             // The rider, astride its back: legs down its flanks, a broad bare chest, a topknot.
-            var skin = MeshKit.Mat(new Color("b98263"), 0.75f);
-            var leather = MeshKit.Mat(Leather, 0.8f);
+            var skin = MeshKit.Mat(new Color("b98263"), MeshKit.SatinSoft);
+            var leather = MeshKit.Mat(Leather, MeshKit.Matte);
             m.Part(m.Trunk, MeshKit.Capsule(0.27f, 0.62f), skin, new Vector3(0f, 1.36f, 0.08f));
             m.Part(m.Trunk, MeshKit.Cylinder(0.29f, 0.29f, 0.12f), leather, new Vector3(0f, 1.12f, 0.08f));
-            m.Part(m.Trunk, MeshKit.RoundedBox(new Vector3(0.62f, 0.08f, 0.5f), 0.03f), MeshKit.Mat(RaiderRed, 0.85f), new Vector3(0f, 1.0f, 0.1f));
+            m.Part(m.Trunk, MeshKit.RoundedBox(new Vector3(0.62f, 0.08f, 0.5f), 0.03f), MeshKit.Mat(RaiderRed, MeshKit.Matte), new Vector3(0f, 1.0f, 0.1f));
             for (int side = -1; side <= 1; side += 2)
             {
                 m.Part(m.Trunk, MeshKit.Capsule(0.1f, 0.6f, 12), leather, new Vector3(side * 0.38f, 0.86f, 0.0f), new Vector3(-30f, 0f, side * 12f));
-                m.Part(m.Trunk, MeshKit.RoundedBox(new Vector3(0.15f, 0.1f, 0.26f), 0.04f), MeshKit.Mat(new Color("2a1f1c"), 0.8f), new Vector3(side * 0.44f, 0.6f, -0.12f));
+                m.Part(m.Trunk, MeshKit.RoundedBox(new Vector3(0.15f, 0.1f, 0.26f), 0.04f), MeshKit.Mat(new Color("2a1f1c"), MeshKit.Matte), new Vector3(side * 0.44f, 0.6f, -0.12f));
             }
             m.Part(m.Trunk, MeshKit.Sphere(0.2f), skin, new Vector3(0f, 1.8f, 0.04f));
             m.Part(m.Trunk, MeshKit.Cylinder(0.06f, 0.09f, 0.2f, 10), bristle, new Vector3(0f, 2.0f, 0.08f));
@@ -449,8 +449,8 @@ namespace PerformativeMail.Client.Presentation
             armR.AddChild(hand);
             m.SetLimbs(armL, armR, legL, legR, hand);
             // The war hammer: a long haft and a heavy iron head.
-            var iron = MeshKit.Mat(Iron, 0.45f, 0.7f);
-            m.Part(hand, MeshKit.Cylinder(0.03f, 0.035f, 0.85f, 10), MeshKit.Mat(new Color("6b4a2e"), 0.9f), new Vector3(0f, 0.05f, -0.32f), new Vector3(-80f, 0f, 0f));
+            var iron = MeshKit.Mat(Iron, MeshKit.Iron);
+            m.Part(hand, MeshKit.Cylinder(0.03f, 0.035f, 0.85f, 10), MeshKit.Mat(new Color("6b4a2e"), MeshKit.Matte), new Vector3(0f, 0.05f, -0.32f), new Vector3(-80f, 0f, 0f));
             m.Part(hand, MeshKit.RoundedBox(new Vector3(0.34f, 0.16f, 0.16f), 0.03f), iron, new Vector3(0f, 0.12f, -0.72f));
             return m;
         }
@@ -463,17 +463,17 @@ namespace PerformativeMail.Client.Presentation
         public static CharacterModel Balloon(bool mega)
         {
             var m = new CharacterModel { Name = "Balloon", Height = 5.6f, RaisedArm = 2.4f };
-            var red = MeshKit.Mat(RaiderRed.Lightened(0.12f), 0.75f);
-            var cream = MeshKit.Mat(new Color("e6d8b8"), 0.8f);
-            var wicker = MeshKit.Mat(new Color("9a7044"), 0.95f);
-            var rope = MeshKit.Mat(new Color("c9b48a"), 0.9f);
-            var dark = MeshKit.Mat(new Color("2a1f1c"), 0.8f);
-            var bombMat = MeshKit.Mat(new Color("1f1d22"), 0.45f, 0.3f);
+            var red = MeshKit.Mat(RaiderRed.Lightened(0.12f), MeshKit.Matte);
+            var cream = MeshKit.Mat(new Color("e6d8b8"), MeshKit.Matte);
+            var wicker = MeshKit.Mat(new Color("9a7044"), MeshKit.MatteRough);
+            var rope = MeshKit.Mat(new Color("c9b48a"), MeshKit.MatteRough);
+            var dark = MeshKit.Mat(new Color("2a1f1c"), MeshKit.Matte);
+            var bombMat = MeshKit.Mat(new Color("1f1d22"), MeshKit.Iron);
             // The basket and its rim.
             m.Part(m.Trunk, MeshKit.RoundedBox(new Vector3(0.95f, 0.62f, 0.95f), 0.06f), wicker, new Vector3(0f, 0.31f, 0f));
-            m.Part(m.Trunk, MeshKit.RoundedBox(new Vector3(1.02f, 0.08f, 1.02f), 0.03f), MeshKit.Mat(new Color("5e4128"), 0.9f), new Vector3(0f, 0.62f, 0f));
+            m.Part(m.Trunk, MeshKit.RoundedBox(new Vector3(1.02f, 0.08f, 1.02f), 0.03f), MeshKit.Mat(new Color("5e4128"), MeshKit.MatteRough), new Vector3(0f, 0.62f, 0f));
             for (int i = 0; i < 3; i++)
-                m.Part(m.Trunk, MeshKit.RoundedBox(new Vector3(0.97f, 0.025f, 0.97f), 0.01f), MeshKit.Mat(new Color("7c5833"), 0.95f), new Vector3(0f, 0.12f + i * 0.16f, 0f));
+                m.Part(m.Trunk, MeshKit.RoundedBox(new Vector3(0.97f, 0.025f, 0.97f), 0.01f), MeshKit.Mat(new Color("7c5833"), MeshKit.MatteRough), new Vector3(0f, 0.12f + i * 0.16f, 0f));
             // Bombs slung on its sides.
             for (int side = -1; side <= 1; side += 2)
             {
@@ -485,7 +485,7 @@ namespace PerformativeMail.Client.Presentation
                 for (int sz = -1; sz <= 1; sz += 2)
                     m.Part(m.Trunk, MeshKit.Cylinder(0.014f, 0.014f, 1.2f, 5), rope, new Vector3(sx * 0.5f, 1.22f, sz * 0.5f), new Vector3(sz * 4f, 0f, sx * -4f));
             m.Part(m.Trunk, MeshKit.Cylinder(0.5f, 0.78f, 0.5f, 18), dark, new Vector3(0f, 2.02f, 0f));
-            m.Part(m.Trunk, MeshKit.Cylinder(0.1f, 0.14f, 0.16f, 10), MeshKit.Mat(Iron, 0.4f, 0.7f), new Vector3(0f, 1.62f, 0f));
+            m.Part(m.Trunk, MeshKit.Cylinder(0.1f, 0.14f, 0.16f, 10), MeshKit.Mat(Iron, MeshKit.Iron), new Vector3(0f, 1.62f, 0f));
             m.Part(m.Trunk, MeshKit.Sphere(0.11f, 10), MeshKit.Glow(new Color("ffb347"), 5f), new Vector3(0f, 1.74f, 0f));
             // The envelope: red, with eight cream gores running pole to pole, a dark cap on top.
             var envelope = new Vector3(0f, 3.75f, 0f);
@@ -494,16 +494,16 @@ namespace PerformativeMail.Client.Presentation
                 m.Part(m.Trunk, MeshKit.Sphere(1.6f, 28), cream, envelope, new Vector3(0f, k * 45f, 0f), new Vector3(1.012f, 1.192f, 0.14f));
             m.Part(m.Trunk, MeshKit.Sphere(0.42f, 14), dark, envelope + new Vector3(0f, 1.78f, 0f), scale: new Vector3(1f, 0.4f, 1f));
             // The bomber: shoulders over the rim, a leather cap and brass goggles.
-            var skin = MeshKit.Mat(new Color("c99a7c"), 0.75f);
-            m.Part(m.Trunk, MeshKit.Capsule(0.2f, 0.5f, 12), MeshKit.Mat(RaiderRed, 0.85f), new Vector3(0f, 0.72f, 0.05f));
+            var skin = MeshKit.Mat(new Color("c99a7c"), MeshKit.SatinSoft);
+            m.Part(m.Trunk, MeshKit.Capsule(0.2f, 0.5f, 12), MeshKit.Mat(RaiderRed, MeshKit.Matte), new Vector3(0f, 0.72f, 0.05f));
             m.Part(m.Trunk, MeshKit.Sphere(0.16f, 14), skin, new Vector3(0f, 1.08f, 0.02f));
-            m.Part(m.Trunk, MeshKit.Sphere(0.17f, 14), MeshKit.Mat(Leather, 0.8f), new Vector3(0f, 1.13f, 0.04f), scale: new Vector3(1f, 0.75f, 1f));
+            m.Part(m.Trunk, MeshKit.Sphere(0.17f, 14), MeshKit.Mat(Leather, MeshKit.Matte), new Vector3(0f, 1.13f, 0.04f), scale: new Vector3(1f, 0.75f, 1f));
             for (int side = -1; side <= 1; side += 2)
-                m.Part(m.Trunk, MeshKit.Cylinder(0.05f, 0.05f, 0.05f, 10), MeshKit.Mat(new Color("c79a3c"), 0.35f, 0.8f), new Vector3(side * 0.06f, 1.1f, -0.13f), new Vector3(90f, 0f, 0f));
+                m.Part(m.Trunk, MeshKit.Cylinder(0.05f, 0.05f, 0.05f, 10), MeshKit.Mat(new Color("c79a3c"), MeshKit.Brass), new Vector3(side * 0.06f, 1.1f, -0.13f), new Vector3(90f, 0f, 0f));
             Eyes(m, new Vector3(0f, 1.1f, -0.15f), 0.06f, 0.025f, mega);
             // The throwing arm, a bomb in the hand; the other arm and the legs are not seen.
             var armR = m.Pivot("ArmR", new Vector3(0.24f, 0.92f, 0f));
-            m.Part(armR, MeshKit.Capsule(0.07f, 0.44f, 10), MeshKit.Mat(RaiderRed, 0.85f), new Vector3(0f, -0.18f, 0f));
+            m.Part(armR, MeshKit.Capsule(0.07f, 0.44f, 10), MeshKit.Mat(RaiderRed, MeshKit.Matte), new Vector3(0f, -0.18f, 0f));
             var hand = new Node3D { Name = "Hand", Position = new Vector3(0f, -0.4f, 0f) };
             armR.AddChild(hand);
             m.Part(hand, MeshKit.Sphere(0.14f, 12), bombMat, new Vector3(0f, -0.06f, 0f));
@@ -520,14 +520,14 @@ namespace PerformativeMail.Client.Presentation
         public static CharacterModel Tank(bool mega)
         {
             var m = new CharacterModel { Name = "Tank", Height = 1.95f, RaisedArm = 2.4f };
-            var plate = MeshKit.Mat(new Color("8d949d"), 0.5f, 0.35f);
-            var dark = MeshKit.Mat(new Color("4b5058"), 0.6f, 0.3f);
-            var rivet = MeshKit.Mat(new Color("a7adb5"), 0.3f, 0.9f);
-            var cloth = MeshKit.Mat(RaiderRed, 0.85f);
-            Humanoid(m, plate, plate, dark, dark, MeshKit.Mat(new Color("2a1f1c"), 0.8f), shoulder: 0.42f, torsoRadius: 0.36f, limb: 0.13f);
+            var plate = MeshKit.Mat(new Color("8d949d"), MeshKit.Steel);
+            var dark = MeshKit.Mat(new Color("4b5058"), MeshKit.Iron);
+            var rivet = MeshKit.Mat(new Color("a7adb5"), MeshKit.Silver);
+            var cloth = MeshKit.Mat(RaiderRed, MeshKit.Matte);
+            Humanoid(m, plate, plate, dark, dark, MeshKit.Mat(new Color("2a1f1c"), MeshKit.Matte), shoulder: 0.42f, torsoRadius: 0.36f, limb: 0.13f);
             // A red tabard over the plate, a heavy belt, round pauldrons with rivets.
             m.Part(m.Trunk, MeshKit.RoundedBox(new Vector3(0.42f, 0.62f, 0.06f), 0.03f), cloth, new Vector3(0f, 1.0f, -0.36f));
-            m.Part(m.Trunk, MeshKit.Cylinder(0.39f, 0.39f, 0.12f, 18), MeshKit.Mat(Leather, 0.8f), new Vector3(0f, 0.86f, 0f));
+            m.Part(m.Trunk, MeshKit.Cylinder(0.39f, 0.39f, 0.12f, 18), MeshKit.Mat(Leather, MeshKit.Matte), new Vector3(0f, 0.86f, 0f));
             for (int side = -1; side <= 1; side += 2)
             {
                 m.Part(m.Trunk, MeshKit.Sphere(0.2f, 14), plate, new Vector3(side * 0.42f, 1.44f, 0f), scale: new Vector3(1.1f, 0.8f, 1.1f));
@@ -536,10 +536,10 @@ namespace PerformativeMail.Client.Presentation
             // The great helm, its visor slit glowing for a mega.
             m.Part(m.Trunk, MeshKit.Cylinder(0.22f, 0.2f, 0.36f, 18), plate, new Vector3(0f, 1.68f, 0f));
             m.Part(m.Trunk, MeshKit.Sphere(0.2f, 16), plate, new Vector3(0f, 1.86f, 0f), scale: new Vector3(1f, 0.5f, 1f));
-            m.Part(m.Trunk, MeshKit.RoundedBox(new Vector3(0.3f, 0.035f, 0.04f), 0.01f), mega ? MeshKit.Glow(new Color("ff9a3c"), 3f) : MeshKit.Mat(new Color("111114"), 0.6f), new Vector3(0f, 1.72f, -0.2f));
+            m.Part(m.Trunk, MeshKit.RoundedBox(new Vector3(0.3f, 0.035f, 0.04f), 0.01f), mega ? MeshKit.Glow(new Color("ff9a3c"), 3f) : MeshKit.Mat(new Color("111114"), MeshKit.Matte), new Vector3(0f, 1.72f, -0.2f));
             m.Part(m.Trunk, MeshKit.RoundedBox(new Vector3(0.04f, 0.2f, 0.05f), 0.01f), dark, new Vector3(0f, 1.62f, -0.21f));
             // The tower shield, held before it on the left arm.
-            var wood = MeshKit.Mat(new Color("6b4a2e"), 0.85f);
+            var wood = MeshKit.Mat(new Color("6b4a2e"), MeshKit.Matte);
             m.Part(m.ArmL, MeshKit.RoundedBox(new Vector3(0.75f, 1.15f, 0.08f), 0.04f), wood, new Vector3(0.22f, -0.3f, -0.34f));
             m.Part(m.ArmL, MeshKit.RoundedBox(new Vector3(0.79f, 0.08f, 0.1f), 0.02f), plate, new Vector3(0.22f, 0.2f, -0.35f));
             m.Part(m.ArmL, MeshKit.RoundedBox(new Vector3(0.79f, 0.08f, 0.1f), 0.02f), plate, new Vector3(0.22f, -0.8f, -0.35f));
@@ -559,10 +559,10 @@ namespace PerformativeMail.Client.Presentation
         public static CharacterModel Swarmling(bool mega)
         {
             var m = new CharacterModel { Name = "Swarmling", Height = 1.5f, RaisedArm = 2.0f, BothArms = true };
-            var red = MeshKit.Mat(SwarmRed, 0.6f);
-            var dark = MeshKit.Mat(SwarmRed.Darkened(0.45f), 0.7f);
+            var red = MeshKit.Mat(SwarmRed, MeshKit.SatinSoft);
+            var dark = MeshKit.Mat(SwarmRed.Darkened(0.45f), MeshKit.SatinSoft);
             m.Part(m.Trunk, MeshKit.Blob(0.46f, 0.08f, 2.2f, 3, new Vector3(1f, 0.95f, 0.95f), 8), red, new Vector3(0f, 0.92f, 0f));
-            m.Part(m.Trunk, MeshKit.Sphere(0.3f), MeshKit.Mat(new Color("f08a6a"), 0.7f), new Vector3(0f, 0.8f, -0.2f), scale: new Vector3(1f, 0.9f, 0.7f));
+            m.Part(m.Trunk, MeshKit.Sphere(0.3f), MeshKit.Mat(new Color("f08a6a"), MeshKit.SatinSoft), new Vector3(0f, 0.8f, -0.2f), scale: new Vector3(1f, 0.9f, 0.7f));
 
             var legL = m.Pivot("LegL", new Vector3(-0.2f, 0.5f, 0f), onTrunk: false);
             var legR = m.Pivot("LegR", new Vector3(0.2f, 0.5f, 0f), onTrunk: false);
@@ -582,7 +582,7 @@ namespace PerformativeMail.Client.Presentation
             armR.AddChild(hand);
             m.SetLimbs(armL, armR, legL, legR, hand);
 
-            var bone = MeshKit.Mat(Bone, 0.6f);
+            var bone = MeshKit.Mat(Bone, MeshKit.Satin);
             m.Part(m.Trunk, MeshKit.Cone(0.07f, 0.26f, 10), bone, new Vector3(-0.22f, 1.4f, -0.02f), new Vector3(0f, 0f, 24f));
             m.Part(m.Trunk, MeshKit.Cone(0.07f, 0.26f, 10), bone, new Vector3(0.22f, 1.4f, -0.02f), new Vector3(0f, 0f, -24f));
             // Teeth under two big eyes.
@@ -595,15 +595,15 @@ namespace PerformativeMail.Client.Presentation
         public static CharacterModel Giant(bool mega)
         {
             var m = new CharacterModel { Name = "Giant", Height = 1.95f, RaisedArm = 2.7f, BothArms = true };
-            var hide = MeshKit.Mat(GiantHide, 0.9f);
-            var dark = MeshKit.Mat(GiantHide.Darkened(0.35f), 0.9f);
-            var belly = MeshKit.Mat(GiantHide.Lightened(0.18f), 0.9f);
+            var hide = MeshKit.Mat(GiantHide, MeshKit.MatteRough);
+            var dark = MeshKit.Mat(GiantHide.Darkened(0.35f), MeshKit.MatteRough);
+            var belly = MeshKit.Mat(GiantHide.Lightened(0.18f), MeshKit.MatteRough);
             m.Part(m.Trunk, MeshKit.Blob(0.47f, 0.07f, 2f, 11, new Vector3(1.1f, 1.05f, 0.9f), 9), hide, new Vector3(0f, 1.12f, 0f));
             m.Part(m.Trunk, MeshKit.Sphere(0.36f), belly, new Vector3(0f, 0.98f, -0.16f), scale: new Vector3(1f, 1f, 0.7f));
             m.Part(m.Trunk, MeshKit.Sphere(0.21f), hide, new Vector3(0f, 1.66f, -0.1f));
             m.Part(m.Trunk, MeshKit.Sphere(0.13f, 12), dark, new Vector3(0f, 1.6f, -0.26f), scale: new Vector3(1.2f, 0.8f, 1f));
             // Loincloth and a rope belt.
-            m.Part(m.Trunk, MeshKit.Cylinder(0.46f, 0.42f, 0.2f), MeshKit.Mat(new Color("6b4a2e"), 1f), new Vector3(0f, 0.68f, 0f));
+            m.Part(m.Trunk, MeshKit.Cylinder(0.46f, 0.42f, 0.2f), MeshKit.Mat(new Color("6b4a2e"), MeshKit.MatteRough), new Vector3(0f, 0.68f, 0f));
 
             var legL = m.Pivot("LegL", new Vector3(-0.24f, 0.62f, 0f), onTrunk: false);
             var legR = m.Pivot("LegR", new Vector3(0.24f, 0.62f, 0f), onTrunk: false);
@@ -625,7 +625,7 @@ namespace PerformativeMail.Client.Presentation
             m.SetLimbs(armL, armR, legL, legR, hand);
 
             // The horns sweep out and up.
-            var bone = MeshKit.Mat(Bone, 0.55f);
+            var bone = MeshKit.Mat(Bone, MeshKit.Satin);
             for (int side = -1; side <= 1; side += 2)
             {
                 m.Part(m.Trunk, MeshKit.Cylinder(0.075f, 0.06f, 0.26f, 12), bone, new Vector3(side * 0.27f, 1.76f, -0.08f), new Vector3(0f, 0f, side * -62f));
@@ -664,8 +664,8 @@ namespace PerformativeMail.Client.Presentation
         /// <summary>Two eyes around <paramref name="centre"/>; a mega's (and the giant's) burn orange.</summary>
         private static void Eyes(CharacterModel m, Vector3 centre, float apart, float size, bool glow)
         {
-            var white = glow ? MeshKit.Glow(new Color("ff9a3c"), 3f) : MeshKit.Mat(new Color("fff6e6"), 0.4f);
-            var pupil = MeshKit.Mat(new Color("1b1b1e"), 0.4f);
+            var white = glow ? MeshKit.Glow(new Color("ff9a3c"), 3f) : MeshKit.Mat(new Color("fff6e6"), MeshKit.Glossy);
+            var pupil = MeshKit.Mat(new Color("1b1b1e"), MeshKit.Glossy);
             for (int side = -1; side <= 1; side += 2)
             {
                 var at = centre + new Vector3(side * apart, 0f, 0f);

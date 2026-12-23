@@ -18,11 +18,11 @@ namespace PerformativeMail.Client.Presentation
         public static Node3D Hammer()
         {
             var root = new Node3D { Name = "Hammer" };
-            root.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.026f, 0.03f, 0.72f, 12), MeshKit.Mat(Wood, 0.8f), new Vector3(0f, 0.3f, 0f)));
-            root.AddChild(MeshKit.Instance(MeshKit.Sphere(0.04f, 12), MeshKit.Mat(Wood.Darkened(0.3f), 0.7f), new Vector3(0f, -0.06f, 0f)));
+            root.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.026f, 0.03f, 0.72f, 12), MeshKit.Mat(Wood, MeshKit.SatinSoft), new Vector3(0f, 0.3f, 0f)));
+            root.AddChild(MeshKit.Instance(MeshKit.Sphere(0.04f, 12), MeshKit.Mat(Wood.Darkened(0.3f), MeshKit.SatinSoft), new Vector3(0f, -0.06f, 0f)));
             // The head lies along Z: it strikes with the face that points away from the carrier.
-            var stone = MeshKit.Mat(Stone, 0.9f);
-            var band = MeshKit.Mat(Band, 0.6f);
+            var stone = MeshKit.Mat(Stone, MeshKit.MatteRough);
+            var band = MeshKit.Mat(Band, MeshKit.Satin);
             root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.2f, 0.2f, 0.36f), 0.04f), stone, new Vector3(0f, 0.68f, 0f)));
             root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.215f, 0.215f, 0.05f), 0.02f), band, new Vector3(0f, 0.68f, -0.1f)));
             root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.215f, 0.215f, 0.05f), 0.02f), band, new Vector3(0f, 0.68f, 0.1f)));
@@ -59,10 +59,10 @@ namespace PerformativeMail.Client.Presentation
                 return imported;
             }
             var root = new Node3D { Name = "Letter Opener" };
-            var red = MeshKit.Mat(Band, 0.5f);
-            var pommel = MeshKit.Mat(Band.Darkened(0.28f), 0.5f);
-            var brass = MeshKit.Mat(new Color("d9a441"), 0.35f, 0.75f);
-            var silver = MeshKit.Mat(new Color("dce3ec"), 0.22f, 0.78f);
+            var red = MeshKit.Mat(Band, MeshKit.Satin);
+            var pommel = MeshKit.Mat(Band.Darkened(0.28f), MeshKit.Satin);
+            var brass = MeshKit.Mat(new Color("d9a441"), MeshKit.Brass);
+            var silver = MeshKit.Mat(new Color("dce3ec"), MeshKit.Silver);
             root.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.022f, 0.026f, 0.24f, 12), red, new Vector3(0f, 0.09f, 0f)));
             root.AddChild(MeshKit.Instance(MeshKit.Sphere(0.028f, 10), pommel, new Vector3(0f, -0.04f, 0f)));
             root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.09f, 0.026f, 0.036f), 0.008f), brass, new Vector3(0f, 0.22f, 0f)));
@@ -76,11 +76,11 @@ namespace PerformativeMail.Client.Presentation
         public static Node3D StampShooter()
         {
             var root = new Node3D { Name = "Stamp Shooter" };
-            var dark = MeshKit.Mat(new Color("2c303a"), 0.55f, 0.35f);
-            var steel = MeshKit.Mat(Iron.Lightened(0.18f), 0.4f, 0.55f);
-            var stampRed = MeshKit.Mat(new Color("d63b3b"), 0.55f);
-            var stampCream = MeshKit.Mat(Cream, 0.75f);
-            var sight = MeshKit.Mat(Ring, 0.4f);
+            var dark = MeshKit.Mat(new Color("2c303a"), MeshKit.Iron);
+            var steel = MeshKit.Mat(Iron.Lightened(0.18f), MeshKit.Steel);
+            var stampRed = MeshKit.Mat(new Color("d63b3b"), MeshKit.Satin);
+            var stampCream = MeshKit.Mat(Cream, MeshKit.Matte);
+            var sight = MeshKit.Mat(Ring, MeshKit.PaintedMetal);
             // Compact pistol grip angled back; blocky receiver and short barrel along +Y (tilts forward in hand).
             root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.048f, 0.18f, 0.068f), 0.012f), dark, new Vector3(0f, 0.06f, -0.04f), new Vector3(-24f, 0f, 0f)));
             root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.072f, 0.26f, 0.105f), 0.014f), steel, new Vector3(0f, 0.26f, 0.01f)));
@@ -99,11 +99,11 @@ namespace PerformativeMail.Client.Presentation
         public static Node3D BulkMailer()
         {
             var root = new Node3D { Name = "Bulk Mailer" };
-            var wood = MeshKit.Mat(Wood, 0.78f);
-            var postalBlue = MeshKit.Mat(new Color("2457a6"), 0.45f, 0.25f);
-            var blueRim = MeshKit.Mat(new Color("3a78d4"), 0.38f, 0.3f);
-            var brass = MeshKit.Mat(new Color("d9a441"), 0.35f, 0.7f);
-            var dark = MeshKit.Mat(new Color("1e222a"), 0.6f, 0.3f);
+            var wood = MeshKit.Mat(Wood, MeshKit.SatinSoft);
+            var postalBlue = MeshKit.Mat(new Color("2457a6"), MeshKit.PaintedMetal);
+            var blueRim = MeshKit.Mat(new Color("3a78d4"), MeshKit.PaintedMetal);
+            var brass = MeshKit.Mat(new Color("d9a441"), MeshKit.Brass);
+            var dark = MeshKit.Mat(new Color("1e222a"), MeshKit.Iron);
             // Wooden grip/stock, chunky postal-blue receiver, and wide flat mail-slot blunderbuss bell.
             root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.056f, 0.24f, 0.078f), 0.014f), wood, new Vector3(0f, 0.08f, 0.03f), new Vector3(16f, 0f, 0f)));
             root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.11f, 0.24f, 0.11f), 0.02f), postalBlue, new Vector3(0f, 0.28f, -0.01f)));
@@ -126,7 +126,7 @@ namespace PerformativeMail.Client.Presentation
             var body = new Node3D { Name = "Body" };
             var paper = MeshKit.Glow(new Color("d4a466"), 0.24f);
             var paperEdge = MeshKit.Glow(new Color("b68244"), 0.18f);
-            var twine = MeshKit.Mat(new Color("3a2210"), 0.88f);
+            var twine = MeshKit.Mat(new Color("3a2210"), MeshKit.Matte);
             var stampBorder = MeshKit.Glow(new Color("f4ead2"), 0.18f);
             var stamp = MeshKit.Glow(new Color("dc2828"), 0.26f);
             // Two angled parcel wings joined at a crisp 100° elbow (~0.67 m tip-to-tip span at scale 1.60).
@@ -167,16 +167,16 @@ namespace PerformativeMail.Client.Presentation
         public static Node3D Slingshot()
         {
             var root = new Node3D { Name = "Slingshot" };
-            var wood = MeshKit.Mat(Wood.Lightened(0.1f), 0.75f);
+            var wood = MeshKit.Mat(Wood.Lightened(0.1f), MeshKit.SatinSoft);
             root.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.022f, 0.026f, 0.26f, 10), wood, new Vector3(0f, 0.1f, 0f)));
-            root.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.029f, 0.029f, 0.12f, 10), MeshKit.Mat(new Color("5a3a22"), 0.8f), new Vector3(0f, 0.04f, 0f)));
+            root.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.029f, 0.029f, 0.12f, 10), MeshKit.Mat(new Color("5a3a22"), MeshKit.Matte), new Vector3(0f, 0.04f, 0f)));
             for (int k = -1; k <= 1; k += 2)
                 root.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.016f, 0.02f, 0.2f, 8), wood, new Vector3(k * 0.05f, 0.31f, 0f), new Vector3(0f, 0f, -k * 24f)));
             // The band from tip to tip, drawn back a little towards the carrier, and the pouch at its middle.
-            var band = MeshKit.Mat(Band.Darkened(0.1f), 0.6f);
+            var band = MeshKit.Mat(Band.Darkened(0.1f), MeshKit.Satin);
             for (int k = -1; k <= 1; k += 2)
                 root.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(0.012f, 0.012f, 0.12f)), band, new Vector3(k * 0.06f, 0.4f, 0.05f), new Vector3(0f, k * 35f, 0f)));
-            root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.05f, 0.03f, 0.03f), 0.01f), MeshKit.Mat(new Color("6b4a2e"), 0.8f), new Vector3(0f, 0.4f, 0.1f)));
+            root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.05f, 0.03f, 0.03f), 0.01f), MeshKit.Mat(new Color("6b4a2e"), MeshKit.Matte), new Vector3(0f, 0.4f, 0.1f)));
             return root;
         }
 
@@ -187,14 +187,14 @@ namespace PerformativeMail.Client.Presentation
         public static Node3D RepairHammer()
         {
             var root = new Node3D { Name = "Repair Hammer" };
-            root.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.022f, 0.026f, 0.56f, 12), MeshKit.Mat(Wood.Lightened(0.15f), 0.75f), new Vector3(0f, 0.24f, 0f)));
-            var grip = MeshKit.Mat(new Color("e8742a"), 0.6f);
+            root.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.022f, 0.026f, 0.56f, 12), MeshKit.Mat(Wood.Lightened(0.15f), MeshKit.SatinSoft), new Vector3(0f, 0.24f, 0f)));
+            var grip = MeshKit.Mat(new Color("e8742a"), MeshKit.Satin);
             root.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.031f, 0.031f, 0.2f, 12), grip, new Vector3(0f, 0.02f, 0f)));
-            root.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.028f, 0.028f, 0.04f, 12), MeshKit.Mat(new Color("f2c230"), 0.6f), new Vector3(0f, 0.43f, 0f)));
-            var steel = MeshKit.Mat(Iron.Lightened(0.2f), 0.4f, 0.5f);
+            root.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.028f, 0.028f, 0.04f, 12), MeshKit.Mat(new Color("f2c230"), MeshKit.Satin), new Vector3(0f, 0.43f, 0f)));
+            var steel = MeshKit.Mat(Iron.Lightened(0.2f), MeshKit.Steel);
             // The head across the top of the handle: the face towards −Z (the way it strikes), the claw behind.
             root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.06f, 0.07f, 0.12f), 0.012f), steel, new Vector3(0f, 0.54f, -0.03f)));
-            root.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.04f, 0.04f, 0.06f, 14), MeshKit.Mat(Edge, 0.3f, 0.5f), new Vector3(0f, 0.54f, -0.11f), new Vector3(90f, 0f, 0f)));
+            root.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.04f, 0.04f, 0.06f, 14), MeshKit.Mat(Edge, MeshKit.Silver), new Vector3(0f, 0.54f, -0.11f), new Vector3(90f, 0f, 0f)));
             for (int k = -1; k <= 1; k += 2)
                 root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.02f, 0.035f, 0.13f), 0.008f), steel, new Vector3(k * 0.017f, 0.52f, 0.09f), new Vector3(-22f, 0f, 0f)));
             return root;
@@ -204,11 +204,11 @@ namespace PerformativeMail.Client.Presentation
         public static Node3D Axe()
         {
             var root = new Node3D { Name = "Axe" };
-            root.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.024f, 0.028f, 0.78f, 12), MeshKit.Mat(Wood, 0.8f), new Vector3(0f, 0.32f, 0f)));
-            root.AddChild(MeshKit.Instance(MeshKit.Sphere(0.036f, 12), MeshKit.Mat(Wood.Darkened(0.3f), 0.7f), new Vector3(0f, -0.07f, 0f)));
-            var iron = MeshKit.Mat(Iron, 0.5f, 0.3f);
+            root.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.024f, 0.028f, 0.78f, 12), MeshKit.Mat(Wood, MeshKit.SatinSoft), new Vector3(0f, 0.32f, 0f)));
+            root.AddChild(MeshKit.Instance(MeshKit.Sphere(0.036f, 12), MeshKit.Mat(Wood.Darkened(0.3f), MeshKit.SatinSoft), new Vector3(0f, -0.07f, 0f)));
+            var iron = MeshKit.Mat(Iron, MeshKit.Iron);
             root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.05f, 0.13f, 0.2f), 0.015f), iron, new Vector3(0f, 0.66f, -0.06f)));
-            root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.035f, 0.2f, 0.05f), 0.012f), MeshKit.Mat(Edge, 0.35f, 0.3f), new Vector3(0f, 0.66f, -0.17f)));
+            root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.035f, 0.2f, 0.05f), 0.012f), MeshKit.Mat(Edge, MeshKit.Silver), new Vector3(0f, 0.66f, -0.17f)));
             root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.06f, 0.06f, 0.07f), 0.015f), iron, new Vector3(0f, 0.66f, 0.06f)));
             return root;
         }
@@ -217,9 +217,9 @@ namespace PerformativeMail.Client.Presentation
         public static Node3D Pickaxe()
         {
             var root = new Node3D { Name = "Pickaxe" };
-            root.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.025f, 0.029f, 0.74f, 12), MeshKit.Mat(Wood, 0.8f), new Vector3(0f, 0.3f, 0f)));
-            root.AddChild(MeshKit.Instance(MeshKit.Sphere(0.036f, 12), MeshKit.Mat(Wood.Darkened(0.3f), 0.7f), new Vector3(0f, -0.07f, 0f)));
-            var iron = MeshKit.Mat(Iron, 0.5f, 0.3f);
+            root.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.025f, 0.029f, 0.74f, 12), MeshKit.Mat(Wood, MeshKit.SatinSoft), new Vector3(0f, 0.3f, 0f)));
+            root.AddChild(MeshKit.Instance(MeshKit.Sphere(0.036f, 12), MeshKit.Mat(Wood.Darkened(0.3f), MeshKit.SatinSoft), new Vector3(0f, -0.07f, 0f)));
+            var iron = MeshKit.Mat(Iron, MeshKit.Iron);
             root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.06f, 0.07f, 0.09f), 0.015f), iron, new Vector3(0f, 0.66f, 0f)));
             for (int side = -1; side <= 1; side += 2)
             {
@@ -233,10 +233,10 @@ namespace PerformativeMail.Client.Presentation
         public static Node3D Shovel()
         {
             var root = new Node3D { Name = "Shovel" };
-            var wood = MeshKit.Mat(Wood, 0.8f);
+            var wood = MeshKit.Mat(Wood, MeshKit.SatinSoft);
             root.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.022f, 0.025f, 0.86f, 12), wood, new Vector3(0f, 0.35f, 0f)));
             root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.1f, 0.03f, 0.03f), 0.01f), wood, new Vector3(0f, -0.1f, 0f)));
-            var steel = MeshKit.Mat(Iron.Lightened(0.25f), 0.4f, 0.3f);
+            var steel = MeshKit.Mat(Iron.Lightened(0.25f), MeshKit.Steel);
             root.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.03f, 0.024f, 0.08f, 10), steel, new Vector3(0f, 0.8f, 0f)));
             // The blade faces −Z, the way it digs, with its tip rounded.
             root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.2f, 0.22f, 0.025f), 0.01f), steel, new Vector3(0f, 0.94f, -0.015f), new Vector3(-8f, 0f, 0f)));
@@ -250,9 +250,9 @@ namespace PerformativeMail.Client.Presentation
         public static Node3D Cannon()
         {
             var root = new Node3D { Name = "Cannon" };
-            var cream = MeshKit.Mat(Cream, 0.55f);
-            var red = MeshKit.Mat(Band, 0.5f);
-            var dark = MeshKit.Mat(new Color("2a2c33"), 0.5f, 0.4f);
+            var cream = MeshKit.Mat(Cream, MeshKit.PaintedMetal);
+            var red = MeshKit.Mat(Band, MeshKit.PaintedMetal);
+            var dark = MeshKit.Mat(new Color("2a2c33"), MeshKit.Iron);
             var lying = new Vector3(90f, 0f, 0f);
             root.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.1f, 0.085f, 0.5f), cream, new Vector3(0f, 0.12f, -0.2f), lying));
             root.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.115f, 0.115f, 0.06f), red, new Vector3(0f, 0.12f, 0.02f), lying));
@@ -277,8 +277,8 @@ namespace PerformativeMail.Client.Presentation
         public static Node3D Parcel(float size = 0.3f)
         {
             var root = new Node3D { Name = "Parcel" };
-            root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(size, size * 0.7f, size * 0.8f), size * 0.08f), MeshKit.Mat(new Color("c79a62"), 0.9f), Vector3.Zero));
-            var twine = MeshKit.Mat(new Color("f3ead6"), 0.8f);
+            root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(size, size * 0.7f, size * 0.8f), size * 0.08f), MeshKit.Mat(new Color("c79a62"), MeshKit.Matte), Vector3.Zero));
+            var twine = MeshKit.Mat(new Color("f3ead6"), MeshKit.Matte);
             root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(size * 1.02f, size * 0.72f, size * 0.07f), size * 0.02f), twine, Vector3.Zero));
             root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(size * 0.07f, size * 0.72f, size * 0.82f), size * 0.02f), twine, Vector3.Zero));
             return root;
@@ -288,8 +288,8 @@ namespace PerformativeMail.Client.Presentation
         public static Node3D Letter()
         {
             var root = new Node3D { Name = "Letter" };
-            root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.3f, 0.2f, 0.02f), 0.008f), MeshKit.Mat(new Color("fff8e7"), 0.8f), Vector3.Zero));
-            root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.05f, 0.06f, 0.024f), 0.006f), MeshKit.Mat(Band, 0.7f), new Vector3(0.1f, 0.05f, 0f)));
+            root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.3f, 0.2f, 0.02f), 0.008f), MeshKit.Mat(new Color("fff8e7"), MeshKit.Matte), Vector3.Zero));
+            root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.05f, 0.06f, 0.024f), 0.006f), MeshKit.Mat(Band, MeshKit.Satin), new Vector3(0.1f, 0.05f, 0f)));
             // Doc 05 §6: cursed mail's glowing purple label, shown only while the letter in the hand is cursed.
             var curse = MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.18f, 0.05f, 0.026f), 0.006f), MeshKit.Glow(new Color("b65cff"), 3f), new Vector3(-0.04f, -0.05f, 0f), default, "Curse");
             curse.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;

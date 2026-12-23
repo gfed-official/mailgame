@@ -88,8 +88,10 @@ void fragment() {
 
     // The yard of the Post Office: flagstones with dark joints.
     vec2 flag = cobble(wp.xz * 1.7);
-    vec3 paving = mix(stone_a, stone_b, flag.y) * 1.25 * mix(0.5, 1.0, 1.0 - smoothstep(0.40, 0.5, flag.x));
-    col = mix(col, paving, smoothstep(0.4, 0.6, m.b + (n - 0.5) * 0.25));
+    float flag_top = 1.0 - smoothstep(0.40, 0.5, flag.x);
+    float yard_mask = smoothstep(0.4, 0.6, m.b + (n - 0.5) * 0.25);
+    vec3 paving = mix(stone_a, stone_b, flag.y) * 1.25 * mix(0.5, 1.0, flag_top);
+    col = mix(col, paving, yard_mask);
 
     // The path: packed dirt with ragged edges, cobbles down its middle.
     float path = smoothstep(0.40, 0.56, m.r + (n - 0.5) * 0.4);
@@ -119,8 +121,13 @@ void fragment() {
     col = mix(col, rock * (0.75 + 0.5 * fbm(wp.xz * 0.5 + wp.y)), steep);
 
     ALBEDO = col;
-    ROUGHNESS = mix(0.95, 0.65, stone);
-    SPECULAR = 0.25;
+    // Matte grass/dirt/sand/rock (0.94), satin worn cobbles & flagstones (0.52-0.68), damp glossy shore near sea level (0.28).
+    float cobble_crown = 1.0 - smoothstep(0.0, 0.36, cb.x);
+    float worn_stone = max(stone, yard_mask * flag_top * (1.0 - path));
+    float stone_rough = mix(0.66, 0.52, stone * cobble_crown);
+    float wet_shore = (1.0 - smoothstep(sea_level - 0.05, sea_level + 0.55, wp.y)) * beach;
+    ROUGHNESS = mix(mix(0.94, stone_rough, worn_stone), 0.28, wet_shore);
+    SPECULAR = mix(mix(0.22, 0.50, worn_stone), 0.50, wet_shore);
 }
 ";
 
@@ -135,8 +142,8 @@ void fragment() {
     // Each board overlaps the one below: a shadow line under its lip, then a gentle fall-off.
     float shade = mix(0.62, 1.0, smoothstep(0.0, 0.12, f)) * mix(1.0, 0.92, f);
     ALBEDO = colour * shade;
-    ROUGHNESS = 0.78;
-    SPECULAR = 0.3;
+    ROUGHNESS = mix(0.92, 0.84, smoothstep(0.0, 0.2, f));
+    SPECULAR = 0.30;
 }
 ";
 
@@ -158,7 +165,7 @@ void fragment() {
     float edge = smoothstep(0.0, 0.07, f.x) * smoothstep(0.0, 0.14, f.y);
     float tint = hash21(vec2(floor(p.x), row));
     ALBEDO = colour * mix(0.55, 1.0, edge) * (0.82 + 0.36 * tint);
-    ROUGHNESS = 0.7;
+    ROUGHNESS = mix(0.88, 0.80, tint);
     SPECULAR = 0.35;
 }
 ";
@@ -182,26 +189,63 @@ void fragment() {
     float up = clamp((op.y - base) / height, 0.0, 1.0) * 0.55 + clamp(sky_facing, 0.0, 1.0) * 0.45;
     float leaf = vnoise(op.xz * 9.0 + op.y * 7.0);
     ALBEDO = mix(colour, tip, up * 0.75 + leaf * 0.2) * (0.8 + 0.4 * leaf);
-    ROUGHNESS = 0.9;
-    SPECULAR = 0.15;
+    ROUGHNESS = mix(0.93, 0.84, up);
+    SPECULAR = 0.18;
     BACKLIGHT = tip * 0.15;
 }
 ";
 
         private const string WaterCode = @"
 shader_type spatial;
-uniform vec3 deep : source_color = vec3(0.05, 0.16, 0.30);
-uniform vec3 shallow : source_color = vec3(0.14, 0.36, 0.50);
+uniform vec3 deep : source_color = vec3(0.015, 0.065, 0.155);
+uniform vec3 shallow : source_color = vec3(0.045, 0.175, 0.285);
 varying vec3 wp;
 " + Noise + @"
+vec3 vnoise_d(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    vec2 du = 6.0 * f * (1.0 - f);
+    float a = hash21(i);
+    float b = hash21(i + vec2(1.0, 0.0));
+    float c = hash21(i + vec2(0.0, 1.0));
+    float d = hash21(i + vec2(1.0, 1.0));
+    float k1 = b - a;
+    float k2 = c - a;
+    float k3 = a - b - c + d;
+    return vec3(a + k1 * u.x + k2 * u.y + k3 * u.x * u.y, du * vec2(k1 + k3 * u.y, k2 + k3 * u.x));
+}
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
-    float w = fbm(wp.xz * 0.12 + vec2(TIME * 0.05, TIME * 0.03));
-    float ripple = vnoise(wp.xz * 1.1 + vec2(-TIME * 0.4, TIME * 0.25));
-    ALBEDO = mix(deep, shallow, w * 0.6 + ripple * 0.12);
-    ROUGHNESS = 0.08 + 0.1 * ripple;
-    METALLIC = 0.25;
-    SPECULAR = 0.7;
+    float dist = length(INV_VIEW_MATRIX[3].xyz - wp);
+    // Distance attenuation keeps basin ripples crisp while preventing horizon shimmer.
+    float fade_fine = 1.0 - smoothstep(30.0, 130.0, dist);
+    float fade_mid = 1.0 - smoothstep(120.0, 480.0, dist);
+    float fade_swell = 1.0 - smoothstep(320.0, 1100.0, dist);
+
+    // Three rotated wave scales moving in different directions so ripples never tile.
+    mat2 m1 = mat2(vec2(0.14, 0.08), vec2(-0.11, 0.21));
+    mat2 m2 = mat2(vec2(0.52, -0.34), vec2(0.41, 0.62));
+    mat2 m3 = mat2(vec2(-1.35, 0.85), vec2(-0.95, -1.55));
+
+    vec3 w1 = vnoise_d(m1 * wp.xz + vec2(TIME * 0.06, TIME * 0.04));
+    vec3 w2 = vnoise_d(m2 * wp.xz + vec2(-TIME * 0.22, TIME * 0.16));
+    vec3 w3 = vnoise_d(m3 * wp.xz + vec2(TIME * 0.36, -TIME * 0.28));
+
+    // Analytic world-space gradient (grad_world = grad_local * M), tilted by a few degrees.
+    vec2 slope = (w1.yz * m1) * (0.50 * fade_swell)
+               + (w2.yz * m2) * (0.22 * fade_mid)
+               + (w3.yz * m3) * (0.062 * fade_fine);
+    vec3 n_world = normalize(vec3(-slope.x, 1.0, -slope.y));
+    NORMAL = normalize((VIEW_MATRIX * vec4(n_world, 0.0)).xyz);
+
+    // Dielectric water: Godot computes Schlick Fresnel sky reflection from SPECULAR and NORMAL.
+    float ndotv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+    float swell = w1.x * 0.65 + w2.x * 0.25 + w3.x * 0.10;
+    ALBEDO = mix(deep, shallow, clamp(swell * 0.72 + (1.0 - ndotv) * 0.12, 0.0, 1.0));
+    METALLIC = 0.0;
+    SPECULAR = 0.5;
+    float chop = abs(w2.x - 0.5) * 2.0 * fade_mid + (1.0 - fade_fine) * 0.40;
+    ROUGHNESS = clamp(0.025 + 0.03 * chop + 0.025 * (1.0 - fade_mid), 0.02, 0.09);
 }
 ";
 

@@ -43,12 +43,12 @@ namespace PerformativeMail.Client.Presentation
             int variant = dest.Variant;
             var colour = Palette.HouseColour(variant);
             var siding = Shaders.Clapboard(colour);
-            var trim = MeshKit.Mat(Trim, 0.6f);
+            var trim = MeshKit.Mat(Trim, MeshKit.Satin);
             var roof = Shaders.Shingles(Roofs[Mod(variant, Roofs.Length)]);
-            var roofPlain = MeshKit.Mat(Roofs[Mod(variant, Roofs.Length)].Darkened(0.2f), 0.7f);
+            var roofPlain = MeshKit.Mat(Roofs[Mod(variant, Roofs.Length)].Darkened(0.2f), MeshKit.Matte);
             float hw = w * 0.5f, hd = d * 0.5f, top = Foundation + WallHeight, rise = Rise(w);
 
-            batch.Box(new Vector3(0f, Foundation * 0.5f, 0f), new Vector3(w + 0.16f, Foundation, d + 0.16f), MeshKit.Mat(new Color("8d8794"), 0.9f), 0.05f);
+            batch.Box(new Vector3(0f, Foundation * 0.5f, 0f), new Vector3(w + 0.16f, Foundation, d + 0.16f), MeshKit.Mat(new Color("8d8794"), MeshKit.MatteRough), 0.05f);
             batch.Add(MeshKit.Box(new Vector3(w, WallHeight, d)), siding, new Vector3(0f, Foundation + WallHeight * 0.5f, 0f));
             batch.Add(MeshKit.Gable(w, rise, d), siding, new Vector3(0f, top, 0f));
             for (int sx = -1; sx <= 1; sx += 2)
@@ -77,8 +77,8 @@ namespace PerformativeMail.Client.Presentation
                 // A brick chimney through the back of the roof.
                 float cx = (Mod(variant, 2) == 0 ? -1f : 1f) * hw * 0.5f;
                 float cy = top + rise * 0.5f;
-                batch.Box(new Vector3(cx, cy + 0.5f, -hd * 0.45f), new Vector3(0.62f, 2.0f, 0.62f), MeshKit.Mat(new Color("8a4a3c"), 0.9f), 0.04f);
-                batch.Box(new Vector3(cx, cy + 1.55f, -hd * 0.45f), new Vector3(0.78f, 0.16f, 0.78f), MeshKit.Mat(new Color("5d5560"), 0.9f), 0.04f);
+                batch.Box(new Vector3(cx, cy + 0.5f, -hd * 0.45f), new Vector3(0.62f, 2.0f, 0.62f), MeshKit.Mat(new Color("8a4a3c"), MeshKit.MatteRough), 0.04f);
+                batch.Box(new Vector3(cx, cy + 1.55f, -hd * 0.45f), new Vector3(0.78f, 0.16f, 0.78f), MeshKit.Mat(new Color("5d5560"), MeshKit.MatteRough), 0.04f);
             }
 
             // Windows: one in the gable, one each side of the door, one on each side wall.
@@ -95,10 +95,10 @@ namespace PerformativeMail.Client.Presentation
             // Door, with a lantern either side: the lights the street is known by at dusk.
             float doorBase = Foundation;
             batch.Box(new Vector3(doorX, doorBase + 1.12f, hd + 0.02f), new Vector3(1.24f, 2.3f, 0.12f), trim, 0.03f);
-            batch.Box(new Vector3(doorX, doorBase + 1.04f, hd + 0.06f), new Vector3(0.98f, 2.08f, 0.1f), MeshKit.Mat(Doors[Mod(variant, Doors.Length)], 0.55f), 0.03f);
+            batch.Box(new Vector3(doorX, doorBase + 1.04f, hd + 0.06f), new Vector3(0.98f, 2.08f, 0.1f), MeshKit.Mat(Doors[Mod(variant, Doors.Length)], MeshKit.Satin), 0.03f);
             batch.Box(new Vector3(doorX, doorBase + 1.55f, hd + 0.1f), new Vector3(0.5f, 0.6f, 0.05f), MeshKit.Glow(new Color("ffd98a"), 1.4f), 0.02f);
-            batch.Add(MeshKit.Sphere(0.05f, 12), MeshKit.Mat(new Color("d9b45a"), 0.3f, 0.8f), new Vector3(doorX + 0.36f, doorBase + 1.0f, hd + 0.14f));
-            var iron = MeshKit.Mat(new Color("26222b"), 0.5f, 0.4f);
+            batch.Add(MeshKit.Sphere(0.05f, 12), MeshKit.Mat(new Color("d9b45a"), MeshKit.Brass), new Vector3(doorX + 0.36f, doorBase + 1.0f, hd + 0.14f));
+            var iron = MeshKit.Mat(new Color("26222b"), MeshKit.Iron);
             var lantern = MeshKit.Glow(LanternLight, 3.2f);
             for (int side = -1; side <= 1; side += 2)
             {
@@ -112,7 +112,7 @@ namespace PerformativeMail.Client.Presentation
             // Porch: a deck with steps, white posts and a lean-to roof.
             const float porchDepth = 1.3f, deckTop = 0.24f, postTop = 2.62f;
             float pw = w * 0.84f;
-            var wood = MeshKit.Mat(new Color("8a5a3c"), 0.7f);
+            var wood = MeshKit.Mat(new Color("8a5a3c"), MeshKit.SatinSoft);
             batch.Box(new Vector3(0f, deckTop * 0.5f, hd + porchDepth * 0.5f), new Vector3(pw, deckTop, porchDepth), wood, 0.03f);
             batch.Box(new Vector3(doorX, 0.07f, hd + porchDepth + 0.2f), new Vector3(1.5f, 0.14f, 0.42f), wood, 0.03f);
             for (int side = -1; side <= 1; side += 2)
@@ -146,8 +146,8 @@ namespace PerformativeMail.Client.Presentation
         public static void Window(MeshBatch batch, Transform3D frame, Vector3 at, float yawDegrees, float width, float height, bool lit, Color? trimColour = null)
         {
             batch.Frame = frame * new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(yawDegrees)), at);
-            var trim = MeshKit.Mat(trimColour ?? Trim, 0.6f);
-            var glass = lit ? MeshKit.Glow(new Color("ffd58a"), 1.5f) : MeshKit.Mat(new Color("31506e"), 0.12f, 0.35f);
+            var trim = MeshKit.Mat(trimColour ?? Trim, MeshKit.Satin);
+            var glass = lit ? MeshKit.Glow(new Color("ffd58a"), 1.5f) : MeshKit.Mat(new Color("162636"), MeshKit.Glass);
             batch.Box(new Vector3(0f, 0f, 0.02f), new Vector3(width + 0.24f, height + 0.24f, 0.12f), trim, 0.03f);
             batch.Box(new Vector3(0f, 0f, 0.05f), new Vector3(width, height, 0.1f), glass, 0.02f);
             batch.Box(new Vector3(0f, 0f, 0.09f), new Vector3(0.05f, height, 0.05f), trim, 0.015f);

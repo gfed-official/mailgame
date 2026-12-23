@@ -355,7 +355,7 @@ namespace PerformativeMail.Client.Presentation
         private void Loose(Vector3 from, Vector3 to, bool stone, bool spark)
         {
             var pebble = new Node3D { Name = "Sling Stone" };
-            pebble.AddChild(MeshKit.Instance(MeshKit.Sphere(0.06f, 8), MeshKit.Mat(new Color("8d8a83"), 0.85f), Vector3.Zero));
+            pebble.AddChild(MeshKit.Instance(MeshKit.Sphere(0.06f, 8), MeshKit.Mat(new Color("8d8a83"), MeshKit.MatteRough), Vector3.Zero));
             pebble.Position = from;
             AddChild(pebble);
             _arrows.Add(new Arrow { Node = pebble, From = from, To = to, Life = Mathf.Max(0.08f, from.DistanceTo(to) / StoneSpeed), Stone = stone, Spark = spark });
@@ -364,10 +364,10 @@ namespace PerformativeMail.Client.Presentation
         private void Loose(Vector3 from, Vector3 to)
         {
             var arrow = new Node3D { Name = "Arrow" };
-            var wood = MeshKit.Mat(new Color("8a5a32"), 0.7f);
+            var wood = MeshKit.Mat(new Color("8a5a32"), MeshKit.SatinSoft);
             arrow.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(0.03f, 0.03f, 0.75f)), wood, Vector3.Zero));
-            arrow.AddChild(MeshKit.Instance(MeshKit.Cone(0.035f, 0.1f, 6), MeshKit.Mat(new Color("8b9099"), 0.4f, 0.7f), new Vector3(0f, 0f, -0.42f), new Vector3(-90f, 0f, 0f)));
-            arrow.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(0.01f, 0.08f, 0.14f)), MeshKit.Mat(new Color("e9dfc8"), 0.7f), new Vector3(0f, 0f, 0.33f)));
+            arrow.AddChild(MeshKit.Instance(MeshKit.Cone(0.035f, 0.1f, 6), MeshKit.Mat(new Color("8b9099"), MeshKit.Steel), new Vector3(0f, 0f, -0.42f), new Vector3(-90f, 0f, 0f)));
+            arrow.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(0.01f, 0.08f, 0.14f)), MeshKit.Mat(new Color("e9dfc8"), MeshKit.Matte), new Vector3(0f, 0f, 0.33f)));
             arrow.Position = from;
             AddChild(arrow);
             // Match the sim's horizontal speed (enemyArrowSpeed) exactly so flight and impact align.
@@ -426,8 +426,8 @@ namespace PerformativeMail.Client.Presentation
         private void Drop(Vector3 ground)
         {
             var bomb = new Node3D { Name = "Bomb" };
-            bomb.AddChild(MeshKit.Instance(MeshKit.Sphere(0.26f, 14), MeshKit.Mat(new Color("1f1d22"), 0.45f, 0.3f), Vector3.Zero));
-            bomb.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.08f, 0.08f, 0.1f, 10), MeshKit.Mat(new Color("8b9099"), 0.4f, 0.7f), new Vector3(0f, 0.27f, 0f)));
+            bomb.AddChild(MeshKit.Instance(MeshKit.Sphere(0.26f, 14), MeshKit.Mat(new Color("1f1d22"), MeshKit.Iron), Vector3.Zero));
+            bomb.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.08f, 0.08f, 0.1f, 10), MeshKit.Mat(new Color("8b9099"), MeshKit.Steel), new Vector3(0f, 0.27f, 0f)));
             bomb.AddChild(MeshKit.Instance(MeshKit.Sphere(0.06f, 8), MeshKit.Glow(Fire, 5f), new Vector3(0f, 0.38f, 0f)));
             var from = ground + Vector3.Up * (_bombDrop - 0.3f);
             bomb.Position = from;
@@ -512,7 +512,7 @@ namespace PerformativeMail.Client.Presentation
                 if ((shot.Trail -= dt) <= 0f)
                 {
                     shot.Trail = 0.035f;
-                    Emit(MeshKit.Sphere(0.5f, 8), MeshKit.Mat(new Color("e9e2d6"), 1f), shot.Node.Position, Vector3.Up * 0.4f, 0.45f, 0.18f, 0.02f, 0f, 2f);
+                    Emit(MeshKit.Sphere(0.5f, 8), MeshKit.Mat(new Color("e9e2d6"), MeshKit.MatteRough), shot.Node.Position, Vector3.Up * 0.4f, 0.45f, 0.18f, 0.02f, 0f, 2f);
                 }
                 if (shot.Age < shot.Life) continue;
                 shot.Node.QueueFree();
@@ -558,7 +558,7 @@ namespace PerformativeMail.Client.Presentation
             _flashes.Add(flash);
 
             int smoke = WorldView.Cheap ? 4 : 8, embers = WorldView.Cheap ? 6 : 16;
-            var dark = MeshKit.Mat(new Color("3a3540"), 1f);
+            var dark = MeshKit.Mat(new Color("3a3540"), MeshKit.MatteRough);
             for (int i = 0; i < smoke; i++)
             {
                 var push = Ring(1.6f) + Vector3.Up * Range(1.2f, 3f);
@@ -600,7 +600,7 @@ namespace PerformativeMail.Client.Presentation
 
         private void Puff(Vector3 at, int count, Color colour, float size)
         {
-            var material = MeshKit.Mat(colour, 1f);
+            var material = MeshKit.Mat(colour, MeshKit.MatteRough);
             for (int i = 0; i < count; i++)
                 Emit(MeshKit.Sphere(0.5f, 10), material, at + Ring(size * 0.6f), Ring(0.9f) + Vector3.Up * Range(0.4f, 1.3f), Range(0.5f, 0.9f), size, size * 2.2f, -0.2f, 1.8f);
         }
@@ -877,15 +877,15 @@ namespace PerformativeMail.Client.Presentation
         private static Node3D Satchel()
         {
             var root = new Node3D();
-            var leather = MeshKit.Mat(new Color("7a4a2b"), 0.8f);
-            var flap = MeshKit.Mat(new Color("5e3620"), 0.75f);
-            var brass = MeshKit.Mat(new Color("d9a441"), 0.35f, 0.8f);
+            var leather = MeshKit.Mat(new Color("7a4a2b"), MeshKit.Matte);
+            var flap = MeshKit.Mat(new Color("5e3620"), MeshKit.Matte);
+            var brass = MeshKit.Mat(new Color("d9a441"), MeshKit.Brass);
             root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.62f, 0.3f, 0.46f), 0.1f), leather, new Vector3(0f, 0.15f, 0f)));
             root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.66f, 0.07f, 0.34f), 0.03f), flap, new Vector3(0f, 0.3f, -0.07f), new Vector3(-6f, 0f, 0f)));
             root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.1f, 0.04f, 0.08f), 0.015f), brass, new Vector3(0f, 0.325f, 0.08f)));
             root.AddChild(MeshKit.Instance(MeshKit.Torus(0.2f, 0.24f), leather, new Vector3(0.36f, 0.03f, 0.1f)));
             // An envelope half out of it: the bag is where the mail is.
-            root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.3f, 0.02f, 0.2f), 0.008f), MeshKit.Mat(new Color("f3ead6"), 0.9f), new Vector3(-0.12f, 0.31f, 0.2f), new Vector3(14f, 20f, 0f)));
+            root.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.3f, 0.02f, 0.2f), 0.008f), MeshKit.Mat(new Color("f3ead6"), MeshKit.Matte), new Vector3(-0.12f, 0.31f, 0.2f), new Vector3(14f, 20f, 0f)));
             return root;
         }
 

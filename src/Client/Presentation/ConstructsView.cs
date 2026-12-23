@@ -297,10 +297,10 @@ namespace PerformativeMail.Client.Presentation
         /// </summary>
         public static void TurretBase(MeshBatch batch, Vector3 at, int facing, Material? only, bool worn)
         {
-            var pad = only ?? MeshKit.Mat(worn ? new Color("6d6a64") : new Color("a8a49b"), 0.9f);
-            var steel = only ?? MeshKit.Mat(worn ? SorterDark : SorterBody, 0.45f, 0.6f);
-            var orange = only ?? MeshKit.Mat(SorterTrim, 0.5f, 0.2f);
-            var dark = only ?? MeshKit.Mat(SorterDark, 0.6f, 0.4f);
+            var pad = only ?? MeshKit.Mat(worn ? new Color("6d6a64") : new Color("a8a49b"), MeshKit.MatteRough);
+            var steel = only ?? MeshKit.Mat(worn ? SorterDark : SorterBody, MeshKit.Steel);
+            var orange = only ?? MeshKit.Mat(SorterTrim, MeshKit.PaintedMetal);
+            var dark = only ?? MeshKit.Mat(SorterDark, MeshKit.Iron);
             batch.Box(at + new Vector3(0f, 0.08f, 0f), new Vector3(1.8f, 0.16f, 1.8f), pad, 0.05f);
             batch.Add(MeshKit.Cylinder(0.72f, 0.8f, 0.36f, 20), steel, at + new Vector3(0f, 0.34f, 0f));
             batch.Add(MeshKit.Cylinder(0.74f, 0.74f, 0.08f, 20), orange, at + new Vector3(0f, 0.56f, 0f));
@@ -322,10 +322,10 @@ namespace PerformativeMail.Client.Presentation
         /// <summary>The gun head about its bearing (its origin), pointing +Z: a sloped steel housing, twin barrels with shrouds, an ammo drum and a sight.</summary>
         private static void TurretHeadInto(MeshBatch batch, Material? only, bool worn)
         {
-            var steel = only ?? MeshKit.Mat(worn ? SorterDark : SorterBody, 0.45f, 0.6f);
-            var dark = only ?? MeshKit.Mat(SorterDark, 0.6f, 0.4f);
-            var orange = only ?? MeshKit.Mat(SorterTrim, 0.5f, 0.2f);
-            var barrel = only ?? MeshKit.Mat(new Color("26272b"), 0.35f, 0.8f);
+            var steel = only ?? MeshKit.Mat(worn ? SorterDark : SorterBody, MeshKit.Steel);
+            var dark = only ?? MeshKit.Mat(SorterDark, MeshKit.Iron);
+            var orange = only ?? MeshKit.Mat(SorterTrim, MeshKit.PaintedMetal);
+            var barrel = only ?? MeshKit.Mat(new Color("26272b"), MeshKit.Iron);
             batch.Box(new Vector3(0f, 0.12f, -0.05f), new Vector3(0.78f, 0.42f, 0.9f), steel, 0.08f);
             batch.Box(new Vector3(0f, 0.36f, -0.12f), new Vector3(0.6f, 0.12f, 0.6f), steel, 0.05f, new Vector3(-8f, 0f, 0f));
             batch.Box(new Vector3(0f, 0.12f, 0.42f), new Vector3(0.62f, 0.3f, 0.1f), orange, 0.03f);
@@ -373,18 +373,18 @@ namespace PerformativeMail.Client.Presentation
             int reach = c.Def.Reach;
             float len = ArmLength(reach);
             var arm = new Node3D { Name = $"Arm{c.Tx}_{c.Tz}", Position = at + new Vector3(0f, ArmHeight(reach), 0f) };
-            var steel = MeshKit.Mat(worn ? SorterDark : SorterBody, 0.45f, 0.6f);
-            var orange = MeshKit.Mat(SorterTrim, 0.5f, 0.2f);
+            var steel = MeshKit.Mat(worn ? SorterDark : SorterBody, MeshKit.Steel);
+            var orange = MeshKit.Mat(SorterTrim, MeshKit.PaintedMetal);
             arm.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.16f, 0.14f, len + 0.03f), 0.03f), orange, new Vector3(0f, 0f, -len * 0.5f + 0.01f), default, "Boom"));
             if (reach > 1)
             {
-                var blue = MeshKit.Mat(BeltBlue, 0.55f, 0.2f);
+                var blue = MeshKit.Mat(BeltBlue, MeshKit.PaintedMetal);
                 for (int band = 1; band <= 2; band++)
                     arm.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.19f, 0.17f, 0.14f), 0.02f), blue, new Vector3(0f, 0f, -len * band / 3f), default, $"Band{band}"));
-                arm.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.34f, 0.26f, 0.3f), 0.04f), MeshKit.Mat(SorterDark, 0.6f, 0.4f), new Vector3(0f, -0.02f, 0.32f), default, "Counterweight"));
+                arm.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.34f, 0.26f, 0.3f), 0.04f), MeshKit.Mat(SorterDark, MeshKit.Iron), new Vector3(0f, -0.02f, 0.32f), default, "Counterweight"));
             }
             arm.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.3f, 0.32f, 0.12f), 0.03f), steel, new Vector3(0f, -0.12f, -len), default, "Grab"));
-            var piece = MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.36f, 0.04f, 0.24f), 0.01f), MeshKit.Mat(new Color("f2ecd9"), 0.8f), new Vector3(0f, -0.3f, -len), default, "Piece");
+            var piece = MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.36f, 0.04f, 0.24f), 0.01f), MeshKit.Mat(new Color("f2ecd9"), MeshKit.Matte), new Vector3(0f, -0.3f, -len), default, "Piece");
             piece.Visible = false;
             arm.AddChild(piece);
             arm.Rotation = new Vector3(0f, ArmYaw(c.Facing) + Mathf.Pi, 0f);
@@ -450,7 +450,7 @@ namespace PerformativeMail.Client.Presentation
                     var g = new GateLeaves { Built = c, Open = previous.TryGetValue(c, out float was) ? was : 0f };
                     var frame = new Node3D { Name = $"Gate{c.Tx}_{c.Tz}", Position = at, Rotation = new Vector3(0f, c.AlongZ ? Mathf.Pi * 0.5f : 0f, 0f) };
                     var plank = Mat(c.Hp * 2 < c.MaxHp ? LogDark : PlankColour);
-                    var iron = MeshKit.Mat(IronColour, 0.5f, 0.3f);
+                    var iron = MeshKit.Mat(IronColour, MeshKit.Iron);
                     g.Left = Leaf(frame, -1, plank, iron);
                     g.Right = Leaf(frame, 1, plank, iron);
                     _built.AddChild(frame);
@@ -600,9 +600,9 @@ namespace PerformativeMail.Client.Presentation
         public static void BeltTile(MeshBatch batch, Vector3 at, int inDir, int dir, Material? only, bool worn, float speed = BeltBaseSpeed)
         {
             bool fast = speed > BeltBaseSpeed + 0.01f;
-            var rubber = only ?? Mat(worn ? BeltRubber.Lightened(0.15f) : BeltRubber);
-            var steel = only ?? MeshKit.Mat(BeltSteel, 0.45f, 0.6f);
-            var yellow = only ?? MeshKit.Mat(fast ? BeltBlue : BeltYellow, 0.6f);
+            var rubber = only ?? MeshKit.Mat(worn ? BeltRubber.Lightened(0.15f) : BeltRubber, MeshKit.MatteRough);
+            var steel = only ?? MeshKit.Mat(BeltSteel, MeshKit.Steel);
+            var yellow = only ?? MeshKit.Mat(fast ? BeltBlue : BeltYellow, MeshKit.PaintedMetal);
             var arrow = only ?? Mat(BeltArrow);
             float half = SimConstants.TileSize * 0.5f;
             const float width = 1.4f;
@@ -692,7 +692,7 @@ namespace PerformativeMail.Client.Presentation
         /// </summary>
         public static void ElevatedTile(MeshBatch batch, Vector3 at, int inDir, int dir, Material? only, bool worn, float speed = BeltBaseSpeed, int level = 1)
         {
-            var steel = only ?? MeshKit.Mat(BeltSteel, 0.45f, 0.6f);
+            var steel = only ?? MeshKit.Mat(BeltSteel, MeshKit.Steel);
             int clamped = System.Math.Max(1, level);
             float lift = clamped * BeltNetwork.LevelHeight;
             BeltTile(batch, at + new Vector3(0f, lift, 0f), inDir, dir, only, worn, speed);
@@ -727,9 +727,9 @@ namespace PerformativeMail.Client.Presentation
         /// </summary>
         public static void RampTile(MeshBatch batch, Vector3 at, int dir, bool up, Material? only, bool worn, int lowLevel = 0)
         {
-            var rubber = only ?? Mat(worn ? BeltRubber.Lightened(0.15f) : BeltRubber);
-            var steel = only ?? MeshKit.Mat(BeltSteel, 0.45f, 0.6f);
-            var yellow = only ?? MeshKit.Mat(BeltYellow, 0.6f);
+            var rubber = only ?? MeshKit.Mat(worn ? BeltRubber.Lightened(0.15f) : BeltRubber, MeshKit.MatteRough);
+            var steel = only ?? MeshKit.Mat(BeltSteel, MeshKit.Steel);
+            var yellow = only ?? MeshKit.Mat(BeltYellow, MeshKit.PaintedMetal);
             var arrow = only ?? Mat(BeltArrow);
             const float run = 2f * SimConstants.TileSize, rise = BeltNetwork.LevelHeight, width = 1.4f;
             float baseLift = System.Math.Max(0, lowLevel) * BeltNetwork.LevelHeight;
@@ -779,8 +779,8 @@ namespace PerformativeMail.Client.Presentation
         /// </summary>
         public static void Housing(MeshBatch batch, Vector3 at, int dir, bool splitter, Material? only)
         {
-            var steel = only ?? MeshKit.Mat(new Color("6f757d"), 0.4f, 0.7f);
-            var yellow = only ?? MeshKit.Mat(BeltYellow, 0.6f);
+            var steel = only ?? MeshKit.Mat(new Color("6f757d"), MeshKit.Steel);
+            var yellow = only ?? MeshKit.Mat(BeltYellow, MeshKit.PaintedMetal);
             var v = Dir(dir);
             var across = new Vector3(Mathf.Abs(v.Z), 0f, Mathf.Abs(v.X));
             var along = new Vector3(Mathf.Abs(v.X), 0f, Mathf.Abs(v.Z));
@@ -826,9 +826,9 @@ namespace PerformativeMail.Client.Presentation
         public static void Sorter(MeshBatch batch, Vector3 at, int facing, Material? only, bool worn)
         {
             const float t = SimConstants.TileSize;
-            var body = only ?? MeshKit.Mat(worn ? SorterDark : SorterBody, 0.45f, 0.6f);
-            var trim = only ?? MeshKit.Mat(SorterTrim, 0.5f, 0.2f);
-            var dark = only ?? MeshKit.Mat(SorterDark, 0.6f, 0.4f);
+            var body = only ?? MeshKit.Mat(worn ? SorterDark : SorterBody, MeshKit.Steel);
+            var trim = only ?? MeshKit.Mat(SorterTrim, MeshKit.PaintedMetal);
+            var dark = only ?? MeshKit.Mat(SorterDark, MeshKit.Iron);
             float yaw = Mathf.RadToDeg(-facing * Mathf.Pi * 0.5f);
             batch.Box(at + new Vector3(0f, 0.08f, 0f), new Vector3(2f * t - 0.2f, 0.16f, 2f * t - 0.2f), dark, 0.03f);
             batch.Box(at + new Vector3(0f, 0.8f, 0f), new Vector3(2f * t - 0.9f, 1.3f, 2f * t - 0.9f), body, 0.08f);
@@ -840,11 +840,11 @@ namespace PerformativeMail.Client.Presentation
             batch.Box(at - f * 0.55f + new Vector3(0f, 1.72f, 0f), new Vector3(0.9f, 0.12f, 0.9f), dark, 0.02f, new Vector3(0f, yaw, 0f));
             batch.Box(at - f * 0.55f + new Vector3(0f, 1.79f, 0f), new Vector3(0.7f, 0.03f, 0.7f), screen, 0.0f, new Vector3(0f, yaw, 0f));
             // The mouths: the input into (0, 0) from behind, then the ports.
-            Mouth(batch, at, facing, 0, 0, (facing + 2) & 3, only ?? MeshKit.Mat(PortIn, 0.5f), dark);
+            Mouth(batch, at, facing, 0, 0, (facing + 2) & 3, only ?? MeshKit.Mat(PortIn, MeshKit.PaintedMetal), dark);
             for (int port = 0; port < Sim.Automation.SorterNode.Ports; port++)
             {
                 var (along, across, dir) = Sim.Automation.SorterNode.Port(port, facing);
-                var frame = only ?? MeshKit.Mat(port == Sim.Automation.SorterNode.Overflow ? PortOverflow : PortOut, 0.5f);
+                var frame = only ?? MeshKit.Mat(port == Sim.Automation.SorterNode.Overflow ? PortOverflow : PortOut, MeshKit.PaintedMetal);
                 Mouth(batch, at, facing, along, across, dir, frame, dark);
             }
         }
@@ -856,15 +856,15 @@ namespace PerformativeMail.Client.Presentation
         /// </summary>
         public static void InserterBase(MeshBatch batch, Vector3 at, int facing, Material? only, bool worn, int reach = 1)
         {
-            var steel = only ?? MeshKit.Mat(worn ? SorterDark : SorterBody, 0.45f, 0.6f);
-            var dark = only ?? MeshKit.Mat(SorterDark, 0.6f, 0.4f);
-            var orange = only ?? MeshKit.Mat(SorterTrim, 0.5f, 0.2f);
-            var yellow = only ?? MeshKit.Mat(BeltYellow, 0.6f);
+            var steel = only ?? MeshKit.Mat(worn ? SorterDark : SorterBody, MeshKit.Steel);
+            var dark = only ?? MeshKit.Mat(SorterDark, MeshKit.Iron);
+            var orange = only ?? MeshKit.Mat(SorterTrim, MeshKit.PaintedMetal);
+            var yellow = only ?? MeshKit.Mat(BeltYellow, MeshKit.PaintedMetal);
             batch.Box(at + new Vector3(0f, 0.06f, 0f), new Vector3(1.3f, 0.12f, 1.3f), dark, 0.03f);
             float top = ArmHeight(reach) - 0.09f;
             batch.Box(at + new Vector3(0f, top * 0.5f + 0.05f, 0f), new Vector3(0.36f, top - 0.1f, 0.36f), steel, 0.06f);
             batch.Box(at + new Vector3(0f, top, 0f), new Vector3(0.46f, 0.12f, 0.46f), orange, 0.04f);
-            if (reach > 1) batch.Box(at + new Vector3(0f, top - 0.3f, 0f), new Vector3(0.42f, 0.1f, 0.42f), only ?? MeshKit.Mat(BeltBlue, 0.55f, 0.2f), 0.03f);
+            if (reach > 1) batch.Box(at + new Vector3(0f, top - 0.3f, 0f), new Vector3(0.42f, 0.1f, 0.42f), only ?? MeshKit.Mat(BeltBlue, MeshKit.PaintedMetal), 0.03f);
             var v = Dir(facing);
             float yaw = Mathf.Atan2(v.X, v.Z);
             batch.Add(MeshKit.Box(new Vector3(0.1f, 0.02f, 0.4f)), yellow, new Transform3D(new Basis(Vector3.Up, yaw), at + v * 0.35f + new Vector3(0f, 0.13f, 0f)));
@@ -882,14 +882,12 @@ namespace PerformativeMail.Client.Presentation
         private static Material? _pipeGlass;
 
         /// <summary>The glass of the tubes: clear enough that the capsules show through.</summary>
-        private static Material PipeGlass => _pipeGlass ??= new StandardMaterial3D
+        private static Material PipeGlass => _pipeGlass ??= MeshKit.ApplyPreset(new StandardMaterial3D
         {
             AlbedoColor = new Color(0.72f, 0.88f, 0.96f, 0.32f),
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            Roughness = 0.08f,
-            Metallic = 0.1f,
             CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-        };
+        }, MeshKit.Glass);
 
         /// <summary>A length of glass tube from the middle of a tile <paramref name="from"/> metres out to <paramref name="to"/>, the way <paramref name="dir"/> goes.</summary>
         private static void Tube(MeshBatch batch, Vector3 at, int dir, float from, float to, Material glass)
@@ -918,10 +916,10 @@ namespace PerformativeMail.Client.Presentation
         public static void PipePiece(MeshBatch batch, PipeRole role, Vector3 at, int facing, Material? only, bool worn)
         {
             var glass = only ?? PipeGlass;
-            var steel = only ?? MeshKit.Mat(worn ? SorterDark : SorterBody, 0.45f, 0.6f);
-            var dark = only ?? MeshKit.Mat(SorterDark, 0.6f, 0.4f);
-            var orange = only ?? MeshKit.Mat(SorterTrim, 0.5f, 0.2f);
-            var yellow = only ?? MeshKit.Mat(BeltYellow, 0.6f);
+            var steel = only ?? MeshKit.Mat(worn ? SorterDark : SorterBody, MeshKit.Steel);
+            var dark = only ?? MeshKit.Mat(SorterDark, MeshKit.Iron);
+            var orange = only ?? MeshKit.Mat(SorterTrim, MeshKit.PaintedMetal);
+            var yellow = only ?? MeshKit.Mat(BeltYellow, MeshKit.PaintedMetal);
             const float half = SimConstants.TileSize * 0.5f;
             var f = Dir(facing);
             switch (role)
@@ -971,7 +969,7 @@ namespace PerformativeMail.Client.Presentation
                     // The mouth: an inlet's behind it, an outlet's in front.
                     var m = -t;
                     var side = new Vector3(Mathf.Abs(m.Z), 0f, Mathf.Abs(m.X));
-                    var mouth = only ?? MeshKit.Mat(inlet ? PortIn : PortOut, 0.5f, 0.2f);
+                    var mouth = only ?? MeshKit.Mat(inlet ? PortIn : PortOut, MeshKit.PaintedMetal);
                     batch.Box(box + m * 0.53f + new Vector3(0f, 0.5f, 0f), side * 0.8f + new Vector3(0f, 0.6f, 0f) + new Vector3(Mathf.Abs(m.X), 0f, Mathf.Abs(m.Z)) * 0.06f, mouth, 0.03f);
                     batch.Box(box + m * 0.56f + new Vector3(0f, 0.47f, 0f), side * 0.6f + new Vector3(0f, 0.4f, 0f) + new Vector3(Mathf.Abs(m.X), 0f, Mathf.Abs(m.Z)) * 0.04f, dark, 0.02f);
                     Tube(batch, at, tubeSide, 0.3f, half, glass);
@@ -995,11 +993,11 @@ namespace PerformativeMail.Client.Presentation
         {
             const float t = SimConstants.TileSize;
             float w = 2f * t - 0.5f, h = 1.9f;
-            var body = only ?? MeshKit.Mat(worn ? SorterDark : SorterBody, 0.5f, 0.55f);
-            var rib = only ?? MeshKit.Mat(new Color("7d858f"), 0.45f, 0.6f);
-            var orange = only ?? MeshKit.Mat(SorterTrim, 0.5f, 0.2f);
-            var dark = only ?? MeshKit.Mat(SorterDark, 0.6f, 0.4f);
-            var yellow = only ?? MeshKit.Mat(BeltYellow, 0.6f);
+            var body = only ?? MeshKit.Mat(worn ? SorterDark : SorterBody, MeshKit.Steel);
+            var rib = only ?? MeshKit.Mat(new Color("7d858f"), MeshKit.Steel);
+            var orange = only ?? MeshKit.Mat(SorterTrim, MeshKit.PaintedMetal);
+            var dark = only ?? MeshKit.Mat(SorterDark, MeshKit.Iron);
+            var yellow = only ?? MeshKit.Mat(BeltYellow, MeshKit.PaintedMetal);
             batch.Box(at + new Vector3(0f, 0.08f, 0f), new Vector3(2f * t - 0.15f, 0.16f, 2f * t - 0.15f), dark, 0.03f);
             batch.Box(at + new Vector3(0f, 0.16f + h * 0.5f, 0f), new Vector3(w, h, w), body, 0.06f);
             // Ribs along every side, a hand proud of the walls.
@@ -1040,10 +1038,10 @@ namespace PerformativeMail.Client.Presentation
         public static void Pier(MeshBatch batch, Vector3 at, int facing, Material? only, bool worn)
         {
             const float t = SimConstants.TileSize;
-            var plank = only ?? MeshKit.Mat(worn ? new Color("6b5440") : new Color("9a7a58"), 0.9f);
-            var joist = only ?? MeshKit.Mat(new Color("5a4634"), 0.9f);
-            var post = only ?? MeshKit.Mat(new Color("4a3a2c"), 0.95f);
-            var iron = only ?? MeshKit.Mat(IronColour, 0.45f, 0.6f);
+            var plank = only ?? MeshKit.Mat(worn ? new Color("6b5440") : new Color("9a7a58"), MeshKit.Matte);
+            var joist = only ?? MeshKit.Mat(new Color("5a4634"), MeshKit.Matte);
+            var post = only ?? MeshKit.Mat(new Color("4a3a2c"), MeshKit.MatteRough);
+            var iron = only ?? MeshKit.Mat(IronColour, MeshKit.Iron);
             var f = Dir(facing);
             var r = Dir((facing + 1) & 3);
             var along = new Vector3(Mathf.Abs(f.X), 0f, Mathf.Abs(f.Z));
@@ -1079,15 +1077,15 @@ namespace PerformativeMail.Client.Presentation
         public static void SmallPort(MeshBatch batch, Vector3 at, int facing, Material? only, bool worn)
         {
             const float t = SimConstants.TileSize;
-            var slab = only ?? MeshKit.Mat(worn ? new Color("6d6a64") : new Color("a8a49b"), 0.9f);
-            var edge = only ?? MeshKit.Mat(new Color("7c786f"), 0.9f);
-            var orange = only ?? MeshKit.Mat(SorterTrim, 0.5f, 0.2f);
-            var steel = only ?? MeshKit.Mat(worn ? SorterDark : SorterBody, 0.45f, 0.6f);
-            var dark = only ?? MeshKit.Mat(SorterDark, 0.6f, 0.4f);
-            var yellow = only ?? MeshKit.Mat(BeltYellow, 0.6f);
-            var deck = only ?? MeshKit.Mat(new Color("8f6f50"), 0.9f);
-            var float_ = only ?? MeshKit.Mat(new Color("dfe3e6"), 0.6f);
-            var iron = only ?? MeshKit.Mat(IronColour, 0.45f, 0.6f);
+            var slab = only ?? MeshKit.Mat(worn ? new Color("6d6a64") : new Color("a8a49b"), MeshKit.MatteRough);
+            var edge = only ?? MeshKit.Mat(new Color("7c786f"), MeshKit.WetStone);
+            var orange = only ?? MeshKit.Mat(SorterTrim, MeshKit.PaintedMetal);
+            var steel = only ?? MeshKit.Mat(worn ? SorterDark : SorterBody, MeshKit.Steel);
+            var dark = only ?? MeshKit.Mat(SorterDark, MeshKit.Iron);
+            var yellow = only ?? MeshKit.Mat(BeltYellow, MeshKit.PaintedMetal);
+            var deck = only ?? MeshKit.Mat(new Color("8f6f50"), MeshKit.Matte);
+            var float_ = only ?? MeshKit.Mat(new Color("dfe3e6"), MeshKit.Satin);
+            var iron = only ?? MeshKit.Mat(IronColour, MeshKit.Iron);
             var f = Dir(facing);
             var r = Dir((facing + 1) & 3);
             var along = new Vector3(Mathf.Abs(f.X), 0f, Mathf.Abs(f.Z));
@@ -1169,11 +1167,11 @@ namespace PerformativeMail.Client.Presentation
         /// </summary>
         public static void OilPump(MeshBatch batch, Vector3 at, int facing, Material? only, bool worn)
         {
-            var pad = only ?? MeshKit.Mat(worn ? new Color("6d6a64") : new Color("a8a49b"), 0.9f);
-            var steel = only ?? MeshKit.Mat(worn ? SorterDark : SorterBody, 0.45f, 0.6f);
-            var orange = only ?? MeshKit.Mat(SorterTrim, 0.5f, 0.2f);
-            var dark = only ?? MeshKit.Mat(SorterDark, 0.6f, 0.4f);
-            var oil = only ?? MeshKit.Mat(new Color("15120f"), 0.15f, 0.2f);
+            var pad = only ?? MeshKit.Mat(worn ? new Color("6d6a64") : new Color("a8a49b"), MeshKit.MatteRough);
+            var steel = only ?? MeshKit.Mat(worn ? SorterDark : SorterBody, MeshKit.Steel);
+            var orange = only ?? MeshKit.Mat(SorterTrim, MeshKit.PaintedMetal);
+            var dark = only ?? MeshKit.Mat(SorterDark, MeshKit.Iron);
+            var oil = only ?? MeshKit.Mat(new Color("15120f"), MeshKit.Glass);
             var basis = new Basis(Vector3.Up, PumpYaw(facing));
             var old = batch.Frame;
             batch.Frame = new Transform3D(basis, at);
@@ -1199,7 +1197,7 @@ namespace PerformativeMail.Client.Presentation
             for (int k = -1; k <= 1; k += 2)
                 batch.Add(MeshKit.Cylinder(0.32f, 0.32f, 0.07f, 18), dark, new Transform3D(new Basis(Vector3.Forward, Mathf.Pi * 0.5f), new Vector3(k * 0.3f, 0.8f, -0.62f)));
             // A small tank of cans at the side, a pipe to it from the wellhead.
-            batch.Add(MeshKit.Cylinder(0.26f, 0.26f, 0.7f, 14), only ?? MeshKit.Mat(new Color("c0392b"), 0.5f), new Vector3(0.7f, 0.5f, 0.5f));
+            batch.Add(MeshKit.Cylinder(0.26f, 0.26f, 0.7f, 14), only ?? MeshKit.Mat(new Color("c0392b"), MeshKit.PaintedMetal), new Vector3(0.7f, 0.5f, 0.5f));
             batch.Box(new Vector3(0.35f, 0.4f, 0.62f), new Vector3(0.5f, 0.06f, 0.06f), dark, 0.01f);
             if (only != null)
             {
@@ -1220,9 +1218,9 @@ namespace PerformativeMail.Client.Presentation
 
         private static void PumpBeamInto(MeshBatch batch, Material? only, bool worn)
         {
-            var orange = only ?? MeshKit.Mat(SorterTrim, 0.5f, 0.2f);
-            var dark = only ?? MeshKit.Mat(SorterDark, 0.6f, 0.4f);
-            var steel = only ?? MeshKit.Mat(worn ? SorterDark : SorterBody, 0.45f, 0.6f);
+            var orange = only ?? MeshKit.Mat(SorterTrim, MeshKit.PaintedMetal);
+            var dark = only ?? MeshKit.Mat(SorterDark, MeshKit.Iron);
+            var steel = only ?? MeshKit.Mat(worn ? SorterDark : SorterBody, MeshKit.Steel);
             // The beam along Z, the horse head over the wellhead (+Z), the counterweight behind.
             batch.Box(new Vector3(0f, 0.12f, 0f), new Vector3(0.2f, 0.22f, 1.9f), orange, 0.03f);
             batch.Box(new Vector3(0f, 0.0f, 0.95f), new Vector3(0.24f, 0.62f, 0.3f), steel, 0.06f);
@@ -1235,12 +1233,12 @@ namespace PerformativeMail.Client.Presentation
         {
             const float t = SimConstants.TileSize;
             float w = 3f * t - 0.12f, half = w * 0.5f, roof = 3.25f;
-            var slab = only ?? MeshKit.Mat(worn ? new Color("6d6a64") : new Color("a19d94"), 0.9f);
-            var steel = only ?? MeshKit.Mat(worn ? SorterDark : SorterBody, 0.45f, 0.6f);
-            var rib = only ?? MeshKit.Mat(new Color("7d858f"), 0.45f, 0.6f);
-            var orange = only ?? MeshKit.Mat(SorterTrim, 0.5f, 0.2f);
-            var dark = only ?? MeshKit.Mat(SorterDark, 0.6f, 0.4f);
-            var yellow = only ?? MeshKit.Mat(BeltYellow, 0.6f);
+            var slab = only ?? MeshKit.Mat(worn ? new Color("6d6a64") : new Color("a19d94"), MeshKit.MatteRough);
+            var steel = only ?? MeshKit.Mat(worn ? SorterDark : SorterBody, MeshKit.Steel);
+            var rib = only ?? MeshKit.Mat(new Color("7d858f"), MeshKit.Steel);
+            var orange = only ?? MeshKit.Mat(SorterTrim, MeshKit.PaintedMetal);
+            var dark = only ?? MeshKit.Mat(SorterDark, MeshKit.Iron);
+            var yellow = only ?? MeshKit.Mat(BeltYellow, MeshKit.PaintedMetal);
             var f = Dir(facing);
             var r = Dir((facing + 1) & 3);
             var along = new Vector3(Mathf.Abs(f.X), 0f, Mathf.Abs(f.Z));
@@ -1256,7 +1254,7 @@ namespace PerformativeMail.Client.Presentation
             batch.Box(back + new Vector3(0f, 0.104f, 0f), across * 1.9f + along * 0.5f + new Vector3(0f, 0.01f, 0f), dark, 0.0f);
             for (int k = -3; k <= 3; k++)
                 batch.Add(MeshKit.Box(new Vector3(0.12f, 0.014f, 0.62f)), yellow, new Transform3D(new Basis(Vector3.Up, yaw + Mathf.Pi * 0.25f), back + r * (k * 0.27f) + new Vector3(0f, 0.11f, 0f)));
-            var amber = only ?? MeshKit.Mat(PortOut, 0.5f);
+            var amber = only ?? MeshKit.Mat(PortOut, MeshKit.PaintedMetal);
             batch.Add(MeshKit.Box(new Vector3(0.14f, 0.02f, 0.5f)), amber, new Transform3D(new Basis(Vector3.Up, yaw), at - f * (half - 1.05f) + new Vector3(0f, 0.115f, 0f)));
             batch.Add(MeshKit.Cone(0.2f, 0.3f, 3), amber, new Transform3D(new Basis(Vector3.Up, yaw) * new Basis(Vector3.Right, Mathf.Pi * 0.5f), at - f * (half - 1.45f) + new Vector3(0f, 0.115f, 0f)));
             // The canopy: four posts, two beams along the bay, a ribbed roof.
@@ -1332,7 +1330,7 @@ namespace PerformativeMail.Client.Presentation
             {
                 case BuildingBehaviour.Gate:
                     GateFrame(batch, Vector3.Zero, alongZ: false, def.Height, Mat(LogColour), Mat(RailColour), leaves: false);
-                    GateLeavesInto(batch, Mat(PlankColour), MeshKit.Mat(IronColour, 0.5f, 0.3f));
+                    GateLeavesInto(batch, Mat(PlankColour), MeshKit.Mat(IronColour, MeshKit.Iron));
                     return;
                 case BuildingBehaviour.Inserter:
                     InserterBase(batch, Vector3.Zero, facing: 0, only: null, worn: false, def.Reach);
@@ -1413,15 +1411,15 @@ namespace PerformativeMail.Client.Presentation
         {
             float len = ArmLength(reach);
             float y = ArmHeight(reach);
-            var steel = MeshKit.Mat(SorterBody, 0.45f, 0.6f);
-            var orange = MeshKit.Mat(SorterTrim, 0.5f, 0.2f);
+            var steel = MeshKit.Mat(SorterBody, MeshKit.Steel);
+            var orange = MeshKit.Mat(SorterTrim, MeshKit.PaintedMetal);
             batch.Box(new Vector3(len * 0.5f - 0.01f, y, 0f), new Vector3(len + 0.03f, 0.14f, 0.16f), orange, 0.03f);
             if (reach > 1)
             {
-                var blue = MeshKit.Mat(BeltBlue, 0.55f, 0.2f);
+                var blue = MeshKit.Mat(BeltBlue, MeshKit.PaintedMetal);
                 for (int band = 1; band <= 2; band++)
                     batch.Box(new Vector3(len * band / 3f, y, 0f), new Vector3(0.14f, 0.17f, 0.19f), blue, 0.02f);
-                batch.Box(new Vector3(-0.32f, y - 0.02f, 0f), new Vector3(0.3f, 0.26f, 0.34f), MeshKit.Mat(SorterDark, 0.6f, 0.4f), 0.04f);
+                batch.Box(new Vector3(-0.32f, y - 0.02f, 0f), new Vector3(0.3f, 0.26f, 0.34f), MeshKit.Mat(SorterDark, MeshKit.Iron), 0.04f);
             }
             batch.Box(new Vector3(len, y - 0.12f, 0f), new Vector3(0.12f, 0.32f, 0.3f), steel, 0.03f);
         }
@@ -1444,10 +1442,10 @@ namespace PerformativeMail.Client.Presentation
                     return;
                 }
                 case BuildingBehaviour.Alarm:
-                    AlarmPost(batch, at, only ?? Mat(LogColour), only ?? Mat(RoofColour), only ?? MeshKit.Mat(BrassColour, 0.35f, 0.6f), only ?? MeshKit.Mat(new Color("7a1a14"), 0.5f));
+                    AlarmPost(batch, at, only ?? Mat(LogColour), only ?? Mat(RoofColour), only ?? MeshKit.Mat(BrassColour, MeshKit.Brass), only ?? MeshKit.Mat(new Color("7a1a14"), MeshKit.PaintedMetal));
                     return;
                 case BuildingBehaviour.Spikes:
-                    Spikes(batch, at, only ?? Mat(PlateColour), only ?? MeshKit.Mat(IronColour, 0.4f, 0.6f));
+                    Spikes(batch, at, only ?? Mat(PlateColour), only ?? MeshKit.Mat(IronColour, MeshKit.Iron));
                     return;
                 case BuildingBehaviour.Sorter:
                     Sorter(batch, at, rotation & 3, only, worn);
@@ -1555,7 +1553,7 @@ namespace PerformativeMail.Client.Presentation
             batch.Add(MeshKit.Sphere(0.09f, 10), brass, at + new Vector3(0.3f, 2.28f, 0f));
             batch.Add(MeshKit.Sphere(0.05f, 8), housing, at + new Vector3(0.3f, 1.95f, 0f));
             batch.Add(MeshKit.Cylinder(0.14f, 0.12f, 0.12f, 10), housing, at + new Vector3(0f, AlarmLampHeight - 0.14f, 0f));
-            batch.Add(MeshKit.Sphere(0.1f, 12), MeshKit.Mat(new Color("5a1610"), 0.3f), at + new Vector3(0f, AlarmLampHeight, 0f));
+            batch.Add(MeshKit.Sphere(0.1f, 12), MeshKit.Mat(new Color("5a1610"), MeshKit.Glossy), at + new Vector3(0f, AlarmLampHeight, 0f));
         }
 
         /// <summary>
@@ -1652,7 +1650,7 @@ namespace PerformativeMail.Client.Presentation
             batch.Add(tip, mat, new Transform3D(basis, at + offset + new Vector3(0f, h + 0.16f, 0f)));
         }
 
-        private static Material Mat(Color c) => MeshKit.Mat(c, 0.85f);
+        private static Material Mat(Color c) => MeshKit.Mat(c, MeshKit.Matte);
 
         private static Material GhostMat(Color c) => new StandardMaterial3D
         {

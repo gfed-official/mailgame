@@ -356,12 +356,113 @@ namespace PerformativeMail.Client.Presentation
             return Meshes[key] = b.Build();
         }
 
-        /// <summary>A plain surface: soft, slightly glossy, the way the video's painted wood and metal read.</summary>
-        public static Material Mat(Color colour, float roughness = 0.75f, float metallic = 0f)
+        /// <summary>
+        /// Documented PBR roughness/metalness tiers shared by procedural and imported materials (GFX-R1).
+        /// Dielectrics stay at metallic 0; metals stay in metallic 0.68-0.84 so they catch sky reflections
+        /// without turning into mirrors or crushing to black in Cheap mode (where reflected light is off).
+        /// </summary>
+        public enum MaterialTier
         {
-            string key = $"m{colour.ToHtml()}/{roughness:0.##}/{metallic:0.##}";
+            /// <summary>Grass, foliage, painted clapboard, brick, cloth, raw wood, cardboard, rubber: roughness 0.80-0.95, metallic 0.</summary>
+            Matte,
+            /// <summary>Painted wood trim, picket fences, plastic, painted machine housings, finished wood: roughness 0.50-0.70, metallic 0.</summary>
+            Satin,
+            /// <summary>Glass, wet stone near the quay, oil, glossy accents: roughness 0.10-0.30, metallic 0.</summary>
+            Glossy,
+            /// <summary>Bare iron, steel, brass, and polished silver: roughness 0.25-0.40 (silver lower), metallic 0.68-0.84.</summary>
+            Metal,
+        }
+
+        /// <summary>A single entry in the PBR material tier table.</summary>
+        public readonly struct MaterialPreset
+        {
+            public readonly MaterialTier Tier;
+            public readonly float Roughness;
+            public readonly float Metallic;
+            public readonly float Specular;
+
+            public MaterialPreset(MaterialTier tier, float roughness, float metallic = 0f, float specular = 0.5f)
+            {
+                Tier = tier;
+                Roughness = roughness;
+                Metallic = metallic;
+                Specular = specular;
+            }
+        }
+
+        // Matte tier (roughness 0.80-0.95, metallic 0)
+        public static readonly MaterialPreset Matte = new MaterialPreset(MaterialTier.Matte, 0.88f, 0f, 0.35f);
+        public static readonly MaterialPreset MatteRough = new MaterialPreset(MaterialTier.Matte, 0.94f, 0f, 0.25f);
+
+        // Satin tier (roughness 0.50-0.70, metallic 0)
+        public static readonly MaterialPreset PaintedMetal = new MaterialPreset(MaterialTier.Satin, 0.52f, 0f, 0.5f);
+        public static readonly MaterialPreset Satin = new MaterialPreset(MaterialTier.Satin, 0.58f, 0f, 0.5f);
+        public static readonly MaterialPreset SatinSoft = new MaterialPreset(MaterialTier.Satin, 0.68f, 0f, 0.45f);
+
+        // Glossy tier (roughness 0.10-0.30, metallic 0)
+        public static readonly MaterialPreset Glass = new MaterialPreset(MaterialTier.Glossy, 0.12f, 0f, 0.65f);
+        public static readonly MaterialPreset Glossy = new MaterialPreset(MaterialTier.Glossy, 0.24f, 0f, 0.5f);
+        public static readonly MaterialPreset WetStone = new MaterialPreset(MaterialTier.Glossy, 0.26f, 0f, 0.55f);
+
+        // Metal tier (roughness 0.25-0.40, silver lower; metallic 0.68-0.84)
+        public static readonly MaterialPreset Iron = new MaterialPreset(MaterialTier.Metal, 0.38f, 0.68f, 0.5f);
+        public static readonly MaterialPreset Steel = new MaterialPreset(MaterialTier.Metal, 0.32f, 0.76f, 0.5f);
+        public static readonly MaterialPreset Brass = new MaterialPreset(MaterialTier.Metal, 0.28f, 0.80f, 0.5f);
+        public static readonly MaterialPreset Silver = new MaterialPreset(MaterialTier.Metal, 0.20f, 0.84f, 0.5f);
+
+        /// <summary>Lookup table by tier or preset name so imported CC0 and Blender assets can map onto the same PBR tiers.</summary>
+        public static readonly IReadOnlyDictionary<string, MaterialPreset> MaterialTiers =
+            new Dictionary<string, MaterialPreset>(System.StringComparer.OrdinalIgnoreCase)
+            {
+                ["matte"] = Matte,
+                ["matte_rough"] = MatteRough,
+                ["satin"] = Satin,
+                ["satin_soft"] = SatinSoft,
+                ["painted_metal"] = PaintedMetal,
+                ["glossy"] = Glossy,
+                ["glass"] = Glass,
+                ["wet_stone"] = WetStone,
+                ["metal"] = Steel,
+                ["iron"] = Iron,
+                ["steel"] = Steel,
+                ["brass"] = Brass,
+                ["silver"] = Silver,
+            };
+
+        public static MaterialPreset PresetFor(MaterialTier tier) => tier switch
+        {
+            MaterialTier.Matte => Matte,
+            MaterialTier.Satin => Satin,
+            MaterialTier.Glossy => Glossy,
+            MaterialTier.Metal => Steel,
+            _ => Matte,
+        };
+
+        /// <summary>Applies a documented PBR tier preset to a <see cref="StandardMaterial3D"/> (shared by procedural and imported materials).</summary>
+        public static StandardMaterial3D ApplyPreset(StandardMaterial3D material, MaterialPreset preset)
+        {
+            material.Roughness = preset.Roughness;
+            material.Metallic = preset.Metallic;
+            material.MetallicSpecular = preset.Specular;
+            return material;
+        }
+
+        public static Material Mat(Color colour, MaterialPreset preset) => Mat(colour, preset.Roughness, preset.Metallic, preset.Specular);
+
+        public static Material Mat(Color colour, MaterialTier tier) => Mat(colour, PresetFor(tier));
+
+        /// <summary>A plain surface cached by colour and PBR parameters.</summary>
+        public static Material Mat(Color colour, float roughness = 0.88f, float metallic = 0f, float specular = 0.5f)
+        {
+            string key = $"m{colour.ToHtml()}/{roughness:0.##}/{metallic:0.##}/{specular:0.##}";
             if (Materials.TryGetValue(key, out var cached)) return cached;
-            return Materials[key] = new StandardMaterial3D { AlbedoColor = colour, Roughness = roughness, Metallic = metallic };
+            return Materials[key] = new StandardMaterial3D
+            {
+                AlbedoColor = colour,
+                Roughness = roughness,
+                Metallic = metallic,
+                MetallicSpecular = specular,
+            };
         }
 
         /// <summary>A surface that gives off light (lanterns, lit windows, the cannon's ring); bloom picks it up.</summary>

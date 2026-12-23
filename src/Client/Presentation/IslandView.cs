@@ -69,10 +69,10 @@ namespace PerformativeMail.Client.Presentation
         public static void Basin(Node3D parent, WorldMap map)
         {
             if (!map.HasWater) return;
-            var sand = MeshKit.Mat(new Color("b9a57a"), 0.95f);
-            var deep = MeshKit.Mat(new Color("3c5560"), 0.95f);
-            var stone = MeshKit.Mat(new Color("8d8a82"), 0.9f);
-            var cap = MeshKit.Mat(new Color("b5b0a3"), 0.85f);
+            var sand = MeshKit.Mat(new Color("b9a57a"), MeshKit.MatteRough);
+            var deep = MeshKit.Mat(new Color("3c5560"), MeshKit.MatteRough);
+            var stone = MeshKit.Mat(new Color("8d8a82"), MeshKit.WetStone);
+            var cap = MeshKit.Mat(new Color("b5b0a3"), MeshKit.Matte);
             int top = map.Rows, left = map.Cols, right = 0;
             // The bed a run of a row at a time.
             for (int tz = 0; tz < map.Rows; tz++)
@@ -247,7 +247,7 @@ namespace PerformativeMail.Client.Presentation
 
         private static void Islets(MeshBatch batch, WorldMap map)
         {
-            var rock = MeshKit.Mat(new Color("4f4a63"), 0.95f);
+            var rock = MeshKit.Mat(new Color("4f4a63"), MeshKit.MatteRough);
             var mesh = MeshKit.Blob(1f, 0.22f, 1.4f, 41, new Vector3(1f, 0.5f, 1f), 10);
             IslandCentre(map, out float cx, out float cz);
             var centre = new Vector3(cx, SeaLevel, cz);
@@ -378,9 +378,9 @@ namespace PerformativeMail.Client.Presentation
             Run(new Vector3(-off, 0f, map.DepthM + off), new Vector3(map.WidthM, 0f, map.DepthM + off));
             // The west side, with gaps where streets leave: a striped barrier closes each (the district beyond is not open yet).
             float z = -off;
-            var red = MeshKit.Mat(new Color("c0392b"), 0.6f);
-            var white = MeshKit.Mat(new Color("f6f0e4"), 0.6f);
-            var wood = MeshKit.Mat(new Color("7a4a2c"), 0.7f);
+            var red = MeshKit.Mat(new Color("c0392b"), MeshKit.Satin);
+            var white = MeshKit.Mat(new Color("f6f0e4"), MeshKit.Satin);
+            var wood = MeshKit.Mat(new Color("7a4a2c"), MeshKit.SatinSoft);
             foreach (var street in map.Streets)
             {
                 var r = street.Rect;
@@ -404,9 +404,9 @@ namespace PerformativeMail.Client.Presentation
 
         private static void Dock(MeshBatch batch, WorldMap map, Vector2 harbourAt, float deck, float sea, bool tower)
         {
-            var plank = MeshKit.Mat(new Color("6e4a35"), 0.8f);
-            var plankDark = MeshKit.Mat(new Color("5c3d2c"), 0.8f);
-            var pile = MeshKit.Mat(new Color("3f2a20"), 0.9f);
+            var plank = MeshKit.Mat(new Color("6e4a35"), MeshKit.Matte);
+            var plankDark = MeshKit.Mat(new Color("5c3d2c"), MeshKit.Matte);
+            var pile = MeshKit.Mat(new Color("3f2a20"), MeshKit.MatteRough);
             float x0 = harbourAt.X - 16f, x1 = harbourAt.X + 16f, z0 = harbourAt.Y - 13f, z1 = harbourAt.Y + 11f;
             // The deck: long planks side by side, on piles standing in the water.
             int index = 0;
@@ -428,8 +428,8 @@ namespace PerformativeMail.Client.Presentation
             }
 
             // Crates of mail, stacked where the trucks unload.
-            var crateColours = new[] { MeshKit.Mat(new Color("c89a62"), 0.8f), MeshKit.Mat(new Color("a8774a"), 0.8f), MeshKit.Mat(new Color("d8b27a"), 0.8f) };
-            var band = MeshKit.Mat(new Color("7a5234"), 0.8f);
+            var crateColours = new[] { MeshKit.Mat(new Color("c89a62"), MeshKit.Matte), MeshKit.Mat(new Color("a8774a"), MeshKit.Matte), MeshKit.Mat(new Color("d8b27a"), MeshKit.Matte) };
+            var band = MeshKit.Mat(new Color("7a5234"), MeshKit.Matte);
             for (int i = 0; i < 46; i++)
             {
                 var seed = new Vector3(i * 1.37f, 0.5f, i * 2.11f);
@@ -463,12 +463,12 @@ namespace PerformativeMail.Client.Presentation
         {
             var saved = batch.Frame;
             batch.Frame = saved * new Transform3D(new Basis(Vector3.Up, yaw), at);
-            batch.Add(MeshKit.Blob(1f, 0.02f, 1f, 3, new Vector3(1.25f, 0.8f, 3.4f), 8), MeshKit.Mat(new Color("b8312c"), 0.5f), new Vector3(0f, 0.15f, 0f));
-            batch.Box(new Vector3(0f, 0.7f, 0f), new Vector3(2.0f, 0.2f, 5.4f), MeshKit.Mat(new Color("efe6d6"), 0.6f), 0.08f);
-            batch.Box(new Vector3(0f, 1.35f, -0.6f), new Vector3(1.5f, 1.2f, 1.8f), MeshKit.Mat(new Color("f6f0e4"), 0.6f), 0.1f);
-            batch.Box(new Vector3(0f, 1.5f, -0.6f), new Vector3(1.54f, 0.45f, 1.5f), MeshKit.Mat(new Color("31506e"), 0.12f, 0.35f), 0.05f);
-            batch.Box(new Vector3(0f, 2.02f, -0.6f), new Vector3(1.8f, 0.14f, 2.1f), MeshKit.Mat(new Color("b8312c"), 0.5f), 0.05f);
-            batch.Add(MeshKit.Cylinder(0.05f, 0.04f, 1.6f, 8), MeshKit.Mat(new Color("f6f0e4"), 0.6f), new Vector3(0f, 2.8f, -0.9f));
+            batch.Add(MeshKit.Blob(1f, 0.02f, 1f, 3, new Vector3(1.25f, 0.8f, 3.4f), 8), MeshKit.Mat(new Color("b8312c"), MeshKit.Satin), new Vector3(0f, 0.15f, 0f));
+            batch.Box(new Vector3(0f, 0.7f, 0f), new Vector3(2.0f, 0.2f, 5.4f), MeshKit.Mat(new Color("efe6d6"), MeshKit.Satin), 0.08f);
+            batch.Box(new Vector3(0f, 1.35f, -0.6f), new Vector3(1.5f, 1.2f, 1.8f), MeshKit.Mat(new Color("f6f0e4"), MeshKit.Satin), 0.1f);
+            batch.Box(new Vector3(0f, 1.5f, -0.6f), new Vector3(1.54f, 0.45f, 1.5f), MeshKit.Mat(new Color("162636"), MeshKit.Glass), 0.05f);
+            batch.Box(new Vector3(0f, 2.02f, -0.6f), new Vector3(1.8f, 0.14f, 2.1f), MeshKit.Mat(new Color("b8312c"), MeshKit.Satin), 0.05f);
+            batch.Add(MeshKit.Cylinder(0.05f, 0.04f, 1.6f, 8), MeshKit.Mat(new Color("f6f0e4"), MeshKit.Satin), new Vector3(0f, 2.8f, -0.9f));
             batch.Frame = saved;
         }
 
@@ -477,13 +477,13 @@ namespace PerformativeMail.Client.Presentation
         {
             var saved = batch.Frame;
             batch.Frame = saved * new Transform3D(new Basis(Vector3.Up, yaw), at);
-            var red = MeshKit.Mat(new Color("c5342c"), 0.4f, 0.1f);
-            var white = MeshKit.Mat(new Color("f4eee2"), 0.5f);
-            var dark = MeshKit.Mat(new Color("1f1d24"), 0.7f);
+            var red = MeshKit.Mat(new Color("c5342c"), MeshKit.PaintedMetal);
+            var white = MeshKit.Mat(new Color("f4eee2"), MeshKit.PaintedMetal);
+            var dark = MeshKit.Mat(new Color("1f1d24"), MeshKit.MatteRough);
             batch.Box(new Vector3(0f, 1.55f, -0.75f), new Vector3(2.1f, 2.0f, 3.3f), white, 0.12f);
             batch.Box(new Vector3(0f, 1.0f, -0.75f), new Vector3(2.13f, 0.3f, 3.33f), red, 0.06f);
             batch.Box(new Vector3(0f, 1.25f, 1.65f), new Vector3(2.0f, 1.5f, 1.5f), red, 0.22f);
-            batch.Box(new Vector3(0f, 1.55f, 2.2f), new Vector3(1.7f, 0.6f, 0.5f), MeshKit.Mat(new Color("31506e"), 0.12f, 0.35f), 0.08f);
+            batch.Box(new Vector3(0f, 1.55f, 2.2f), new Vector3(1.7f, 0.6f, 0.5f), MeshKit.Mat(new Color("162636"), MeshKit.Glass), 0.08f);
             batch.Box(new Vector3(0f, 0.55f, 0.3f), new Vector3(1.9f, 0.3f, 5.2f), dark, 0.08f);
             for (int side = -1; side <= 1; side += 2)
             {
@@ -500,11 +500,11 @@ namespace PerformativeMail.Client.Presentation
             var frame = saved * new Transform3D(new Basis(Vector3.Up, yaw), at);
             batch.Frame = frame;
             var red = Shaders.Clapboard(new Color("b23a34"));
-            var trim = MeshKit.Mat(new Color("f6f0e4"), 0.6f);
+            var trim = MeshKit.Mat(new Color("f6f0e4"), MeshKit.Satin);
             batch.Add(MeshKit.Box(new Vector3(5f, 2.6f, 3.4f)), red, new Vector3(0f, 1.3f, 0f));
-            batch.Box(new Vector3(0f, 2.75f, 0f), new Vector3(5.5f, 0.3f, 3.9f), MeshKit.Mat(new Color("2d2a3c"), 0.7f), 0.1f);
+            batch.Box(new Vector3(0f, 2.75f, 0f), new Vector3(5.5f, 0.3f, 3.9f), MeshKit.Mat(new Color("2d2a3c"), MeshKit.Matte), 0.1f);
             batch.Box(new Vector3(0f, 1.1f, 1.72f), new Vector3(1.8f, 2.1f, 0.1f), trim, 0.03f);
-            batch.Box(new Vector3(0f, 1.05f, 1.75f), new Vector3(1.5f, 1.9f, 0.1f), MeshKit.Mat(new Color("5a2e22"), 0.6f), 0.03f);
+            batch.Box(new Vector3(0f, 1.05f, 1.75f), new Vector3(1.5f, 1.9f, 0.1f), MeshKit.Mat(new Color("5a2e22"), MeshKit.Satin), 0.03f);
             HouseBuilder.Window(batch, frame, new Vector3(1.8f, 1.5f, 1.7f), 0f, 0.8f, 0.8f, true);
             batch.Frame = saved;
         }
@@ -514,8 +514,8 @@ namespace PerformativeMail.Client.Presentation
         {
             var saved = batch.Frame;
             batch.Frame = saved * new Transform3D(Basis.Identity, at);
-            var wood = MeshKit.Mat(new Color("4f3526"), 0.85f);
-            var dark = MeshKit.Mat(new Color("3a271d"), 0.85f);
+            var wood = MeshKit.Mat(new Color("4f3526"), MeshKit.Matte);
+            var dark = MeshKit.Mat(new Color("3a271d"), MeshKit.Matte);
             const float half = 1.5f;
             for (int sx = -1; sx <= 1; sx += 2)
             {
@@ -530,10 +530,10 @@ namespace PerformativeMail.Client.Presentation
             for (int side = 0; side < 4; side++)
             {
                 var turn = new Basis(Vector3.Up, side * Mathf.Pi * 0.5f);
-                batch.Add(MeshKit.RoundedBox(new Vector3(half * 2f + 0.8f, cabin ? 2.2f : 0.14f, 0.12f), 0.03f), cabin ? MeshKit.Mat(new Color("7c3a30"), 0.8f) : dark,
+                batch.Add(MeshKit.RoundedBox(new Vector3(half * 2f + 0.8f, cabin ? 2.2f : 0.14f, 0.12f), 0.03f), cabin ? MeshKit.Mat(new Color("7c3a30"), MeshKit.Matte) : dark,
                     new Transform3D(turn, turn * new Vector3(0f, platform + (cabin ? 1.2f : 1.0f), half + 0.35f)));
             }
-            batch.Add(MeshKit.Cone(half * 2f + 0.5f, 2.1f, 4), MeshKit.Mat(new Color("2f2330"), 0.8f), new Vector3(0f, platform + 3.6f, 0f), new Vector3(0f, 45f, 0f));
+            batch.Add(MeshKit.Cone(half * 2f + 0.5f, 2.1f, 4), MeshKit.Mat(new Color("2f2330"), MeshKit.Matte), new Vector3(0f, platform + 3.6f, 0f), new Vector3(0f, 45f, 0f));
             batch.Frame = saved;
         }
 
@@ -546,11 +546,11 @@ namespace PerformativeMail.Client.Presentation
             float yaw = Mathf.Atan2(-dir.Z, dir.X), pitch = Mathf.Asin(dir.Y);
             var basis = new Basis(Vector3.Up, yaw) * new Basis(Vector3.Back, pitch);
             var mid = (from + to) * 0.5f;
-            batch.Add(MeshKit.RoundedBox(new Vector3(length, 0.14f, 1.1f), 0.04f), MeshKit.Mat(new Color("2b2a33"), 0.6f), new Transform3D(basis, mid));
+            batch.Add(MeshKit.RoundedBox(new Vector3(length, 0.14f, 1.1f), 0.04f), MeshKit.Mat(new Color("2b2a33"), MeshKit.MatteRough), new Transform3D(basis, mid));
             for (int side = -1; side <= 1; side += 2)
-                batch.Add(MeshKit.RoundedBox(new Vector3(length, 0.3f, 0.1f), 0.03f), MeshKit.Mat(new Color("b23a34"), 0.5f), new Transform3D(basis, mid + basis * new Vector3(0f, 0.08f, side * 0.6f)));
-            var wood = MeshKit.Mat(new Color("4f3526"), 0.85f);
-            var parcel = MeshKit.Mat(new Color("c89a62"), 0.8f);
+                batch.Add(MeshKit.RoundedBox(new Vector3(length, 0.3f, 0.1f), 0.03f), MeshKit.Mat(new Color("b23a34"), MeshKit.PaintedMetal), new Transform3D(basis, mid + basis * new Vector3(0f, 0.08f, side * 0.6f)));
+            var wood = MeshKit.Mat(new Color("4f3526"), MeshKit.Matte);
+            var parcel = MeshKit.Mat(new Color("c89a62"), MeshKit.Matte);
             for (float t = 3f; t < length - 1f; t += 6f)
             {
                 var p = from + dir * t;
@@ -567,8 +567,8 @@ namespace PerformativeMail.Client.Presentation
         private static List<Vector3> Palisade(MeshBatch batch, WorldMap map)
         {
             var torches = new List<Vector3>();
-            var log = MeshKit.Mat(new Color("553726"), 0.9f);
-            var logDark = MeshKit.Mat(new Color("452c1f"), 0.9f);
+            var log = MeshKit.Mat(new Color("553726"), MeshKit.MatteRough);
+            var logDark = MeshKit.Mat(new Color("452c1f"), MeshKit.MatteRough);
             var gates = new List<(float Z0, float Z1)>();
             foreach (var street in map.Streets)
             {
