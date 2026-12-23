@@ -16,6 +16,8 @@ namespace PerformativeMail.App
     {
         /// <summary>Frames a view is held before its picture is taken, so shadows and the sky settle.</summary>
         private const int SettleFrames = 6;
+        /// <summary>Incremental sky radiance filtering needs extra frames after a snap to a new time of day.</summary>
+        private const int SkySettleFrames = 12;
 
         private readonly struct View
         {
@@ -37,7 +39,8 @@ namespace PerformativeMail.App
         private GameScreen _screen = null!;
         private Camera3D _camera = null!;
         private readonly List<View> _views = new List<View>();
-        private int _index, _frames, _totalFrames;
+        private int _index, _frames, _totalFrames, _settleTarget;
+        private float _lastNight = -1f;
         private ulong _startMsec;
 
         /// <summary>
@@ -153,6 +156,8 @@ namespace PerformativeMail.App
             {
                 _camera.Current = true;
                 _camera.LookAtFromPosition(view.Eye, view.Target, Vector3.Up);
+                _settleTarget = Mathf.IsEqualApprox(view.Night, _lastNight) ? SettleFrames : SkySettleFrames;
+                _lastNight = view.Night;
                 _screen.World.Atmosphere.TargetNight = view.Night;
                 _screen.World.Atmosphere.TargetFog = view.Fog;
                 _screen.World.Atmosphere.Snap();
@@ -161,7 +166,7 @@ namespace PerformativeMail.App
             if (cast && CastCentre(out var centre)) _camera.LookAtFromPosition(centre + view.Eye, centre + view.Target, Vector3.Up);
             // Enemies are drawn a few ticks in the past: no picture before every one of them is there.
             if (cast && Server != null && _screen.Enemies.ViewCount < Server.Enemies.Count) return;
-            if (_frames++ < SettleFrames) return;
+            if (_frames++ < _settleTarget) return;
             _frames = 0;
             _index++;
             Harness.SaveFrame(this, $"{Dir}/{view.Name}.png");

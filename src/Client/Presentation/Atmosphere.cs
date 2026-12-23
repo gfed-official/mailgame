@@ -13,9 +13,9 @@ namespace PerformativeMail.Client.Presentation
 
         private static readonly Color DaySun = new Color(1.0f, 0.74f, 0.52f);
         private static readonly Color NightSun = new Color(0.50f, 0.62f, 1.0f);
-        private static readonly Color DayAmbient = new Color(0.66f, 0.52f, 0.68f);
-        private static readonly Color NightAmbient = new Color(0.17f, 0.22f, 0.42f);
-        private static readonly Color DayFog = new Color(0.93f, 0.62f, 0.60f);
+        private static readonly Color DayAmbient = new Color(0.40f, 0.48f, 0.66f);
+        private static readonly Color NightAmbient = new Color(0.24f, 0.30f, 0.52f);
+        private static readonly Color DayFog = new Color(0.84f, 0.69f, 0.59f);
         private static readonly Color NightFog = new Color(0.06f, 0.10f, 0.22f);
         /// <summary>Towards the evening sun: low in the south-east, so it rakes along the street.</summary>
         private static readonly Vector3 ToSun = new Vector3(0.80f, 0.33f, 0.50f).Normalized();
@@ -33,6 +33,7 @@ namespace PerformativeMail.Client.Presentation
 
         private Environment _environment = null!;
         private ShaderMaterial _sky = null!;
+        private float _skyNight = -1f;
 
         /// <param name="cheap">No shadows and no bloom (see <see cref="WorldView.Cheap"/>).</param>
         public void Build(bool cheap = false)
@@ -42,7 +43,8 @@ namespace PerformativeMail.Client.Presentation
             {
                 BackgroundMode = Environment.BGMode.Sky,
                 Sky = new Sky { SkyMaterial = _sky, ProcessMode = Sky.ProcessModeEnum.Incremental, RadianceSize = Sky.RadianceSizeEnum.Size128 },
-                AmbientLightSource = Environment.AmbientSource.Color,
+                AmbientLightSource = Environment.AmbientSource.Sky,
+                AmbientLightSkyContribution = 0.75f,
                 ReflectedLightSource = cheap ? Environment.ReflectionSource.Disabled : Environment.ReflectionSource.Sky,
                 TonemapMode = Environment.ToneMapper.Filmic,
                 TonemapWhite = 6f,
@@ -107,7 +109,7 @@ namespace PerformativeMail.Client.Presentation
             Sun.LightColor = DaySun.Lerp(NightSun, n);
             Sun.LightEnergy = Mathf.Lerp(1.7f, 0.4f, n) * (1f - 0.6f * Mathf.Sin(n * Mathf.Pi));
             _environment.AmbientLightColor = DayAmbient.Lerp(NightAmbient, n);
-            _environment.AmbientLightEnergy = Mathf.Lerp(0.6f, 0.55f, n);
+            _environment.AmbientLightEnergy = Mathf.Lerp(0.56f, 1.38f, n * n);
             float f = Mathf.SmoothStep(0f, 1f, Fog);
             _environment.FogLightColor = DayFog.Lerp(NightFog, n).Lerp(SeaFogColour.Lerp(NightFog, n * 0.8f), f);
             _environment.FogDensity = Mathf.Lerp(ClearDensity, SeaFogDensity, f);
@@ -115,7 +117,11 @@ namespace PerformativeMail.Client.Presentation
             // Its own grey, not the sky's colour behind it.
             _environment.FogAerialPerspective = Mathf.Lerp(0.4f, 0f, f);
             _environment.FogLightEnergy = Mathf.Lerp(1.0f, 0.8f, n);
-            _sky.SetShaderParameter("night", n);
+            if (!Mathf.IsEqualApprox(n, _skyNight))
+            {
+                _skyNight = n;
+                _sky.SetShaderParameter("night", n);
+            }
         }
     }
 }
