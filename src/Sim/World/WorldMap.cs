@@ -202,6 +202,14 @@ namespace PerformativeMail.Sim.World
         public DebugWorldDef? Debug { get; init; }
         /// <summary>The island around a generated town (doc 02 §3.1–§3.2); null for a map from a file.</summary>
         public IslandTerrain? Terrain { get; init; }
+        /// <summary>Playable corner heightfield over the tile grid; null when flat (all zeros).</summary>
+        public PlayableRelief? Relief { get; private set; }
+        /// <summary>Row-major corner heights in cm (<c>(Cols + 1) × (Rows + 1)</c>); null when flat (all zeros).</summary>
+        public short[]? CornerCm => Relief?.CornerCm;
+        /// <summary>Number of corner heightfield vertices along X (<c>Cols + 1</c>).</summary>
+        public int CornerCols => Cols + 1;
+        /// <summary>Number of corner heightfield vertices along Z (<c>Rows + 1</c>).</summary>
+        public int CornerRows => Rows + 1;
         /// <summary>Street furniture and greenery, derived from the map itself (<see cref="Scenery"/>).</summary>
         public IReadOnlyList<Prop> Props { get; private set; } = Array.Empty<Prop>();
         /// <summary>The streets as a graph (doc 02 §3.8): routes, lengths, the map's ways in.</summary>
@@ -281,8 +289,85 @@ namespace PerformativeMail.Sim.World
             }
         }
 
-        /// <summary>Terrain height at a world position. The M0 test map is flat.</summary>
-        public float HeightAt(float x, float z) => 0f;
+        /// <summary>
+        /// Corner height in whole centimetres at corner vertex <c>(cx, cz)</c>, clamping out-of-range
+        /// indices to the map edges. Returns 0 when flat.
+        /// </summary>
+        public short CornerHeightCm(int cx, int cz) => Relief != null ? Relief.CornerHeightCm(cx, cz) : (short)0;
+
+        /// <summary>
+        /// Sets the playable corner heightfield from a row-major array of length
+        /// <c>(Cols + 1) * (Rows + 1)</c> in whole centimetres. Copies the input array; an all-zero
+        /// array clears the relief back to null (flat). Recomputes map hashes if already hashed.
+        /// </summary>
+        public void SetCornerHeightsCm(short[] corners)
+        {
+            if (corners == null) throw new ArgumentNullException(nameof(corners));
+            if (Cols < 0 || Rows < 0)
+                throw new InvalidOperationException("Map dimensions must be non-negative.");
+            int expected = checked((Cols + 1) * (Rows + 1));
+            if (corners.Length != expected)
+                throw new ArgumentException($"Expected {expected} corner heights for {Cols}x{Rows} map, got {corners.Length}.", nameof(corners));
+
+            bool anyNonZero = false;
+            for (int i = 0; i < expected; i++)
+            {
+                if (corners[i] != 0) { anyNonZero = true; break; }
+            }
+
+            if (!anyNonZero)
+            {
+                Relief = null;
+            }
+            else
+            {
+                var copy = new short[expected];
+                Array.Copy(corners, copy, expected);
+                Relief = new PlayableRelief(Cols, Rows, copy, owned: true);
+            }
+
+            if (_hashed) UpdateHashes();
+        }
+
+        /// <summary>Terrain height in whole centimetres at a world position (0 when flat, NaN, or Infinity).</summary>
+        public int HeightCmAt(float x, float z) => Relief != null ? Relief.HeightCmAt(x, z) : 0;
+
+        /// <summary>Terrain height in metres at a world position (0f when flat, NaN, or Infinity).</summary>
+        public float HeightAt(float x, float z) => Relief != null ? Relief.HeightAt(x, z) : 0f;
+
+        /// <summary>
+        /// Analytic bilinear slope magnitude as dimensionless rise/run (<c>tan(angle)</c>) at a
+        /// world position (0f when flat, NaN, or Infinity).
+        /// </summary>
+        public float SlopeAt(float x, float z) => Relief != null ? Relief.SlopeAt(x, z) : 0f;
+
+        /// <summary>
+        /// Unit upward surface normal from the analytic bilinear gradient at a world position
+        /// (<c>(0, 1, 0)</c> when flat, NaN, or Infinity).
+        /// </summary>
+        public (float X, float Y, float Z) NormalAt(float x, float z) => Relief != null ? Relief.NormalAt(x, z) : (0f, 1f, 0f);
+
+        /// <summary>
+        /// Largest absolute height difference in centimetres across the four 2 m edges of tile
+        /// <c>(tx, tz)</c> (0 when flat or out of bounds).
+        /// </summary>
+        public int TileMaxSlopeCm(int tx, int tz) => Relief != null ? Relief.TileMaxSlopeCm(tx, tz) : 0;
+
+        /// <summary>
+        /// True iff tile <c>(tx, tz)</c> is in bounds and <see cref="TileMaxSlopeCm"/> exceeds
+        /// <see cref="IslandTerrain.CliffSlopeCm"/> (140 cm, 35°). False on flat maps or out of bounds.
+        /// </summary>
+        public bool IsCliff(int tx, int tz) => Relief != null && Relief.IsCliff(tx, tz);
+
+        /// <summary>
+        /// Deterministic building-pad height in whole centimetres: mean of the corner heights over
+        /// <paramref name="footprint"/>'s <c>(W + 1) × (H + 1)</c> corners (clamped to the map),
+        /// rounded half away from zero and clamped to <c>[-100, +100]</c> cm (±1 m). 0 when flat.
+        /// </summary>
+        public int BuildingPadCm(TileRect footprint) => Relief != null ? Relief.BuildingPadCm(footprint) : 0;
+
+        /// <inheritdoc cref="BuildingPadCm(TileRect)"/>
+        public int BuildingPadCm(int tx, int tz, int w, int h) => Relief != null ? Relief.BuildingPadCm(tx, tz, w, h) : 0;
 
         /// <summary>
         /// The biome of a tile of the map: the island's where there is one; on a map from a file its
@@ -400,7 +485,19 @@ namespace PerformativeMail.Sim.World
             return at != null && at.IsPoBoxBank ? $"PO Box {address.Unit}, {address.Number} {street.Name}" : $"{address.Number} {street.Name}, Unit {address.Unit}";
         }
 
+        private bool _hashed;
+
         internal void ComputeHash()
+        {
+            _hashed = true;
+            UpdateHashes();
+            Props = Scenery.Generate(this);
+            Routes = RoutingGraph.Build(this);
+            IndexProps();
+            SpawnEdges = World.SpawnEdges.Build(this);
+        }
+
+        private void UpdateHashes()
         {
             var h = Fnv64.Create();
             h.Add(Id);
@@ -440,6 +537,7 @@ namespace PerformativeMail.Sim.World
             h.Add((int)MathF.Round(PostOffice.SpawnYaw * 1000f));
             SceneryKey = h.Value;
             Terrain?.AddTo(ref h);
+            Relief?.AddTo(ref h);
             for (int i = 0; i < Tiles.Length; i++)
                 if (Tiles[i] == TileType.Beach || dockBeach[i]) h.Add(i);
             if (PostOffice.HasShop)
@@ -481,10 +579,6 @@ namespace PerformativeMail.Sim.World
                     if (Tiles[i] is TileType.Water or TileType.DeepWater) { h.Add(i); h.Add((byte)Tiles[i]); }
             }
             MapHash = h.Value;
-            Props = Scenery.Generate(this);
-            Routes = RoutingGraph.Build(this);
-            IndexProps();
-            SpawnEdges = World.SpawnEdges.Build(this);
         }
 
         /// <summary>How far past a prop's own radius a walker's body can reach: the widest walker's radius.</summary>
