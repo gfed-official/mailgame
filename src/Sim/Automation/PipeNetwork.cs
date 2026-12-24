@@ -133,7 +133,8 @@ namespace PerformativeMail.Sim.Automation
             var a = PipeOn(tile);
             int n = Neighbour(tile, dir);
             var b = PipeOn(n);
-            return a != null && b != null && Opens(a, dir) && Opens(b, (dir + 2) & 3);
+            return a != null && b != null && Opens(a, dir) && Opens(b, (dir + 2) & 3)
+                && ConstructHeight.PipesConnectVertically(_map, tile, n);
         }
 
         public OutletNode? OutletAt(int tile) => _outletAt.TryGetValue(tile, out var o) ? o : null;
@@ -349,6 +350,16 @@ namespace PerformativeMail.Sim.Automation
         /// <summary>Where a capsule is drawn: on the way between the middles of the tiles of its path, and the way it goes.</summary>
         public void PointAt(PipeCapsule cap, float ahead, out float x, out float z, out int dir, out int tile)
         {
+            PointAt3D(cap, ahead, out x, out _, out z, out dir, out _, out tile);
+        }
+
+        /// <summary>
+        /// Full 3D interpolated capsule pose along the tilted pipe axis line between adjacent tile centres,
+        /// with <paramref name="pitch"/> (radians, positive uphill along <paramref name="dir"/>).
+        /// On flat maps <paramref name="y"/> is <see cref="ConstructHeight.PipeAxis"/> and <paramref name="pitch"/> is 0.
+        /// </summary>
+        public void PointAt3D(PipeCapsule cap, float ahead, out float x, out float y, out float z, out int dir, out float pitch, out int tile)
+        {
             float along = Math.Min(cap.Travelled + ahead, cap.Length);
             int i = Math.Min((int)(along / SimConstants.TileSize), cap.Path.Count - 1);
             float f = along / SimConstants.TileSize - i;
@@ -361,6 +372,25 @@ namespace PerformativeMail.Sim.Automation
             int p = b != a ? a : i > 0 ? cap.Path[i - 1] : a, q = b != a ? b : a;
             for (int d = 0; d < 4; d++) if (Neighbour(p, d) == q) dir = d;
             tile = f < 0.5f ? a : b;
+            if (_map.Relief == null)
+            {
+                y = ConstructHeight.PipeAxis;
+                pitch = 0f;
+                return;
+            }
+            float yA = ConstructHeight.PipeAxisYAt(_map, a);
+            float yB = ConstructHeight.PipeAxisYAt(_map, b);
+            y = yA + (yB - yA) * f;
+            if (p == q)
+            {
+                pitch = 0f;
+            }
+            else
+            {
+                float yP = p == a ? yA : ConstructHeight.PipeAxisYAt(_map, p);
+                float yQ = q == b ? yB : ConstructHeight.PipeAxisYAt(_map, q);
+                pitch = MathF.Atan2(yQ - yP, SimConstants.TileSize);
+            }
         }
 
         /// <summary>The run is over: every capsule and every outlet's queue out, for the Intake.</summary>

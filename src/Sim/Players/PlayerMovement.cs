@@ -173,7 +173,8 @@ namespace PerformativeMail.Sim.Players
             // ground belts on a street tile do not carry walkers; ramps and raised belts are walked on without carrying, design choice 229).
             if (s.Grounded && !s.Dead && BeltUnder(constructs, s.X, s.Z) is { } belt
                 && map.GetTile(belt.Tx, belt.Tz) != TileType.Street
-                && s.Y <= map.HeightAt(s.X, s.Z) + BeltNetwork.SurfaceHeight + StepDownHeight)
+                && BeltSurfaceAt(map, constructs, s.X, s.Z, out float rideY)
+                && s.Y <= rideY + StepDownHeight)
             {
                 var d = BeltNetwork.Dirs[belt.Rotation & 3];
                 s.X += d.Dx * belt.Def.Speed * dt;
@@ -230,7 +231,8 @@ namespace PerformativeMail.Sim.Players
 
         /// <summary>
         /// Running surface height (world Y) of any belt, ramp, splitter, or merger on the tile of (x, z),
-        /// using the exact same half-level slope model as <see cref="BeltNetwork.HeightAt"/>.
+        /// smoothly interpolating across sloped belt decks between tile centres on relief maps and using
+        /// the exact half-level slope model as <see cref="BeltNetwork.HeightAt"/> on flat maps.
         /// False when no belt-carrying construct stands on the tile.
         /// </summary>
         public static bool BeltSurfaceAt(WorldMap map, ConstructField? constructs, float x, float z, out float surfaceY)
@@ -241,27 +243,32 @@ namespace PerformativeMail.Sim.Players
             int tx = (int)MathF.Floor(x / tile), tz = (int)MathF.Floor(z / tile);
             var c = constructs.At(tx, tz);
             if (c == null || !c.Def.Carries) return false;
-            int inHalf = constructs.BeltInLevel(tx, tz);
-            int outHalf = constructs.BeltOutLevel(tx, tz);
-            float elevation;
-            if (inHalf == outHalf)
+            if (map.Relief == null)
             {
-                elevation = inHalf * 0.5f * BeltNetwork.LevelHeight;
-            }
-            else
-            {
-                float fx = Math.Clamp((x - tx * tile) / tile, 0f, 1f);
-                float fz = Math.Clamp((z - tz * tile) / tile, 0f, 1f);
-                float t = (c.Rotation & 3) switch
+                int inHalf = constructs.BeltInLevel(tx, tz);
+                int outHalf = constructs.BeltOutLevel(tx, tz);
+                float elevation;
+                if (inHalf == outHalf)
                 {
-                    0 => fx,
-                    1 => fz,
-                    2 => 1f - fx,
-                    _ => 1f - fz,
-                };
-                elevation = (inHalf + (outHalf - inHalf) * t) * 0.5f * BeltNetwork.LevelHeight;
+                    elevation = inHalf * 0.5f * BeltNetwork.LevelHeight;
+                }
+                else
+                {
+                    float fx = Math.Clamp((x - tx * tile) / tile, 0f, 1f);
+                    float fz = Math.Clamp((z - tz * tile) / tile, 0f, 1f);
+                    float t = (c.Rotation & 3) switch
+                    {
+                        0 => fx,
+                        1 => fz,
+                        2 => 1f - fx,
+                        _ => 1f - fz,
+                    };
+                    elevation = (inHalf + (outHalf - inHalf) * t) * 0.5f * BeltNetwork.LevelHeight;
+                }
+                surfaceY = BeltNetwork.SurfaceHeight + elevation;
+                return true;
             }
-            surfaceY = map.HeightAt(x, z) + BeltNetwork.SurfaceHeight + elevation;
+            surfaceY = ConstructHeight.BeltSurfaceYAtPoint(map, constructs, c, tx, tz, x, z);
             return true;
         }
 

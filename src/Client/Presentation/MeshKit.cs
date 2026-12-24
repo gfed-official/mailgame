@@ -81,9 +81,19 @@ namespace PerformativeMail.Client.Presentation
     public sealed class MeshBatch
     {
         private readonly Dictionary<(Mesh, Material?), List<Transform3D>> _groups = new Dictionary<(Mesh, Material?), List<Transform3D>>();
+        private Dictionary<Material, MeshBuilder>? _custom;
 
         /// <summary>Everything added is placed inside this frame (a house's, a truck's).</summary>
         public Transform3D Frame = Transform3D.Identity;
+
+        /// <summary>Shared builder per material for non-instanced custom sweeps (e.g. helical sloped belt arcs).</summary>
+        public MeshBuilder Custom(Material material)
+        {
+            _custom ??= new Dictionary<Material, MeshBuilder>();
+            if (!_custom.TryGetValue(material, out var builder))
+                _custom[material] = builder = new MeshBuilder();
+            return builder;
+        }
 
         public void Add(Mesh mesh, Material? material, Transform3D local)
         {
@@ -131,6 +141,21 @@ namespace PerformativeMail.Client.Presentation
                 }
             }
             _groups.Clear();
+            if (_custom != null)
+            {
+                foreach (var (material, builder) in _custom)
+                {
+                    var node = new MeshInstance3D
+                    {
+                        Name = $"{name}Custom{index++}",
+                        Mesh = builder.Build(),
+                        CastShadow = shadowMode,
+                    };
+                    if (material != null) node.MaterialOverride = material;
+                    parent.AddChild(node);
+                }
+                _custom.Clear();
+            }
             return index;
         }
 

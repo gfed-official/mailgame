@@ -128,13 +128,13 @@ namespace PerformativeMail.Client.Presentation
                     {
                         // Between the snapshots that move it: eased after them, without a jump.
                         float k = 1f - Mathf.Exp(-12f * (float)delta);
-                        var target = new Vector3(v.X, world.Map.HeightAt(v.X, v.Z), v.Z);
+                        var target = new Vector3(v.X, VehicleGroundY(world, v), v.Z);
                         position = d.Root.Position.DistanceTo(target) > 6f ? target : d.Root.Position.Lerp(target, k);
                         heading = Mathf.LerpAngle(d.Root.Rotation.Y, v.Heading, k);
                     }
                     else if (!v.Ridden)
                     {
-                        position = new Vector3(v.X, world.Map.HeightAt(v.X, v.Z), v.Z);
+                        position = new Vector3(v.X, VehicleGroundY(world, v), v.Z);
                         heading = v.Heading;
                     }
                     else if (v.Rider == world.LocalId && world.Local.Riding)
@@ -150,7 +150,7 @@ namespace PerformativeMail.Client.Presentation
                     }
                     else
                     {
-                        position = new Vector3(v.X, world.Map.HeightAt(v.X, v.Z), v.Z);
+                        position = new Vector3(v.X, VehicleGroundY(world, v), v.Z);
                         heading = v.Heading;
                     }
                     // A boat floats on the basin, rocking a little.
@@ -188,6 +188,18 @@ namespace PerformativeMail.Client.Presentation
                 _drawn[id].Root.QueueFree();
                 _drawn.Remove(id);
             }
+        }
+
+        private static float VehicleGroundY(ClientWorld world, ClientVehicle v)
+        {
+            if (!v.Def.OnWater && world.Map.Relief != null)
+            {
+                int tx = (int)Mathf.Floor(v.X / SimConstants.TileSize);
+                int tz = (int)Mathf.Floor(v.Z / SimConstants.TileSize);
+                if (world.Constructs.At(tx, tz) is { Def.IsVehicleDepot: true } vdepot)
+                    return ConstructSeating.ConstructBaseY(world.Map, vdepot);
+            }
+            return world.Map.HeightAt(v.X, v.Z);
         }
 
         private static void Place(Drawn d, Vector3 position, float heading)

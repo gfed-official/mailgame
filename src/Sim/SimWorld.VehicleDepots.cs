@@ -30,6 +30,20 @@ namespace PerformativeMail.Sim
             heading = Vehicle.YawOf(dx, dz, 0f);
         }
 
+        /// <summary>Deterministic pad height in whole cm for a Vehicle Depot or Small Port bay (matches Client <c>ConstructSeating</c>).</summary>
+        public static int BayHeightCm(WorldMap map, Construct depot) => ConstructHeight.ConstructBaseCm(map, depot);
+
+        /// <summary>Deterministic pad height in metres for a Vehicle Depot or Small Port bay.</summary>
+        public static float BayHeightY(WorldMap map, Construct depot) => BayHeightCm(map, depot) / 100f;
+
+        /// <summary>Deterministic logistics port height in whole cm for a vehicle loading face at tile (<paramref name="tx"/>, <paramref name="tz"/>).</summary>
+        public int VehicleLoadingPortCm(int tx, int tz, Vehicle v)
+        {
+            if (Constructs.At(tx, tz) is { Def.HasBay: true } bay)
+                return BayHeightCm(Map, bay) + ConstructHeight.BeltSurfaceCm;
+            return ConstructHeight.GroundPortCm(Map, v.X, v.Z);
+        }
+
         /// <summary>A Small Port's loading face: the back middle tile of its quay, where a belt or an inserter loads the boat in its bay.</summary>
         public static (int Tx, int Tz) PortLoadingTile(Construct port) => port.TileAt(port.Def.Length);
 
