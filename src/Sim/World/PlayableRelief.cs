@@ -120,6 +120,70 @@ namespace PerformativeMail.Sim.World
         public float HeightAt(float x, float z) => HeightCmAt(x, z) / 100f;
 
         /// <summary>
+        /// Continuous (unrounded) bilinear terrain height in metres at world position <c>(x, z)</c>,
+        /// matching the analytic bilinear gradient without 1 cm step quantization. Returns 0 for NaN or Infinity.
+        /// </summary>
+        public float ExactHeightAt(float x, float z)
+        {
+            if (Cols <= 0 || Rows <= 0 || !IsFinite(x) || !IsFinite(z)) return 0f;
+            ResolveContinuousTile(x, z, out int tx, out int tz, out float fx, out float fz);
+            int stride = Cols + 1;
+            int row0 = tz * stride + tx;
+            int row1 = row0 + stride;
+            float h00 = CornerCm[row0];
+            float h10 = CornerCm[row0 + 1];
+            float h01 = CornerCm[row1];
+            float h11 = CornerCm[row1 + 1];
+            float h0 = h00 + (h10 - h00) * fx;
+            float h1 = h01 + (h11 - h01) * fx;
+            return (h0 + (h1 - h0) * fz) * 0.01f;
+        }
+
+        /// <summary>
+        /// Minimum analytic bilinear slope magnitude (<c>tan(angle)</c>) among the tile(s) touching
+        /// world position <c>(x, z)</c>, together with the steepest uphill gradient <c>(gx, gz)</c>
+        /// and its magnitude <paramref name="steepestSlope"/>. Checking all touching tiles within a
+        /// tiny crease band (<c>edgeEps * TileSize = 0.2 mm</c>) ensures symmetric walkability across
+        /// ±X and ±Z boundaries (a crease between flat ground and a steep face has minimum slope 0).
+        /// Along any shared tile edge, both touching tiles share the exact same tangential derivative,
+        /// so an edge steeper than 0.70 still reports <c>minSlope &gt; 0.70</c>, while stepping more
+        /// than 0.2 mm off a foot crease onto a steep face leaves the crease and blocks uphill entry.
+        /// Returns 0 for NaN, Infinity, or flat ground.
+        /// </summary>
+        public float MinSlopeAt(float x, float z, out float steepestGx, out float steepestGz, out float steepestSlope)
+        {
+            steepestGx = 0f;
+            steepestGz = 0f;
+            steepestSlope = 0f;
+            if (Cols <= 0 || Rows <= 0 || !IsFinite(x) || !IsFinite(z)) return 0f;
+            ResolveContinuousTile(x, z, out int tx, out int tz, out float fx, out float fz);
+            const float edgeEps = 1e-4f;
+            int txMin = fx <= edgeEps && tx > 0 ? tx - 1 : tx;
+            int txMax = fx >= 1f - edgeEps && tx < Cols - 1 ? tx + 1 : tx;
+            int tzMin = fz <= edgeEps && tz > 0 ? tz - 1 : tz;
+            int tzMax = fz >= 1f - edgeEps && tz < Rows - 1 ? tz + 1 : tz;
+            float minSlope = float.MaxValue;
+            for (int ttz = tzMin; ttz <= tzMax; ttz++)
+            {
+                float tfz = ttz < tz ? 1f : ttz > tz ? 0f : fz;
+                for (int ttx = txMin; ttx <= txMax; ttx++)
+                {
+                    float tfx = ttx < tx ? 1f : ttx > tx ? 0f : fx;
+                    TileGradient(ttx, ttz, tfx, tfz, out float gx, out float gz);
+                    float slope = gx == 0f && gz == 0f ? 0f : MathF.Sqrt(gx * gx + gz * gz);
+                    if (slope < minSlope) minSlope = slope;
+                    if (slope > steepestSlope)
+                    {
+                        steepestSlope = slope;
+                        steepestGx = gx;
+                        steepestGz = gz;
+                    }
+                }
+            }
+            return minSlope == float.MaxValue ? 0f : minSlope;
+        }
+
+        /// <summary>
         /// Analytic bilinear slope magnitude as dimensionless rise/run (<c>tan(angle)</c>) at world
         /// position <c>(x, z)</c>. Returns 0 for NaN, Infinity, or flat ground.
         /// </summary>
@@ -185,6 +249,31 @@ namespace PerformativeMail.Sim.World
 
         /// <summary>True iff tile <c>(tx, tz)</c> is in bounds and exceeds <see cref="IslandTerrain.CliffSlopeCm"/> (140 cm, 35°).</summary>
         public bool IsCliff(int tx, int tz) => TileMaxSlopeCm(tx, tz) > IslandTerrain.CliffSlopeCm;
+
+        /// <summary>
+        /// True iff tile <c>(tx, tz)</c> is in bounds and attains an analytic bilinear slope strictly
+        /// greater than <paramref name="limitCm"/> / <see cref="TileSizeCm"/> anywhere inside
+        /// <c>[0, 1]^2</c>. Because <c>gx(fz)^2 + gz(fx)^2</c> is separable and convex on the unit
+        /// square, its exact maximum over the tile is
+        /// <c>(max(|dN|, |dS|)^2 + max(|dW|, |dE|)^2) / TileSizeCm^2</c>, achieved at a corner.
+        /// Unlike <see cref="IsCliff"/> (which tests each edge independently), this also catches
+        /// non-cliff tiles whose combined diagonal gradient exceeds the threshold.
+        /// </summary>
+        public bool TileHasSlopeAboveCm(int tx, int tz, int limitCm)
+        {
+            if (tx < 0 || tz < 0 || tx >= Cols || tz >= Rows) return false;
+            int stride = Cols + 1;
+            int row0 = tz * stride + tx;
+            int row1 = row0 + stride;
+            int h00 = CornerCm[row0];
+            int h10 = CornerCm[row0 + 1];
+            int h01 = CornerCm[row1];
+            int h11 = CornerCm[row1 + 1];
+            int maxDx = Math.Max(Math.Abs(h10 - h00), Math.Abs(h11 - h01));
+            int maxDz = Math.Max(Math.Abs(h01 - h00), Math.Abs(h11 - h10));
+            long limit = limitCm;
+            return (long)maxDx * maxDx + (long)maxDz * maxDz > limit * limit;
+        }
 
         /// <summary>
         /// Deterministic integer building-pad height in centimetres: mean of the corner heights over
@@ -266,6 +355,32 @@ namespace PerformativeMail.Sim.World
             else { tx = cx / TileSizeCm; u = cx - tx * TileSizeCm; }
             if (cz == maxZCm) { tz = Rows - 1; v = TileSizeCm; }
             else { tz = cz / TileSizeCm; v = cz - tz * TileSizeCm; }
+        }
+
+        private void ResolveContinuousTile(float x, float z, out int tx, out int tz, out float fx, out float fz)
+        {
+            float maxX = Cols * SimConstants.TileSize;
+            float maxZ = Rows * SimConstants.TileSize;
+            float cx = Math.Clamp(x, 0f, maxX);
+            float cz = Math.Clamp(z, 0f, maxZ);
+            if (cx >= maxX) { tx = Cols - 1; fx = 1f; }
+            else { float gx = cx / SimConstants.TileSize; tx = Math.Min((int)gx, Cols - 1); fx = gx - tx; }
+            if (cz >= maxZ) { tz = Rows - 1; fz = 1f; }
+            else { float gz = cz / SimConstants.TileSize; tz = Math.Min((int)gz, Rows - 1); fz = gz - tz; }
+        }
+
+        private void TileGradient(int tx, int tz, float fx, float fz, out float gx, out float gz)
+        {
+            int stride = Cols + 1;
+            int row0 = tz * stride + tx;
+            int row1 = row0 + stride;
+            float h00 = CornerCm[row0];
+            float h10 = CornerCm[row0 + 1];
+            float h01 = CornerCm[row1];
+            float h11 = CornerCm[row1 + 1];
+            const float invTileCm = 1f / TileSizeCm;
+            gx = ((h10 - h00) * (1f - fz) + (h11 - h01) * fz) * invTileCm;
+            gz = ((h01 - h00) * (1f - fx) + (h11 - h10) * fx) * invTileCm;
         }
 
         private static int WorldMetresToClampedCm(float metres, int tiles)

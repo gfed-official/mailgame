@@ -92,12 +92,30 @@ namespace PerformativeMail.Sim.Players
     /// </summary>
     public static class PlayerMovement
     {
-        /// <summary>Highest belt surface above a grounded carrier's current feet they can step onto (design choice 229).</summary>
+        /// <summary>Highest belt surface or steep terrain lip above a grounded carrier's current feet they can step onto (design choice 229).</summary>
         public const float StepUpHeight = 0.75f;
-        /// <summary>Greatest vertical drop a grounded carrier snaps down smoothly (level-0 belt off-step, ramp descent); larger drops detach into freefall.</summary>
+        /// <summary>Greatest vertical drop a grounded carrier snaps down smoothly (level-0 belt off-step, ramp/slope descent); larger drops detach into freefall.</summary>
         public const float StepDownHeight = 0.50f;
-        /// <summary>Vertical slack above previous feet when a descending airborne carrier lands on a belt surface.</summary>
+        /// <summary>Vertical slack above previous feet when a descending airborne carrier lands on a belt surface or clears a ledge lip.</summary>
         public const float AirStepUp = 0.15f;
+        /// <summary>
+        /// Maximum walkable terrain slope as dimensionless rise/run (<c>0.70</c>, 700‰, ~35°),
+        /// aligned with ADR-0026 and <see cref="IslandTerrain.CliffSlopeCm"/> (140 cm over a 2 m tile,
+        /// the same threshold <see cref="WorldMap.IsCliff"/> uses).
+        /// Carriers on foot walk smoothly up and down slopes up to 0.70 (~35°); steeper faces block
+        /// uphill entry and slide tangentially along the contour unless the steep lip tops out within
+        /// <see cref="StepUpHeight"/>.
+        /// </summary>
+        public const float MaxWalkableSlope = IslandTerrain.CliffSlopeCm / (SimConstants.TileSize * 100f);
+
+        private const float WalkableSlopeEps = 1e-3f;
+
+        private static readonly (float X, float Z)[] CircleProbes =
+        {
+            (1f, 0f), (-1f, 0f), (0f, 1f), (0f, -1f),
+            (0.70710678f, 0.70710678f), (-0.70710678f, 0.70710678f),
+            (0.70710678f, -0.70710678f), (-0.70710678f, -0.70710678f),
+        };
 
         /// <summary>
         /// <paramref name="airJumps"/>: jumps the carrier may make off the ground (Bunny Hop's double jump: 1);
@@ -165,6 +183,8 @@ namespace PerformativeMail.Sim.Players
                 s.Fatigue = MathF.Max(0f, s.Fatigue - c.RecoveryPerTick);
                 if (s.Fatigue <= 1f - c.RecoverFraction) s.Winded = false;
             }
+            float prevX = s.X, prevZ = s.Z, prevY = s.Y;
+            bool wasGrounded = s.Grounded;
             float speed = (sprint ? c.SprintSpeed : c.WalkSpeed) * speedMult;
             s.X += mx * speed * dt;
             s.Z += mz * speed * dt;
@@ -181,6 +201,8 @@ namespace PerformativeMail.Sim.Players
                 s.Z += d.Dz * belt.Def.Speed * dt;
             }
             ResolveCollisions(ref s.X, ref s.Z, s.Y, map, c.Radius, constructs);
+            if (map.Relief != null)
+                ResolveTerrainSlope(prevX, prevZ, prevY, wasGrounded, ref s.X, ref s.Z, map, c.Radius, constructs);
 
             if (s.Grounded && input.Has(InputButtons.Jump) && !s.Dead)
             {
@@ -194,13 +216,25 @@ namespace PerformativeMail.Sim.Players
                 s.VelY = MathF.Sqrt(2f * c.Gravity * c.JumpHeight);
                 s.AirJumped = true;
             }
-            float prevY = s.Y;
             if (s.Grounded)
             {
-                float ground = Floor(map, constructs, s.X, s.Z, prevY, StepUpHeight, allowBelt: true);
+                float terrain = map.HeightAt(s.X, s.Z);
+                bool onBelt = BeltSurfaceAt(map, constructs, s.X, s.Z, out float beltY)
+                    && beltY <= prevY + StepUpHeight
+                    && beltY >= terrain;
+                float ground = onBelt ? beltY : terrain;
                 if (ground < prevY - StepDownHeight)
                 {
-                    // Stepped off a raised belt or high ramp edge: detach and fall under gravity.
+                    // Stepped off a raised belt, high ramp edge, or drop > StepDownHeight: detach and fall under gravity.
+                    s.Grounded = false;
+                    s.VelY = 0f;
+                    s.AirJumped = false;
+                }
+                else if (map.Relief != null && !onBelt
+                    && map.Relief.MinSlopeAt(s.X, s.Z, out _, out _, out _) > MaxWalkableSlope + WalkableSlopeEps
+                    && (ground < prevY - 1e-4f || !CanStepUpSteep(map.Relief, s.X, s.Z, prevY, StepUpHeight)))
+                {
+                    // Stepped downhill off a rim onto an unwalkable steep face (> ~35°, tan > 0.70): detach into freefall.
                     s.Grounded = false;
                     s.VelY = 0f;
                     s.AirJumped = false;
@@ -216,17 +250,286 @@ namespace PerformativeMail.Sim.Players
                 float nextY = s.Y + s.VelY * dt - 0.5f * c.Gravity * dt * dt;
                 float nextVelY = s.VelY - c.Gravity * dt;
                 // Only land on a belt surface while descending from above it, so jumping underneath an elevated belt never snaps upward.
-                float ground = Floor(map, constructs, s.X, s.Z, prevY, AirStepUp, allowBelt: s.VelY <= 0f);
+                float terrain = map.HeightAt(s.X, s.Z);
+                float beltY = 0f;
+                bool onBelt = s.VelY <= 0f
+                    && BeltSurfaceAt(map, constructs, s.X, s.Z, out beltY)
+                    && beltY <= prevY + AirStepUp
+                    && beltY >= terrain;
+                float ground = onBelt ? beltY : terrain;
                 s.Y = nextY;
                 s.VelY = nextVelY;
                 if (s.Y <= ground)
                 {
-                    s.Y = ground;
+                    if (map.Relief != null && !onBelt
+                        && map.Relief.MinSlopeAt(s.X, s.Z, out float gx, out float gz, out float slope) > MaxWalkableSlope + WalkableSlopeEps)
+                    {
+                        SlideDownSteepFace(ref s, map, constructs, c.Radius, prevY, nextY, nextVelY, terrain, gx, gz, slope);
+                    }
+                    else
+                    {
+                        s.Y = ground;
+                        s.VelY = 0f;
+                        s.Grounded = true;
+                        s.AirJumped = false;
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Enforces the on-foot walkable slope limit (<see cref="MaxWalkableSlope"/> = 0.70, 700‰, ~35°,
+        /// matching ADR-0026 / <see cref="IslandTerrain.CliffSlopeCm"/>) on relief maps. Fast-paths out
+        /// when standing on a reachable belt/ramp deck or when every tile overlapped by the player's
+        /// circle satisfies <see cref="PlayableRelief.TileHasSlopeAboveCm"/> == false for
+        /// <see cref="IslandTerrain.CliffSlopeCm"/>, which provably guarantees analytic bilinear slope
+        /// &lt;= 0.70 everywhere inside those tiles (including diagonals and corners). Steep uphill faces
+        /// rising past <c>refY + stepUp</c> push the player back along the downhill terrain gradient so
+        /// diagonal movement slides tangentially along the contour without snagging or tunneling.
+        /// </summary>
+        private static void ResolveTerrainSlope(
+            float prevX, float prevZ, float prevY, bool wasGrounded,
+            ref float x, ref float z, WorldMap map, float r, ConstructField? constructs)
+        {
+            var relief = map.Relief;
+            if (relief == null) return;
+            float stepUp = wasGrounded ? StepUpHeight : AirStepUp;
+            if (IsOnReachableBelt(map, constructs, x, z, prevY, stepUp)) return;
+            if (!HasNearbySteepTile(relief, x, z, r)) return;
+
+            float prevExact = relief.ExactHeightAt(prevX, prevZ);
+            float refY = wasGrounded ? MathF.Max(prevY, prevExact) : prevY;
+
+            float moveDx = x - prevX, moveDz = z - prevZ;
+            float moveLenSq = moveDx * moveDx + moveDz * moveDz;
+            bool hasMoveDir = moveLenSq > 1e-10f;
+            float moveDirX = 0f, moveDirZ = 0f;
+            if (hasMoveDir)
+            {
+                float inv = 1f / MathF.Sqrt(moveLenSq);
+                moveDirX = moveDx * inv;
+                moveDirZ = moveDz * inv;
+            }
+
+            bool pushed = false;
+            for (int iter = 0; iter < 3; iter++)
+            {
+                float bestPush = 0f, bestUx = 0f, bestUz = 0f;
+                TestSlopeProbe(relief, x, z, refY, stepUp, r, ref bestPush, ref bestUx, ref bestUz);
+                for (int i = 0; i < CircleProbes.Length; i++)
+                {
+                    var (ox, oz) = CircleProbes[i];
+                    TestSlopeProbe(relief, x + ox * r, z + oz * r, refY, stepUp, r, ref bestPush, ref bestUx, ref bestUz);
+                }
+                if (hasMoveDir)
+                    TestSlopeProbe(relief, x + moveDirX * r, z + moveDirZ * r, refY, stepUp, r, ref bestPush, ref bestUx, ref bestUz);
+
+                if (bestPush <= 0f) break;
+                x -= bestUx * bestPush;
+                z -= bestUz * bestPush;
+                ResolveCollisions(ref x, ref z, prevY, map, r, constructs);
+                pushed = true;
+                if (IsOnReachableBelt(map, constructs, x, z, prevY, stepUp) || !HasNearbySteepTile(relief, x, z, r))
+                    break;
+            }
+
+            // Acute wedge fallback (solid wall + cliff corner): if still penetrating a steep face,
+            // hold the previous valid position and re-verify solid collision.
+            if (pushed && HasBlockedProbe(relief, x, z, r, refY, stepUp)
+                && !HasBlockedProbe(relief, prevX, prevZ, r, refY, stepUp))
+            {
+                x = prevX;
+                z = prevZ;
+                ResolveCollisions(ref x, ref z, prevY, map, r, constructs);
+            }
+        }
+
+        private static bool IsOnReachableBelt(WorldMap map, ConstructField? constructs, float x, float z, float feetY, float maxStepUp) =>
+            BeltSurfaceAt(map, constructs, x, z, out float beltY)
+            && beltY <= feetY + maxStepUp
+            && beltY >= map.HeightAt(x, z) - 0.05f;
+
+        private static bool HasNearbySteepTile(PlayableRelief relief, float x, float z, float r)
+        {
+            if (relief.Cols <= 0 || relief.Rows <= 0) return false;
+            const float tile = SimConstants.TileSize;
+            int minTx = Math.Clamp((int)MathF.Floor((x - r) / tile), 0, relief.Cols - 1);
+            int maxTx = Math.Clamp((int)MathF.Floor((x + r) / tile), 0, relief.Cols - 1);
+            int minTz = Math.Clamp((int)MathF.Floor((z - r) / tile), 0, relief.Rows - 1);
+            int maxTz = Math.Clamp((int)MathF.Floor((z + r) / tile), 0, relief.Rows - 1);
+            for (int tz = minTz; tz <= maxTz; tz++)
+                for (int tx = minTx; tx <= maxTx; tx++)
+                    if (relief.TileHasSlopeAboveCm(tx, tz, IslandTerrain.CliffSlopeCm)) return true;
+            return false;
+        }
+
+        private static bool IsBlockedSteepPoint(
+            PlayableRelief relief, float px, float pz, float refY, float stepUp,
+            out float exactH, out float gx, out float gz, out float slope)
+        {
+            exactH = relief.ExactHeightAt(px, pz);
+            if (exactH <= refY + 1e-4f)
+            {
+                gx = gz = slope = 0f;
+                return false;
+            }
+            float minSlope = relief.MinSlopeAt(px, pz, out gx, out gz, out slope);
+            if (minSlope <= MaxWalkableSlope + WalkableSlopeEps) return false;
+            if (CanStepUpSteep(relief, px, pz, refY, stepUp)) return false;
+            return slope > 1e-4f;
+        }
+
+        private static void TestSlopeProbe(
+            PlayableRelief relief, float px, float pz, float refY, float stepUp, float r,
+            ref float bestPush, ref float bestUx, ref float bestUz)
+        {
+            if (!IsBlockedSteepPoint(relief, px, pz, refY, stepUp, out float exactH, out float gx, out float gz, out float slope))
+                return;
+            float ux = gx / slope, uz = gz / slope;
+            float tHi = MathF.Min((exactH - refY) / slope + 0.01f, r + 0.5f);
+            if (IsBlockedSteepPoint(relief, px - ux * tHi, pz - uz * tHi, refY, stepUp, out _, out _, out _, out _))
+                tHi = MathF.Min(tHi * 2f, r + 1.0f);
+            float tLo = 0f;
+            for (int b = 0; b < 7; b++)
+            {
+                float mid = 0.5f * (tLo + tHi);
+                if (IsBlockedSteepPoint(relief, px - ux * mid, pz - uz * mid, refY, stepUp, out _, out _, out _, out _))
+                    tLo = mid;
+                else
+                    tHi = mid;
+            }
+            if (tHi > bestPush)
+            {
+                bestPush = tHi;
+                bestUx = ux;
+                bestUz = uz;
+            }
+        }
+
+        private static bool HasBlockedProbe(PlayableRelief relief, float x, float z, float r, float refY, float stepUp)
+        {
+            if (IsBlockedSteepPoint(relief, x, z, refY, stepUp, out _, out _, out _, out _)) return true;
+            for (int i = 0; i < CircleProbes.Length; i++)
+            {
+                var (ox, oz) = CircleProbes[i];
+                if (IsBlockedSteepPoint(relief, x + ox * r, z + oz * r, refY, stepUp, out _, out _, out _, out _))
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Traces uphill along the terrain gradient from a steep point to check whether the steep face
+        /// tops out onto walkable terrain (&lt;= ~35°, tan &lt;= 0.70) or a ridge crest at height
+        /// &lt;= <c>refY + stepUp</c>. Because slope &gt; 0.70 rises faster than 0.70 m per 1 m
+        /// horizontal, a tall steep face exceeds <c>refY + stepUp</c> within &lt; 1.08 m horizontally
+        /// (covered with margin by 18 × 0.08 m = 1.44 m).
+        /// </summary>
+        private static bool CanStepUpSteep(PlayableRelief relief, float px, float pz, float refY, float stepUp)
+        {
+            float maxY = refY + stepUp + 1e-3f;
+            float cx = px, cz = pz;
+            float curH = relief.ExactHeightAt(cx, cz);
+            if (curH > maxY) return false;
+            float maxX = relief.Cols * SimConstants.TileSize;
+            float maxZ = relief.Rows * SimConstants.TileSize;
+            const float traceStep = 0.08f;
+            const int maxSteps = 18;
+            for (int i = 0; i < maxSteps; i++)
+            {
+                float minSlope = relief.MinSlopeAt(cx, cz, out float gx, out float gz, out float slope);
+                if (minSlope <= MaxWalkableSlope + WalkableSlopeEps)
+                    return curH <= maxY;
+                if (slope <= 1e-4f) return false;
+                float nx = Math.Clamp(cx + (gx / slope) * traceStep, 0f, maxX);
+                float nz = Math.Clamp(cz + (gz / slope) * traceStep, 0f, maxZ);
+                if (MathF.Abs(nx - cx) < 1e-5f && MathF.Abs(nz - cz) < 1e-5f)
+                    return false;
+                float nextH = relief.ExactHeightAt(nx, nz);
+                if (nextH > maxY)
+                {
+                    if (relief.MinSlopeAt(nx, nz, out _, out _, out _) <= MaxWalkableSlope + WalkableSlopeEps && nextH > curH)
+                    {
+                        float f = Math.Clamp((maxY - curH) / (nextH - curH), 0f, 1f);
+                        float mx = cx + (nx - cx) * f;
+                        float mz = cz + (nz - cz) * f;
+                        if (relief.MinSlopeAt(mx, mz, out _, out _, out _) <= MaxWalkableSlope + WalkableSlopeEps)
+                            return true;
+                    }
+                    return false;
+                }
+                if (nextH < curH - 1e-4f)
+                    return true;
+                cx = nx;
+                cz = nz;
+                curH = nextH;
+            }
+            return false;
+        }
+
+        private static void SlideDownSteepFace(
+            ref PlayerMoveState s, WorldMap map, ConstructField? constructs, float r,
+            float prevY, float nextY, float nextVelY, float terrain, float gx, float gz, float slope)
+        {
+            var relief = map.Relief!;
+            if (slope <= 1e-4f)
+            {
+                s.Y = terrain;
+                s.VelY = 0f;
+                s.Grounded = true;
+                s.AirJumped = false;
+                return;
+            }
+            float ux = gx / slope, uz = gz / slope;
+            float pen = MathF.Max(terrain - nextY, 0.02f);
+            float slideDist = Math.Clamp(pen / slope, 0.02f, 0.50f);
+            float oldX = s.X, oldZ = s.Z;
+            float oldExact = relief.ExactHeightAt(oldX, oldZ);
+            s.X -= ux * slideDist;
+            s.Z -= uz * slideDist;
+            ResolveCollisions(ref s.X, ref s.Z, MathF.Max(prevY, terrain), map, r, constructs);
+
+            float newTerrain = map.HeightAt(s.X, s.Z);
+            float beltY = 0f;
+            bool onBelt = nextVelY <= 0f
+                && BeltSurfaceAt(map, constructs, s.X, s.Z, out beltY)
+                && beltY <= prevY + AirStepUp
+                && beltY >= newTerrain;
+            float newGround = onBelt ? beltY : newTerrain;
+
+            bool walkable = onBelt || relief.MinSlopeAt(s.X, s.Z, out _, out _, out _) <= MaxWalkableSlope + WalkableSlopeEps;
+            if (walkable)
+            {
+                if (nextY <= newGround)
+                {
+                    s.Y = newGround;
                     s.VelY = 0f;
                     s.Grounded = true;
                     s.AirJumped = false;
                 }
+                else
+                {
+                    s.Y = nextY;
+                    s.VelY = nextVelY;
+                }
+                return;
             }
+
+            float progress = (oldX - s.X) * ux + (oldZ - s.Z) * uz;
+            float newExact = relief.ExactHeightAt(s.X, s.Z);
+            if (progress <= 1e-3f || newExact >= oldExact - 1e-4f)
+            {
+                // Cannot slide lower (solid obstacle, water edge, or V-ravine bottom): settle here.
+                s.Y = newGround;
+                s.VelY = 0f;
+                s.Grounded = true;
+                s.AirJumped = false;
+                return;
+            }
+
+            s.Y = MathF.Max(nextY, newGround);
+            s.VelY = Math.Clamp(nextVelY, -20f, 0f);
+            s.Grounded = false;
         }
 
         /// <summary>

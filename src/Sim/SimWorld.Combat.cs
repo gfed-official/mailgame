@@ -723,7 +723,12 @@ namespace PerformativeMail.Sim
                             }
                         }
                         // A wall between them takes the blow that was meant for the carrier behind it (one who jumps walls reaches over).
-                        var cover = e.Def.JumpsWalls ? null : Constructs.Between(e.X, e.Z, target.Move.X, target.Move.Z);
+                        var cover = e.Def.JumpsWalls ? null
+                            : Map.Relief == null
+                                ? Constructs.Between(e.X, e.Z, target.Move.X, target.Move.Z)
+                                : Constructs.Between(
+                                    e.X, Map.HeightAt(e.X, e.Z) + ConstructField.CoverStrikeHeight, e.Z,
+                                    target.Move.X, target.Move.Y + ConstructField.CoverStrikeHeight, target.Move.Z);
                         if (cover != null) DamageConstruct(cover, e.Damage);
                         else DamagePlayer(target, e.Damage, e.Def.Index);
                         break;
