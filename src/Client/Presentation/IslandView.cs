@@ -122,16 +122,25 @@ namespace PerformativeMail.Client.Presentation
                     }
                     tz = end;
                 }
-            // Where the water meets the map's edge: a sea wall the basin is closed by.
+            // Where the water meets the map's edge: a sea wall the basin is closed by — only on flat maps or
+            // where dry land lies immediately outside the edge (never across open ocean on an irregular coastline).
+            float sea = SeaLevelOf(map);
+            bool NeedsSeaWall(float outX, float outZ) => map.Relief == null || Height(map, outX, outZ) > sea + 0.15f;
             for (int tx = 0; tx < map.Cols; tx++)
             {
-                if (map.IsWater(tx, map.Rows - 1)) parent.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(Tile + 0.02f, 4f, 0.6f)), stone, new Vector3((tx + 0.5f) * Tile, -1.4f, map.DepthM + 0.3f)));
-                if (map.IsWater(tx, 0)) parent.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(Tile + 0.02f, 4f, 0.6f)), stone, new Vector3((tx + 0.5f) * Tile, -1.4f, -0.3f)));
+                float cx = (tx + 0.5f) * Tile;
+                if (map.IsWater(tx, map.Rows - 1) && NeedsSeaWall(cx, map.DepthM + Tile * 0.5f))
+                    parent.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(Tile + 0.02f, 4f, 0.6f)), stone, new Vector3(cx, -1.4f, map.DepthM + 0.3f)));
+                if (map.IsWater(tx, 0) && NeedsSeaWall(cx, -Tile * 0.5f))
+                    parent.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(Tile + 0.02f, 4f, 0.6f)), stone, new Vector3(cx, -1.4f, -0.3f)));
             }
             for (int tz = 0; tz < map.Rows; tz++)
             {
-                if (map.IsWater(0, tz)) parent.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(0.6f, 4f, Tile + 0.02f)), stone, new Vector3(-0.3f, -1.4f, (tz + 0.5f) * Tile)));
-                if (map.IsWater(map.Cols - 1, tz)) parent.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(0.6f, 4f, Tile + 0.02f)), stone, new Vector3(map.WidthM + 0.3f, -1.4f, (tz + 0.5f) * Tile)));
+                float cz = (tz + 0.5f) * Tile;
+                if (map.IsWater(0, tz) && NeedsSeaWall(-Tile * 0.5f, cz))
+                    parent.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(0.6f, 4f, Tile + 0.02f)), stone, new Vector3(-0.3f, -1.4f, cz)));
+                if (map.IsWater(map.Cols - 1, tz) && NeedsSeaWall(map.WidthM + Tile * 0.5f, cz))
+                    parent.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(0.6f, 4f, Tile + 0.02f)), stone, new Vector3(map.WidthM + 0.3f, -1.4f, cz)));
             }
             // One sheet of water over all of it, under the ground (which covers it where there is land).
             float x0 = left * Tile, x1 = right * Tile, z0 = top * Tile;
@@ -467,21 +476,72 @@ namespace PerformativeMail.Client.Presentation
             }
         }
 
+        /// <summary>
+        /// True when <c>(x, z)</c> sits on dry inland ground well above the sea (neither water nor beach
+        /// on the surrounding island terrain or the nearest playable map tile).
+        /// </summary>
+        private static bool IsDryInland(WorldMap map, float x, float z, float sea)
+        {
+            if (Height(map, x, z) <= sea + 0.35f) return false;
+
+            if (map.Terrain is IslandTerrain island)
+            {
+                int ix = island.TownX + Mathf.FloorToInt(x / Tile);
+                int iz = island.TownZ + Mathf.FloorToInt(z / Tile);
+                if (!island.InBounds(ix, iz)) return false;
+                var biome = island.BiomeAt(ix, iz);
+                if (IslandTerrain.IsWater(biome) || biome == Biome.Beach || island.Height(ix, iz) <= 35) return false;
+            }
+
+            if (map.Cols > 0 && map.Rows > 0)
+            {
+                int tx = Mathf.Clamp(Mathf.FloorToInt(x / Tile), 0, map.Cols - 1);
+                int tz = Mathf.Clamp(Mathf.FloorToInt(z / Tile), 0, map.Rows - 1);
+                if (map.IsWater(tx, tz) || map.GetTile(tx, tz) == TileType.Beach) return false;
+            }
+
+            return true;
+        }
+
         /// <summary>A hedge marks the edge of town on the three sides without a wall.</summary>
         private static void Hedges(MeshBatch batch, WorldMap map)
         {
             var leaf = Shaders.Foliage(new Color("2c5f22"), new Color("86ad3a"), -0.6f, 1.2f);
             var mesh = MeshKit.RoundedBox(new Vector3(4.3f, 1.25f, 1.1f), 0.42f, 4);
+            float sea = SeaLevelOf(map);
             void Run(Vector3 from, Vector3 to)
             {
-                int count = Mathf.Max(1, Mathf.RoundToInt(from.DistanceTo(to) / 4f));
-                var along = (to - from) / count;
+                float dx = to.X - from.X, dz = to.Z - from.Z;
+                float totalLen = Mathf.Sqrt(dx * dx + dz * dz);
+                if (totalLen < 0.2f) return;
+                int count = Mathf.Max(1, Mathf.RoundToInt(totalLen / 4f));
+                var along = new Vector3(dx / count, 0f, dz / count);
+                float segLen = totalLen / count;
                 float yaw = Mathf.Atan2(-along.Z, along.X);
+                float perpX = -along.Z / segLen, perpZ = along.X / segLen;
                 for (int i = 0; i < count; i++)
                 {
+                    var p0 = from + along * i;
                     var mid = from + along * (i + 0.5f);
-                    float grow = 0.85f + 0.35f * MeshKit.Noise3(mid * 0.9f);
-                    batch.Add(mesh, leaf, new Transform3D(new Basis(Vector3.Up, yaw).Scaled(new Vector3(1f, grow, 1f)), mid + new Vector3(0f, 0.6f * grow, 0f)));
+                    var p1 = from + along * (i + 1);
+                    if (!IsDryInland(map, p0.X, p0.Z, sea)
+                        || !IsDryInland(map, mid.X, mid.Z, sea)
+                        || !IsDryInland(map, p1.X, p1.Z, sea)) continue;
+                    float h0 = Height(map, p0.X, p0.Z);
+                    float hMid = Height(map, mid.X, mid.Z);
+                    float h1 = Height(map, p1.X, p1.Z);
+
+                    float hSideA = Height(map, mid.X + perpX * 0.55f, mid.Z + perpZ * 0.55f);
+                    float hSideB = Height(map, mid.X - perpX * 0.55f, mid.Z - perpZ * 0.55f);
+                    float hSideMin = Mathf.Min(hSideA, hSideB);
+                    float grow = 0.85f + 0.35f * MeshKit.Noise3(new Vector3(mid.X, 0f, mid.Z) * 0.9f);
+
+                    RoadGeometry.ComputeHedgeBlock(segLen, h0, hMid, h1, hSideMin, grow,
+                        out float pitchRad, out float centerY, out float scaleY, out float scaleX);
+
+                    var basis = (new Basis(Vector3.Up, yaw) * new Basis(Vector3.Back, pitchRad))
+                        * Basis.FromScale(new Vector3(scaleX, scaleY, 1f));
+                    batch.Add(mesh, leaf, new Transform3D(basis, new Vector3(mid.X, centerY, mid.Z)));
                 }
             }
             const float off = 0.75f;
@@ -499,21 +559,40 @@ namespace PerformativeMail.Client.Presentation
             var red = MeshKit.Mat(new Color("c0392b"), MeshKit.Satin);
             var white = MeshKit.Mat(new Color("f6f0e4"), MeshKit.Satin);
             var wood = Shaders.TrimWood(vertical: true);
+            var barrierPostMesh = MeshKit.RoundedBox(new Vector3(0.7f, 1f, 0.1f), 0.03f);
             foreach (var street in map.Streets)
             {
                 var r = street.Rect;
                 if (r.W < r.H || r.X > 0) continue;
                 float z0 = r.Y * Tile, z1 = (r.Y + r.H) * Tile;
                 Run(new Vector3(-off, 0f, z), new Vector3(-off, 0f, z0 - 0.4f));
-                for (int i = 0; i < 8; i++)
+                if (IsDryInland(map, -0.7f, (z0 + z1) * 0.5f, sea))
                 {
                     float width = (z1 - z0) / 8f;
-                    batch.Box(new Vector3(-0.7f, 0.95f, z0 + (i + 0.5f) * width), new Vector3(0.08f, 0.26f, width), i % 2 == 0 ? red : white, 0.02f);
-                }
-                for (int side = 0; side < 2; side++)
-                {
-                    float pz = side == 0 ? z0 + 0.3f : z1 - 0.3f;
-                    batch.Box(new Vector3(-0.7f, 0.55f, pz), new Vector3(0.7f, 1.1f, 0.1f), wood, 0.03f);
+                    var plankMesh = MeshKit.RoundedBox(new Vector3(0.08f, 0.26f, width), 0.02f);
+                    for (int i = 0; i < 8; i++)
+                    {
+                        float za = z0 + i * width;
+                        float zb = za + width;
+                        float zm = (za + zb) * 0.5f;
+                        float ha = Height(map, -0.7f, za);
+                        float hb = Height(map, -0.7f, zb);
+                        float hm = Height(map, -0.7f, zm);
+                        float plankPitch = Mathf.Atan2(hb - ha, width);
+                        float plankLen = Mathf.Sqrt(width * width + (hb - ha) * (hb - ha));
+                        var plankBasis = new Basis(Vector3.Right, -plankPitch) * Basis.FromScale(new Vector3(1f, 1f, plankLen / width));
+                        batch.Add(plankMesh, i % 2 == 0 ? red : white, new Transform3D(plankBasis, new Vector3(-0.7f, hm + 0.95f, zm)));
+                    }
+                    for (int side = 0; side < 2; side++)
+                    {
+                        float pz = side == 0 ? z0 + 0.3f : z1 - 0.3f;
+                        float hPost = Height(map, -0.7f, pz);
+                        float hMin = Mathf.Min(hPost, Mathf.Min(Height(map, -1.05f, pz), Height(map, -0.35f, pz)));
+                        float topY = hPost + 1.1f;
+                        float botY = hMin - RoadGeometry.BarrierPostSink;
+                        float postH = Mathf.Max(1.1f, topY - botY);
+                        batch.Add(barrierPostMesh, wood, new Transform3D(Basis.FromScale(new Vector3(1f, postH, 1f)), new Vector3(-0.7f, (topY + botY) * 0.5f, pz)));
+                    }
                 }
                 z = z1 + 0.4f;
             }
@@ -688,7 +767,7 @@ namespace PerformativeMail.Client.Presentation
         }
 
         /// <summary>A wooden tower on legs under a pointed roof: the sorting tower on the hill, the watch towers at the gate.</summary>
-        private static void Tower(MeshBatch batch, Vector3 at, float platform, bool cabin)
+        private static void Tower(MeshBatch batch, Vector3 at, float platform, bool cabin, float legSink = 0f)
         {
             var saved = batch.Frame;
             batch.Frame = saved * new Transform3D(Basis.Identity, at);
@@ -696,11 +775,14 @@ namespace PerformativeMail.Client.Presentation
             var woodH = Shaders.TrimWood(vertical: false, tile: 2.2f);
             var dark = Shaders.TrimWood(new Color("bfb0a2"), vertical: false, tile: 2.2f);
             const float half = 1.5f;
+            float legLen = platform + 2.6f + legSink;
+            float legCenterY = (platform + 2.6f - legSink) * 0.5f;
+            var legMesh = MeshKit.Cylinder(0.2f, 0.16f, 1f, 10);
             for (int sx = -1; sx <= 1; sx += 2)
             {
                 for (int sz = -1; sz <= 1; sz += 2)
                 {
-                    batch.Add(MeshKit.Cylinder(0.2f, 0.16f, platform + 2.6f, 10), woodV, new Vector3(sx * half, (platform + 2.6f) * 0.5f, sz * half));
+                    batch.Add(legMesh, woodV, new Transform3D(Basis.FromScale(new Vector3(1f, legLen, 1f)), new Vector3(sx * half, legCenterY, sz * half)));
                     // Cross braces between the legs.
                     batch.Box(new Vector3(sx * half, platform * 0.5f, 0f), new Vector3(0.1f, 0.12f, half * 2.6f), dark, 0.03f, new Vector3(sz * 48f, 0f, 0f));
                 }
@@ -749,6 +831,7 @@ namespace PerformativeMail.Client.Presentation
             var log = Shaders.TrimWood(vertical: true, tile: 2.2f);
             var logDark = Shaders.TrimWood(new Color("c4b4a6"), vertical: true, tile: 2.2f);
             var beamDark = Shaders.TrimWood(new Color("b8a89a"), vertical: false, tile: 2.2f);
+            float sea = SeaLevelOf(map);
             var gates = new List<(float Z0, float Z1)>();
             foreach (var street in map.Streets)
             {
@@ -756,42 +839,102 @@ namespace PerformativeMail.Client.Presentation
                 if (r.W >= r.H && r.X + r.W >= map.Cols) gates.Add((r.Y * Tile - 0.5f, (r.Y + r.H) * Tile + 0.5f));
             }
             float wallX = map.WidthM + 0.75f;
+            const float logSink = 0.25f;
+            var logMesh = MeshKit.Cylinder(0.25f, 0.23f, 1f, 9);
+            var spikeMesh = MeshKit.Cone(0.23f, 0.6f, 9);
+            var runs = new List<(float Z0, float Z1)>();
+            bool inRun = false;
+            float runStart = 0f, runEnd = 0f;
             int index = 0;
             for (float z = -1.5f; z <= map.DepthM + 1.5f; z += 0.47f, index++)
             {
                 bool open = false;
                 foreach (var gate in gates) open |= z > gate.Z0 && z < gate.Z1;
-                if (open) continue;
-                float height = 3.3f + 0.5f * MeshKit.Noise3(new Vector3(z * 1.9f, 0f, 4f));
-                batch.Add(MeshKit.Cylinder(0.25f, 0.23f, 1f, 9), index % 2 == 0 ? log : logDark, new Transform3D(Basis.Identity.Scaled(new Vector3(1f, height, 1f)), new Vector3(wallX, height * 0.5f, z)));
-                batch.Add(MeshKit.Cone(0.23f, 0.6f, 9), index % 2 == 0 ? log : logDark, new Vector3(wallX, height + 0.3f, z));
-            }
-            foreach (float y in new[] { 1.1f, 2.5f })
-            {
-                float from = -1.5f;
-                foreach (var gate in gates)
+                if (open || !IsDryInland(map, wallX, z, sea))
                 {
-                    batch.Box(new Vector3(wallX - 0.28f, y, (from + gate.Z0) * 0.5f), new Vector3(0.16f, 0.22f, gate.Z0 - from), beamDark, 0.04f);
-                    from = gate.Z1;
+                    if (inRun) { runs.Add((runStart, runEnd)); inRun = false; }
+                    continue;
                 }
-                batch.Box(new Vector3(wallX - 0.28f, y, (from + map.DepthM + 1.5f) * 0.5f), new Vector3(0.16f, 0.22f, map.DepthM + 1.5f - from), beamDark, 0.04f);
+                if (!inRun) { runStart = z; inRun = true; }
+                runEnd = z;
+
+                float gy = Height(map, wallX, z);
+                float height = 3.3f + 0.5f * MeshKit.Noise3(new Vector3(z * 1.9f, 0f, 4f));
+                float totalHeight = height + logSink;
+                var mat = index % 2 == 0 ? log : logDark;
+                batch.Add(logMesh, mat, new Transform3D(Basis.FromScale(new Vector3(1f, totalHeight, 1f)), new Vector3(wallX, gy + (height - logSink) * 0.5f, z)));
+                batch.Add(spikeMesh, mat, new Vector3(wallX, gy + height + 0.3f, z));
             }
+            if (inRun) runs.Add((runStart, runEnd));
+
+            var beamMesh = MeshKit.RoundedBox(new Vector3(0.16f, 0.22f, 1f), 0.02f);
+            foreach (var (zStart, zEnd) in runs)
+            {
+                float span = zEnd - zStart;
+                if (span < 0.4f) continue;
+                int segs = Mathf.Max(1, Mathf.CeilToInt(span / 3f));
+                float stepZ = span / segs;
+                for (int i = 0; i < segs; i++)
+                {
+                    float za = zStart + i * stepZ;
+                    float zb = za + stepZ;
+                    float zm = (za + zb) * 0.5f;
+                    float ha = Height(map, wallX, za);
+                    float hb = Height(map, wallX, zb);
+                    float dh = hb - ha;
+                    float pitch = Mathf.Atan2(dh, stepZ);
+                    float beamLen = Mathf.Sqrt(stepZ * stepZ + dh * dh) + 0.04f;
+                    var basis = new Basis(Vector3.Right, -pitch) * Basis.FromScale(new Vector3(1f, 1f, beamLen));
+                    float baseY = (ha + hb) * 0.5f;
+                    foreach (float y in new[] { 1.1f, 2.5f })
+                        batch.Add(beamMesh, beamDark, new Transform3D(basis, new Vector3(wallX - 0.28f, baseY + y, zm)));
+                }
+            }
+
             var flame = MeshKit.Glow(new Color(1.0f, 0.55f, 0.15f), 5f);
+            var postMesh = MeshKit.Cylinder(0.34f, 0.3f, 1f, 10);
             foreach (var gate in gates)
             {
+                if (!IsDryInland(map, wallX, gate.Z0, sea) || !IsDryInland(map, wallX, gate.Z1, sea)) continue;
+                float gy0 = Height(map, wallX, gate.Z0);
+                float gy1 = Height(map, wallX, gate.Z1);
+                float gyMid = Height(map, wallX, (gate.Z0 + gate.Z1) * 0.5f);
+                float gateTopRef = Mathf.Max(Mathf.Max(gy0, gy1), gyMid);
                 for (int side = -1; side <= 1; side += 2)
                 {
                     float edge = side < 0 ? gate.Z0 : gate.Z1;
+                    float gyEdge = side < 0 ? gy0 : gy1;
                     // Gate posts, the leaves swung open outwards, a tower behind the wall and a torch on it.
-                    batch.Add(MeshKit.Cylinder(0.34f, 0.3f, 4.6f, 10), logDark, new Vector3(wallX, 2.3f, edge));
-                    batch.Box(new Vector3(wallX + 1.2f, 1.7f, edge + side * 0.5f), new Vector3(2.5f, 3.2f, 0.18f), log, 0.04f, new Vector3(0f, side * 20f, 0f));
-                    Tower(batch, new Vector3(wallX + 2.4f, 0f, edge + side * 3.2f), 4.3f, false);
-                    var torch = new Vector3(wallX - 0.45f, 3.0f, edge + side * 1.2f);
+                    float postBot = gyEdge - logSink;
+                    float postTop = gateTopRef + 4.6f;
+                    float postH = postTop - postBot;
+                    batch.Add(postMesh, logDark,
+                        new Transform3D(Basis.FromScale(new Vector3(1f, postH, 1f)), new Vector3(wallX, (postBot + postTop) * 0.5f, edge)));
+
+                    float leafX = wallX + 1.2f, leafZ = edge + side * 0.5f;
+                    float gyLeaf = Height(map, leafX, leafZ);
+                    batch.Box(new Vector3(leafX, gyLeaf + 1.7f, leafZ), new Vector3(2.5f, 3.2f, 0.18f), log, 0.04f, new Vector3(0f, side * 20f, 0f));
+
+                    float towerX = wallX + 2.4f, towerZ = edge + side * 3.2f;
+                    if (IsDryInland(map, towerX, towerZ, sea))
+                    {
+                        float gyTower = Height(map, towerX, towerZ);
+                        float minLegY = gyTower;
+                        for (int sx = -1; sx <= 1; sx += 2)
+                            for (int sz = -1; sz <= 1; sz += 2)
+                                minLegY = Mathf.Min(minLegY, Height(map, towerX + sx * 1.5f, towerZ + sz * 1.5f));
+                        float legSink = Mathf.Max(logSink, gyTower - minLegY + logSink);
+                        Tower(batch, new Vector3(towerX, gyTower, towerZ), 4.3f, false, legSink);
+                    }
+
+                    float torchX = wallX - 0.45f, torchZ = edge + side * 1.2f;
+                    float gyTorch = Height(map, torchX, torchZ);
+                    var torch = new Vector3(torchX, gyTorch + 3.0f, torchZ);
                     batch.Add(MeshKit.Cylinder(0.05f, 0.04f, 0.7f, 6), logDark, torch + new Vector3(0f, -0.45f, 0f), new Vector3(0f, 0f, 20f));
                     batch.Add(MeshKit.Blob(0.16f, 0.3f, 2f, 9, new Vector3(1f, 1.5f, 1f), 5), flame, torch);
                     torches.Add(torch);
                 }
-                batch.Box(new Vector3(wallX, 4.45f, (gate.Z0 + gate.Z1) * 0.5f), new Vector3(0.4f, 0.4f, gate.Z1 - gate.Z0 + 0.8f), beamDark, 0.08f);
+                batch.Box(new Vector3(wallX, gateTopRef + 4.45f, (gate.Z0 + gate.Z1) * 0.5f), new Vector3(0.4f, 0.4f, gate.Z1 - gate.Z0 + 0.8f), beamDark, 0.08f);
             }
             return torches;
         }

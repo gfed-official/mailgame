@@ -149,6 +149,7 @@ namespace PerformativeMail.Client.Presentation
                 Shaders.GroundBiomes(_ground, biomeMap, new Vector2(-island.TownX * Tile, -island.TownZ * Tile), new Vector2(island.Cols * Tile, island.Rows * Tile), new Vector2(map.WidthM, map.DepthM));
             }
             AddGround(map, _ground);
+            RoadMeshBuilder.Build(this, map);
             IslandView.Basin(this, map);
 
             var batch = new MeshBatch();
@@ -801,10 +802,18 @@ namespace PerformativeMail.Client.Presentation
             bool alongX = r.W >= r.H;
             // A fifth of the way along, on the low side's verge, turned across the street so walkers read it.
             float along = (alongX ? r.X + r.W * 0.2f : r.Y + r.H * 0.2f) * Tile + 0.5f, side = (alongX ? r.Y : r.X) * Tile - 1.25f;
-            var at = alongX ? new Vector3(along, 0f, side) : new Vector3(side, 0f, along);
+            float wx = alongX ? along : side, wz = alongX ? side : along;
+            RoadGeometry.ComputeStreetSignHeights(map, wx, wz, (ox, oz) => IslandView.Height(map, ox, oz), out float groundY, out float postBottomY);
+            var at = new Vector3(wx, groundY, wz);
             var basis = new Basis(Vector3.Up, alongX ? Mathf.Pi * 0.5f : 0f);
+            float postTopLocal = 2.5f;
+            float postBotLocal = postBottomY - groundY;
+            float postHeight = Mathf.Max(2.5f, postTopLocal - postBotLocal);
             batch.Frame = new Transform3D(basis, at);
-            batch.Box(new Vector3(0f, 1.25f, 0f), new Vector3(0.12f, 2.5f, 0.12f), Shaders.TrimWood(vertical: true, tile: 1.8f), 0.03f);
+            batch.Add(
+                MeshKit.RoundedBox(new Vector3(0.12f, 1f, 0.12f), 0.03f),
+                Shaders.TrimWood(vertical: true, tile: 1.8f),
+                new Transform3D(Basis.FromScale(new Vector3(1f, postHeight, 1f)), new Vector3(0f, (postTopLocal + postBotLocal) * 0.5f, 0f)));
             batch.Box(new Vector3(0f, 2.2f, 0f), new Vector3(1.9f, 0.42f, 0.07f), MeshKit.Mat(new Color("2f4858"), MeshKit.Satin), 0.04f);
             batch.Frame = Transform3D.Identity;
             for (int face = -1; face <= 1; face += 2)
