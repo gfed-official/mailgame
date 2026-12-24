@@ -32,7 +32,7 @@ namespace PerformativeMail.App
     ///    (<c>host-ready-for-guest</c> / <c>guest-done</c>) in <c>DIR</c> so the guest verifies the same
     ///    crossing, street corner, and live belt mail and saves <c>guest-view.png</c> (<c>GUEST OK</c>).
     /// </summary>
-    public partial class BeltStreetShotDriver : Node
+    public partial class BeltStreetShotDriver : ShotDriverBase
     {
         private enum Step
         {
@@ -128,15 +128,8 @@ namespace PerformativeMail.App
         private const uint CornerMailBase = 0xB5000101u;
         private const uint DisplayMailBase = 0xB5000201u;
 
-        public string? ShotDir;
-        /// <summary>Two-client runs (<c>--wait-players=2</c>): wait until this many players have joined before building.</summary>
-        public int WaitPlayers = 1;
-        /// <summary>Set by <c>--belt-street-guest</c> for the second client in a two-client run.</summary>
-        public bool Guest;
+        protected override string Tag => "belt-street-shot";
 
-        private GameSession _session = null!;
-        private GameScreen _screen = null!;
-        private readonly List<string> _failures = new List<string>();
         private readonly List<(uint MailId, ushort DestId, DeliveryMachine Machine)> _beltDeliveries = new List<(uint, ushort, DeliveryMachine)>();
 
         private Step _step = Step.WaitPlayers;
@@ -158,21 +151,12 @@ namespace PerformativeMail.App
         private bool _guestDisplayFed, _guestSignalled;
         private int _guestStage;
 
-        public void Setup(GameSession session, GameScreen screen)
+        public override void Setup(GameSession session, GameScreen screen)
         {
-            _session = session;
-            _screen = screen;
+            base.Setup(session, screen);
             // In solo mode speed up ticks per frame for xvfb; in two-client mode keep real-time sync over ENet.
             if (!Guest && WaitPlayers <= 1) _session.FixedTicksPerFrame = 3;
-            if (!string.IsNullOrWhiteSpace(ShotDir))
-            {
-                DirAccess.MakeDirRecursiveAbsolute(ShotDir);
-                if (!Guest)
-                {
-                    TryDelete(SignalPath("host-ready-for-guest"));
-                    TryDelete(SignalPath("guest-done"));
-                }
-            }
+            ClearSignals("host-ready-for-guest", "guest-done");
             session.Client.EventReceived += ev =>
             {
                 if (ev is DeliveredEvent d && d.Machine == DeliveryMachine.Belt)
@@ -180,34 +164,13 @@ namespace PerformativeMail.App
             };
         }
 
-        private static void TryDelete(string path)
-        {
-            try { if (File.Exists(path)) File.Delete(path); }
-            catch (IOException) { }
-        }
-
-        private string SignalPath(string name) => System.IO.Path.Combine(string.IsNullOrWhiteSpace(ShotDir) ? "/tmp" : ShotDir, name);
-
         private static float C(int t) => BuildRules.TileCentre(t);
         private static Vector3 V(float x, float y, float z) => new Vector3(x, y, z);
-
-        private void Check(bool ok, string failure)
-        {
-            if (!ok) _failures.Add(failure);
-        }
 
         private void Advance(Step next)
         {
             _step = next;
             _frames = 0;
-        }
-
-        private void SaveShot(string name)
-        {
-            if (string.IsNullOrWhiteSpace(ShotDir)) return;
-            string path = System.IO.Path.Combine(ShotDir, name + ".png");
-            Harness.SaveFrame(this, path);
-            GD.Print($"[belt-street-shot] saved {path}");
         }
 
         private RecipeDef BeltRecipe => _session.Content.Recipes.First(r => r.Building.Id == "belt_mk1");
@@ -261,13 +224,13 @@ namespace PerformativeMail.App
 
             if (_guestStage == 0)
             {
-                if (!File.Exists(SignalPath("host-ready-for-guest")))
+                if (!HasSignal("host-ready-for-guest"))
                 {
                     if (++_frames > MaxWaitFrames)
                     {
                         _failures.Add("guest: host never signalled host-ready-for-guest");
                         _step = Step.Done;
-                        Harness.Finish(this, _failures, ok: "GUEST OK", fail: "GUEST FAIL: ");
+                        Finish();
                     }
                     return;
                 }
@@ -359,9 +322,9 @@ namespace PerformativeMail.App
 
             // Wait a few rendered frames so FramePostDraw flushes the last guest shot to disk before exiting.
             if (++_frames < 4) return;
-            File.WriteAllText(SignalPath("guest-done"), $"map={world.Map.Id} players={world.Players.Count} items={world.Belts.ItemCount} deliveries={world.Global.Deliveries}");
+            WriteSignal("guest-done", $"map={world.Map.Id} players={world.Players.Count} items={world.Belts.ItemCount} deliveries={world.Global.Deliveries}");
             _step = Step.Done;
-            Harness.Finish(this, _failures, ok: "GUEST OK", fail: "GUEST FAIL: ", delaySeconds: 0.5);
+            Finish(delaySeconds: 0.5);
         }
 
         // ---------------------------------------------------------------- host
@@ -385,7 +348,7 @@ namespace PerformativeMail.App
                 {
                     _failures.Add($"timed out waiting for {WaitPlayers} players (server={_session.Server!.PlayerCount}, client={world.Players.Count})");
                     _step = Step.Done;
-                    Harness.Finish(this, _failures, ok: "SHOTS OK", fail: "SHOTS FAIL: ");
+                    Finish();
                 }
                 return;
             }
@@ -397,7 +360,7 @@ namespace PerformativeMail.App
                 var cCorner = world.Belts.SegmentAt(_layout.CornerX0, _layout.CornerZ0);
                 _failures.Add($"step {_step} timed out (map={server.Map.Id}, phase={server.Run.Phase}, cross={cCross?.Tiles.Count ?? 0}/{cCross?.Items.Count ?? 0}, corner={cCorner?.Tiles.Count ?? 0}/{cCorner?.Items.Count ?? 0}, deliveries={_beltDeliveries.Count}, drawn={_screen.BeltItems.Drawn})");
                 _step = Step.Done;
-                Harness.Finish(this, _failures, ok: "SHOTS OK", fail: "SHOTS FAIL: ");
+                Finish();
                 return;
             }
 
@@ -679,7 +642,7 @@ namespace PerformativeMail.App
                     if (WaitPlayers <= 1)
                     {
                         _step = Step.Done;
-                        Harness.Finish(this, _failures, ok: "SHOTS OK", fail: "SHOTS FAIL: ", delaySeconds: 0.25);
+                        Finish(delaySeconds: 0.25);
                         return;
                     }
 
@@ -711,15 +674,15 @@ namespace PerformativeMail.App
                     if (!_guestSignalled)
                     {
                         if (_frames < 15) return;
-                        File.WriteAllText(SignalPath("host-ready-for-guest"), "go");
+                        WriteSignal("host-ready-for-guest", "go");
                         _guestSignalled = true;
                         GD.Print("[belt-street-shot] signalled host-ready-for-guest");
                         return;
                     }
-                    if (!File.Exists(SignalPath("guest-done"))) return;
+                    if (!HasSignal("guest-done")) return;
                     GD.Print($"[belt-street-shot] GUEST DONE: {File.ReadAllText(SignalPath("guest-done"))}");
                     _step = Step.Done;
-                    Harness.Finish(this, _failures, ok: "SHOTS OK", fail: "SHOTS FAIL: ", delaySeconds: 0.5);
+                    Finish(delaySeconds: 0.5);
                     return;
                 }
             }

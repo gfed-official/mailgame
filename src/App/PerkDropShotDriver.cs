@@ -16,7 +16,7 @@ namespace PerformativeMail.App
     /// up, captures <c>perk-toast.png</c> showing the HUD pickup toast + perk tracker, and exits
     /// with "SHOTS OK".
     /// </summary>
-    public partial class PerkDropShotDriver : Node
+    public partial class PerkDropShotDriver : ShotDriverBase
     {
         private enum Step { Setup, WaitDrop, SaveDrop, WalkToDrop, WaitToast, SaveToast, Done }
 
@@ -24,42 +24,24 @@ namespace PerformativeMail.App
         private const float DropX = 23.8f, DropZ = 28f;
         private const int MaxStepFrames = 300;
 
-        public string? ShotDir;
+        protected override string Tag => "perk-drop-shot";
 
-        private GameSession _session = null!;
-        private GameScreen _screen = null!;
-        private readonly List<string> _failures = new List<string>();
         private Step _step = Step.Setup;
         private int _frames;
         private uint _dropId;
         private PerkDef? _perk;
         private string _dropLabel = "";
 
-        public void Setup(GameSession session, GameScreen screen)
+        public override void Setup(GameSession session, GameScreen screen)
         {
-            _session = session;
-            _screen = screen;
+            base.Setup(session, screen);
             _session.FixedTicksPerFrame = 3;
-            if (!string.IsNullOrWhiteSpace(ShotDir)) DirAccess.MakeDirRecursiveAbsolute(ShotDir);
-        }
-
-        private void Check(bool ok, string failure)
-        {
-            if (!ok) _failures.Add(failure);
         }
 
         private void Advance(Step next)
         {
             _step = next;
             _frames = 0;
-        }
-
-        private void SaveShot(string name)
-        {
-            if (string.IsNullOrWhiteSpace(ShotDir)) return;
-            string path = $"{ShotDir}/{name}.png";
-            Harness.SaveFrame(this, path);
-            GD.Print($"[perk-drop-shot] saved {path}");
         }
 
         public override void _Process(double delta)
@@ -78,7 +60,7 @@ namespace PerformativeMail.App
             {
                 _failures.Add($"step {_step} timed out (drops {world.PerkDrops.Count}, views {_screen.Effects.PerkDropViewCount}, toast \"{hud.PerkToastText}\")");
                 _step = Step.Done;
-                Harness.Finish(this, _failures, ok: "SHOTS OK", fail: "SHOTS FAIL: ");
+                Finish();
                 return;
             }
 
@@ -95,7 +77,7 @@ namespace PerformativeMail.App
                     {
                         _failures.Add("could not spawn Horned Giant");
                         Advance(Step.Done);
-                        Harness.Finish(this, _failures, ok: "SHOTS OK", fail: "SHOTS FAIL: ");
+                        Finish();
                         return;
                     }
                     giant.GuaranteedPerkDrop = true;
@@ -172,7 +154,7 @@ namespace PerformativeMail.App
                     if (_frames < 2) return;
                     GD.Print($"[perk-drop-shot] drop=\"{_dropLabel}\", toast=\"{hud.PerkToastText}\", tracker=\"{hud.PerksText}\"");
                     _step = Step.Done;
-                    Harness.Finish(this, _failures, ok: "SHOTS OK", fail: "SHOTS FAIL: ", delaySeconds: 0.15);
+                    Finish(delaySeconds: 0.15);
                     return;
             }
         }
