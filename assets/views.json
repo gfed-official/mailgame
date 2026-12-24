@@ -1,8 +1,35 @@
 {
   "version": 1,
   "budgets": {
-    "prop.mailbox": 150
+    "prop.mailbox": 150,
+    "prop.tree_01": 2500,
+    "prop.tree_02": 2500,
+    "prop.tree_03": 2500,
+    "prop.tree_stump": 800,
+    "prop.bush_01": 1800,
+    "prop.bush_02": 1800,
+    "prop.bush_03": 1600,
+    "prop.boulder_01": 1000,
+    "prop.boulder_02": 1800,
+    "prop.bench": 1000,
+    "prop.lamp_post": 2200,
+    "prop.flower_01": 1200,
+    "prop.flower_02": 1200
   },
-  "views": {},
+  "views": {
+    "prop.tree_01": "res://assets/models/props/tree_01.glb",
+    "prop.tree_02": "res://assets/models/props/tree_02.glb",
+    "prop.tree_03": "res://assets/models/props/tree_03.glb",
+    "prop.tree_stump": "res://assets/models/props/tree_stump_01.glb",
+    "prop.bush_01": "res://assets/models/props/bush_01.glb",
+    "prop.bush_02": "res://assets/models/props/bush_02.glb",
+    "prop.bush_03": "res://assets/models/props/bush_03.glb",
+    "prop.boulder_01": "res://assets/models/props/boulder_01.glb",
+    "prop.boulder_02": "res://assets/models/props/boulder_02.glb",
+    "prop.bench": "res://assets/models/props/bench_01.glb",
+    "prop.lamp_post": "res://assets/models/props/lamp_post_01.glb",
+    "prop.flower_01": "res://assets/models/props/flower_01.glb",
+    "prop.flower_02": "res://assets/models/props/flower_02.glb"
+  },
   "textures": {}
 }

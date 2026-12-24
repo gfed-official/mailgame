@@ -11,6 +11,15 @@ namespace PerformativeMail.Client.Presentation
     /// </summary>
     public static class SceneryView
     {
+        private static readonly string[] TreeViews = { "prop.tree_01", "prop.tree_02", "prop.tree_03" };
+        private static readonly string[] BushViews = { "prop.bush_01", "prop.bush_02", "prop.bush_03" };
+        private static readonly string[] BoulderViews = { "prop.boulder_01", "prop.boulder_02" };
+        private static readonly string[] FlowerViews = { "prop.flower_01", "prop.flower_02" };
+        private const string TreeStumpView = "prop.tree_stump";
+        private const string BenchView = "prop.bench";
+        private const string LampPostView = "prop.lamp_post";
+        private const float LampPostLanternHeight = 3.28f;
+
         private static readonly Color[] Leaves = { new Color("1f4f1c"), new Color("2a5c1e"), new Color("1c4a26") };
         private static readonly Color[] LeafTips = { new Color("5f9a30"), new Color("78a636"), new Color("4f8f3a") };
         private static readonly Color[] Petals = { new Color("ffd23f"), new Color("fff4e0"), new Color("ff8fa3"), new Color("ff6b4a") };
@@ -39,7 +48,7 @@ namespace PerformativeMail.Client.Presentation
                     case PropKind.Tree: Tree(batch, at, prop.Yaw, prop.Scale, prop.Variant); break;
                     case PropKind.Bush: Bush(batch, at, prop.Yaw, prop.Scale, prop.Variant); break;
                     case PropKind.Boulder: Boulder(batch, at, prop.Yaw, prop.Scale, prop.Variant); break;
-                    case PropKind.Lamp: lamps.Add(Lamp(batch, at)); break;
+                    case PropKind.Lamp: lamps.Add(Lamp(batch, at, prop.Yaw)); break;
                     case PropKind.Bench: Bench(batch, new Vector3((prop.X + prop.X2) * 0.5f, ground, (prop.Z + prop.Z2) * 0.5f), prop.Yaw); break;
                     case PropKind.Fence: Fence(batch, at, new Vector3(prop.X2, ground, prop.Z2)); break;
                     case PropKind.Flowers: Flowers(batch, at, prop.Scale, prop.Variant); break;
@@ -52,26 +61,42 @@ namespace PerformativeMail.Client.Presentation
 
         public static void Tree(MeshBatch batch, Vector3 at, float yaw, float scale, int variant)
         {
-            variant %= Crowns.Length;
+            int idx = ((variant % TreeViews.Length) + TreeViews.Length) % TreeViews.Length;
             var basis = new Basis(Vector3.Up, yaw).Scaled(Vector3.One * scale);
-            float trunk = variant == 2 ? 1.8f : 2.9f;
+            if (AssetLibrary.Default.TryGetMesh(TreeViews[idx]) is Mesh mesh)
+            {
+                batch.Add(mesh, null, new Transform3D(basis, at));
+                return;
+            }
+            float trunk = idx == 2 ? 1.8f : 2.9f;
             batch.Add(MeshKit.Cylinder(0.26f, 0.15f, trunk, 12), MeshKit.Mat(new Color("5b3a26"), MeshKit.MatteRough), new Transform3D(basis, at + new Vector3(0f, trunk * 0.5f * scale, 0f)));
-            batch.Add(MeshKit.Clump($"crown{variant}", Crowns[variant], 0.16f, 2.1f, variant + 1), Shaders.Foliage(Leaves[variant], LeafTips[variant], 2.2f, 3.2f), new Transform3D(basis, at));
+            batch.Add(MeshKit.Clump($"crown{idx}", Crowns[idx], 0.16f, 2.1f, idx + 1), Shaders.Foliage(Leaves[idx], LeafTips[idx], 2.2f, 3.2f), new Transform3D(basis, at));
         }
 
         public static void Bush(MeshBatch batch, Vector3 at, float yaw, float scale, int variant)
         {
-            variant %= 3;
+            int idx = ((variant % BushViews.Length) + BushViews.Length) % BushViews.Length;
             var basis = new Basis(Vector3.Up, yaw).Scaled(Vector3.One * scale);
-            batch.Add(MeshKit.Blob(0.62f, 0.16f, 2.4f, 11 + variant, new Vector3(1f, 0.82f, 1f)), Shaders.Foliage(new Color("2c6420"), new Color("7fae38"), -0.5f, 1f),
+            if (AssetLibrary.Default.TryGetMesh(BushViews[idx]) is Mesh mesh)
+            {
+                batch.Add(mesh, null, new Transform3D(basis, at));
+                return;
+            }
+            batch.Add(MeshKit.Blob(0.62f, 0.16f, 2.4f, 11 + idx, new Vector3(1f, 0.82f, 1f)), Shaders.Foliage(new Color("2c6420"), new Color("7fae38"), -0.5f, 1f),
                 new Transform3D(basis, at + new Vector3(0f, 0.4f * scale, 0f)));
         }
 
         public static void Boulder(MeshBatch batch, Vector3 at, float yaw, float scale, int variant)
         {
-            variant %= 3;
             var basis = new Basis(Vector3.Up, yaw).Scaled(Vector3.One * scale);
-            batch.Add(MeshKit.Blob(0.62f, 0.2f, 1.25f, 23 + variant, new Vector3(1.2f, 0.72f, 0.95f)), MeshKit.Mat(new Color("6d6878"), MeshKit.MatteRough),
+            int meshIdx = ((variant % BoulderViews.Length) + BoulderViews.Length) % BoulderViews.Length;
+            if (AssetLibrary.Default.TryGetMesh(BoulderViews[meshIdx]) is Mesh mesh)
+            {
+                batch.Add(mesh, null, new Transform3D(basis, at));
+                return;
+            }
+            int fallbackIdx = ((variant % 3) + 3) % 3;
+            batch.Add(MeshKit.Blob(0.62f, 0.2f, 1.25f, 23 + fallbackIdx, new Vector3(1.2f, 0.72f, 0.95f)), MeshKit.Mat(new Color("6d6878"), MeshKit.MatteRough),
                 new Transform3D(basis, at + new Vector3(0f, 0.22f * scale, 0f)));
         }
 
@@ -119,6 +144,11 @@ namespace PerformativeMail.Client.Presentation
             {
                 case PropKind.Tree:
                     if (!depleted) { Tree(batch, at, prop.Yaw, prop.Scale, prop.Variant); break; }
+                    if (AssetLibrary.Default.TryGetMesh(TreeStumpView) is Mesh stump)
+                    {
+                        batch.Add(stump, null, new Transform3D(basis, at));
+                        break;
+                    }
                     batch.Add(MeshKit.Cylinder(0.3f, 0.22f, 0.42f, 12), MeshKit.Mat(new Color("5b3a26"), MeshKit.MatteRough), new Transform3D(basis, at + new Vector3(0f, 0.21f * prop.Scale, 0f)));
                     batch.Add(MeshKit.Cylinder(0.2f, 0.2f, 0.02f, 12), MeshKit.Mat(new Color("d2a86c"), MeshKit.Matte), new Transform3D(basis, at + new Vector3(0f, 0.43f * prop.Scale, 0f)));
                     break;
@@ -133,12 +163,23 @@ namespace PerformativeMail.Client.Presentation
                     }
                     Bush(batch, at, prop.Yaw, prop.Scale, prop.Variant);
                     if (def.Resource != "berries") break;
+                    int bushIdx = ((prop.Variant % BushViews.Length) + BushViews.Length) % BushViews.Length;
+                    bool hasBushMesh = AssetLibrary.Default.TryGetMesh(BushViews[bushIdx]) != null;
                     for (int i = 0; i < 9; i++)
                     {
                         // Round the upper half of the bush, a golden angle apart.
                         float a = i * 2.39996f, up = 0.25f + 0.7f * ((i * 5) % 9) / 9f, flat = Mathf.Sqrt(1f - up * up);
-                        var on = new Vector3(Mathf.Cos(a) * flat, up * 0.82f, Mathf.Sin(a) * flat) * 0.63f;
-                        batch.Add(MeshKit.Sphere(0.065f, 8), MeshKit.Mat(new Color("d0243c"), MeshKit.Glossy), new Transform3D(basis, at + new Vector3(0f, 0.4f * prop.Scale, 0f) + basis * on));
+                        if (hasBushMesh)
+                        {
+                            // Variant 2 is the coastal fern (bush_03, ~0.62 m tall): nestle berries among the fronds so none float.
+                            var on = new Vector3(Mathf.Cos(a) * flat * 0.40f, 0.12f + up * 0.24f, Mathf.Sin(a) * flat * 0.40f);
+                            batch.Add(MeshKit.Sphere(0.048f, 8), MeshKit.Mat(new Color("d0243c"), MeshKit.Glossy), new Transform3D(basis, at + basis * on));
+                        }
+                        else
+                        {
+                            var on = new Vector3(Mathf.Cos(a) * flat, up * 0.82f, Mathf.Sin(a) * flat) * 0.63f;
+                            batch.Add(MeshKit.Sphere(0.065f, 8), MeshKit.Mat(new Color("d0243c"), MeshKit.Glossy), new Transform3D(basis, at + new Vector3(0f, 0.4f * prop.Scale, 0f) + basis * on));
+                        }
                     }
                     break;
 
@@ -148,8 +189,18 @@ namespace PerformativeMail.Client.Presentation
                         for (int i = 0; i < 4; i++)
                         {
                             float a = i * 1.7f + prop.Yaw, r = (0.18f + 0.1f * i) * prop.Scale;
-                            batch.Add(MeshKit.Blob(0.62f, 0.2f, 1.25f, 23 + (prop.Variant + i) % 3, new Vector3(1.2f, 0.72f, 0.95f)), MeshKit.Mat(new Color("6d6878"), MeshKit.MatteRough),
-                                new Transform3D(new Basis(Vector3.Up, a * 2f).Scaled(Vector3.One * prop.Scale * (0.3f - 0.04f * i)), at + new Vector3(Mathf.Cos(a) * r, 0.06f * prop.Scale, Mathf.Sin(a) * r)));
+                            float pieceScale = prop.Scale * (0.3f - 0.04f * i);
+                            int pieceVariant = prop.Variant + i;
+                            int meshIdx = ((pieceVariant % BoulderViews.Length) + BoulderViews.Length) % BoulderViews.Length;
+                            if (AssetLibrary.Default.TryGetMesh(BoulderViews[meshIdx]) is Mesh rubble)
+                            {
+                                batch.Add(rubble, null, new Transform3D(new Basis(Vector3.Up, a * 2f).Scaled(Vector3.One * pieceScale), at + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r)));
+                            }
+                            else
+                            {
+                                batch.Add(MeshKit.Blob(0.62f, 0.2f, 1.25f, 23 + pieceVariant % 3, new Vector3(1.2f, 0.72f, 0.95f)), MeshKit.Mat(new Color("6d6878"), MeshKit.MatteRough),
+                                    new Transform3D(new Basis(Vector3.Up, a * 2f).Scaled(Vector3.One * pieceScale), at + new Vector3(Mathf.Cos(a) * r, 0.06f * prop.Scale, Mathf.Sin(a) * r)));
+                            }
                         }
                         break;
                     }
@@ -172,8 +223,13 @@ namespace PerformativeMail.Client.Presentation
         }
 
         /// <returns>The lantern's position.</returns>
-        public static Vector3 Lamp(MeshBatch batch, Vector3 at)
+        public static Vector3 Lamp(MeshBatch batch, Vector3 at, float yaw = 0f)
         {
+            if (AssetLibrary.Default.TryGetMesh(LampPostView) is Mesh mesh)
+            {
+                batch.Add(mesh, null, new Transform3D(new Basis(Vector3.Up, yaw), at));
+                return at + new Vector3(0f, LampPostLanternHeight, 0f);
+            }
             var red = MeshKit.Mat(new Color("a8322c"), MeshKit.PaintedMetal);
             var iron = MeshKit.Mat(new Color("26222b"), MeshKit.Iron);
             batch.Add(MeshKit.Cylinder(0.16f, 0.11f, 0.6f, 14), red, at + new Vector3(0f, 0.3f, 0f));
@@ -189,6 +245,11 @@ namespace PerformativeMail.Client.Presentation
 
         public static void Bench(MeshBatch batch, Vector3 centre, float yaw)
         {
+            if (AssetLibrary.Default.TryGetMesh(BenchView) is Mesh mesh)
+            {
+                batch.Add(mesh, null, new Transform3D(new Basis(Vector3.Up, yaw), centre));
+                return;
+            }
             var saved = batch.Frame;
             batch.Frame = saved * new Transform3D(new Basis(Vector3.Up, yaw), centre);
             var wood = Shaders.TrimWood(vertical: false, tile: 1.8f);
@@ -258,6 +319,14 @@ namespace PerformativeMail.Client.Presentation
 
         public static void Flowers(MeshBatch batch, Vector3 at, float scale, int variant)
         {
+            int idx = ((variant % FlowerViews.Length) + FlowerViews.Length) % FlowerViews.Length;
+            if (AssetLibrary.Default.TryGetMesh(FlowerViews[idx]) is Mesh mesh)
+            {
+                float yaw = MeshKit.Noise3(at * 3.1f) * Mathf.Tau;
+                var basis = new Basis(Vector3.Up, yaw).Scaled(Vector3.One * (scale * 1.35f));
+                batch.Add(mesh, null, new Transform3D(basis, at));
+                return;
+            }
             var stem = MeshKit.Mat(new Color("4c8a2a"), MeshKit.Matte);
             var petal = MeshKit.Mat(Petals[variant % Petals.Length], MeshKit.SatinSoft);
             var heart = MeshKit.Mat(new Color("e89b1c"), MeshKit.SatinSoft);
