@@ -200,6 +200,151 @@ namespace PerformativeMail.Sim.World
             return null;
         }
 
+        /// <summary>
+        /// Builds the 300×300 island terrain backdrop &amp; biome map directly from a V-02 organic Small Island
+        /// (<paramref name="townCols"/> × <paramref name="townRows"/>) and its playable corner heightfield
+        /// <paramref name="cornersCm"/>. Surrounding cells beyond the playable grid are open deep sea so the
+        /// irregular multi-lobe coastline sits cleanly in the ocean without rectangular seams.
+        /// </summary>
+        internal static IslandTerrain FromOrganicSmallIsland(
+            uint seed, string suffix, int townCols, int townRows,
+            TileType[] townTiles, short[] cornersCm, IReadOnlyList<DestinationDef> destinations)
+        {
+            var biomeRng = new RngStream(seed, "biomes" + suffix);
+            uint forestSeed = biomeRng.NextUInt();
+
+            int cols = Size, rows = Size;
+            int townX = (cols - townCols) / 2;
+            int townZ = (rows - townRows) / 2;
+            int n = cols * rows;
+            var heightCm = new short[n];
+            var biomes = new Biome[n];
+            for (int i = 0; i < n; i++)
+            {
+                heightCm[i] = -350;
+                biomes[i] = Biome.DeepWater;
+            }
+
+            var dockBeach = new bool[townCols * townRows];
+            for (int i = 0; i < destinations.Count; i++)
+            {
+                var d = destinations[i];
+                if (!d.IsDock || d.LaidOn != TileType.Beach) continue;
+                for (int tz = Math.Max(0, d.Lot.Y); tz < Math.Min(townRows, d.Lot.Y + d.Lot.H); tz++)
+                    for (int tx = Math.Max(0, d.Lot.X); tx < Math.Min(townCols, d.Lot.X + d.Lot.W); tx++)
+                        dockBeach[tz * townCols + tx] = true;
+            }
+
+            int cc = townCols + 1;
+            int maxHeight = TownLevelCm;
+            int landCount = 0, flatCount = 0;
+            long levelSum = 0;
+            for (int tz = 0; tz < townRows; tz++)
+            {
+                int iz = townZ + tz;
+                int irow = iz * cols + townX;
+                int trow = tz * townCols;
+                int crow0 = tz * cc;
+                int crow1 = crow0 + cc;
+                for (int tx = 0; tx < townCols; tx++)
+                {
+                    var tile = townTiles[trow + tx];
+                    int idx = irow + tx;
+                    if (tile == TileType.DeepWater)
+                    {
+                        heightCm[idx] = -GridDeepCm;
+                    }
+                    else if (tile == TileType.Water)
+                    {
+                        heightCm[idx] = -GridShallowCm;
+                    }
+                    else
+                    {
+                        int c00 = cornersCm[crow0 + tx];
+                        int c10 = cornersCm[crow0 + tx + 1];
+                        int c01 = cornersCm[crow1 + tx];
+                        int c11 = cornersCm[crow1 + tx + 1];
+                        int mean = (c00 + c10 + c01 + c11 + 2) / 4;
+                        int h = Math.Clamp(TownLevelCm + mean, TownLevelCm, 3000);
+                        heightCm[idx] = (short)h;
+                        if (h > maxHeight) maxHeight = h;
+                        landCount++;
+                        levelSum += Math.Abs(h - TownLevelCm);
+                        int maxEdge = Math.Max(
+                            Math.Max(Math.Abs(c10 - c00), Math.Abs(c11 - c01)),
+                            Math.Max(Math.Abs(c01 - c00), Math.Abs(c11 - c10)));
+                        if (maxEdge <= FlatSlopeCm) flatCount++;
+                    }
+                }
+            }
+
+            var t = new IslandTerrain
+            {
+                Cols = cols,
+                Rows = rows,
+                TownX = townX,
+                TownZ = townZ,
+                TownCols = townCols,
+                TownRows = townRows,
+                HeightCm = heightCm,
+                Biomes = biomes,
+                MaxHeightCm = maxHeight,
+                Radius = Math.Min(townCols, townRows) / 2,
+                Site = new SiteScore(
+                    land: landCount * 1000 / Math.Max(1, townCols * townRows),
+                    flat: flatCount * 1000 / Math.Max(1, townCols * townRows),
+                    levelling: landCount > 0 ? (int)(levelSum / landCount) : 0,
+                    coast: 0,
+                    fromCentre: 0),
+            };
+
+            int rockyAbove = TownLevelCm + (maxHeight - TownLevelCm) * 65 / 100;
+            var grass = new List<long>();
+            for (int tz = 0; tz < townRows; tz++)
+            {
+                int iz = townZ + tz;
+                int trow = tz * townCols;
+                for (int tx = 0; tx < townCols; tx++)
+                {
+                    int ix = townX + tx;
+                    int idx = iz * cols + ix;
+                    int h = heightCm[idx];
+                    if (h <= 0)
+                    {
+                        biomes[idx] = -h < DeepCm ? Biome.ShallowWater : Biome.DeepWater;
+                        continue;
+                    }
+                    var tile = townTiles[trow + tx];
+                    if (tile == TileType.Beach || dockBeach[trow + tx])
+                    {
+                        biomes[idx] = Biome.Beach;
+                        continue;
+                    }
+                    int landSlope = 0;
+                    if (ix > 0 && heightCm[idx - 1] > 0) landSlope = Math.Max(landSlope, Math.Abs(h - heightCm[idx - 1]));
+                    if (ix < cols - 1 && heightCm[idx + 1] > 0) landSlope = Math.Max(landSlope, Math.Abs(h - heightCm[idx + 1]));
+                    if (iz > 0 && heightCm[idx - cols] > 0) landSlope = Math.Max(landSlope, Math.Abs(h - heightCm[idx - cols]));
+                    if (iz < rows - 1 && heightCm[idx + cols] > 0) landSlope = Math.Max(landSlope, Math.Abs(h - heightCm[idx + cols]));
+                    if (h > rockyAbove || landSlope > RockySlopeCm)
+                    {
+                        biomes[idx] = Biome.Rocky;
+                    }
+                    else
+                    {
+                        biomes[idx] = Biome.Grassland;
+                        grass.Add(((long)FixedNoise.Fbm(forestSeed, ix, iz, 20, 3) << 20) | (uint)idx);
+                    }
+                }
+            }
+
+            int forest = Math.Min(grass.Count, landCount * 30 / 100);
+            grass.Sort();
+            for (int k = grass.Count - forest; k < grass.Count; k++)
+                biomes[(int)(grass[k] & 0xFFFFF)] = Biome.Forest;
+
+            return t;
+        }
+
         private Shape _shape = Shape.Small;
 
         /// <summary>How deep the grid's own water is cut, centimetres under the sea: shallow and deep (doc 02 §3.2, 2 m).</summary>

@@ -53,6 +53,16 @@ namespace PerformativeMail.Sim.Tests
             p.Move.Z = z;
         }
 
+        /// <summary>Puts a player on the terrain ground at (<paramref name="x"/>, <paramref name="z"/>) without walking (tests only).</summary>
+        public static void Teleport(WorldMap map, Player p, float x, float z)
+        {
+            p.Move.X = x;
+            p.Move.Z = z;
+            p.Move.Y = map.HeightAt(x, z);
+            p.Move.VelY = 0f;
+            p.Move.Grounded = true;
+        }
+
         /// <summary>
         /// Queues one input per tick steering at a point until within <paramref name="stopDistance"/>:
         /// straight at it when it is close, along a tile path around houses and props otherwise.

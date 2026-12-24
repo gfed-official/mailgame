@@ -44,10 +44,11 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal((RunPhase.Delivery, RaidState.Warning), (world.Global.Phase, world.Raid));
             Assert.Equal(((sbyte)sim.RaidEdgeA, (sbyte)sim.RaidEdgeB), (world.Global.RaidEdgeA, world.Global.RaidEdgeB));
 
-            // Seed 1's shift 2: the east and the north are open, and the raid comes by both.
+            // Seed 1's shift 2: two ways in are open, and the raid comes by both.
             var a = world.Map.SpawnEdges[sim.RaidEdgeA];
             var b = world.Map.SpawnEdges[sim.RaidEdgeB];
-            Assert.Equal(new[] { "east", "north" }, new[] { a.Direction, b.Direction }.OrderBy(d => d));
+            Assert.Equal(new[] { 0, 1 }, new[] { sim.RaidEdgeA, sim.RaidEdgeB }.OrderBy(i => i));
+            Assert.True(a.OpenAt(2) && b.OpenAt(2));
             Assert.StartsWith($"Raid incoming from the {a.Direction} and the {b.Direction}   ·   00:0", HudText.RaidBanner(world));
             Assert.Contains($"Raid incoming from {a.Name}, later also {b.Name}", feed.Entries.Select(e => e.Text));
             Assert.Equal(new[] { (0, true), (1, true) }, MapGuide.Edges(world).Select(m => (m.Edge.Index, m.Raid)));

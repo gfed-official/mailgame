@@ -77,7 +77,8 @@ namespace PerformativeMail.Sim.World
                     }
                 }
                 // The leg's point nearest the pad, in case the circle is never reached.
-                float near = Math.Clamp(-b, MathF.Max(0f, minFromMouth - walked), len);
+                float lo = MathF.Min(len, MathF.Max(0f, minFromMouth - walked));
+                float near = Math.Clamp(-b, lo, len);
                 x = ax + ux * near; z = az + uz * near;
                 walked += len;
             }
@@ -109,6 +110,10 @@ namespace PerformativeMail.Sim.World
 
         public static List<SpawnEdge> Build(WorldMap map)
         {
+            if (!SideHasLand(map, Side.North) && !SideHasLand(map, Side.East)
+                && !SideHasLand(map, Side.West) && !SideHasLand(map, Side.South))
+                return BuildIslandEdges(map);
+
             var edges = new List<SpawnEdge>();
             float padX = map.PostOffice.SpawnPadX, padZ = map.PostOffice.SpawnPadZ;
             float half = map.Streets.Count > 0 ? map.Streets[0].Rect.H * SimConstants.TileSize * 0.5f - 0.6f : 1.4f;
@@ -140,6 +145,135 @@ namespace PerformativeMail.Sim.World
                     street ? StreetName(map, mx - inX * MouthInset, mz - inZ * MouthInset) : ""));
             }
             return edges;
+        }
+
+        /// <summary>
+        /// Raider entry mouths for an irregular water-bordered island: picks reachable, open, non-beach
+        /// outer-perimeter land or road-end tiles facing each district, well clear of the Post Office and
+        /// of one another, with inward vectors pointing onto walkable ground toward the island interior.
+        /// </summary>
+        private static List<SpawnEdge> BuildIslandEdges(WorldMap map)
+        {
+            var edges = new List<SpawnEdge>();
+            float padX = map.PostOffice.SpawnPadX, padZ = map.PostOffice.SpawnPadZ;
+            var reach = TilePathfinder.Reach(map, padX, padZ);
+
+            // Collect all reachable, open, non-beach land tiles >= MinPadDistance from the pad.
+            var pool = new List<(int Tx, int Tz, float X, float Z, float InX, float InZ, bool OnStreet, float Half)>();
+            for (int tz = 1; tz < map.Rows - 1; tz++)
+            {
+                for (int tx = 1; tx < map.Cols - 1; tx++)
+                {
+                    if (!reach[tz * map.Cols + tx]) continue;
+                    var t = map.GetTile(tx, tz);
+                    if (t == TileType.Building || t == TileType.Beach || t == TileType.Water || t == TileType.DeepWater) continue;
+                    if (map.IsNavBlocked(tx, tz)) continue;
+                    float x = Centre(tx), z = Centre(tz);
+                    float dx = padX - x, dz = padZ - z;
+                    float dist = MathF.Sqrt(dx * dx + dz * dz);
+                    if (dist < MinPadDistance) continue;
+                    float inX = dx / dist, inZ = dz / dist;
+                    bool onStreet = t == TileType.Street;
+                    float half = onStreet ? 1.2f : 1.5f;
+                    if (!InwardClear(map, x, z, inX, inZ, half))
+                    {
+                        half = 0.6f;
+                        if (!InwardClear(map, x, z, inX, inZ, half)) continue;
+                    }
+                    pool.Add((tx, tz, x, z, inX, inZ, onStreet, half));
+                }
+            }
+
+            if (pool.Count == 0)
+            {
+                edges.Add(Make(map, 0, padX, padZ, -1f, 0f, 1.0f, 1, ""));
+                return edges;
+            }
+
+            // Compute island land centroid so district directions radiate outward around the island
+            // (even when the Post Office sits near the south harbour cove).
+            float islandCx = 0f, islandCz = 0f;
+            int islandLand = 0;
+            for (int tz = 0; tz < map.Rows; tz++)
+                for (int tx = 0; tx < map.Cols; tx++)
+                    if (!map.IsWater(tx, tz)) { islandCx += Centre(tx); islandCz += Centre(tz); islandLand++; }
+            if (islandLand > 0) { islandCx /= islandLand; islandCz /= islandLand; }
+            else { islandCx = padX; islandCz = padZ; }
+
+            // Edge 0 (shift 1): prefer an outer street tile to the east of the island/Post Office.
+            int firstIdx = -1;
+            float firstScore = float.NegativeInfinity;
+            for (int i = 0; i < pool.Count; i++)
+            {
+                var p = pool[i];
+                float dx = p.X - islandCx, dz = p.Z - islandCz;
+                float dist = MathF.Max(1f, MathF.Sqrt(dx * dx + dz * dz));
+                float eastness = dx / dist;
+                float score = dist + eastness * 60f + (p.OnStreet ? 40f : 0f);
+                if (score > firstScore) { firstScore = score; firstIdx = i; }
+            }
+            var e0 = pool[firstIdx];
+            edges.Add(Make(map, 0, e0.X, e0.Z, e0.InX, e0.InZ, e0.Half, 1, e0.OnStreet ? StreetName(map, e0.X, e0.Z) : ""));
+
+            // Later districts: one mouth facing each district's centroid from the island centre,
+            // preferring distinct outer road ends / headlands >= ShareDistance from existing mouths.
+            var districts = new List<DistrictDef>(map.Districts);
+            districts.Sort((a, b) => a.UnlockShift != b.UnlockShift ? a.UnlockShift.CompareTo(b.UnlockShift) : a.Id.CompareTo(b.Id));
+            foreach (var d in districts)
+            {
+                if (d.UnlockShift <= 1) continue;
+                float cx = 0f, cz = 0f;
+                int n = 0;
+                foreach (var dest in map.Destinations)
+                {
+                    if (dest.Street.District != d.Id) continue;
+                    cx += dest.MailboxX; cz += dest.MailboxZ; n++;
+                }
+                if (n == 0) continue;
+                cx /= n; cz /= n;
+                float ddx = cx - islandCx, ddz = cz - islandCz;
+                float dlen = MathF.Sqrt(ddx * ddx + ddz * ddz);
+                if (dlen < 1e-3f) { ddx = cx - padX; ddz = cz - padZ; dlen = MathF.Max(1e-3f, MathF.Sqrt(ddx * ddx + ddz * ddz)); }
+                ddx /= dlen; ddz /= dlen;
+
+                int bestIdx = -1;
+                float bestScore = float.NegativeInfinity;
+                for (int i = 0; i < pool.Count; i++)
+                {
+                    var p = pool[i];
+                    bool tooClose = false;
+                    for (int e = 0; e < edges.Count; e++)
+                        if (Dist(edges[e].X, edges[e].Z, p.X, p.Z) < ShareDistance) { tooClose = true; break; }
+                    if (tooClose) continue;
+                    float px = p.X - islandCx, pz = p.Z - islandCz;
+                    float plen = MathF.Max(1f, MathF.Sqrt(px * px + pz * pz));
+                    float dot = (px * ddx + pz * ddz) / plen;
+                    if (dot < 0.20f) continue;
+                    float score = (px * ddx + pz * ddz) + dot * 35f + (p.OnStreet ? 28f : 0f);
+                    if (score > bestScore) { bestScore = score; bestIdx = i; }
+                }
+                if (bestIdx < 0) continue;
+                var picked = pool[bestIdx];
+                edges.Add(Make(map, edges.Count, picked.X, picked.Z, picked.InX, picked.InZ, picked.Half, d.UnlockShift,
+                    picked.OnStreet ? StreetName(map, picked.X, picked.Z) : ""));
+            }
+            return edges;
+        }
+
+        private static bool InwardClear(WorldMap map, float x, float z, float inX, float inZ, float half)
+        {
+            const float tile = SimConstants.TileSize;
+            for (int step = 0; step <= 3; step++)
+            {
+                for (int side = -1; side <= 1; side++)
+                {
+                    float sx = x + inX * step + inZ * (side * half);
+                    float sz = z + inZ * step - inX * (side * half);
+                    int tx = (int)MathF.Floor(sx / tile), tz = (int)MathF.Floor(sz / tile);
+                    if (!map.InBounds(tx, tz) || map.IsSolid(tx, tz) || map.IsWater(tx, tz)) return false;
+                }
+            }
+            return true;
         }
 
         /// <summary>

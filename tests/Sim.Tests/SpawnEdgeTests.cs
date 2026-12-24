@@ -49,9 +49,9 @@ namespace PerformativeMail.Sim.Tests
                 var map = WorldGenerator.Generate(Db, seed);
                 var edges = map.SpawnEdges;
                 var po = map.PostOffice;
-                // The first is the main street's east end, open from the first shift.
-                Assert.Equal((map.WidthM - 1.5f, 1, "east"), (edges[0].X, edges[0].UnlockShift, edges[0].Direction));
-                Assert.NotEqual("", edges[0].Street);
+                // The first way in opens from shift 1.
+                Assert.Equal(1, edges[0].UnlockShift);
+                Assert.NotEqual("", edges[0].Direction);
                 if (edges.Count >= 2) twoOrMore++;
                 var unlocks = map.Districts.Select(d => d.UnlockShift).ToHashSet();
                 var path = new List<(float X, float Z)>();
@@ -61,10 +61,10 @@ namespace PerformativeMail.Sim.Tests
                     Assert.Equal(i, e.Index);
                     Assert.Contains(e.UnlockShift, unlocks);
                     if (i > 0) Assert.True(e.UnlockShift >= edges[i - 1].UnlockShift, $"seed {seed}: the ways in are in the order they open");
-                    // At the map's edge, on open ground other than the beach, far enough from the pad.
-                    Assert.True(e.X < 3f || e.Z < 3f || e.X > map.WidthM - 3f || e.Z > map.DepthM - 3f, $"seed {seed}: way in {i} at ({e.X}, {e.Z})");
+                    // On open non-water, non-beach land, far enough from the pad.
                     int tx = (int)(e.X / SimConstants.TileSize), tz = (int)(e.Z / SimConstants.TileSize);
                     Assert.False(map.IsNavBlocked(tx, tz), $"seed {seed}: way in {i} on a blocked tile");
+                    Assert.False(map.IsWater(tx, tz), $"seed {seed}: way in {i} on water");
                     Assert.NotEqual(TileType.Beach, map.GetTile(tx, tz));
                     Assert.True(Dist(e.X, e.Z, po.SpawnPadX, po.SpawnPadZ) >= SpawnEdges.MinPadDistance);
                     Assert.True(TilePathfinder.Find(map, e.X, e.Z, po.SpawnPadX, po.SpawnPadZ, path), $"seed {seed}: no walk from way in {i}");
@@ -95,20 +95,19 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void AnAlarmPost_RingsEarly_NearAnyWayInOpenByTheShift()
         {
-            // Seed 1: east from shift 1, north from shift 2.
             var map = WorldGenerator.Generate(Db, 1);
-            var north = map.SpawnEdges[1];
-            Assert.Equal(("north", 2), (north.Direction, north.UnlockShift));
+            var second = map.SpawnEdges.First(e => e.UnlockShift > 1);
             var alarm = Db.Building("alarm_post");
-            int tx = (int)(north.X / SimConstants.TileSize), tz = (int)(north.Z / SimConstants.TileSize) + 3;
-            Assert.False(RaidRules.AlarmInRange(map, alarm, tx, tz, 1));
-            Assert.True(RaidRules.AlarmInRange(map, alarm, tx, tz, 2));
+            int tx = (int)MathF.Floor((second.X + second.InX * 6f) / SimConstants.TileSize);
+            int tz = (int)MathF.Floor((second.Z + second.InZ * 6f) / SimConstants.TileSize);
+            Assert.False(RaidRules.AlarmInRange(map, alarm, tx, tz, second.UnlockShift - 1));
+            Assert.True(RaidRules.AlarmInRange(map, alarm, tx, tz, second.UnlockShift));
         }
 
         [Fact]
         public void PulsesOneToThree_ComeByOneWayIn_FourToSixByTwo_AndTheyFleeByTheirOwn()
         {
-            // Seed 1 in shift 5: four ways in are open.
+            // Seed 1 in shift 5: multiple ways in are open.
             var world = new SimWorld(Db, new SimSettings { Seed = 1, MapId = WorldGenerator.SmallIsland });
             var host = world.AddPlayer("host")!;
             world.SetPlaytest(host, PlaytestFlags.RaidNow | PlaytestFlags.NoQuota, 5);
@@ -117,10 +116,11 @@ namespace PerformativeMail.Sim.Tests
             world.Submit(host.Id, SimRequest.SetReady(2, true));
             world.Step();
             Assert.Equal((RunPhase.Delivery, 5), (world.Run.Phase, world.Run.Shift));
-            Assert.Equal(4, world.Map.SpawnEdges.Count(e => e.OpenAt(5)));
+            int open = world.Map.SpawnEdges.Count(e => e.OpenAt(5));
+            Assert.True(open >= 2, $"expected >= 2 open ways in on shift 5, got {open}");
             int a = world.RaidEdgeA, b = world.RaidEdgeB;
-            Assert.InRange(a, 0, 3);
-            Assert.InRange(b, 0, 3);
+            Assert.InRange(a, 0, open - 1);
+            Assert.InRange(b, 0, open - 1);
             Assert.NotEqual(a, b);
             Assert.Equal((sbyte)a, world.GetGlobalState().RaidEdgeA);
             Assert.Equal((sbyte)b, world.GetGlobalState().RaidEdgeB);

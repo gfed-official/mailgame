@@ -167,12 +167,12 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void ToggleOffParity_SeededRunMatchesPreChangeGoldenDigestAndEvents()
         {
-            // Golden updated for ML-52 part 2 (10 new perks, pool 29 -> 39, content hash 3777d339 -> a25eccb5).
+            // Golden updated for V-02 organic Small Island relief (seed 11 MapHash & layout).
             var defaultOff = RunSeededParityScenario(explicitPerkChoice: null);
             var explicitOff = RunSeededParityScenario(explicitPerkChoice: false);
 
             Assert.Equal(defaultOff, explicitOff);
-            Assert.Equal(0xdbe490d1u, defaultOff.Digest);
+            Assert.Equal(0xbab2a027u, defaultOff.Digest);
             Assert.Equal(25205u, defaultOff.Tick);
             Assert.Equal(9, defaultOff.Drops);
             Assert.Equal(9, defaultOff.Picks);
