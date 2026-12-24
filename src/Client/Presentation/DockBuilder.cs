@@ -13,7 +13,7 @@ namespace PerformativeMail.Client.Presentation
     public static class DockBuilder
     {
         private const float Tile = SimConstants.TileSize;
-        private const float WallHeight = 4.2f, Foundation = 0.3f;
+        private const float WallHeight = 4.2f, Foundation = BuildingSeating.DockFoundation;
         private static readonly Color Steel = new Color("5d7383");
         private static readonly Color Rib = new Color("4b5f6e");
         private static readonly Color Amber = new Color("d89a2b");
@@ -22,8 +22,9 @@ namespace PerformativeMail.Client.Presentation
         public static readonly Color LampLight = new Color(1.0f, 0.82f, 0.5f);
 
         /// <returns>Where the lamp over the door sits, in world space.</returns>
-        public static Vector3 Build(MeshBatch batch, DestinationDef dest)
+        public static Vector3 Build(MeshBatch batch, WorldMap map, DestinationDef dest)
         {
+            var dockPad = BuildingSeating.ComputeDockPad(map, dest, out float w, out float d);
             var dockDeck = Shaders.DockWood(alongZ: false, tile: 2.4f);
             var foundation = Shaders.StoneMasonry(new Color("c2beb6"), wet: false, desaturate: 0.50f, tile: 1.8f);
             var steel = MeshKit.Mat(Steel, MeshKit.PaintedMetal);
@@ -35,15 +36,20 @@ namespace PerformativeMail.Client.Presentation
             var crateLight = Shaders.TrimWood(new Color("ebd7be"), tile: 1.6f);
             var crateDark = Shaders.TrimWood(new Color("d2bea6"), tile: 1.6f);
 
-            // The yard: weathered timber dock decking over the whole lot.
+            // The yard: weathered timber dock decking over the whole lot on a grounded stone pier skirt.
             var lot = dest.Lot;
             batch.Frame = Transform3D.Identity;
-            batch.Box(new Vector3(lot.CenterX, 0.03f, lot.CenterZ), new Vector3(lot.W * Tile - 0.1f, 0.06f, lot.H * Tile - 0.1f), dockDeck, 0.02f);
+            batch.Box(new Vector3(lot.CenterX, dockPad.YardY + 0.03f, lot.CenterZ), new Vector3(lot.W * Tile - 0.1f, 0.06f, lot.H * Tile - 0.1f), dockDeck, 0.02f);
+            HouseBuilder.AddPlinth(batch, lot.CenterX, lot.CenterZ, lot.W * Tile - 0.14f, lot.H * Tile - 0.14f,
+                dockPad.YardY + 0.02f, dockPad.PlinthBottomY, foundation);
 
-            var frame = HouseBuilder.Frame(dest, out float w, out float d);
+            Scenery.Front(dest, out int fx, out int fz);
+            var frame = new Transform3D(new Basis(Vector3.Up, Mathf.Atan2(fx, fz)), new Vector3(dest.Building.CenterX, dockPad.PadY, dest.Building.CenterZ));
             batch.Frame = frame;
             float hw = w * 0.5f, hd = d * 0.5f, top = Foundation + WallHeight;
+            float plinthBotLocal = dockPad.PlinthBottomY - dockPad.PadY;
             batch.Box(new Vector3(0f, Foundation * 0.5f, 0f), new Vector3(w + 0.2f, Foundation, d + 0.2f), foundation, 0.04f);
+            HouseBuilder.AddPlinth(batch, 0f, 0f, w + 0.18f, d + 0.18f, 0.06f, plinthBotLocal, foundation);
             batch.Box(new Vector3(0f, Foundation + WallHeight * 0.5f, 0f), new Vector3(w, WallHeight, d), steel, 0.03f);
             // Ribs down every wall.
             for (float x = -hw + 0.3f; x <= hw - 0.3f; x += 0.6f)
@@ -89,7 +95,7 @@ namespace PerformativeMail.Client.Presentation
 
             // The unloading zone, in world space: a yellow frame round its middle at the quay's edge, hatched.
             batch.Frame = Transform3D.Identity;
-            var zone = new Vector3(dest.MailboxX, 0f, dest.MailboxZ);
+            var zone = new Vector3(dest.MailboxX, dockPad.ZoneY, dest.MailboxZ);
             const float zw = 3.6f, zd = 1.6f;
             for (int s = -1; s <= 1; s += 2)
             {
@@ -98,14 +104,20 @@ namespace PerformativeMail.Client.Presentation
             }
             for (int i = -3; i <= 3; i++)
                 batch.Box(zone + new Vector3(i * 0.5f, 0.07f, 0f), new Vector3(0.1f, 0.02f, zd - 0.1f), yellow, 0.005f, new Vector3(0f, 35f, 0f));
-            // Bollards either side, a jib crane leaning out over the water.
+            // Bollards either side, a jib crane leaning out over the water — each grounded on deck, shore, or water pier.
             for (int s = -1; s <= 1; s += 2)
             {
-                var b = zone + new Vector3(s * (zw * 0.5f + 0.5f), 0f, 0.4f);
+                float bx = dest.MailboxX + s * (zw * 0.5f + 0.5f), bz = dest.MailboxZ + 0.4f;
+                float by = BuildingSeating.ComputeDockFixtureBaseY(map, dockPad, dest, bx, bz, out float bBot);
+                var b = new Vector3(bx, by, bz);
+                HouseBuilder.AddPlinth(batch, bx, bz, 0.52f, 0.52f, by + 0.04f, bBot, foundation);
                 batch.Add(MeshKit.Cylinder(0.16f, 0.2f, 0.6f, 12), iron, b + new Vector3(0f, 0.3f, 0f));
                 batch.Add(MeshKit.Cylinder(0.24f, 0.24f, 0.08f, 12), iron, b + new Vector3(0f, 0.62f, 0f));
             }
-            var mast = zone + new Vector3(zw * 0.5f + 1.3f, 0f, -0.2f);
+            float mx = dest.MailboxX + zw * 0.5f + 1.3f, mz = dest.MailboxZ - 0.2f;
+            float my = BuildingSeating.ComputeDockFixtureBaseY(map, dockPad, dest, mx, mz, out float mBot);
+            var mast = new Vector3(mx, my, mz);
+            HouseBuilder.AddPlinth(batch, mx, mz, 0.68f, 0.68f, my + 0.06f, mBot, foundation);
             batch.Box(mast + new Vector3(0f, 2.2f, 0f), new Vector3(0.28f, 4.4f, 0.28f), yellow, 0.03f);
             // The jib out over the water (+Z from the quay), its hook hanging above where a boat lies.
             batch.Box(mast + new Vector3(0f, 4.3f, 1.4f), new Vector3(0.18f, 0.18f, 3.2f), yellow, 0.02f);
