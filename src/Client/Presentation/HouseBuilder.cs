@@ -12,32 +12,54 @@ namespace PerformativeMail.Client.Presentation
     public static class HouseBuilder
     {
         private const float Tile = SimConstants.TileSize;
-        public const float Foundation = 0.25f;
-        public const float WallHeight = 3.0f;
+        public const float Foundation = BuildingSeating.HouseFoundation;
+        public const float WallHeight = BuildingSeating.HouseWallHeight;
 
         private static readonly Color[] Roofs = { new Color("2d2a3c"), new Color("3a2a30"), new Color("27333d"), new Color("402c2a") };
         private static readonly Color[] Doors = { new Color("5a2e22"), new Color("2f4858"), new Color("6b3a2a"), new Color("3d5a3a") };
         public static readonly Color LanternLight = new Color(1.0f, 0.78f, 0.42f);
 
-        /// <summary>The frame a house is built in: origin on the ground at the middle of its footprint, +Z out of the front door.</summary>
-        public static Transform3D Frame(DestinationDef dest, out float width, out float depth)
+        /// <summary>
+        /// The frame a building is built in: origin at its deterministic terrain pad elevation over the middle
+        /// of its footprint, +Z out of the front door.
+        /// </summary>
+        public static Transform3D Frame(WorldMap map, DestinationDef dest, out float width, out float depth)
         {
+            var pad = BuildingSeating.ComputeDestinationPad(map, dest, out width, out depth);
             Scenery.Front(dest, out int fx, out int fz);
             var b = dest.Building;
-            width = (fz != 0 ? b.W : b.H) * Tile;
-            depth = (fz != 0 ? b.H : b.W) * Tile;
-            return new Transform3D(new Basis(Vector3.Up, Mathf.Atan2(fx, fz)), new Vector3(b.CenterX, 0f, b.CenterZ));
+            return new Transform3D(new Basis(Vector3.Up, Mathf.Atan2(fx, fz)), new Vector3(b.CenterX, pad.PadY, b.CenterZ));
         }
 
-        /// <summary>Height of the ridge above the ground for a house this wide.</summary>
-        public static float RidgeHeight(float width) => Foundation + WallHeight + Rise(width);
+        /// <summary>
+        /// Adds a vertical masonry/concrete plinth box in the current <see cref="MeshBatch.Frame"/> using
+        /// a shared unit box mesh scaled per instance so all foundation skirts batch cleanly (ADR-0019).
+        /// </summary>
+        internal static void AddPlinth(
+            MeshBatch batch, float cx, float cz, float width, float depth,
+            float topLocalY, float bottomLocalY, Material material)
+        {
+            float height = topLocalY - bottomLocalY;
+            if (height <= 0.005f || width <= 0.005f || depth <= 0.005f) return;
+            batch.Add(
+                MeshKit.Box(Vector3.One),
+                material,
+                new Transform3D(
+                    Basis.FromScale(new Vector3(width, height, depth)),
+                    new Vector3(cx, 0.5f * (topLocalY + bottomLocalY), cz)));
+        }
+
+        /// <summary>Height of the ridge above the pad origin for a house this wide.</summary>
+        public static float RidgeHeight(float width) => BuildingSeating.HouseRidgeHeight(width);
 
         private static float Rise(float width) => width * 0.5f * 1.05f;
 
         /// <returns>Where the porch light sits, in world space.</returns>
-        public static Vector3 Build(MeshBatch batch, DestinationDef dest)
+        public static Vector3 Build(MeshBatch batch, WorldMap map, DestinationDef dest)
         {
-            var frame = Frame(dest, out float w, out float d);
+            var pad = BuildingSeating.ComputeHousePad(map, dest, out float w, out float d);
+            Scenery.Front(dest, out int fx, out int fz);
+            var frame = new Transform3D(new Basis(Vector3.Up, Mathf.Atan2(fx, fz)), new Vector3(dest.Building.CenterX, pad.PadY, dest.Building.CenterZ));
             batch.Frame = frame;
             int variant = dest.Variant;
             var colour = Palette.HouseColour(variant);
@@ -49,8 +71,10 @@ namespace PerformativeMail.Client.Presentation
             var roofRidge = Shaders.Shingles(roofColour.Darkened(0.25f));
             var foundationMat = Shaders.StoneMasonry(new Color("b8b2be"), wet: false, desaturate: 0.45f, tile: 1.6f);
             float hw = w * 0.5f, hd = d * 0.5f, top = Foundation + WallHeight, rise = Rise(w);
+            float plinthBotLocal = pad.PlinthBottomY - pad.PadY;
 
             batch.Box(new Vector3(0f, Foundation * 0.5f, 0f), new Vector3(w + 0.16f, Foundation, d + 0.16f), foundationMat, 0.05f);
+            AddPlinth(batch, 0f, 0f, w + 0.14f, d + 0.14f, 0.06f, plinthBotLocal, foundationMat);
             batch.Add(MeshKit.Box(new Vector3(w, WallHeight, d)), siding, new Vector3(0f, Foundation + WallHeight * 0.5f, 0f));
             batch.Add(MeshKit.Gable(w, rise, d), siding, new Vector3(0f, top, 0f));
             for (int sx = -1; sx <= 1; sx += 2)
@@ -86,7 +110,7 @@ namespace PerformativeMail.Client.Presentation
             // Windows: one in the gable, one each side of the door, one on each side wall.
             bool lit = Mod(variant, 2) == 0;
             Window(batch, frame, new Vector3(0f, top + rise * 0.36f, hd), 0f, 0.95f, 1.15f, !lit);
-            float doorX = Mod(variant, 3) == 0 ? -w * 0.2f : Mod(variant, 3) == 1 ? 0f : w * 0.2f;
+            float doorX = BuildingSeating.HouseDoorLocalX(variant, w);
             if (doorX <= 0f) Window(batch, frame, new Vector3(hw * 0.55f, Foundation + 1.75f, hd), 0f, 1.0f, 1.25f, lit);
             if (doorX >= 0f) Window(batch, frame, new Vector3(-hw * 0.55f, Foundation + 1.75f, hd), 0f, 1.0f, 1.25f, lit);
             Window(batch, frame, new Vector3(hw, Foundation + 1.75f, 0f), 90f, 1.0f, 1.25f, !lit);
@@ -111,12 +135,26 @@ namespace PerformativeMail.Client.Presentation
                 batch.Box(at + new Vector3(0f, -0.15f, 0f), new Vector3(0.2f, 0.04f, 0.2f), iron, 0.015f);
             }
 
-            // Porch: a weathered timber deck with steps, timber posts, railings and a lean-to shingled roof.
-            const float porchDepth = 1.3f, deckTop = 0.24f, postTop = 2.62f;
-            float pw = w * 0.84f;
+            // Porch: a weathered timber deck on a grounded stone plinth, with terrain-seated steps, timber posts, railings and a lean-to shingled roof.
+            const float porchDepth = BuildingSeating.HousePorchDepth, deckTop = BuildingSeating.HousePorchDeckTop, postTop = 2.62f;
+            float pw = w * BuildingSeating.HousePorchWidthFactor;
             var deckWood = Shaders.DockWood(alongZ: false, tile: 2.0f);
             batch.Box(new Vector3(0f, deckTop * 0.5f, hd + porchDepth * 0.5f), new Vector3(pw, deckTop, porchDepth), deckWood, 0.03f);
-            batch.Box(new Vector3(doorX, 0.07f, hd + porchDepth + 0.2f), new Vector3(1.5f, 0.14f, 0.42f), deckWood, 0.03f);
+            AddPlinth(batch, 0f, hd + porchDepth * 0.5f, pw - 0.08f, porchDepth - 0.06f, 0.04f, plinthBotLocal, foundationMat);
+
+            var steps = BuildingSeating.PlanHousePorchSteps(map, dest, pad, w, d);
+            const float stepTreadThick = 0.08f;
+            var stepTreadMesh = MeshKit.RoundedBox(new Vector3(BuildingSeating.HouseStepWidth, stepTreadThick, 1f), 0.025f);
+            for (int i = 0; i < steps.Length; i++)
+            {
+                var st = steps[i];
+                float topLocal = st.TopY - pad.PadY;
+                float botLocal = st.PlinthBottomY - pad.PadY;
+                batch.Add(stepTreadMesh, deckWood,
+                    new Transform3D(Basis.FromScale(new Vector3(1f, 1f, st.Depth)), new Vector3(doorX, topLocal - stepTreadThick * 0.5f, st.LocalZ)));
+                AddPlinth(batch, doorX, st.LocalZ - 0.02f, BuildingSeating.HouseStepWidth - 0.04f, st.Depth,
+                    topLocal - stepTreadThick + 0.02f, botLocal, foundationMat);
+            }
             for (int side = -1; side <= 1; side += 2)
             {
                 float px = side * (pw * 0.5f - 0.1f), pz = hd + porchDepth - 0.1f;
