@@ -341,9 +341,9 @@ namespace PerformativeMail.Client.Presentation
                         Bush(batch, at, prop.Yaw, prop.Scale, prop.Variant, bushBiome, bushNearTown, map.SceneryKey);
                         break;
                     case PropKind.Boulder: Boulder(batch, at, prop.Yaw, prop.Scale, prop.Variant); break;
-                    case PropKind.Lamp: lamps.Add(Lamp(batch, at, prop.Yaw)); break;
-                    case PropKind.Bench: Bench(batch, new Vector3((prop.X + prop.X2) * 0.5f, ground, (prop.Z + prop.Z2) * 0.5f), prop.Yaw); break;
-                    case PropKind.Fence: Fence(batch, at, new Vector3(prop.X2, ground, prop.Z2)); break;
+                    case PropKind.Lamp: lamps.Add(Lamp(batch, map, prop.X, prop.Z, prop.Yaw)); break;
+                    case PropKind.Bench: Bench(batch, map, prop); break;
+                    case PropKind.Fence: Fence(batch, map, prop.X, prop.Z, prop.X2, prop.Z2); break;
                     case PropKind.Flowers: Flowers(batch, at, prop.Scale, prop.Variant); break;
                     case PropKind.Chest: Chest(batch, at, prop.Yaw); break;
                     case PropKind.SandPile: SandPile(batch, at, prop.Yaw, prop.Scale, prop.Variant, false); break;
@@ -622,6 +622,22 @@ namespace PerformativeMail.Client.Presentation
             }
         }
 
+        /// <summary>
+        /// Places a plumb streetlamp on terrain with a grounded dark-iron/stone base plinth extending
+        /// below the downhill side of its base footprint, returning the accurate lantern position.
+        /// </summary>
+        public static Vector3 Lamp(MeshBatch batch, WorldMap map, float x, float z, float yaw = 0f)
+        {
+            var p = RoadGeometry.ComputeLampPlacement(map, x, z);
+            float plinthH = Mathf.Max(0.15f, p.PlinthTopY - p.PlinthBottomY);
+            var plinthMat = Shaders.StoneMasonry(new Color("6e6c74"), wet: false, desaturate: 0.65f, tile: 1.4f);
+            batch.Add(
+                MeshKit.Cylinder(0.21f, 0.19f, 1f, 10),
+                plinthMat,
+                new Transform3D(Basis.FromScale(new Vector3(1f, plinthH, 1f)), new Vector3(x, (p.PlinthTopY + p.PlinthBottomY) * 0.5f, z)));
+            return Lamp(batch, new Vector3(x, p.BaseY, z), yaw);
+        }
+
         /// <returns>The lantern's position.</returns>
         public static Vector3 Lamp(MeshBatch batch, Vector3 at, float yaw = 0f)
         {
@@ -641,6 +657,27 @@ namespace PerformativeMail.Client.Presentation
             batch.Add(MeshKit.Cone(0.27f, 0.2f, 4), iron, lantern + new Vector3(0f, 0.31f, 0f), new Vector3(0f, 45f, 0f));
             batch.Add(MeshKit.Sphere(0.045f, 10), iron, lantern + new Vector3(0f, 0.44f, 0f));
             return lantern;
+        }
+
+        /// <summary>
+        /// Places a street bench sampled at both endpoints, midpoint, and footprint corners, seating
+        /// both the GLB <c>prop.bench</c> and procedural fallback cleanly on a grounded stone leveling
+        /// plinth on slopes so no leg floats and no seat clips into the hillside.
+        /// </summary>
+        public static void Bench(MeshBatch batch, WorldMap map, in Prop prop)
+        {
+            var p = RoadGeometry.ComputeBenchPlacement(map, prop.X, prop.Z, prop.X2, prop.Z2, prop.Yaw);
+            if (p.NeedsPlinth)
+            {
+                float plinthH = Mathf.Max(0.15f, p.PlinthTopY - p.PlinthBottomY);
+                var plinthMat = Shaders.StoneMasonry(new Color("b8b2aa"), wet: false, desaturate: 0.45f, tile: 1.5f);
+                var plinthBasis = new Basis(Vector3.Up, prop.Yaw) * Basis.FromScale(new Vector3(1f, plinthH, 1f));
+                batch.Add(
+                    MeshKit.RoundedBox(new Vector3(1.78f, 1f, 0.78f), 0.03f),
+                    plinthMat,
+                    new Transform3D(plinthBasis, new Vector3(p.CenterX, (p.PlinthTopY + p.PlinthBottomY) * 0.5f, p.CenterZ)));
+            }
+            Bench(batch, new Vector3(p.CenterX, p.BaseY, p.CenterZ), prop.Yaw);
         }
 
         public static void Bench(MeshBatch batch, Vector3 centre, float yaw)
@@ -692,28 +729,88 @@ namespace PerformativeMail.Client.Presentation
             batch.Frame = saved;
         }
 
+        /// <summary>
+        /// Draws a slope-conforming picket fence sampled along <see cref="WorldMap.HeightAt"/> at
+        /// both endpoints and every post/picket, extending bases into terrain and pitching rails
+        /// cleanly between adjacent posts.
+        /// </summary>
+        public static void Fence(MeshBatch batch, WorldMap map, float x0, float z0, float x1, float z1)
+        {
+            RoadGeometry.PlanFence(map, x0, z0, x1, z1, out float length, out var samples, out var bays);
+            if (length < 0.1f || samples.Length == 0) return;
+
+            var picketMat = Shaders.TrimWood(vertical: true, tile: 1.8f);
+            var railMat = Shaders.TrimWood(vertical: false, tile: 1.8f);
+            var postMesh = MeshKit.RoundedBox(new Vector3(0.13f, 1f, 0.13f), 0.02f);
+            var picketMesh = MeshKit.RoundedBox(new Vector3(0.15f, 1f, 0.04f), 0.02f);
+            var postCapMesh = MeshKit.RoundedBox(new Vector3(0.13f * 0.72f, 0.13f * 0.72f, 0.13f), 0.015f);
+            var picketCapMesh = MeshKit.RoundedBox(new Vector3(0.15f * 0.72f, 0.15f * 0.72f, 0.04f), 0.015f);
+            var railMesh = MeshKit.RoundedBox(new Vector3(1f, 0.07f, 0.04f), 0.015f);
+            var capRot = new Basis(Vector3.Back, Mathf.DegToRad(45f));
+
+            var saved = batch.Frame;
+            // Local X runs horizontally along the fence from (x0, 0, z0); local Y is world elevation.
+            batch.Frame = saved * new Transform3D(new Basis(Vector3.Up, Mathf.Atan2(-(z1 - z0), x1 - x0)), new Vector3(x0, 0f, z0));
+
+            for (int i = 0; i < samples.Length; i++)
+            {
+                var s = samples[i];
+                float h = Mathf.Max(0.2f, s.TopY - s.BottomY);
+                float midY = (s.TopY + s.BottomY) * 0.5f;
+                batch.Add(s.IsPost ? postMesh : picketMesh, picketMat,
+                    new Transform3D(Basis.FromScale(new Vector3(1f, h, 1f)), new Vector3(s.AlongX, midY, 0f)));
+                batch.Add(s.IsPost ? postCapMesh : picketCapMesh, picketMat,
+                    new Transform3D(capRot, new Vector3(s.AlongX, s.TopY, 0f)));
+            }
+
+            for (int b = 0; b < bays.Length; b++)
+            {
+                var bay = bays[b];
+                if (bay.Length < 0.05f) continue;
+                var railBasis = new Basis(Vector3.Back, bay.PitchRad) * Basis.FromScale(new Vector3(bay.Length, 1f, 1f));
+                float midX = 0.5f * (bay.X0 + bay.X1);
+                float midY = 0.5f * (bay.Y0 + bay.Y1);
+                for (int rail = 0; rail < 2; rail++)
+                    batch.Add(railMesh, railMat, new Transform3D(railBasis, new Vector3(midX, midY + 0.30f + rail * 0.36f, -0.04f)));
+            }
+            batch.Frame = saved;
+        }
+
         public static void Fence(MeshBatch batch, Vector3 from, Vector3 to)
         {
             var picketMat = Shaders.TrimWood(vertical: true, tile: 1.8f);
             var railMat = Shaders.TrimWood(vertical: false, tile: 1.8f);
-            var along = to - from;
-            float length = along.Length();
+            float dx = to.X - from.X, dz = to.Z - from.Z, dy = to.Y - from.Y;
+            float length = Mathf.Sqrt(dx * dx + dz * dz);
             if (length < 0.1f) return;
             var saved = batch.Frame;
-            // Local X runs along the fence.
-            batch.Frame = saved * new Transform3D(new Basis(Vector3.Up, Mathf.Atan2(-along.Z, along.X)), from);
+            // Local X runs horizontally along the fence.
+            batch.Frame = saved * new Transform3D(new Basis(Vector3.Up, Mathf.Atan2(-dz, dx)), from);
             int pickets = Mathf.Max(2, Mathf.RoundToInt(length / 0.27f));
+            var postMesh = MeshKit.RoundedBox(new Vector3(0.13f, 1f, 0.13f), 0.02f);
+            var picketMesh = MeshKit.RoundedBox(new Vector3(0.15f, 1f, 0.04f), 0.02f);
+            var postCapMesh = MeshKit.RoundedBox(new Vector3(0.13f * 0.72f, 0.13f * 0.72f, 0.13f), 0.015f);
+            var picketCapMesh = MeshKit.RoundedBox(new Vector3(0.15f * 0.72f, 0.15f * 0.72f, 0.04f), 0.015f);
+            var railMesh = MeshKit.RoundedBox(new Vector3(1f, 0.07f, 0.04f), 0.015f);
+            var capRot = new Basis(Vector3.Back, Mathf.DegToRad(45f));
             for (int i = 0; i <= pickets; i++)
             {
-                float x = length * i / pickets;
+                float u = i / (float)pickets;
+                float x = length * u;
+                float yLocal = dy * u;
                 bool post = i == 0 || i == pickets;
-                float height = post ? 0.95f : 0.78f, width = post ? 0.13f : 0.15f, depth = post ? 0.13f : 0.04f;
-                batch.Box(new Vector3(x, height * 0.5f + 0.04f, 0f), new Vector3(width, height, depth), picketMat, 0.02f);
-                // The pointed top: the same board turned on its corner.
-                batch.Box(new Vector3(x, height + 0.04f, 0f), new Vector3(width * 0.72f, width * 0.72f, depth), picketMat, 0.015f, new Vector3(0f, 0f, 45f));
+                float topY = yLocal + (post ? 0.99f : 0.82f);
+                float botY = yLocal - RoadGeometry.FencePostSink;
+                float h = topY - botY;
+                batch.Add(post ? postMesh : picketMesh, picketMat,
+                    new Transform3D(Basis.FromScale(new Vector3(1f, h, 1f)), new Vector3(x, (topY + botY) * 0.5f, 0f)));
+                batch.Add(post ? postCapMesh : picketCapMesh, picketMat,
+                    new Transform3D(capRot, new Vector3(x, topY, 0f)));
             }
+            float railLen = Mathf.Sqrt(length * length + dy * dy);
+            var railBasis = new Basis(Vector3.Back, Mathf.Atan2(dy, length)) * Basis.FromScale(new Vector3(railLen, 1f, 1f));
             for (int rail = 0; rail < 2; rail++)
-                batch.Box(new Vector3(length * 0.5f, 0.3f + rail * 0.36f, -0.04f), new Vector3(length, 0.07f, 0.04f), railMat, 0.015f);
+                batch.Add(railMesh, railMat, new Transform3D(railBasis, new Vector3(length * 0.5f, dy * 0.5f + 0.30f + rail * 0.36f, -0.04f)));
             batch.Frame = saved;
         }
 
