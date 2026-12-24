@@ -181,6 +181,8 @@ namespace PerformativeMail.Sim.Combat
         public EntityId Owner;
         public float X, Z, DirX, DirZ;
         public float Travelled;
+        /// <summary>World Y height (shooter feet + <see cref="TerrainCombat.ShotMuzzleHeight"/>) on relief maps (internal only, not replicated).</summary>
+        internal float LaunchY;
     }
 
     /// <summary>A thrown Boomerang Parcel in flight (doc 05 §1.2, ML-52): pierces targets once per throw, returns to thrower.</summary>
@@ -193,6 +195,8 @@ namespace PerformativeMail.Sim.Combat
         public ItemDef Item = null!;
         public float X, Z, DirX, DirZ;
         public float ReturnX, ReturnZ;
+        /// <summary>Current flight Y and owner return target Y on relief maps (internal only, not replicated).</summary>
+        internal float FlightY, ReturnY;
         public float Travelled, Range, Speed, Damage;
         public int MaxHits;
         public bool Returning;
@@ -221,6 +225,8 @@ namespace PerformativeMail.Sim.Combat
         public byte EnemyKind;
         /// <summary>Tile of targeted construct if aimed at one; -1 when aimed at a carrier.</summary>
         public int TargetTx = -1, TargetTz;
+        /// <summary>Launch world Y and vertical slope dY/dHoriz on relief maps (internal only, not replicated).</summary>
+        internal float StartY, SlopeY;
     }
 
     /// <summary>A bomb falling from a Bomb Balloon (design choice 235): detonates on ExplodeTick after enemyBombFallSeconds.</summary>

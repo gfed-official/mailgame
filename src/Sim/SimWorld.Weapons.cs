@@ -98,6 +98,7 @@ namespace PerformativeMail.Sim
         private void UseMeleeWeapon(Player p, ItemDef item, WeaponDef w, uint cooldownTicks)
         {
             bool ffa = RunModes.IsFfa(Run.Mode);
+            bool hasRelief = Map.Relief != null;
             float yaw = PlayerInput.YawToRadians(p.Move.Yaw);
             float fx = -MathF.Sin(yaw), fz = -MathF.Cos(yaw);
             float halfArc = w.HalfArcRadians;
@@ -118,6 +119,15 @@ namespace PerformativeMail.Sim
                 {
                     float angle = MathF.Acos(Math.Clamp((dx * fx + dz * fz) / dist, -1f, 1f));
                     if (angle > halfArc + MathF.Asin(body / dist)) continue;
+                }
+                if (hasRelief)
+                {
+                    float enemyY = EnemyGrounding.DrawnY(Map, e.Def, ex, ez, Constructs);
+                    if (!TerrainCombat.InMeleeVerticalReach(p.Move.Y, enemyY)) continue;
+                    if (!TerrainCombat.TerrainLineOfSight(Map,
+                        p.Move.X, p.Move.Y + TerrainCombat.ShotMuzzleHeight, p.Move.Z,
+                        ex, enemyY + TerrainCombat.ShotMuzzleHeight, ez))
+                        continue;
                 }
                 hits++;
                 DamageEnemy(e, damage, p);
@@ -144,6 +154,14 @@ namespace PerformativeMail.Sim
                     {
                         float angle = MathF.Acos(Math.Clamp((dx * fx + dz * fz) / dist, -1f, 1f));
                         if (angle > halfArc + MathF.Asin(body / dist)) continue;
+                    }
+                    if (hasRelief)
+                    {
+                        if (!TerrainCombat.InMeleeVerticalReach(p.Move.Y, target.Move.Y)) continue;
+                        if (!TerrainCombat.TerrainLineOfSight(Map,
+                            p.Move.X, p.Move.Y + TerrainCombat.ShotMuzzleHeight, p.Move.Z,
+                            target.Move.X, target.Move.Y + TerrainCombat.ShotMuzzleHeight, target.Move.Z))
+                            continue;
                     }
                     hits++;
                     DamagePlayer(target, ffaDamage, attacker: p);
@@ -193,8 +211,20 @@ namespace PerformativeMail.Sim
             {
                 float rayYaw = WeaponRules.SpreadRayAngle(baseYaw, k, pellets, w.SpreadDegrees);
                 float fx = -MathF.Sin(rayYaw), fz = -MathF.Cos(rayYaw);
-                int hitCount = phaseChanged ? 0 : CastRayHits(p, fx, fz, w.Range, maxTargets, ffa);
-                float reach = w.Range;
+                float terrainReach;
+                int hitCount;
+                if (phaseChanged)
+                {
+                    hitCount = 0;
+                    terrainReach = Map.Relief != null
+                        ? TerrainCombat.RayTerrainHitDistance(Map, p.Move.X, p.Move.Y + TerrainCombat.ShotMuzzleHeight, p.Move.Z, fx, fz, w.Range)
+                        : w.Range;
+                }
+                else
+                {
+                    hitCount = CastRayHits(p, fx, fz, w.Range, maxTargets, ffa, out terrainReach);
+                }
+                float reach = terrainReach;
                 var hitKind = SlingHit.None;
                 if (hitCount > 0)
                 {
@@ -233,9 +263,16 @@ namespace PerformativeMail.Sim
         /// <summary>
         /// Collects up to <paramref name="maxTargets"/> closest bodies along the ray into
         /// <see cref="_rayHits"/> sorted by ascending distance along the ray; 0 bytes allocated.
+        /// On relief maps, truncates the level shot line at rising terrain (<paramref name="terrainReach"/>)
+        /// and checks vertical body spans (and 3D LOS/range for airborne Balloons).
         /// </summary>
-        private int CastRayHits(Player p, float fx, float fz, float range, int maxTargets, bool ffa)
+        private int CastRayHits(Player p, float fx, float fz, float range, int maxTargets, bool ffa, out float terrainReach)
         {
+            bool hasRelief = Map.Relief != null;
+            float shotY = hasRelief ? p.Move.Y + TerrainCombat.ShotMuzzleHeight : 0f;
+            terrainReach = hasRelief
+                ? TerrainCombat.RayTerrainHitDistance(Map, p.Move.X, shotY, p.Move.Z, fx, fz, range)
+                : range;
             int count = 0;
             for (int i = 0; i < _enemies.Count; i++)
             {
@@ -243,7 +280,25 @@ namespace PerformativeMail.Sim
                 if (e.Hp <= 0f) continue;
                 Rewound(e, out float ex, out float ez);
                 float t = SlingRules.Along(p.Move.X, p.Move.Z, fx, fz, range, ex, ez, e.Radius);
-                if (t >= 0f) InsertRayHit(ref count, maxTargets, new RayHit(t, e, null));
+                if (t < 0f) continue;
+                if (hasRelief)
+                {
+                    if (e.Def.Airborne)
+                    {
+                        float targetY = TerrainCombat.EnemyAimY(Map, e.Def, e.Mega, ex, ez, Constructs);
+                        float dy = targetY - shotY;
+                        float maxR = range + e.Radius;
+                        if (t * t + dy * dy > maxR * maxR) continue;
+                        if (!TerrainCombat.TerrainLineOfSight(Map, p.Move.X, shotY, p.Move.Z, ex, targetY, ez)) continue;
+                    }
+                    else
+                    {
+                        if (t > terrainReach) continue;
+                        TerrainCombat.EnemyVerticalSpan(Map, e.Def, e.Mega, ex, ez, Constructs, out float bot, out float top);
+                        if (!TerrainCombat.OverlapsSpan(shotY, bot, top)) continue;
+                    }
+                }
+                InsertRayHit(ref count, maxTargets, new RayHit(t, e, null));
             }
             if (ffa)
             {
@@ -252,7 +307,13 @@ namespace PerformativeMail.Sim
                     var target = _players[i];
                     if (ReferenceEquals(target, p) || target.Dead || target.Away || Protected(target)) continue;
                     float t = SlingRules.Along(p.Move.X, p.Move.Z, fx, fz, range, target.Move.X, target.Move.Z, _move.Radius);
-                    if (t >= 0f) InsertRayHit(ref count, maxTargets, new RayHit(t, null, target));
+                    if (t < 0f) continue;
+                    if (hasRelief)
+                    {
+                        if (t > terrainReach) continue;
+                        if (!TerrainCombat.OverlapsSpan(shotY, target.Move.Y, target.Move.Y + TerrainCombat.PlayerBodyHeight)) continue;
+                    }
+                    InsertRayHit(ref count, maxTargets, new RayHit(t, null, target));
                 }
             }
             return count;
@@ -273,13 +334,16 @@ namespace PerformativeMail.Sim
         private void ThrowBoomerang(Player p, ItemDef item, WeaponDef w, uint cooldownTicks)
         {
             bool ffa = RunModes.IsFfa(Run.Mode);
+            bool hasRelief = Map.Relief != null;
+            float launchY = hasRelief ? p.Move.Y + TerrainCombat.ShotMuzzleHeight : 0f;
             float yaw = PlayerInput.YawToRadians(p.Move.Yaw);
             float fx = -MathF.Sin(yaw), fz = -MathF.Cos(yaw);
             const float tile = SimConstants.TileSize;
             float startX = p.Move.X + fx * 0.35f, startZ = p.Move.Z + fz * 0.35f;
             int stx = (int)MathF.Floor(startX / tile);
             int stz = (int)MathF.Floor(startZ / tile);
-            bool blockedAtStart = Map.IsSolid(stx, stz) || Constructs.Blocks(stx, stz);
+            bool blockedAtStart = Map.IsSolid(stx, stz) || Constructs.Blocks(stx, stz)
+                || (hasRelief && Map.HeightAt(startX, startZ) >= launchY);
             if (blockedAtStart)
             {
                 startX = p.Move.X;
@@ -296,6 +360,8 @@ namespace PerformativeMail.Sim
             b.DirZ = fz;
             b.ReturnX = p.Move.X;
             b.ReturnZ = p.Move.Z;
+            b.FlightY = launchY;
+            b.ReturnY = launchY;
             b.Travelled = 0f;
             b.Range = w.Range;
             b.Speed = w.Speed;
@@ -338,6 +404,7 @@ namespace PerformativeMail.Sim
         {
             if (_boomerangs.Count == 0) return;
             const float tile = SimConstants.TileSize;
+            bool hasRelief = Map.Relief != null;
             for (int i = _boomerangs.Count - 1; i >= 0; i--)
             {
                 // A knockout that ends an FFA match clears boomerangs mid-step.
@@ -355,8 +422,9 @@ namespace PerformativeMail.Sim
                         left -= step;
                         float nx = b.X + b.DirX * step, nz = b.Z + b.DirZ * step;
                         int tx = (int)MathF.Floor(nx / tile), tz = (int)MathF.Floor(nz / tile);
-                        // Stop the outward leg on solid tiles or solid constructs (never deals construct damage).
-                        if (Map.IsSolid(tx, tz) || Constructs.Blocks(tx, tz))
+                        // Stop the outward leg on solid tiles, solid constructs, or rising terrain (turns back to thrower).
+                        if (Map.IsSolid(tx, tz) || Constructs.Blocks(tx, tz)
+                            || (hasRelief && Map.HeightAt(nx, nz) >= b.FlightY))
                         {
                             b.Returning = true;
                             Events.Add(new BoomerangEvent
@@ -397,6 +465,7 @@ namespace PerformativeMail.Sim
                     {
                         b.ReturnX = owner.Move.X;
                         b.ReturnZ = owner.Move.Z;
+                        if (hasRelief) b.ReturnY = owner.Move.Y + TerrainCombat.ShotMuzzleHeight;
                     }
                     while (left > 0f && !gone)
                     {
@@ -409,8 +478,18 @@ namespace PerformativeMail.Sim
                         }
                         float step = MathF.Min(left, MathF.Min(0.4f, dist));
                         left -= step;
-                        b.X += dx / dist * step;
-                        b.Z += dz / dist * step;
+                        float nx = b.X + dx / dist * step;
+                        float nz = b.Z + dz / dist * step;
+                        float nextY = hasRelief ? b.FlightY + (b.ReturnY - b.FlightY) * (step / dist) : 0f;
+                        // Stop the return leg if terrain rises above the flight path (prevents piercing hills on return).
+                        if (hasRelief && Map.HeightAt(nx, nz) >= nextY)
+                        {
+                            gone = true;
+                            break;
+                        }
+                        b.X = nx;
+                        b.Z = nz;
+                        b.FlightY = nextY;
                         if (CheckBoomerangHits(b)) return;
                         float rdx = b.ReturnX - b.X, rdz = b.ReturnZ - b.Z;
                         if (rdx * rdx + rdz * rdz <= BoomerangCatchRadius * BoomerangCatchRadius)
@@ -445,6 +524,7 @@ namespace PerformativeMail.Sim
         {
             if (b.HitCount >= b.MaxHits) return false;
             var owner = GetPlayer(b.Owner);
+            bool hasRelief = Map.Relief != null;
 
             for (int i = _enemies.Count - 1; i >= 0; i--)
             {
@@ -455,6 +535,20 @@ namespace PerformativeMail.Sim
                 float dx = e.X - b.X, dz = e.Z - b.Z;
                 float reach = e.Radius + BoomerangHitRadius;
                 if (dx * dx + dz * dz > reach * reach) continue;
+                if (hasRelief)
+                {
+                    if (e.Def.Airborne)
+                    {
+                        float groundY = Map.HeightAt(e.X, e.Z);
+                        float balloonTop = groundY + e.Def.Altitude + TerrainCombat.BalloonBodyHeight;
+                        if (b.FlightY < groundY || b.FlightY > balloonTop) continue;
+                    }
+                    else
+                    {
+                        TerrainCombat.EnemyVerticalSpan(Map, e.Def, e.Mega, e.X, e.Z, Constructs, out float bot, out float top);
+                        if (!TerrainCombat.OverlapsSpan(b.FlightY, bot, top)) continue;
+                    }
+                }
                 b.RecordHit(e.Id);
                 Events.Add(new BoomerangEvent
                 {
@@ -481,6 +575,7 @@ namespace PerformativeMail.Sim
                     if (target.Id == b.Owner || target.Dead || target.Away || Protected(target) || b.HasHit(target.Id)) continue;
                     float dx = target.Move.X - b.X, dz = target.Move.Z - b.Z;
                     if (dx * dx + dz * dz > reachSq) continue;
+                    if (hasRelief && !TerrainCombat.OverlapsSpan(b.FlightY, target.Move.Y, target.Move.Y + TerrainCombat.PlayerBodyHeight)) continue;
                     b.RecordHit(target.Id);
                     Events.Add(new BoomerangEvent
                     {
@@ -527,6 +622,8 @@ namespace PerformativeMail.Sim
             _boomerangs.RemoveAt(index);
             b.Item = null!;
             b.HitCount = 0;
+            b.FlightY = 0f;
+            b.ReturnY = 0f;
             if (_boomerangPool.Count < MaxBoomerangPool) _boomerangPool.Push(b);
         }
     }

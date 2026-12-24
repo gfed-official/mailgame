@@ -39,17 +39,31 @@ namespace PerformativeMail.Sim
         {
             if (_turretOperators.Count > 0) CheckOperators();
             if (_enemies.Count == 0 || Constructs.All.Count == 0) return;
+            bool hasRelief = Map.Relief != null;
             foreach (var c in Constructs.All)
             {
                 if (!c.Def.IsTurret || _turretOperators.ContainsKey(c)) continue;
                 if (_turretReady.TryGetValue(c, out double ready) && Tick < ready) continue;
                 Enemy? target = null;
                 float best = c.Def.ShotRange * c.Def.ShotRange;
+                float muzzleY = hasRelief ? TerrainCombat.TurretMuzzleY(Map, c) : 0f;
                 foreach (var e in _enemies)
                 {
                     if (e.State == EnemyState.Flee || e.Hp <= 0f) continue;
-                    float dx = e.X - c.CentreX, dz = e.Z - c.CentreZ, d = dx * dx + dz * dz;
-                    if (d <= best) { best = d; target = e; }
+                    float dx = e.X - c.CentreX, dz = e.Z - c.CentreZ;
+                    if (!hasRelief)
+                    {
+                        float d = dx * dx + dz * dz;
+                        if (d <= best) { best = d; target = e; }
+                        continue;
+                    }
+                    float targetY = TerrainCombat.EnemyAimY(Map, e.Def, e.Mega, e.X, e.Z, Constructs);
+                    float dy = targetY - muzzleY;
+                    float d3 = dx * dx + dy * dy + dz * dz;
+                    if (d3 > best) continue;
+                    if (!TerrainCombat.TerrainLineOfSight(Map, c.CentreX, muzzleY, c.CentreZ, e.X, targetY, e.Z)) continue;
+                    best = d3;
+                    target = e;
                 }
                 if (target == null) continue;
                 _turretReady[c] = Tick + System.Math.Max(1u, SimConstants.SecondsToTicks(c.Def.ShotSeconds));
@@ -100,6 +114,8 @@ namespace PerformativeMail.Sim
             float yaw = PlayerInput.YawToRadians(p.Move.Yaw);
             float fx = -System.MathF.Sin(yaw), fz = -System.MathF.Cos(yaw);
             TurretSight.Seat(c.CentreX, c.CentreZ, fx, fz, out float px, out float pz);
+            bool hasRelief = Map.Relief != null;
+            float muzzleY = hasRelief ? TerrainCombat.TurretMuzzleY(Map, c) : 0f;
             Enemy? target = null;
             float best = float.MaxValue;
             foreach (var e in _enemies)
@@ -108,19 +124,39 @@ namespace PerformativeMail.Sim
                 // Doc 06 §4.3: where the gunner's client drew it.
                 Rewound(e, out float ex, out float ez);
                 float cx = ex - c.CentreX, cz = ez - c.CentreZ, reachOfGun = c.Def.ShotRange + e.Radius;
-                if (cx * cx + cz * cz > reachOfGun * reachOfGun) continue;
+                float targetY = hasRelief ? TerrainCombat.EnemyAimY(Map, e.Def, e.Mega, ex, ez, Constructs) : 0f;
+                float cy = hasRelief ? targetY - muzzleY : 0f;
+                if (cx * cx + cy * cy + cz * cz > reachOfGun * reachOfGun) continue;
                 float dx = ex - px, dz = ez - pz;
                 float along = dx * fx + dz * fz;
                 if (along <= -e.Radius) continue;
                 float side = dx * fz - dz * fx, reach = e.Radius + TurretAimSlack;
                 if (side * side > reach * reach || along >= best) continue;
+                if (hasRelief && !TerrainCombat.TerrainLineOfSight(Map, c.CentreX, muzzleY, c.CentreZ, ex, targetY, ez)) continue;
                 best = along;
                 target = e;
             }
             TurretShots++;
             float tx, tz;
             if (target != null) Rewound(target, out tx, out tz);
-            else TurretSight.Exit(px, pz, fx, fz, c.CentreX, c.CentreZ, c.Def.ShotRange, out tx, out tz);
+            else
+            {
+                TurretSight.Exit(px, pz, fx, fz, c.CentreX, c.CentreZ, c.Def.ShotRange, out tx, out tz);
+                if (hasRelief)
+                {
+                    float edx = tx - c.CentreX, edz = tz - c.CentreZ;
+                    float elen = System.MathF.Sqrt(edx * edx + edz * edz);
+                    if (elen > 1e-4f)
+                    {
+                        float hitT = TerrainCombat.RayTerrainHitDistance(Map, c.CentreX, muzzleY, c.CentreZ, edx / elen, edz / elen, elen);
+                        if (hitT < elen)
+                        {
+                            tx = c.CentreX + (edx / elen) * hitT;
+                            tz = c.CentreZ + (edz / elen) * hitT;
+                        }
+                    }
+                }
+            }
             Events.Add(new TurretFiredEvent { X = (ushort)c.Tx, Y = (ushort)c.Tz, TargetX = tx, TargetZ = tz });
             if (target != null) DamageEnemy(target, c.Def.ShotDamage * TeamStat(Stat.TurretDamage, 1f), p);
         }

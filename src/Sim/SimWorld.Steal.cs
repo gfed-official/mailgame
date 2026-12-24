@@ -46,7 +46,9 @@ namespace PerformativeMail.Sim
             {
                 float tx = cx + dx / len * StolenThrow, tz = cz + dz / len * StolenThrow;
                 int ttx = (int)MathF.Floor(tx / SimConstants.TileSize), ttz = (int)MathF.Floor(tz / SimConstants.TileSize);
-                if (Map.InBounds(ttx, ttz) && !Constructs.NavBlocked(ttx, ttz) && !Constructs.Blocks(ttx, ttz)) { x = tx; z = tz; }
+                if (Map.InBounds(ttx, ttz) && !Constructs.NavBlocked(ttx, ttz) && !Constructs.Blocks(ttx, ttz)
+                    && (Map.Relief == null || (!Map.IsCliff(ttx, ttz) && (!Map.HasTerrainBlocks || TilePathfinder.TerrainLineClear(Map, cx, cz, tx, tz)))))
+                { x = tx; z = tz; }
             }
             // Into the bag it threw the last one in while that lies there and has room.
             if (e.StolenBag != 0)

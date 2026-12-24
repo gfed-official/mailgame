@@ -218,6 +218,7 @@ namespace PerformativeMail.Sim
         /// </summary>
         private void Loose(Enemy e)
         {
+            bool hasRelief = Map.Relief != null;
             if (e.StrikeTx >= 0)
             {
                 var built = Constructs.At(e.StrikeTx, e.StrikeTz);
@@ -226,7 +227,7 @@ namespace PerformativeMail.Sim
                 if (built == null) return;
                 float d = Constructs.Distance(built, e.X, e.Z, out float nx, out float nz);
                 float maxRange = e.Def.AttackRange + e.Radius + built.Def.Radius + ConstructWindupSlack;
-                if (Map.Relief == null)
+                if (!hasRelief)
                 {
                     if (d > maxRange) return;
                 }
@@ -235,27 +236,38 @@ namespace PerformativeMail.Sim
                     if (ConstructSurfaceDistance(built, e.X, e.Z, out _, out _) > e.Def.AttackRange + e.Radius + ConstructWindupSlack) return;
                 }
                 Face(e, nx, nz);
-                LaunchArrow(e, nx - e.X, nz - e.Z, d, maxRange, strikeTx, strikeTz, aimedAtConstruct: true);
+                float startY = hasRelief ? Map.HeightAt(e.X, e.Z) + TerrainCombat.ShotMuzzleHeight : 0f;
+                float targetY = hasRelief
+                    ? ConstructHeight.ConstructBaseY(Map, built) + MathF.Min(TerrainCombat.ShotMuzzleHeight, built.Def.Height * 0.5f)
+                    : 0f;
+                float slopeY = hasRelief && d > 1e-4f ? (targetY - startY) / d : 0f;
+                LaunchArrow(e, nx - e.X, nz - e.Z, d, maxRange, strikeTx, strikeTz, aimedAtConstruct: true, startY, slopeY);
                 return;
             }
             var target = GetPlayer(e.Target);
             if (target == null || target.Dead) return;
             float dx = target.Move.X - e.X, dz = target.Move.Z - e.Z;
             float horizSq = dx * dx + dz * dz;
-            float dy = Map.Relief != null ? target.Move.Y - Map.HeightAt(e.X, e.Z) : 0f;
+            float dy = hasRelief ? target.Move.Y - Map.HeightAt(e.X, e.Z) : 0f;
             float dist = MathF.Sqrt(horizSq + dy * dy);
             float reach = e.Def.AttackRange + e.Radius;
             if (dist > reach) return;
             Face(e, target.Move.X, target.Move.Z);
-            LaunchArrow(e, dx, dz, MathF.Sqrt(horizSq), reach, -1, 0, aimedAtConstruct: false);
+            float horiz = MathF.Sqrt(horizSq);
+            float pStartY = hasRelief ? Map.HeightAt(e.X, e.Z) + TerrainCombat.ShotMuzzleHeight : 0f;
+            float pTargetY = hasRelief ? target.Move.Y + TerrainCombat.ShotMuzzleHeight : 0f;
+            float pSlopeY = hasRelief && horiz > 1e-4f ? (pTargetY - pStartY) / horiz : 0f;
+            LaunchArrow(e, dx, dz, horiz, reach, -1, 0, aimedAtConstruct: false, pStartY, pSlopeY);
         }
 
-        private void LaunchArrow(Enemy e, float dx, float dz, float targetDist, float maxRange, int targetTx, int targetTz, bool aimedAtConstruct)
+        private void LaunchArrow(Enemy e, float dx, float dz, float targetDist, float maxRange, int targetTx, int targetTz,
+            bool aimedAtConstruct, float startY = 0f, float slopeY = 0f)
         {
             float len = MathF.Sqrt(dx * dx + dz * dz);
             float dirX = len > 1e-4f ? dx / len : -MathF.Sin(e.Yaw);
             float dirZ = len > 1e-4f ? dz / len : -MathF.Cos(e.Yaw);
-            TraceArrowRay(e.X, e.Z, dirX, dirZ, maxRange, targetTx, targetTz, out float endX, out float endZ, out bool hitConstruct, out float rayDist);
+            TraceArrowRay(e.X, e.Z, dirX, dirZ, maxRange, targetTx, targetTz, startY, slopeY,
+                out float endX, out float endZ, out bool hitConstruct, out float rayDist);
             bool atConstruct = aimedAtConstruct || (hitConstruct && rayDist <= targetDist + 0.5f);
             _enemyArrows.Add(new EnemyArrow
             {
@@ -268,6 +280,8 @@ namespace PerformativeMail.Sim
                 EnemyKind = e.Def.Index,
                 TargetTx = targetTx,
                 TargetTz = targetTz,
+                StartY = startY,
+                SlopeY = slopeY,
             });
             Events.Add(new EnemyShotEvent
             {
@@ -282,11 +296,12 @@ namespace PerformativeMail.Sim
 
         private const float ArrowSubStep = 0.25f;
 
-        /// <summary>Traces where an arrow ray stops against static map geometry, walls/gates, or its targeted construct.</summary>
+        /// <summary>Traces where an arrow ray stops against static map geometry, rising terrain, walls/gates, or its targeted construct.</summary>
         private void TraceArrowRay(float x0, float z0, float dirX, float dirZ, float maxRange, int targetTx, int targetTz,
-            out float endX, out float endZ, out bool hitConstruct, out float travelled)
+            float startY, float slopeY, out float endX, out float endZ, out bool hitConstruct, out float travelled)
         {
             const float tile = SimConstants.TileSize;
+            bool hasRelief = Map.Relief != null;
             float x = x0, z = z0;
             travelled = 0f;
             hitConstruct = false;
@@ -299,9 +314,26 @@ namespace PerformativeMail.Sim
                     endX = x; endZ = z;
                     return;
                 }
+                float nextTravelled = travelled + step;
+                float arrowY = hasRelief ? startY + slopeY * nextTravelled : 0f;
+                if (hasRelief)
+                {
+                    float hNext = Map.HeightAt(nx, nz);
+                    if (hNext >= arrowY)
+                    {
+                        float prevClear = (startY + slopeY * travelled) - Map.HeightAt(x, z);
+                        float nextClear = arrowY - hNext;
+                        float denom = prevClear - nextClear;
+                        float frac = denom > 1e-5f ? Math.Clamp(prevClear / denom, 0f, 1f) : 0f;
+                        endX = x + (nx - x) * frac;
+                        endZ = z + (nz - z) * frac;
+                        travelled += step * frac;
+                        return;
+                    }
+                }
                 x = nx; z = nz;
-                travelled += step;
-                if (HitArrowConstruct(x, z, targetTx, targetTz) != null)
+                travelled = nextTravelled;
+                if (HitArrowConstruct(x, z, arrowY, targetTx, targetTz) != null)
                 {
                     hitConstruct = true;
                     endX = x; endZ = z;
@@ -311,10 +343,11 @@ namespace PerformativeMail.Sim
             endX = x; endZ = z;
         }
 
-        private Construct? HitArrowConstruct(float x, float z, int targetTx, int targetTz)
+        private Construct? HitArrowConstruct(float x, float z, float arrowY, int targetTx, int targetTz)
         {
             if (Constructs.All.Count == 0) return null;
             const float tile = SimConstants.TileSize;
+            bool hasRelief = Map.Relief != null;
             float pad = EnemyArrowHitRadius + 0.5f;
             int minTx = (int)MathF.Floor((x - pad) / tile), maxTx = (int)MathF.Floor((x + pad) / tile);
             int minTz = (int)MathF.Floor((z - pad) / tile), maxTz = (int)MathF.Floor((z + pad) / tile);
@@ -325,7 +358,13 @@ namespace PerformativeMail.Sim
                     if (c == null) continue;
                     bool blocks = c.Def.Joins || (targetTx >= 0 && c.Tx == targetTx && c.Tz == targetTz);
                     if (!blocks) continue;
-                    if (Constructs.Distance(c, x, z, out _, out _) <= c.Def.Radius + EnemyArrowHitRadius) return c;
+                    if (Constructs.Distance(c, x, z, out _, out _) > c.Def.Radius + EnemyArrowHitRadius) continue;
+                    if (hasRelief)
+                    {
+                        float baseY = ConstructHeight.ConstructBaseY(Map, c);
+                        if (arrowY < baseY || arrowY > baseY + c.Def.Height) continue;
+                    }
+                    return c;
                 }
             return null;
         }
@@ -334,6 +373,7 @@ namespace PerformativeMail.Sim
         {
             if (_enemyArrows.Count == 0) return;
             const float tile = SimConstants.TileSize;
+            bool hasRelief = Map.Relief != null;
             float playerHitR = _move.Radius + EnemyArrowHitRadius;
             float playerHitRSq = playerHitR * playerHitR;
             for (int i = _enemyArrows.Count - 1; i >= 0; i--)
@@ -348,9 +388,12 @@ namespace PerformativeMail.Sim
                     left -= step;
                     float nx = a.X + a.DirX * step, nz = a.Z + a.DirZ * step;
                     if (Map.IsSolid((int)MathF.Floor(nx / tile), (int)MathF.Floor(nz / tile))) { done = true; break; }
+                    float nextTravelled = a.Travelled + step;
+                    float arrowY = hasRelief ? a.StartY + a.SlopeY * nextTravelled : 0f;
+                    if (hasRelief && Map.HeightAt(nx, nz) >= arrowY) { done = true; break; }
                     a.X = nx; a.Z = nz;
-                    a.Travelled += step;
-                    if (HitArrowConstruct(nx, nz, a.TargetTx, a.TargetTz) is { } built)
+                    a.Travelled = nextTravelled;
+                    if (HitArrowConstruct(nx, nz, arrowY, a.TargetTx, a.TargetTz) is { } built)
                     {
                         DamageConstruct(built, a.Damage);
                         done = true;
@@ -361,6 +404,7 @@ namespace PerformativeMail.Sim
                         if (p.Dead || p.Away || Protected(p)) continue;
                         float dx = p.Move.X - nx, dz = p.Move.Z - nz;
                         if (dx * dx + dz * dz > playerHitRSq) continue;
+                        if (hasRelief && !TerrainCombat.OverlapsSpan(arrowY, p.Move.Y, p.Move.Y + TerrainCombat.PlayerBodyHeight)) continue;
                         DamagePlayer(p, a.Damage, a.EnemyKind);
                         done = true;
                         break;

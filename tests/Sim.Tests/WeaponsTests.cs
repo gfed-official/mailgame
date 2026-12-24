@@ -563,11 +563,11 @@ namespace PerformativeMail.Sim.Tests
         {
             var (world, host, guest) = NewFfa(seed: 29);
             FindOpenEastLine(world.Map, 12, out float sx, out float sz);
-            SimDriver.Teleport(host, sx, sz);
+            SimDriver.Teleport(world.Map, host, sx, sz);
 
             // 1. Letter Opener: 7 FFA damage.
             EquipWeapon(world, host, "letter_opener");
-            SimDriver.Teleport(guest, sx + 1.5f, sz);
+            SimDriver.Teleport(world.Map, guest, sx + 1.5f, sz);
             Hold(world, host, East, 1);
             Assert.Equal(100f - 7f, guest.Hp);
             Assert.Equal(host.Id, guest.LastAttacker);
@@ -576,7 +576,7 @@ namespace PerformativeMail.Sim.Tests
             // 2. Stamp Shooter: 4 FFA damage.
             guest.Hp = 100f;
             EquipWeapon(world, host, "stamp_shooter", stones: 2);
-            SimDriver.Teleport(guest, sx + 6f, sz);
+            SimDriver.Teleport(world.Map, guest, sx + 6f, sz);
             Hold(world, host, East, 1);
             Assert.Equal(100f - 4f, guest.Hp);
             Assert.Equal(host.MaxHp, host.Hp);
@@ -584,7 +584,7 @@ namespace PerformativeMail.Sim.Tests
             // 3. Bulk Mailer: 4 FFA damage per pellet (at 2 m all 5 hit = 20 damage).
             guest.Hp = 100f;
             EquipWeapon(world, host, "bulk_mailer", stones: 2);
-            SimDriver.Teleport(guest, sx + 2f, sz);
+            SimDriver.Teleport(world.Map, guest, sx + 2f, sz);
             var bulkEv = Assert.Single(Hold(world, host, East, 1).OfType<WeaponFiredEvent>());
             Assert.Equal((byte)5, bulkEv.Hits);
             Assert.Equal(100f - 20f, guest.Hp);
@@ -593,7 +593,7 @@ namespace PerformativeMail.Sim.Tests
             // 4. Boomerang Parcel: 20 FFA damage (once per throw) AND credits FFA kill when lethal!
             guest.Hp = 20f;
             EquipWeapon(world, host, "boomerang_parcel");
-            SimDriver.Teleport(guest, sx + 6f, sz);
+            SimDriver.Teleport(world.Map, guest, sx + 6f, sz);
             // Give host active protection first to prove dealing damage ends attacker's protection.
             host.ProtectedUntilTick = world.Tick + 60;
             Assert.True(world.Protected(host));
@@ -617,8 +617,8 @@ namespace PerformativeMail.Sim.Tests
             SimDriver.StepTicks(world, (int)SimConstants.SecondsToTicks(Db.Balance.GetDouble("ffaRespawnSeconds")));
             Assert.False(guest.Dead);
             Assert.True(world.Protected(guest));
-            SimDriver.Teleport(host, sx, sz);
-            SimDriver.Teleport(guest, sx + 1.5f, sz);
+            SimDriver.Teleport(world.Map, host, sx, sz);
+            SimDriver.Teleport(world.Map, guest, sx + 1.5f, sz);
 
             foreach (string id in new[] { "letter_opener", "stamp_shooter", "bulk_mailer", "boomerang_parcel" })
             {

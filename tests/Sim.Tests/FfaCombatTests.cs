@@ -194,8 +194,8 @@ namespace PerformativeMail.Sim.Tests
         {
             var (world, attacker, target) = NewFfaMatch(seed: 17);
             FindOpenEastLine(world.Map, 10, out float sx, out float sz);
-            SimDriver.Teleport(attacker, sx, sz);
-            SimDriver.Teleport(target, sx + 1.4f, sz);
+            SimDriver.Teleport(world.Map, attacker, sx, sz);
+            SimDriver.Teleport(world.Map, target, sx + 1.4f, sz);
             world.Events.Clear();
 
             // Hammer deals hammerDamage (25).
@@ -207,7 +207,7 @@ namespace PerformativeMail.Sim.Tests
 
             // Out of arc (behind attacker) does not hit.
             SimDriver.StepTicks(world, Tps);
-            SimDriver.Teleport(target, sx - 1.4f, sz);
+            SimDriver.Teleport(world.Map, target, sx - 1.4f, sz);
             world.Events.Clear();
             Press(world, attacker, InputButtons.Attack, East);
             Assert.Equal(0, Assert.Single(world.Events.OfType<AttackEvent>()).Hits);
@@ -219,7 +219,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(world.Give(attacker.Hotbar, ItemStack.OfItem(sling, 1)));
             Assert.True(world.Give(attacker.Inventory, ItemStack.OfItem(Db.Item("stone"), 1)));
             byte slot = (byte)attacker.Hotbar.Entries.Single(e => e.Stack.Kind == StackKind.Item && e.Stack.DefIndex == sling.Index).X;
-            SimDriver.Teleport(target, sx + 10f, sz);
+            SimDriver.Teleport(world.Map, target, sx + 10f, sz);
             world.Events.Clear();
 
             Press(world, attacker, InputButtons.Attack, East, held: slot);
@@ -598,7 +598,7 @@ namespace PerformativeMail.Sim.Tests
             while (world.Give(host.Inventory, ItemStack.OfItem(stone, stone.MaxStack))) { }
 
             var slot0 = world.GetFfaPickupSlot(0);
-            SimDriver.Teleport(host, slot0.X, slot0.Z);
+            SimDriver.Teleport(world.Map, host, slot0.X, slot0.Z);
             world.Events.Clear();
             world.Step();
             Assert.Empty(world.Events.OfType<LootTakenEvent>());

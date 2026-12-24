@@ -479,7 +479,7 @@ namespace PerformativeMail.Sim
             var info = new ContainerInfo
             {
                 Container = new GridContainer(_nextContainerId++, Content.Container(defId)) { MailStackMult = MailStackMult },
-                Owner = owner, X = x, Z = z,
+                Owner = owner, X = x, Y = owner.IsNone && Map.Relief != null ? Map.HeightAt(x, z) : 0f, Z = z,
             };
             _containers[info.Container.Id] = info;
             return info;
@@ -574,7 +574,10 @@ namespace PerformativeMail.Sim
             if (info.Vehicle != null) return info.Vehicle.Rider == p.Id && p.Move.Riding;
             float dx = p.Move.X - info.X, dz = p.Move.Z - info.Z;
             float range = _serverInteractRange + info.Reach;
-            return dx * dx + dz * dz <= range * range;
+            if (Map.Relief == null) return dx * dx + dz * dz <= range * range;
+            if (!TerrainCombat.InPickupVerticalReach(p.Move.Y, info.Y)) return false;
+            float dy = p.Move.Y - info.Y;
+            return dx * dx + dy * dy + dz * dz <= range * range;
         }
 
         private void CloseExternal(Player p, bool notify)

@@ -125,6 +125,7 @@ namespace PerformativeMail.Sim.Tests
                     var d = world.PerkDrops[0];
                     host.Move.X = d.X;
                     host.Move.Z = d.Z;
+                    host.Move.Y = world.Map.HeightAt(d.X, d.Z);
                 }
                 foreach (var ev in world.Events)
                 {
