@@ -278,6 +278,7 @@ namespace PerformativeMail.Sim
                 if (rect.W <= 0 || rect.H <= 0) continue;
                 int tx = rect.X + rng.NextInt(rect.W), tz = rect.Y + rng.NextInt(rect.H);
                 if (Map.IsSolid(tx, tz) || Map.IsWater(tx, tz)) continue;
+                if (Map.Relief != null && Map.IsCliff(tx, tz)) continue;
                 x = (tx + 0.5f) * SimConstants.TileSize;
                 z = (tz + 0.5f) * SimConstants.TileSize;
                 return true;

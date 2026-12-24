@@ -371,6 +371,7 @@ namespace PerformativeMail.Sim
         private void SwingHammer(Player p)
         {
             p.HammerReadyTick = Tick + _combat.HammerCooldownTicks;
+            bool hasRelief = Map.Relief != null;
             float yaw = PlayerInput.YawToRadians(p.Move.Yaw);
             float fx = -MathF.Sin(yaw), fz = -MathF.Cos(yaw);
             float damage = StatFor(p, Stat.MeleeDamage, _combat.HammerDamage);
@@ -392,6 +393,15 @@ namespace PerformativeMail.Sim
                 {
                     float angle = MathF.Acos(Math.Clamp((dx * fx + dz * fz) / dist, -1f, 1f));
                     if (angle > _combat.HammerHalfArc + MathF.Asin(body / dist)) continue;
+                }
+                if (hasRelief)
+                {
+                    float enemyY = EnemyGrounding.DrawnY(Map, e.Def, ex, ez, Constructs);
+                    if (!TerrainCombat.InMeleeVerticalReach(p.Move.Y, enemyY)) continue;
+                    if (!TerrainCombat.TerrainLineOfSight(Map,
+                        p.Move.X, p.Move.Y + TerrainCombat.ShotMuzzleHeight, p.Move.Z,
+                        ex, enemyY + TerrainCombat.ShotMuzzleHeight, ez))
+                        continue;
                 }
                 // Shoved away from the swinger from where it is now.
                 float nx = e.X - p.Move.X, nz = e.Z - p.Move.Z, now = MathF.Sqrt(nx * nx + nz * nz);
@@ -422,6 +432,14 @@ namespace PerformativeMail.Sim
                         float angle = MathF.Acos(Math.Clamp((dx * fx + dz * fz) / dist, -1f, 1f));
                         if (angle > _combat.HammerHalfArc + MathF.Asin(body / dist)) continue;
                     }
+                    if (hasRelief)
+                    {
+                        if (!TerrainCombat.InMeleeVerticalReach(p.Move.Y, target.Move.Y)) continue;
+                        if (!TerrainCombat.TerrainLineOfSight(Map,
+                            p.Move.X, p.Move.Y + TerrainCombat.ShotMuzzleHeight, p.Move.Z,
+                            target.Move.X, target.Move.Y + TerrainCombat.ShotMuzzleHeight, target.Move.Z))
+                            continue;
+                    }
                     hits++;
                     DamagePlayer(target, ffaDamage, attacker: p);
                     if (Run.Phase != phaseBefore) break;
@@ -443,7 +461,20 @@ namespace PerformativeMail.Sim
             p.CannonReadyTick = Tick + _combat.CannonCooldownTicks;
             float yaw = PlayerInput.YawToRadians(p.Move.Yaw);
             float fx = -MathF.Sin(yaw), fz = -MathF.Cos(yaw);
-            _shots.Add(new Shot { Owner = p.Id, X = p.Move.X + fx * 0.5f, Z = p.Move.Z + fz * 0.5f, DirX = fx, DirZ = fz });
+            bool hasRelief = Map.Relief != null;
+            float launchY = hasRelief ? p.Move.Y + TerrainCombat.ShotMuzzleHeight : 0f;
+            float spawnOff = hasRelief
+                ? TerrainCombat.RayTerrainHitDistance(Map, p.Move.X, launchY, p.Move.Z, fx, fz, 0.5f)
+                : 0.5f;
+            _shots.Add(new Shot
+            {
+                Owner = p.Id,
+                X = p.Move.X + fx * spawnOff,
+                Z = p.Move.Z + fz * spawnOff,
+                DirX = fx,
+                DirZ = fz,
+                LaunchY = launchY,
+            });
             Events.Add(new AttackEvent { Player = p.Id, Weapon = Weapon.Cannon, X = p.Move.X, Z = p.Move.Z, Yaw = p.Move.Yaw });
         }
 
@@ -483,6 +514,7 @@ namespace PerformativeMail.Sim
         private void StepShots()
         {
             const float tile = SimConstants.TileSize;
+            bool hasRelief = Map.Relief != null;
             for (int i = _shots.Count - 1; i >= 0; i--)
             {
                 // A blast that ends an FFA match clears shots mid-step.
@@ -490,12 +522,20 @@ namespace PerformativeMail.Sim
                 var s = _shots[i];
                 float left = _combat.CannonStep;
                 bool done = false;
+                bool fusedAirborne = false;
+                float airborneBlastY = 0f;
                 while (left > 0f && !done)
                 {
                     float step = MathF.Min(left, 0.4f);
                     left -= step;
                     float nx = s.X + s.DirX * step, nz = s.Z + s.DirZ * step;
                     if (Map.IsSolid((int)MathF.Floor(nx / tile), (int)MathF.Floor(nz / tile))) { done = true; break; }
+                    if (hasRelief && TerrainCombat.TerrainBlocksHorizontalStep(Map, s.X, s.Z, nx, nz, s.LaunchY, out float hitX, out float hitZ))
+                    {
+                        s.X = hitX; s.Z = hitZ;
+                        done = true;
+                        break;
+                    }
                     s.X = nx; s.Z = nz;
                     s.Travelled += step;
                     if (s.Travelled >= _combat.CannonRange) done = true;
@@ -505,7 +545,26 @@ namespace PerformativeMail.Sim
                     {
                         float dx = e.X - s.X, dz = e.Z - s.Z, distSq = dx * dx + dz * dz;
                         float touch = e.Radius + ShotRadius, fuse = e.Radius + _combat.CannonFuseRadius;
-                        if (distSq <= touch * touch || (distSq <= fuse * fuse && dx * s.DirX + dz * s.DirZ <= 0f)) { done = true; break; }
+                        if (!(distSq <= touch * touch || (distSq <= fuse * fuse && dx * s.DirX + dz * s.DirZ <= 0f))) continue;
+                        if (hasRelief)
+                        {
+                            if (e.Def.Airborne)
+                            {
+                                float groundY = Map.HeightAt(e.X, e.Z);
+                                float balloonBottom = groundY + e.Def.Altitude;
+                                float balloonTop = balloonBottom + TerrainCombat.BalloonBodyHeight;
+                                if (s.LaunchY < groundY || s.LaunchY > balloonTop) continue;
+                                fusedAirborne = true;
+                                airborneBlastY = balloonBottom + TerrainCombat.BalloonTargetOffset;
+                            }
+                            else
+                            {
+                                TerrainCombat.EnemyVerticalSpan(Map, e.Def, e.Mega, e.X, e.Z, Constructs, out float bot, out float top);
+                                if (!TerrainCombat.OverlapsSpan(s.LaunchY, bot, top)) continue;
+                            }
+                        }
+                        done = true;
+                        break;
                     }
                     if (!done && RunModes.IsFfa(Run.Mode))
                     {
@@ -516,24 +575,30 @@ namespace PerformativeMail.Sim
                             var target = _players[k];
                             if (target.Id == s.Owner || target.Dead || target.Away || Protected(target)) continue;
                             float dx = target.Move.X - s.X, dz = target.Move.Z - s.Z, distSq = dx * dx + dz * dz;
-                            if (distSq <= touchSq || (distSq <= fuseSq && dx * s.DirX + dz * s.DirZ <= 0f)) { done = true; break; }
+                            if (!(distSq <= touchSq || (distSq <= fuseSq && dx * s.DirX + dz * s.DirZ <= 0f))) continue;
+                            if (hasRelief && !TerrainCombat.OverlapsSpan(s.LaunchY, target.Move.Y, target.Move.Y + TerrainCombat.PlayerBodyHeight)) continue;
+                            done = true;
+                            break;
                         }
                     }
                 }
                 if (!done) continue;
                 _shots.RemoveAt(i);
-                Blast(s.X, s.Z, GetPlayer(s.Owner));
+                float blastY = !hasRelief ? 0f : fusedAirborne ? airborneBlastY : MathF.Max(s.LaunchY, Map.HeightAt(s.X, s.Z));
+                Blast(s.X, s.Z, GetPlayer(s.Owner), blastY);
             }
         }
 
-        private void Blast(float x, float z, Player? owner)
+        private void Blast(float x, float z, Player? owner, float blastY = 0f)
         {
+            bool hasRelief = Map.Relief != null;
             int hits = 0;
             for (int i = _enemies.Count - 1; i >= 0; i--)
             {
                 var e = _enemies[i];
                 float dx = e.X - x, dz = e.Z - z;
-                float dist = MathF.Sqrt(dx * dx + dz * dz);
+                float dy = hasRelief ? TerrainCombat.EnemyAimY(Map, e.Def, e.Mega, e.X, e.Z, Constructs) - blastY : 0f;
+                float dist = MathF.Sqrt(dx * dx + dy * dy + dz * dz);
                 if (dist > _combat.CannonBlastRadius + e.Radius) continue;
                 if (dist > 0.05f)
                 {
@@ -553,7 +618,8 @@ namespace PerformativeMail.Sim
                     var target = _players[i];
                     if (ReferenceEquals(target, owner) || target.Dead || target.Away || Protected(target)) continue;
                     float dx = target.Move.X - x, dz = target.Move.Z - z;
-                    if (dx * dx + dz * dz > reachSq) continue;
+                    float dy = hasRelief ? (target.Move.Y + TerrainCombat.PlayerCenterOffset) - blastY : 0f;
+                    if (dx * dx + dy * dy + dz * dz > reachSq) continue;
                     hits++;
                     DamagePlayer(target, _combat.CannonDamage, attacker: owner);
                     if (Run.Phase != phaseBefore) break;
@@ -1146,10 +1212,20 @@ namespace PerformativeMail.Sim
         {
             Player? best = null;
             float bestSq = range == float.MaxValue ? float.MaxValue : range * range;
+            bool hasRelief = Map.Relief != null;
+            float dropY = hasRelief ? Map.HeightAt(x, z) : 0f;
             foreach (var p in _players)
             {
                 if (p.Dead || p.Away) continue;
-                float dx = p.Move.X - x, dz = p.Move.Z - z, sq = dx * dx + dz * dz;
+                float dx = p.Move.X - x, dz = p.Move.Z - z;
+                float sq;
+                if (hasRelief)
+                {
+                    if (!TerrainCombat.InPickupVerticalReach(p.Move.Y, dropY)) continue;
+                    float dy = p.Move.Y - dropY;
+                    sq = dx * dx + dy * dy + dz * dz;
+                }
+                else sq = dx * dx + dz * dz;
                 if (sq > bestSq || (best != null && sq == bestSq)) continue;
                 best = p;
                 bestSq = sq;

@@ -421,6 +421,13 @@ namespace PerformativeMail.Client
             foreach (var bag in world.Bags.Values)
             {
                 if (DistSq(px, pz, bag.X, bag.Z) > rangeSq) continue;
+                if (world.Map.Relief != null)
+                {
+                    float bagY = world.Map.HeightAt(bag.X, bag.Z);
+                    float dy = world.Local.Y - bagY;
+                    if (!Sim.Combat.TerrainCombat.InPickupVerticalReach(world.Local.Y, bagY)
+                        || DistSq(px, pz, bag.X, bag.Z) + dy * dy > rangeSq) continue;
+                }
                 if (world.OpenContainerId == bag.ContainerId)
                 {
                     prompt.Kind = InteractKind.CloseBag;

@@ -38,8 +38,8 @@ namespace PerformativeMail.Sim
             float fx = -MathF.Sin(yaw), fz = -MathF.Cos(yaw);
             bool ffa = RunModes.IsFfa(Run.Mode);
             int maxTargets = Math.Min(_rayHits.Length, 1 + StatCurves.FloorInt(StatFor(p, Stat.WeaponPierce, 0f)));
-            int hitCount = CastRayHits(p, fx, fz, sling.ShotRange, maxTargets, ffa);
-            float reach = hitCount > 0 ? _rayHits[hitCount - 1].T : sling.ShotRange;
+            int hitCount = CastRayHits(p, fx, fz, sling.ShotRange, maxTargets, ffa, out float terrainReach);
+            float reach = hitCount > 0 ? _rayHits[hitCount - 1].T : terrainReach;
             var hitKind = SlingHit.None;
             for (int h = 0; h < hitCount; h++)
             {

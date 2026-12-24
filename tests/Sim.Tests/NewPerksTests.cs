@@ -681,8 +681,8 @@ namespace PerformativeMail.Sim.Tests
             {
                 var (world, host, guest, sx, sz) = SetupMaxedFfa(seed: 131);
                 Equip(world, host, weaponId, stones);
-                SimDriver.Teleport(host, sx, sz);
-                SimDriver.Teleport(guest, sx + dist, sz);
+                SimDriver.Teleport(world.Map, host, sx, sz);
+                SimDriver.Teleport(world.Map, guest, sx + dist, sz);
                 guest.Hp = 100f;
                 guest.ProtectedUntilTick = 0;
 
@@ -719,8 +719,8 @@ namespace PerformativeMail.Sim.Tests
             {
                 var (world, host, guest, sx, sz) = SetupMaxedFfa(seed: 134);
                 Equip(world, host, "boomerang_parcel");
-                SimDriver.Teleport(host, sx, sz);
-                SimDriver.Teleport(guest, sx + 1.4f, sz);
+                SimDriver.Teleport(world.Map, host, sx, sz);
+                SimDriver.Teleport(world.Map, guest, sx + 1.4f, sz);
                 var wallDef = Db.Building("wall_wood");
                 int wallTx = (int)MathF.Floor((sx + 2.6f) / SimConstants.TileSize);
                 int wallTz = (int)MathF.Floor(sz / SimConstants.TileSize);
@@ -752,8 +752,8 @@ namespace PerformativeMail.Sim.Tests
                 var (world, host, guest, sx, sz) = SetupMaxedFfa(seed: 132);
                 foreach (var e in host.Hotbar.Entries.ToList()) host.Hotbar.Remove(e.EntryId);
                 host.HeldSlot = 0; // bare hands -> Hammer
-                SimDriver.Teleport(host, sx, sz);
-                SimDriver.Teleport(guest, sx + 1.5f, sz);
+                SimDriver.Teleport(world.Map, host, sx, sz);
+                SimDriver.Teleport(world.Map, guest, sx + 1.5f, sz);
                 guest.Hp = 100f;
                 guest.ProtectedUntilTick = 0;
                 Hold(world, host, East, 1);

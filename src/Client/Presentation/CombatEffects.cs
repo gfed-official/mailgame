@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Godot;
 using PerformativeMail.Sim;
+using PerformativeMail.Sim.Combat;
 using PerformativeMail.Sim.Content;
 using PerformativeMail.Sim.Core;
 using PerformativeMail.Sim.Players;
@@ -265,20 +266,22 @@ namespace PerformativeMail.Client.Presentation
 
         private void OnEvent(SimEvent ev)
         {
+            var map = _client.World?.Map;
             switch (ev)
             {
                 case AttackEvent e:
                 {
                     float yaw = PlayerInput.YawToRadians(e.Yaw);
                     var forward = new Vector3(-Mathf.Sin(yaw), 0f, -Mathf.Cos(yaw));
-                    var from = new Vector3(e.X, 0f, e.Z);
-                    if (e.Weapon == Weapon.Cannon) Shoot(from + forward * 0.7f + Vector3.Up * 1.25f, forward);
-                    else if (e.Hits > 0) Spark(from + forward * (_hammerRange * 0.6f) + Vector3.Up * 1.0f);
+                    if (e.Weapon == Weapon.Cannon)
+                        Shoot(new Vector3(e.X + forward.X * 0.7f, TerrainCombat.CannonMuzzleY(map, e.X, e.Z), e.Z + forward.Z * 0.7f), forward);
+                    else if (e.Hits > 0)
+                        Spark(new Vector3(e.X + forward.X * (_hammerRange * 0.6f), TerrainCombat.HammerSparkY(map, e.X, e.Z), e.Z + forward.Z * (_hammerRange * 0.6f)));
                     break;
                 }
                 case SlingshotFiredEvent e:
                 {
-                    float toY = e.Hit == SlingHit.Air ? _bombDrop : Height(e.ToX, e.ToZ) + (e.Hit == SlingHit.Ground ? 1.1f : 0.1f);
+                    float toY = e.Hit == SlingHit.Air ? TerrainCombat.AirHitY(map, e.ToX, e.ToZ, _bombDrop) : Height(e.ToX, e.ToZ) + (e.Hit == SlingHit.Ground ? 1.1f : 0.1f);
                     Loose(new Vector3(e.FromX, Height(e.FromX, e.FromZ) + 1.4f, e.FromZ), new Vector3(e.ToX, toY, e.ToZ), stone: true, spark: e.Hit != SlingHit.None);
                     SlingStonesDrawn++;
                     if (e.Hit != SlingHit.None) SlingStonesThatHit++;
@@ -291,26 +294,26 @@ namespace PerformativeMail.Client.Presentation
                     PlayBoomerangEvent(e);
                     break;
                 case BlastEvent e:
-                    Blast(new Vector3(e.X, 0.7f, e.Z), cannon: true, _blastRadius);
+                    Blast(new Vector3(e.X, TerrainCombat.CannonBlastY(map, e.X, e.Z), e.Z), cannon: true, _blastRadius);
                     if (e.Hits > 0) BlastsThatHit++;
                     break;
                 case EnemyShotEvent e when e.Kind == EnemyShotKind.Arrow:
                     Loose(new Vector3(e.FromX, Height(e.FromX, e.FromZ) + 1.45f, e.FromZ), new Vector3(e.ToX, Height(e.ToX, e.ToZ) + (e.AtConstruct ? 0.9f : 1.25f), e.ToZ));
                     break;
                 case EnemyShotEvent e when e.Kind == EnemyShotKind.Blast:
-                    Blast(new Vector3(e.ToX, Height(e.ToX, e.ToZ) + 0.7f, e.ToZ), cannon: false, _wallBreakerBlastRadius);
+                    Blast(new Vector3(e.ToX, TerrainCombat.CannonBlastY(map, e.ToX, e.ToZ), e.ToZ), cannon: false, _wallBreakerBlastRadius);
                     WallBreakerBlasts++;
                     if (e.AtConstruct) WallBreakerBlastsAtConstructs++;
-                    LastWallBreakerBlast = new Vector3(e.ToX, 0f, e.ToZ);
+                    LastWallBreakerBlast = new Vector3(e.ToX, TerrainCombat.GroundEffectY(map, e.ToX, e.ToZ), e.ToZ);
                     break;
                 case EnemyShotEvent e when e.Kind == EnemyShotKind.Bomb:
-                    Drop(new Vector3(e.ToX, Height(e.ToX, e.ToZ), e.ToZ));
+                    Drop(new Vector3(e.ToX, TerrainCombat.GroundEffectY(map, e.ToX, e.ToZ), e.ToZ));
                     BombsDropped++;
                     if (e.AtConstruct) BombsAtConstructs++;
-                    LastBomb = new Vector3(e.ToX, 0f, e.ToZ);
+                    LastBomb = new Vector3(e.ToX, TerrainCombat.GroundEffectY(map, e.ToX, e.ToZ), e.ToZ);
                     break;
                 case EnemyDiedEvent e:
-                    Puff(new Vector3(e.X, 0.8f, e.Z), e.Mega ? 9 : 5, new Color("b9a892"), 0.45f);
+                    Puff(new Vector3(e.X, TerrainCombat.EnemyDeathPuffY(map, e.X, e.Z), e.Z), e.Mega ? 9 : 5, new Color("b9a892"), 0.45f);
                     break;
                 case LootTakenEvent e:
                     if (e.Coins > 0 && _loot.TryGetValue(e.LootId, out var loot)) FlyCoins(loot.Root.Position, e.Player, e.Coins);
@@ -415,7 +418,9 @@ namespace PerformativeMail.Client.Presentation
                 if (p.Dead || p.Away || p.Protected) continue;
                 if (!_players.TryGetPosition(p.Id, out var feet)) continue;
                 float dx = feet.X - at.X, dz = feet.Z - at.Z;
-                if (dx * dx + dz * dz <= hitRSq) return true;
+                if (dx * dx + dz * dz <= hitRSq
+                    && (world.Map.Relief == null || TerrainCombat.OverlapsSpan(at.Y, feet.Y, feet.Y + TerrainCombat.PlayerBodyHeight)))
+                    return true;
             }
             return false;
         }
@@ -617,6 +622,7 @@ namespace PerformativeMail.Client.Presentation
 
         private void StepParticles(float dt)
         {
+            var map = _client.World?.Map;
             for (int i = _particles.Count - 1; i >= 0; i--)
             {
                 var p = _particles[i];
@@ -630,10 +636,11 @@ namespace PerformativeMail.Client.Presentation
                 p.Velocity.Y -= p.Gravity * dt;
                 p.Velocity *= Mathf.Exp(-p.Drag * dt);
                 var position = p.Node.Position + p.Velocity * dt;
-                // Embers bounce once and lie still.
-                if (position.Y < 0.03f && p.Gravity > 0f)
+                // Embers bounce once and lie still on local terrain.
+                float floorY = TerrainCombat.EmberFloorY(map, position.X, position.Z);
+                if (position.Y < floorY && p.Gravity > 0f)
                 {
-                    position.Y = 0.03f;
+                    position.Y = floorY;
                     p.Velocity = new Vector3(p.Velocity.X * 0.4f, -p.Velocity.Y * 0.3f, p.Velocity.Z * 0.4f);
                 }
                 p.Node.Position = position;
@@ -653,7 +660,7 @@ namespace PerformativeMail.Client.Presentation
             {
                 if (!_loot.TryGetValue(loot.Id, out var view))
                 {
-                    view = new LootView { Root = new Node3D { Name = $"Loot{loot.Id}", Position = new Vector3(loot.X, 0f, loot.Z) }, CoinCount = -1 };
+                    view = new LootView { Root = new Node3D { Name = $"Loot{loot.Id}", Position = new Vector3(loot.X, TerrainCombat.LootGroundY(world.Map, loot.X, loot.Z), loot.Z) }, CoinCount = -1 };
                     AddChild(view.Root);
                     _loot[loot.Id] = view;
                 }
@@ -1022,7 +1029,7 @@ namespace PerformativeMail.Client.Presentation
                     for (int i = 0; i < e.Rays.Count; i++)
                     {
                         var ray = e.Rays[i];
-                        float toY = ray.Hit == SlingHit.Air ? _bombDrop : Height(ray.ToX, ray.ToZ) + (ray.Hit == SlingHit.Ground ? 1.18f : 0.95f);
+                        float toY = ray.Hit == SlingHit.Air ? TerrainCombat.AirHitY(world.Map, ray.ToX, ray.ToZ, _bombDrop) : Height(ray.ToX, ray.ToZ) + (ray.Hit == SlingHit.Ground ? 1.18f : 0.95f);
                         var to = new Vector3(ray.ToX, toY, ray.ToZ);
                         var delta = to - muzzle;
                         float len = delta.Length();
@@ -1053,7 +1060,7 @@ namespace PerformativeMail.Client.Presentation
                     for (int i = 0; i < e.Rays.Count; i++)
                     {
                         var ray = e.Rays[i];
-                        float toY = ray.Hit == SlingHit.Air ? _bombDrop : Height(ray.ToX, ray.ToZ) + (ray.Hit == SlingHit.Ground ? 1.16f : 1.02f);
+                        float toY = ray.Hit == SlingHit.Air ? TerrainCombat.AirHitY(world.Map, ray.ToX, ray.ToZ, _bombDrop) : Height(ray.ToX, ray.ToZ) + (ray.Hit == SlingHit.Ground ? 1.16f : 1.02f);
                         var to = new Vector3(ray.ToX, toY, ray.ToZ);
                         var delta = to - muzzle;
                         float len = delta.Length();
@@ -1134,7 +1141,7 @@ namespace PerformativeMail.Client.Presentation
                 case BoomerangStage.Hit:
                 {
                     BoomerangHitsSeen++;
-                    float y = e.Hit == SlingHit.Air ? _bombDrop : Height(e.X, e.Z) + 1.18f;
+                    float y = e.Hit == SlingHit.Air ? TerrainCombat.AirHitY(world.Map, e.X, e.Z, _bombDrop) : Height(e.X, e.Z) + 1.18f;
                     WeaponSparkBurst(new Vector3(e.X, y, e.Z), new Color(0.95f, 0.72f, 0.30f, 0.95f), new Color(0.80f, 0.48f, 0.18f, 0.92f), WorldView.Cheap ? 4 : 6);
                     break;
                 }

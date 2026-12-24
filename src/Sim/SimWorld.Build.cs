@@ -159,6 +159,7 @@ namespace PerformativeMail.Sim
                 var centre = def.Width > 1 ? Construct.TileOf(tx, tz, rotation, def.Length - 1, def.Width - 1) : (tx, tz);
                 float x = (cx + BuildRules.TileCentre(centre.Item1)) * 0.5f, z = (cz + BuildRules.TileCentre(centre.Item2)) * 0.5f;
                 var info = CreateContainer(def.Container.Id, EntityId.None, x, z);
+                if (Map.Relief != null) info.Y = ConstructHeight.ConstructBaseY(Map, def, tx, tz, rotation);
                 if (def.Width > 1) info.Reach = def.Radius;
                 containerId = info.Container.Id;
             }

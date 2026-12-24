@@ -275,8 +275,8 @@ namespace PerformativeMail.Sim.Tests
             var bob = ps[1];
 
             FindOpenEastLine(world.Map, 12, out float sx, out float sz);
-            SimDriver.Teleport(ada, sx, sz);
-            SimDriver.Teleport(bob, sx + 18f, sz);
+            SimDriver.Teleport(world.Map, ada, sx, sz);
+            SimDriver.Teleport(world.Map, bob, sx + 18f, sz);
             bob.Hp = 20f;
 
             // Ada fires a cannon shell, then gets knocked out while it is in flight.
@@ -507,9 +507,9 @@ namespace PerformativeMail.Sim.Tests
                 }
             }
             found:
-            SimDriver.Teleport(ada, sx, sz);
-            SimDriver.Teleport(bob, sx + 5f, sz);
-            SimDriver.Teleport(cy, sx + 5.2f, sz);
+            SimDriver.Teleport(world.Map, ada, sx, sz);
+            SimDriver.Teleport(world.Map, bob, sx + 5f, sz);
+            SimDriver.Teleport(world.Map, cy, sx + 5.2f, sz);
             bob.Hp = 10f;
             cy.Hp = 10f;
 

@@ -744,6 +744,7 @@ namespace PerformativeMail.Sim
         private void StepPerkDrops()
         {
             float rangeSq = _combat.LootPickupRange * _combat.LootPickupRange;
+            bool hasRelief = Map.Relief != null;
             for (int i = _perkDrops.Count - 1; i >= 0; i--)
             {
                 var drop = _perkDrops[i];
@@ -760,12 +761,20 @@ namespace PerformativeMail.Sim
                     continue;
                 }
                 var dropPerk = drop.Perk!;
+                float dropY = hasRelief ? Map.HeightAt(drop.X, drop.Z) : 0f;
                 _perkPickers.Clear();
                 foreach (var p in _players)
                 {
                     if (p.Dead || p.Away) continue;
                     float dx = p.Move.X - drop.X, dz = p.Move.Z - drop.Z;
-                    float sq = dx * dx + dz * dz;
+                    float sq;
+                    if (hasRelief)
+                    {
+                        if (!TerrainCombat.InPickupVerticalReach(p.Move.Y, dropY)) continue;
+                        float dy = p.Move.Y - dropY;
+                        sq = dx * dx + dy * dy + dz * dz;
+                    }
+                    else sq = dx * dx + dz * dz;
                     if (sq <= rangeSq) _perkPickers.Add((p, sq));
                 }
                 if (_perkPickers.Count == 0) continue;
@@ -800,12 +809,20 @@ namespace PerformativeMail.Sim
         {
             uint prevMask = drop.InRangeMask;
             uint newMask = 0;
+            bool hasRelief = Map.Relief != null;
+            float dropY = hasRelief ? Map.HeightAt(drop.X, drop.Z) : 0f;
             for (int j = 0; j < _players.Count; j++)
             {
                 var p = _players[j];
                 if (p.Dead || p.Away) continue;
                 float dx = p.Move.X - drop.X, dz = p.Move.Z - drop.Z;
-                if (dx * dx + dz * dz > rangeSq) continue;
+                if (hasRelief)
+                {
+                    if (!TerrainCombat.InPickupVerticalReach(p.Move.Y, dropY)) continue;
+                    float dy = p.Move.Y - dropY;
+                    if (dx * dx + dy * dy + dz * dz > rangeSq) continue;
+                }
+                else if (dx * dx + dz * dz > rangeSq) continue;
                 uint bit = 1u << (p.Slot & 31);
                 newMask |= bit;
                 if ((prevMask & bit) != 0) continue;
@@ -857,7 +874,14 @@ namespace PerformativeMail.Sim
 
             float dx = player.Move.X - drop.X, dz = player.Move.Z - drop.Z;
             float rangeSq = _combat.LootPickupRange * _combat.LootPickupRange;
-            if (dx * dx + dz * dz > rangeSq) return RefuseChoice(player, r.EntryId, PerkDroppedEvent.NoPerk, OpResult.OutOfRange);
+            if (Map.Relief != null)
+            {
+                float dropY = Map.HeightAt(drop.X, drop.Z);
+                float dy = player.Move.Y - dropY;
+                if (!TerrainCombat.InPickupVerticalReach(player.Move.Y, dropY) || dx * dx + dy * dy + dz * dz > rangeSq)
+                    return RefuseChoice(player, r.EntryId, PerkDroppedEvent.NoPerk, OpResult.OutOfRange);
+            }
+            else if (dx * dx + dz * dz > rangeSq) return RefuseChoice(player, r.EntryId, PerkDroppedEvent.NoPerk, OpResult.OutOfRange);
 
             if (r.Count >= Content.Perks.Count) return RefuseChoice(player, r.EntryId, PerkDroppedEvent.NoPerk, OpResult.BadRequest);
             var perk = Content.Perks[r.Count];
