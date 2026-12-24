@@ -358,8 +358,8 @@ namespace PerformativeMail.Client.Presentation
                 return;
             }
             batch.Frame = new Transform3D(new Basis(Vector3.Up, Mathf.Atan2(fx, fz)), at);
-            batch.Box(new Vector3(0f, 0.5f, 0f), new Vector3(0.12f, 1.0f, 0.12f), MeshKit.Mat(new Color("6b4630"), MeshKit.Matte), 0.03f);
-            batch.Box(new Vector3(0f, 0.98f, 0.05f), new Vector3(0.3f, 0.06f, 0.5f), MeshKit.Mat(new Color("6b4630"), MeshKit.Matte), 0.02f);
+            batch.Box(new Vector3(0f, 0.5f, 0f), new Vector3(0.12f, 1.0f, 0.12f), Shaders.TrimWood(vertical: true, tile: 1.8f), 0.03f);
+            batch.Box(new Vector3(0f, 0.98f, 0.05f), new Vector3(0.3f, 0.06f, 0.5f), Shaders.TrimWood(vertical: false, tile: 1.8f), 0.02f);
             // The box itself: round-topped, in the colour of its house, the flag up.
             batch.Box(new Vector3(0f, 1.17f, 0.05f), new Vector3(0.34f, 0.34f, 0.62f), MeshKit.Mat(colour, MeshKit.PaintedMetal), 0.15f);
             batch.Box(new Vector3(0f, 1.15f, 0.37f), new Vector3(0.28f, 0.26f, 0.03f), MeshKit.Mat(colour.Darkened(0.25f), MeshKit.PaintedMetal), 0.012f);
@@ -421,9 +421,14 @@ namespace PerformativeMail.Client.Presentation
         {
             var po = map.PostOffice;
             var siding = Shaders.Clapboard(PostOfficeWall);
-            var red = MeshKit.Mat(PostOfficeRed, MeshKit.Satin);
+            var redH = Shaders.PaintedWood(PostOfficeRed, vertical: false);
+            var redV = Shaders.PaintedWood(PostOfficeRed, vertical: true);
+            var trimH = Shaders.TrimWood(vertical: false);
+            var trimV = Shaders.TrimWood(vertical: true);
             var cream = MeshKit.Mat(new Color("f6f0e4"), MeshKit.Satin);
             var roof = Shaders.Shingles(new Color("7a2c2a"));
+            var ridge = Shaders.Shingles(new Color("5d2220"));
+            var foundationMat = Shaders.StoneMasonry(new Color("b8b2be"), wet: false, desaturate: 0.45f, tile: 1.6f);
             const float foundation = 0.3f, wall = 4.2f;
             float intakeYaw = 0f;
             foreach (var solid in po.Solid)
@@ -438,13 +443,13 @@ namespace PerformativeMail.Client.Presentation
                 batch.Frame = frame;
                 float hw = w * 0.5f, hd = d * 0.5f, top = foundation + wall, rise = hd * 0.62f;
 
-                batch.Box(new Vector3(0f, foundation * 0.5f, 0f), new Vector3(w + 0.16f, foundation, d + 0.16f), MeshKit.Mat(new Color("8d8794"), MeshKit.MatteRough), 0.05f);
+                batch.Box(new Vector3(0f, foundation * 0.5f, 0f), new Vector3(w + 0.16f, foundation, d + 0.16f), foundationMat, 0.05f);
                 batch.Add(MeshKit.Box(new Vector3(w, wall, d)), siding, new Vector3(0f, foundation + wall * 0.5f, 0f));
                 batch.Add(MeshKit.Gable(d, rise, w), siding, new Vector3(0f, top, 0f), new Vector3(0f, 90f, 0f));
                 for (int sx = -1; sx <= 1; sx += 2)
                     for (int sz = -1; sz <= 1; sz += 2)
-                        batch.Box(new Vector3(sx * hw, foundation + wall * 0.5f, sz * hd), new Vector3(0.24f, wall, 0.24f), red, 0.03f);
-                batch.Box(new Vector3(0f, foundation + 0.5f, hd + 0.02f), new Vector3(w, 1.0f, 0.08f), red, 0.03f);
+                        batch.Box(new Vector3(sx * hw, foundation + wall * 0.5f, sz * hd), new Vector3(0.24f, wall, 0.24f), redV, 0.03f);
+                batch.Box(new Vector3(0f, foundation + 0.5f, hd + 0.02f), new Vector3(w, 1.0f, 0.08f), redH, 0.03f);
 
                 const float overhang = 0.6f, thick = 0.18f;
                 float alpha = Mathf.Atan2(rise, hd), run = hd + overhang, length = run / Mathf.Cos(alpha) + 0.06f;
@@ -455,14 +460,14 @@ namespace PerformativeMail.Client.Presentation
                     var mid = new Vector3(0f, top + rise - run * 0.5f * Mathf.Tan(alpha), side * run * 0.5f);
                     batch.Add(MeshKit.RoundedBox(new Vector3(length, thick, w + 1.0f), 0.05f), roof, new Transform3D(basis, mid + normal * thick * 0.5f));
                     for (int end = -1; end <= 1; end += 2)
-                        batch.Add(MeshKit.RoundedBox(new Vector3(length, 0.24f, 0.1f), 0.03f), cream, new Transform3D(basis, mid - normal * 0.05f + new Vector3(end * (hw + 0.47f), 0f, 0f)));
+                        batch.Add(MeshKit.RoundedBox(new Vector3(length, 0.24f, 0.1f), 0.03f), trimH, new Transform3D(basis, mid - normal * 0.05f + new Vector3(end * (hw + 0.47f), 0f, 0f)));
                 }
-                batch.Box(new Vector3(0f, top + rise + thick / Mathf.Cos(alpha) - 0.02f, 0f), new Vector3(w + 1.06f, 0.18f, 0.36f), MeshKit.Mat(new Color("5d2220"), MeshKit.Matte), 0.08f);
+                batch.Box(new Vector3(0f, top + rise + thick / Mathf.Cos(alpha) - 0.02f, 0f), new Vector3(w + 1.06f, 0.18f, 0.36f), ridge, 0.08f);
 
                 // The front: the sign over the counter, lit windows, the staff door.
                 var local = frame.AffineInverse() * new Vector3(po.IntakeX, 0f, po.IntakeZ);
                 float ix = Mathf.Clamp(local.X, -hw + 2.6f, hw - 2.6f);
-                batch.Box(new Vector3(ix, 3.75f, hd + 0.06f), new Vector3(5.4f, 0.95f, 0.14f), red, 0.05f);
+                batch.Box(new Vector3(ix, 3.75f, hd + 0.06f), new Vector3(5.4f, 0.95f, 0.14f), redH, 0.05f);
                 batch.Box(new Vector3(ix, 3.75f, hd + 0.1f), new Vector3(5.1f, 0.7f, 0.1f), MeshKit.Mat(new Color("f3e6c4"), MeshKit.Satin), 0.04f);
                 AddChild(new Label3D
                 {
@@ -480,8 +485,8 @@ namespace PerformativeMail.Client.Presentation
                     if (wx < -hw + 0.9f || wx > hw - 0.9f) continue;
                     if (wx > ix)
                     {
-                        batch.Box(new Vector3(wx, foundation + 1.15f, hd + 0.03f), new Vector3(1.3f, 2.35f, 0.12f), cream, 0.03f);
-                        batch.Box(new Vector3(wx, foundation + 1.07f, hd + 0.07f), new Vector3(1.04f, 2.12f, 0.1f), red, 0.03f);
+                        batch.Box(new Vector3(wx, foundation + 1.15f, hd + 0.03f), new Vector3(1.3f, 2.35f, 0.12f), trimV, 0.03f);
+                        batch.Box(new Vector3(wx, foundation + 1.07f, hd + 0.07f), new Vector3(1.04f, 2.12f, 0.1f), redV, 0.03f);
                         batch.Box(new Vector3(wx, foundation + 1.6f, hd + 0.11f), new Vector3(0.55f, 0.6f, 0.05f), MeshKit.Glow(new Color("ffd98a"), 1.4f), 0.02f);
                     }
                     else HouseBuilder.Window(batch, frame, new Vector3(wx, foundation + 1.9f, hd), 0f, 1.2f, 1.4f, true);
@@ -492,10 +497,10 @@ namespace PerformativeMail.Client.Presentation
                 batch.Frame = frame;
 
                 // The service window and its striped awning.
-                batch.Box(new Vector3(ix, 1.78f, hd + 0.03f), new Vector3(3.3f, 1.55f, 0.12f), red, 0.03f);
+                batch.Box(new Vector3(ix, 1.78f, hd + 0.03f), new Vector3(3.3f, 1.55f, 0.12f), redH, 0.03f);
                 batch.Box(new Vector3(ix, 1.78f, hd + 0.06f), new Vector3(3.0f, 1.3f, 0.1f), MeshKit.Glow(new Color("ffcf87"), 0.9f), 0.02f);
                 for (int i = 0; i < 9; i++)
-                    batch.Box(new Vector3(ix + (i - 4) * 0.5f, 2.95f, hd + 0.72f), new Vector3(0.5f, 0.07f, 1.6f), i % 2 == 0 ? red : cream, 0.02f, new Vector3(22f, 0f, 0f));
+                    batch.Box(new Vector3(ix + (i - 4) * 0.5f, 2.95f, hd + 0.72f), new Vector3(0.5f, 0.07f, 1.6f), i % 2 == 0 ? MeshKit.Mat(PostOfficeRed, MeshKit.Satin) : cream, 0.02f, new Vector3(22f, 0f, 0f));
                 AddLight(frame * new Vector3(ix, 2.4f, hd + 1.0f), HouseBuilder.LanternLight, 8f, 0.5f, 1.8f);
                 // The landmark of the street: read from anywhere.
                 Fade(AddLabel("POST OFFICE", frame * new Vector3(0f, top + rise + 1.2f, 0f), 160, Colors.White), 0f, 0f, 1);
@@ -503,7 +508,7 @@ namespace PerformativeMail.Client.Presentation
             }
 
             // The Intake: a counter at waist height with its sign above; together they fill its aim box.
-            var wood = MeshKit.Mat(new Color("8a5a3c"), MeshKit.SatinSoft);
+            var wood = Shaders.TrimWood(vertical: false, tile: 1.8f);
             var intake = new Vector3(po.IntakeX, 0f, po.IntakeZ);
             batch.Frame = new Transform3D(new Basis(Vector3.Up, intakeYaw), intake);
             batch.Box(new Vector3(0f, 0.48f, 0f), new Vector3(2.9f, 0.96f, 1.6f), wood, 0.05f);
@@ -543,10 +548,10 @@ namespace PerformativeMail.Client.Presentation
                 batch.Box(new Vector3(0f, 1.0f, 0f), new Vector3(1.86f, 0.1f, 1.66f), MeshKit.Mat(ShopTop, MeshKit.Satin), 0.04f);
                 // Bandages, a bundle of planks, an oil can.
                 batch.Box(new Vector3(-0.55f, 1.16f, 0.4f), new Vector3(0.36f, 0.22f, 0.3f), MeshKit.Mat(new Color("fff8e7"), MeshKit.Matte), 0.03f, new Vector3(0f, 14f, 0f));
-                batch.Box(new Vector3(-0.55f, 1.275f, 0.4f), new Vector3(0.2f, 0.02f, 0.07f), red, 0f, new Vector3(0f, 14f, 0f));
-                batch.Box(new Vector3(-0.55f, 1.275f, 0.4f), new Vector3(0.07f, 0.02f, 0.2f), red, 0f, new Vector3(0f, 14f, 0f));
+                batch.Box(new Vector3(-0.55f, 1.275f, 0.4f), new Vector3(0.2f, 0.02f, 0.07f), MeshKit.Mat(PostOfficeRed, MeshKit.Satin), 0f, new Vector3(0f, 14f, 0f));
+                batch.Box(new Vector3(-0.55f, 1.275f, 0.4f), new Vector3(0.07f, 0.02f, 0.2f), MeshKit.Mat(PostOfficeRed, MeshKit.Satin), 0f, new Vector3(0f, 14f, 0f));
                 for (int i = 0; i < 3; i++)
-                    batch.Box(new Vector3(0.1f, 1.09f + i * 0.075f, 0.2f), new Vector3(0.24f, 0.07f, 1.0f), MeshKit.Mat(new Color("c79a5e").Darkened(i * 0.06f), MeshKit.Matte), 0.01f, new Vector3(0f, -8f + i * 5f, 0f));
+                    batch.Box(new Vector3(0.1f, 1.09f + i * 0.075f, 0.2f), new Vector3(0.24f, 0.07f, 1.0f), Shaders.TrimWood(new Color("ecd8be").Darkened(i * 0.06f), vertical: false, tile: 1.4f), 0.01f, new Vector3(0f, -8f + i * 5f, 0f));
                 batch.Add(MeshKit.Cylinder(0.11f, 0.13f, 0.3f, 14), MeshKit.Mat(new Color("4d6f8a"), MeshKit.Steel), new Vector3(0.6f, 1.2f, 0.45f));
                 batch.Frame = Transform3D.Identity;
                 var shopSign = AddLabel("SHOP", shop + new Basis(Vector3.Up, intakeYaw) * new Vector3(0f, 1.7f, 0.7f), 72, Colors.White);
@@ -569,7 +574,7 @@ namespace PerformativeMail.Client.Presentation
             var at = alongX ? new Vector3(along, 0f, side) : new Vector3(side, 0f, along);
             var basis = new Basis(Vector3.Up, alongX ? Mathf.Pi * 0.5f : 0f);
             batch.Frame = new Transform3D(basis, at);
-            batch.Box(new Vector3(0f, 1.25f, 0f), new Vector3(0.12f, 2.5f, 0.12f), MeshKit.Mat(new Color("6b4630"), MeshKit.Matte), 0.03f);
+            batch.Box(new Vector3(0f, 1.25f, 0f), new Vector3(0.12f, 2.5f, 0.12f), Shaders.TrimWood(vertical: true, tile: 1.8f), 0.03f);
             batch.Box(new Vector3(0f, 2.2f, 0f), new Vector3(1.9f, 0.42f, 0.07f), MeshKit.Mat(new Color("2f4858"), MeshKit.Satin), 0.04f);
             batch.Frame = Transform3D.Identity;
             for (int face = -1; face <= 1; face += 2)

@@ -23,7 +23,6 @@ namespace PerformativeMail.Client.Presentation
         private static readonly Color[] Leaves = { new Color("1f4f1c"), new Color("2a5c1e"), new Color("1c4a26") };
         private static readonly Color[] LeafTips = { new Color("5f9a30"), new Color("78a636"), new Color("4f8f3a") };
         private static readonly Color[] Petals = { new Color("ffd23f"), new Color("fff4e0"), new Color("ff8fa3"), new Color("ff6b4a") };
-        private static readonly Color White = new Color("f6f0e4");
         public static readonly Color LampLight = new Color(1.0f, 0.80f, 0.48f);
 
         private static readonly (Vector3, float)[][] Crowns =
@@ -253,7 +252,7 @@ namespace PerformativeMail.Client.Presentation
             }
             var saved = batch.Frame;
             batch.Frame = saved * new Transform3D(new Basis(Vector3.Up, yaw), centre);
-            var wood = MeshKit.Mat(new Color("7a4a2c"), MeshKit.SatinSoft);
+            var wood = Shaders.TrimWood(vertical: false, tile: 1.8f);
             var iron = MeshKit.Mat(new Color("26222b"), MeshKit.Iron);
             for (int i = 0; i < 3; i++)
                 batch.Box(new Vector3(0f, 0.46f, -0.14f + i * 0.15f), new Vector3(1.6f, 0.045f, 0.13f), wood, 0.02f);
@@ -275,8 +274,8 @@ namespace PerformativeMail.Client.Presentation
             var saved = batch.Frame;
             // Local −Z is the front.
             batch.Frame = saved * new Transform3D(new Basis(Vector3.Up, yaw), at);
-            var wood = MeshKit.Mat(new Color("8a5a3c"), MeshKit.SatinSoft);
-            var dark = MeshKit.Mat(new Color("6b422a"), MeshKit.SatinSoft);
+            var wood = Shaders.TrimWood(vertical: false, tile: 1.6f);
+            var dark = Shaders.TrimWood(new Color("c4b2a2"), vertical: false, tile: 1.6f);
             var iron = MeshKit.Mat(new Color("2e2a33"), MeshKit.Iron);
             var brass = MeshKit.Mat(new Color("d9a441"), MeshKit.Brass);
             batch.Box(new Vector3(0f, 0.27f, 0f), new Vector3(0.92f, 0.5f, 0.62f), wood, 0.05f);
@@ -295,7 +294,8 @@ namespace PerformativeMail.Client.Presentation
 
         public static void Fence(MeshBatch batch, Vector3 from, Vector3 to)
         {
-            var white = MeshKit.Mat(White, MeshKit.Satin);
+            var picketMat = Shaders.TrimWood(vertical: true, tile: 1.8f);
+            var railMat = Shaders.TrimWood(vertical: false, tile: 1.8f);
             var along = to - from;
             float length = along.Length();
             if (length < 0.1f) return;
@@ -308,12 +308,12 @@ namespace PerformativeMail.Client.Presentation
                 float x = length * i / pickets;
                 bool post = i == 0 || i == pickets;
                 float height = post ? 0.95f : 0.78f, width = post ? 0.13f : 0.15f, depth = post ? 0.13f : 0.04f;
-                batch.Box(new Vector3(x, height * 0.5f + 0.04f, 0f), new Vector3(width, height, depth), white, 0.02f);
+                batch.Box(new Vector3(x, height * 0.5f + 0.04f, 0f), new Vector3(width, height, depth), picketMat, 0.02f);
                 // The pointed top: the same board turned on its corner.
-                batch.Box(new Vector3(x, height + 0.04f, 0f), new Vector3(width * 0.72f, width * 0.72f, depth), white, 0.015f, new Vector3(0f, 0f, 45f));
+                batch.Box(new Vector3(x, height + 0.04f, 0f), new Vector3(width * 0.72f, width * 0.72f, depth), picketMat, 0.015f, new Vector3(0f, 0f, 45f));
             }
             for (int rail = 0; rail < 2; rail++)
-                batch.Box(new Vector3(length * 0.5f, 0.3f + rail * 0.36f, -0.04f), new Vector3(length, 0.07f, 0.04f), white, 0.015f);
+                batch.Box(new Vector3(length * 0.5f, 0.3f + rail * 0.36f, -0.04f), new Vector3(length, 0.07f, 0.04f), railMat, 0.015f);
             batch.Frame = saved;
         }
 
