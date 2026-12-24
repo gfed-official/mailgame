@@ -32,6 +32,40 @@ namespace PerformativeMail.Sim.World
         private const int MaxAttempts = 8;
         private const int Districts = 5;
 
+        /// <summary>Deterministic §5.2 Large Island silhouette archetype for <paramref name="seed"/>.</summary>
+        public static string LargeIslandArchetype(uint seed) => OrganicLargeIsland.AssignArchetype(seed);
+
+        /// <summary>Summary metrics for the §5.4 200×200 irregular Large Island silhouette &amp; ridges.</summary>
+        public readonly struct SilhouetteStats
+        {
+            public readonly string Archetype;
+            public readonly int MaxHeightCm;
+            public readonly int MaxSlopeCm;
+            public readonly int CliffTiles;
+            public readonly int LandComponents;
+            public readonly int LandTiles;
+
+            public float MaxHeightM => MaxHeightCm / 100f;
+            public float MaxSlopePct => MaxSlopeCm / 2f;
+
+            public SilhouetteStats(string archetype, int maxHeightCm, int maxSlopeCm, int cliffTiles, int landComponents, int landTiles)
+            {
+                Archetype = archetype;
+                MaxHeightCm = maxHeightCm;
+                MaxSlopeCm = maxSlopeCm;
+                CliffTiles = cliffTiles;
+                LandComponents = landComponents;
+                LandTiles = landTiles;
+            }
+        }
+
+        /// <summary>Computes the deterministic §5.4 irregular silhouette &amp; ridge metrics for <paramref name="seed"/>.</summary>
+        public static SilhouetteStats ComputeSilhouetteStats(uint seed)
+        {
+            var r = OrganicLargeIsland.Generate(seed, salt: 0);
+            return new SilhouetteStats(r.Archetype, r.MaxHeightCm, r.MaxSlopeCm, r.CliffTiles, r.LandComponentCount, r.LandTiles);
+        }
+
         public static WorldMap Generate(ContentDb content, uint seed)
         {
             string? last = null;
@@ -326,17 +360,17 @@ namespace PerformativeMail.Sim.World
             var lanes = FerryLanes.Mark(cols, allRows, tiles, postOffice.SpawnPadX, postOffice.SpawnPadZ, destinations);
             if (lanes == null) { problem = "a town no walk nor ferry lane reaches"; return null; }
 
-            // --- the island round the towns (doc 02 §3.1–§3.2): 1000 m across, the inlet cut into it -------------
-            var shape = new IslandTerrain.Shape
-            {
-                Size = TerrainSize,
-                Radius = 223,
-                RadiusStep = 10,
-                GridTile = (gx, gz) => tiles[gz * cols + gx],
-                NorthChannel = through ? (iX0, iX1) : null,
-            };
-            var terrain = IslandTerrain.Generate(seed, suffix, cols, rows, BeachRows, poRect.X + 5, poRect.Y + 4, shape, out problem);
-            if (terrain == null) return null;
+            // --- the irregular multi-lobe Large Island silhouette + smooth relief (V-03 §5.4) ------------
+            var organic = OrganicLargeIsland.Generate(seed, salt: 0);
+            if (organic.LandComponentCount != 1) { problem = $"island silhouette has {organic.LandComponentCount} components"; return null; }
+
+            var (townX, townZ) = OrganicLargeIsland.ChooseTownOrigin(organic, cols, rows, allRows, TerrainSize);
+            var corners = OrganicLargeIsland.BuildPlayableRelief(
+                organic, cols, rows, allRows, tiles, poRect, destinations, lanes, townX, townZ, TerrainSize);
+
+            var terrain = IslandTerrain.FromOrganicLargeIsland(
+                seed, suffix, organic, TerrainSize, townX, townZ, cols, rows, allRows,
+                tiles, corners, destinations, through ? (iX0, iX1) : null);
 
             var chests = WorldGenerator.MakePoChests(content, poRect);
 
@@ -357,6 +391,7 @@ namespace PerformativeMail.Sim.World
                 Chests = chests,
                 Terrain = terrain,
             };
+            map.SetCornerHeightsCm(corners);
             map.ComputeHash();
             problem = WorldGenerator.Validate(map) ?? Check(map);
             return problem == null ? map : null;
@@ -364,13 +399,18 @@ namespace PerformativeMail.Sim.World
 
         /// <summary>
         /// Doc 12 M4's acceptance on top of doc 02 §3.12: at least one Business Dock, the districts 3–5 in the towns past
-        /// the Post Office's. Null when good.
+        /// the Post Office's, and V-03 relief invariants (0 cliffs on playable land, street grade ≤ 10%, lot spread ≤ 98 cm).
+        /// Null when good.
         /// </summary>
         public static string? Check(WorldMap map)
         {
             int docks = 0;
             foreach (var d in map.Destinations) if (d.IsDock) docks++;
             if (docks == 0) return "no Business Dock";
+            var stats = WorldGenerator.ComputeReliefStats(map);
+            if (stats.CliffTiles > 0) return $"island has {stats.CliffTiles} cliff tiles";
+            if (stats.MaxStreetStepCm > 20) return $"max street grade {stats.MaxStreetGradePct:F1}% exceeds 10.0%";
+            if (stats.MaxLotSpreadCm > 98) return $"max lot spread {stats.MaxLotSpreadCm} cm exceeds 98 cm";
             return null;
         }
     }

@@ -50,6 +50,13 @@ namespace PerformativeMail.Sim.Tests
             {
                 string at = map.Name;
                 Assert.Null(WorldGenerator.Validate(map));
+                Assert.NotNull(map.Relief);
+                var relief = WorldGenerator.ComputeReliefStats(map);
+                Assert.Equal(0, relief.CliffTiles);
+                Assert.True(relief.MaxStreetStepCm <= 20, $"{at}: max street grade {relief.MaxStreetGradePct:F1}%");
+                Assert.True(relief.MaxLotSpreadCm <= 98, $"{at}: max lot spread {relief.MaxLotSpreadCm} cm");
+                Assert.Equal(0, relief.MinHeightCm);
+                Assert.True(relief.MaxHeightCm >= 800, $"{at}: playable relief max {relief.MaxHeightM:F2} m too flat");
                 Assert.True(map.Destinations.Count(d => d.IsDock) >= 1, $"{at}: no Business Dock");
                 Assert.Equal(map.Destinations.Count, map.Destinations.Select(d => map.FormatAddress(d.Address)).Distinct().Count());
                 int houses = map.Houses.Count;
@@ -282,15 +289,118 @@ namespace PerformativeMail.Sim.Tests
             Assert.Contains("not enough street names", ex.Message);
         }
 
+        [Theory]
+        [InlineData(42u, "boot")]
+        [InlineData(7u, "diag")]
+        [InlineData(101u, "twin")]
+        [InlineData(202u, "hook")]
+        public void CanonicalLargeIslandSeeds_MeetV03ReliefAndCoastlineInvariants(uint seed, string expectedArchetype)
+        {
+            Assert.Equal(expectedArchetype, LargeIslandGenerator.LargeIslandArchetype(seed));
+
+            // §5.4 irregular multi-lobe silhouette + ~20–22 m ridges (0 cliffs, single connected landmass, deterministic).
+            var sil = LargeIslandGenerator.ComputeSilhouetteStats(seed);
+            var silRepeat = LargeIslandGenerator.ComputeSilhouetteStats(seed);
+            Assert.Equal(expectedArchetype, sil.Archetype);
+            Assert.Equal(1, sil.LandComponents);
+            Assert.Equal(0, sil.CliffTiles);
+            Assert.InRange(sil.MaxHeightM, 20.0f, 23.5f);
+            Assert.Equal(sil.MaxHeightCm, silRepeat.MaxHeightCm);
+            Assert.Equal(sil.MaxSlopeCm, silRepeat.MaxSlopeCm);
+            Assert.Equal(sil.LandTiles, silRepeat.LandTiles);
+
+            // Full Large Island WorldMap with playable corner heightfield + 500×500 irregular IslandTerrain.
+            var map = LargeIslandGenerator.Generate(Db, seed);
+            var repeat = LargeIslandGenerator.Generate(Db, seed);
+
+            // Bit-identical determinism across repeated runs.
+            Assert.Equal(map.MapHash, repeat.MapHash);
+            Assert.Equal(map.CornerCm, repeat.CornerCm);
+            Assert.Equal(map.Tiles, repeat.Tiles);
+            Assert.Equal(map.Terrain!.HeightCm, repeat.Terrain!.HeightCm);
+            Assert.Equal(map.Terrain.Biomes, repeat.Terrain.Biomes);
+
+            Assert.Null(WorldGenerator.Validate(map));
+            Assert.Null(LargeIslandGenerator.Check(map));
+            Assert.NotNull(map.Relief);
+            Assert.NotNull(map.CornerCm);
+
+            // 500×500 irregular island silhouette carries smooth ~20–22 m summits above town datum with 0 cliffs.
+            var t = map.Terrain;
+            Assert.Equal(LargeIslandGenerator.TerrainSize, t.Cols);
+            float islandPeakAboveTownM = (t.MaxHeightCm - IslandTerrain.TownLevelCm) / 100f;
+            Assert.InRange(islandPeakAboveTownM, 20.0f, 24.0f);
+            for (int iz = 0; iz < t.Rows; iz++)
+                for (int ix = 0; ix < t.Cols; ix++)
+                    if (!IslandTerrain.IsWater(t.BiomeAt(ix, iz)))
+                    {
+                        int landSlope = 0;
+                        int h = t.Height(ix, iz);
+                        if (ix > 0 && t.Height(ix - 1, iz) > 0) landSlope = Math.Max(landSlope, Math.Abs(h - t.Height(ix - 1, iz)));
+                        if (ix < t.Cols - 1 && t.Height(ix + 1, iz) > 0) landSlope = Math.Max(landSlope, Math.Abs(h - t.Height(ix + 1, iz)));
+                        if (iz > 0 && t.Height(ix, iz - 1) > 0) landSlope = Math.Max(landSlope, Math.Abs(h - t.Height(ix, iz - 1)));
+                        if (iz < t.Rows - 1 && t.Height(ix, iz + 1) > 0) landSlope = Math.Max(landSlope, Math.Abs(h - t.Height(ix, iz + 1)));
+                        Assert.True(landSlope <= IslandTerrain.CliffSlopeCm, $"seed {seed}: island cliff {landSlope} cm at ({ix},{iz})");
+                    }
+
+            // Playable corner heightfield invariants: smooth sweeping hills, 0 cliffs, <= 10% streets, <= 98 cm lots.
+            var stats = WorldGenerator.ComputeReliefStats(map);
+            Assert.Equal(0, stats.MinHeightCm);
+            Assert.InRange(stats.MaxHeightM, 12.0f, 23.5f);
+            Assert.Equal(0, stats.CliffTiles);
+            Assert.True(stats.MaxStreetStepCm <= 20, $"seed {seed}: max street grade {stats.MaxStreetGradePct:F1}% > 10.0%");
+            Assert.True(stats.MaxLotSpreadCm <= 98, $"seed {seed}: max lot spread {stats.MaxLotSpreadCm} cm > 98 cm");
+            Assert.Equal(map.FerryLanes.Count > 0 ? 2 : 1, stats.LandComponents);
+            Assert.InRange(map.Houses.Count, LargeIslandGenerator.MinHouses, LargeIslandGenerator.MaxHouses);
+
+            // Water, beaches (including inlet banks), Business Docks, and ferry terminals are pinned to 0 cm; 0 cliffs on land.
+            for (int tz = 0; tz < map.Rows; tz++)
+            {
+                for (int tx = 0; tx < map.Cols; tx++)
+                {
+                    var tile = map.GetTile(tx, tz);
+                    if (tile is TileType.Water or TileType.DeepWater or TileType.Beach)
+                    {
+                        Assert.Equal((short)0, map.CornerHeightCm(tx, tz));
+                        Assert.Equal((short)0, map.CornerHeightCm(tx + 1, tz));
+                        Assert.Equal((short)0, map.CornerHeightCm(tx, tz + 1));
+                        Assert.Equal((short)0, map.CornerHeightCm(tx + 1, tz + 1));
+                    }
+                    else
+                    {
+                        Assert.False(map.IsCliff(tx, tz), $"seed {seed}: cliff at ({tx},{tz})");
+                    }
+                }
+            }
+            foreach (var dock in map.Destinations.Where(d => d.IsDock))
+            {
+                for (int cz = dock.Lot.Y; cz <= dock.Lot.Y + dock.Lot.H; cz++)
+                    for (int cx = dock.Lot.X; cx <= dock.Lot.X + dock.Lot.W; cx++)
+                        Assert.Equal((short)0, map.CornerHeightCm(cx, cz));
+            }
+            foreach (var lane in map.FerryLanes)
+            {
+                Assert.Equal(0f, map.HeightAt(lane.AX, lane.AZ));
+                Assert.Equal(0f, map.HeightAt(lane.BX, lane.BZ));
+            }
+
+            // WorldMap height/slope/normal/pad queries work cleanly on the populated heightfield.
+            var n = map.NormalAt(map.PostOffice.SpawnPadX, map.PostOffice.SpawnPadZ);
+            Assert.InRange(n.X * n.X + n.Y * n.Y + n.Z * n.Z, 0.999f, 1.001f);
+            Assert.True(n.Y > 0.5f);
+            Assert.True(map.SlopeAt(map.PostOffice.SpawnPadX, map.PostOffice.SpawnPadZ) >= 0f);
+            Assert.InRange(map.BuildingPadCm(map.PostOffice.Rect), -PlayableRelief.MaxBuildingPadCm, PlayableRelief.MaxBuildingPadCm);
+        }
+
         [Fact]
         public void GoldenMapHashes_SeedsOneToSixteen_AreUnchanged()
         {
             ulong[] expected =
             {
-                0x0aa4e4ab390176e4UL, 0x3567bf781f717042UL, 0x42cc5938b785c7e4UL, 0xf7b69a9845ff0804UL,
-                0x21ec6dcbdff643e5UL, 0xfd26bbb489c11fdaUL, 0x0e478f3d37c3c35fUL, 0x67a1fba9afd20322UL,
-                0xf5dcc1fa9698377eUL, 0x72a8d64cb3071e09UL, 0x466fda0ee439ab52UL, 0x303352ba56379a45UL,
-                0xe5b73fa431290f20UL, 0xeb93bd8ca9889387UL, 0x21b38b845c5f1a51UL, 0x77e179651d4e49deUL,
+                0x1e10cd01141b9725UL, 0xfd862a2a3ec74547UL, 0x38202aad6742c4a0UL, 0x9bbd55b8ab8b2e48UL,
+                0xcbc5a016fa9f88aaUL, 0x9446b854e136cd9eUL, 0x99a7a86e0520e4b9UL, 0xb538c98837184d13UL,
+                0xbfc39584f415ad82UL, 0x11eedecc96ed4ffeUL, 0xd91e6e843f88f0daUL, 0x64cdea78e47382c3UL,
+                0x145b0145a7f57ff4UL, 0x8fb379dd3ef28fbeUL, 0x412bc83bf25fac75UL, 0x6a2c970e5d6158a7UL,
             };
             for (uint seed = 1; seed <= expected.Length; seed++)
                 Assert.Equal(expected[seed - 1], LargeIslandGenerator.Generate(Db, seed).MapHash);

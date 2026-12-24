@@ -137,7 +137,12 @@ namespace PerformativeMail.Client.Presentation
             // Ground textures are released immediately; the ground ShaderMaterial stays live until _ExitTree so live PBR toggles update it.
             using var groundMap = GroundMap(map);
             _ground?.Dispose();
-            _ground = Shaders.Ground(groundMap, new Vector2(-GroundMargin, -GroundMargin), new Vector2(map.WidthM + GroundMargin * 2f, map.DepthM + GroundMargin * 2f), IslandView.SeaLevelOf(map));
+            _ground = Shaders.Ground(
+                groundMap,
+                new Vector2(-GroundMargin, -GroundMargin),
+                new Vector2(map.WidthM + GroundMargin * 2f, map.DepthM + GroundMargin * 2f),
+                IslandView.SeaLevelOf(map),
+                new Vector2(map.WidthM, map.DepthM));
             if (map.Terrain is IslandTerrain island)
             {
                 using var biomeMap = BiomeMap(island);
@@ -294,11 +299,59 @@ namespace PerformativeMail.Client.Presentation
             return ImageTexture.CreateFromImage(image);
         }
 
-        /// <summary>The island's biomes a texel a tile, for the ground shader: red beach, green forest, blue rocky.</summary>
+        /// <summary>
+        /// The island's biomes a texel a tile, for the ground shader: red beach, green forest, blue rocky,
+        /// alpha coastal proximity (1 at water, fading to 0 over 4 tiles inland so low inland valleys
+        /// never turn into beach or wet sand).
+        /// </summary>
         private static ImageTexture BiomeMap(IslandTerrain island)
         {
-            var bytes = new byte[island.Cols * island.Rows * 4];
-            for (int i = 0; i < island.Biomes.Length; i++)
+            int cols = island.Cols, rows = island.Rows, n = cols * rows;
+            const int coastSpan = 4;
+            var toWater = new int[n];
+            var queue = new int[n];
+            int qh = 0, qt = 0;
+            for (int i = 0; i < n; i++)
+            {
+                if (IslandTerrain.IsWater(island.Biomes[i]))
+                {
+                    toWater[i] = 0;
+                    queue[qt++] = i;
+                }
+                else
+                {
+                    toWater[i] = coastSpan;
+                }
+            }
+            while (qh < qt)
+            {
+                int cur = queue[qh++];
+                int d = toWater[cur];
+                if (d >= coastSpan - 1) continue;
+                int ix = cur % cols, iz = cur / cols;
+                int nd = d + 1;
+                for (int oz = -1; oz <= 1; oz++)
+                {
+                    int z = iz + oz;
+                    if (z < 0 || z >= rows) continue;
+                    int zrow = z * cols;
+                    for (int ox = -1; ox <= 1; ox++)
+                    {
+                        if (ox == 0 && oz == 0) continue;
+                        int x = ix + ox;
+                        if (x < 0 || x >= cols) continue;
+                        int j = zrow + x;
+                        if (toWater[j] > nd)
+                        {
+                            toWater[j] = nd;
+                            queue[qt++] = j;
+                        }
+                    }
+                }
+            }
+
+            var bytes = new byte[n * 4];
+            for (int i = 0; i < n; i++)
             {
                 int at = i * 4;
                 switch (island.Biomes[i])
@@ -307,9 +360,9 @@ namespace PerformativeMail.Client.Presentation
                     case Biome.Forest: bytes[at + 1] = 255; break;
                     case Biome.Rocky: bytes[at + 2] = 255; break;
                 }
-                bytes[at + 3] = 255;
+                bytes[at + 3] = (byte)Mathf.Clamp((coastSpan - toWater[i]) * 255 / coastSpan, 0, 255);
             }
-            using var image = Image.CreateFromData(island.Cols, island.Rows, false, Image.Format.Rgba8, bytes);
+            using var image = Image.CreateFromData(cols, rows, false, Image.Format.Rgba8, bytes);
             return ImageTexture.CreateFromImage(image);
         }
 
@@ -342,53 +395,160 @@ namespace PerformativeMail.Client.Presentation
             return result;
         }
 
-        /// <summary>The map's flat ground, in chunks, so each is lit by the few lamps near it.</summary>
+        /// <summary>
+        /// Continuous world-space unit normal at heightfield corner <c>(cx, cz)</c>, computed across the
+        /// full map so adjacent terrain chunks and the town-to-island border shade without seams.
+        /// </summary>
+        internal static Vector3 CornerNormal(WorldMap map, int cx, int cz)
+        {
+            if (map.Relief == null) return Vector3.Up;
+            float hL = map.CornerHeightCm(cx - 1, cz) * 0.01f;
+            float hR = map.CornerHeightCm(cx + 1, cz) * 0.01f;
+            float hU = map.CornerHeightCm(cx, cz - 1) * 0.01f;
+            float hD = map.CornerHeightCm(cx, cz + 1) * 0.01f;
+            float dx = cx > 0 && cx < map.Cols ? 2f * Tile : Tile;
+            float dz = cz > 0 && cz < map.Rows ? 2f * Tile : Tile;
+            return new Vector3(-(hR - hL) / dx, 1f, -(hD - hU) / dz).Normalized();
+        }
+
+        /// <summary>
+        /// Playable ground built once at map load as corner-aligned height-mesh chunks sampled from
+        /// <see cref="WorldMap.HeightAt"/>, with crisp cliff faces where <see cref="WorldMap.IsCliff"/> holds
+        /// and rock bluff skirts where elevated coast borders water (ADR-0019: zero steady-state nodes).
+        /// </summary>
         private void AddGround(WorldMap map, ShaderMaterial material)
         {
-            // The water along the south edge is the harbour basin's (IslandView.Basin), not ground.
-            float depth = map.LandRows * Tile;
-            for (float z = 0f; z < depth; z += GroundChunk)
+            // Water tiles are left open to IslandView.Basin's bed and BasinWater plane below coast (no z-fighting).
+            int chunkTiles = Mathf.Max(1, Mathf.RoundToInt(GroundChunk / Tile));
+            int landRows = map.LandRows;
+            float invSplatW = 1f / (map.WidthM + GroundMargin * 2f);
+            float invSplatD = 1f / (map.DepthM + GroundMargin * 2f);
+            Vector2 SplatUv(float wx, float wz) => new Vector2((wx + GroundMargin) * invSplatW, (wz + GroundMargin) * invSplatD);
+            var castShadow = map.Relief != null && !Cheap
+                ? GeometryInstance3D.ShadowCastingSetting.On
+                : GeometryInstance3D.ShadowCastingSetting.Off;
+
+            for (int tz0 = 0; tz0 < landRows; tz0 += chunkTiles)
             {
-                for (float x = 0f; x < map.WidthM; x += GroundChunk)
+                int tz1 = Mathf.Min(landRows, tz0 + chunkTiles);
+                for (int tx0 = 0; tx0 < map.Cols; tx0 += chunkTiles)
                 {
-                    float w = Mathf.Min(GroundChunk, map.WidthM - x), d = Mathf.Min(GroundChunk, depth - z);
-                    int tx0 = (int)(x / Tile), tx1 = (int)Mathf.Ceil((x + w) / Tile), tz0 = (int)(z / Tile), tz1 = (int)Mathf.Ceil((z + d) / Tile);
-                    if (!AnyWater(map, tx0, tx1, tz0, tz1))
+                    int tx1 = Mathf.Min(map.Cols, tx0 + chunkTiles);
+                    if (!AnyLand(map, tx0, tx1, tz0, tz1)) continue;
+                    var origin = new Vector3((tx0 + tx1) * 0.5f * Tile, 0f, (tz0 + tz1) * 0.5f * Tile);
+                    var mesh = BuildGroundChunkMesh(map, tx0, tx1, tz0, tz1, origin, SplatUv);
+                    AddChild(new MeshInstance3D
                     {
-                        AddGroundPlane(material, x, z, w, d);
-                        continue;
-                    }
-                    // A Large Island's inlet runs through the chunk: its land a row at a time, the water left to the basin.
-                    for (int tz = tz0; tz < tz1; tz++)
-                        for (int tx = tx0; tx < tx1; )
-                        {
-                            int end = tx + 1;
-                            while (end < tx1 && map.IsWater(end, tz) == map.IsWater(tx, tz)) end++;
-                            if (!map.IsWater(tx, tz)) AddGroundPlane(material, tx * Tile, tz * Tile, (end - tx) * Tile, Tile);
-                            tx = end;
-                        }
+                        Name = $"Ground{tx0 * Tile:0}_{tz0 * Tile:0}",
+                        Mesh = mesh,
+                        MaterialOverride = material,
+                        Position = origin,
+                        CastShadow = castShadow,
+                    });
                 }
             }
         }
 
-        private static bool AnyWater(WorldMap map, int tx0, int tx1, int tz0, int tz1)
+        private static bool AnyLand(WorldMap map, int tx0, int tx1, int tz0, int tz1)
         {
             for (int tz = tz0; tz < tz1; tz++)
                 for (int tx = tx0; tx < tx1; tx++)
-                    if (map.IsWater(tx, tz)) return true;
+                    if (!map.IsWater(tx, tz)) return true;
             return false;
         }
 
-        private void AddGroundPlane(ShaderMaterial material, float x, float z, float w, float d)
+        private static ArrayMesh BuildGroundChunkMesh(
+            WorldMap map, int tx0, int tx1, int tz0, int tz1, Vector3 origin, Func<float, float, Vector2> splatUv)
         {
-            AddChild(new MeshInstance3D
+            var b = new MeshBuilder();
+            int cw = tx1 - tx0 + 1, ch = tz1 - tz0 + 1;
+            var smoothIdx = new int[cw * ch];
+            for (int i = 0; i < smoothIdx.Length; i++) smoothIdx[i] = -1;
+
+            int SmoothVertex(int cx, int cz)
             {
-                Name = $"Ground{x:0}_{z:0}",
-                Mesh = new PlaneMesh { Size = new Vector2(w, d) },
-                MaterialOverride = material,
-                Position = new Vector3(x + w * 0.5f, 0f, z + d * 0.5f),
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            });
+                int slot = (cz - tz0) * cw + (cx - tx0);
+                int idx = smoothIdx[slot];
+                if (idx >= 0) return idx;
+                float wx = cx * Tile, wz = cz * Tile;
+                float wy = map.HeightAt(wx, wz);
+                idx = b.Add(new Vector3(wx - origin.X, wy, wz - origin.Z), CornerNormal(map, cx, cz), splatUv(wx, wz));
+                smoothIdx[slot] = idx;
+                return idx;
+            }
+
+            void AddCliffTri(Vector3 a, Vector3 bPt, Vector3 c)
+            {
+                var n = (c - a).Cross(bPt - a);
+                if (n.Y < 0f) n = -n;
+                n = n.LengthSquared() > 1e-10f ? n.Normalized() : Vector3.Up;
+                int ia = b.Add(a - origin, n, splatUv(a.X, a.Z));
+                int ib = b.Add(bPt - origin, n, splatUv(bPt.X, bPt.Z));
+                int ic = b.Add(c - origin, n, splatUv(c.X, c.Z));
+                b.Tri(ia, ib, ic);
+            }
+
+            void AddBluffSkirt(Vector3 a, Vector3 bPt, Vector3 outNormal)
+            {
+                float bottomY = IslandView.BasinLevel - 1.2f;
+                var aBot = new Vector3(a.X, bottomY, a.Z);
+                var bBot = new Vector3(bPt.X, bottomY, bPt.Z);
+                int i0 = b.Add(a - origin, outNormal, splatUv(a.X, a.Z));
+                int i1 = b.Add(bPt - origin, outNormal, splatUv(bPt.X, bPt.Z));
+                int i2 = b.Add(bBot - origin, outNormal, splatUv(bPt.X, bPt.Z));
+                int i3 = b.Add(aBot - origin, outNormal, splatUv(a.X, a.Z));
+                b.Quad(i0, i1, i2, i3);
+            }
+
+            for (int tz = tz0; tz < tz1; tz++)
+            {
+                float z0 = tz * Tile, z1 = (tz + 1) * Tile;
+                for (int tx = tx0; tx < tx1; tx++)
+                {
+                    if (map.IsWater(tx, tz)) continue;
+                    float x0 = tx * Tile, x1 = (tx + 1) * Tile;
+                    var p00 = new Vector3(x0, map.HeightAt(x0, z0), z0);
+                    var p10 = new Vector3(x1, map.HeightAt(x1, z0), z0);
+                    var p01 = new Vector3(x0, map.HeightAt(x0, z1), z1);
+                    var p11 = new Vector3(x1, map.HeightAt(x1, z1), z1);
+
+                    bool split00To11 = Mathf.Abs(p00.Y - p11.Y) <= Mathf.Abs(p10.Y - p01.Y);
+                    if (map.IsCliff(tx, tz))
+                    {
+                        if (split00To11)
+                        {
+                            AddCliffTri(p00, p10, p11);
+                            AddCliffTri(p00, p11, p01);
+                        }
+                        else
+                        {
+                            AddCliffTri(p10, p11, p01);
+                            AddCliffTri(p10, p01, p00);
+                        }
+                    }
+                    else
+                    {
+                        int v00 = SmoothVertex(tx, tz);
+                        int v10 = SmoothVertex(tx + 1, tz);
+                        int v01 = SmoothVertex(tx, tz + 1);
+                        int v11 = SmoothVertex(tx + 1, tz + 1);
+                        if (split00To11) b.Quad(v00, v10, v11, v01);
+                        else b.Quad(v10, v11, v01, v00);
+                    }
+
+                    // Drop a vertical coastal bluff skirt where elevated ground meets water (normal y=0 shore uses Basin's quay).
+                    const float BluffThreshold = 0.15f;
+                    if (map.IsWater(tx, tz - 1) && Mathf.Max(p00.Y, p10.Y) > BluffThreshold)
+                        AddBluffSkirt(p00, p10, new Vector3(0f, 0f, -1f));
+                    if (map.IsWater(tx, tz + 1) && Mathf.Max(p01.Y, p11.Y) > BluffThreshold)
+                        AddBluffSkirt(p11, p01, new Vector3(0f, 0f, 1f));
+                    if (map.IsWater(tx - 1, tz) && Mathf.Max(p00.Y, p01.Y) > BluffThreshold)
+                        AddBluffSkirt(p01, p00, new Vector3(-1f, 0f, 0f));
+                    if (map.IsWater(tx + 1, tz) && Mathf.Max(p10.Y, p11.Y) > BluffThreshold)
+                        AddBluffSkirt(p10, p11, new Vector3(1f, 0f, 0f));
+                }
+            }
+            return b.Build();
         }
 
         private void AddHouseNumber(DestinationDef dest)

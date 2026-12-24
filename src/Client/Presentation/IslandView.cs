@@ -159,32 +159,59 @@ namespace PerformativeMail.Client.Presentation
         /// <summary>Where the sea stands: under a generated town by the island's level, else the test street's.</summary>
         public static float SeaLevelOf(WorldMap map) => map.Terrain != null ? -IslandTerrain.TownLevelCm / 100f : SeaLevel;
 
-        /// <summary>Height of the island's ground. Inside the map it is the sim's flat 0.</summary>
+        /// <summary>True if the map boundary at clamped <c>(edgeX, edgeZ)</c> touches any non-water playable tile.</summary>
+        private static bool BorderHasLand(WorldMap map, float edgeX, float edgeZ)
+        {
+            if (map.Cols <= 0 || map.Rows <= 0) return false;
+            float fx = edgeX / Tile, fz = edgeZ / Tile;
+            int tx0 = Mathf.Clamp(Mathf.FloorToInt(fx - 1e-3f), 0, map.Cols - 1);
+            int tx1 = Mathf.Clamp(Mathf.FloorToInt(fx + 1e-3f), 0, map.Cols - 1);
+            int tz0 = Mathf.Clamp(Mathf.FloorToInt(fz - 1e-3f), 0, map.Rows - 1);
+            int tz1 = Mathf.Clamp(Mathf.FloorToInt(fz + 1e-3f), 0, map.Rows - 1);
+            for (int tz = tz0; tz <= tz1; tz++)
+                for (int tx = tx0; tx <= tx1; tx++)
+                    if (!map.IsWater(tx, tz)) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// Height of the island's ground. Inside the playable map bounds it returns <see cref="WorldMap.HeightAt"/>;
+        /// outside, it blends smoothly from the playable boundary elevation and outbound roads into the surrounding island.
+        /// </summary>
         public static float Height(WorldMap map, float x, float z)
         {
             float d = Outside(map, x, z);
-            if (d <= 0f) return 0f;
+            if (d <= 0f) return map.HeightAt(x, z);
+
+            float edgeX = Mathf.Clamp(x, 0f, map.WidthM);
+            float edgeZ = Mathf.Clamp(z, 0f, map.DepthM);
+            bool landEdge = BorderHasLand(map, edgeX, edgeZ);
+            float edgeY = landEdge ? map.HeightAt(edgeX, edgeZ) : 0f;
+
             if (map.Terrain is IslandTerrain island)
             {
-                // The streets that leave the town run on level for a while, then climb with the land.
                 float ground = island.MetresAboveTown(x, z);
-                float off = x < 0f ? -x : x - map.WidthM;
-                if (off > 0f) ground = Mathf.Lerp(ground, 0f, RoadWeight(map, x, z) * (1f - Mathf.SmoothStep(30f, 60f, off)));
-                return ground;
+                if (!landEdge) return ground;
+                // Outbound streets leave at the exact map-edge elevation, then grade smoothly into the island.
+                float off = x < 0f ? -x : x > map.WidthM ? x - map.WidthM : 0f;
+                if (off > 0f) ground = Mathf.Lerp(ground, edgeY, RoadWeight(map, x, z) * (1f - Mathf.SmoothStep(30f, 60f, off)));
+                // Smoothly blend any sub-tile step between WorldView's corner mesh and IslandTerrain's tile centres.
+                float border = 1f - Mathf.SmoothStep(0f, 10f, d);
+                return Mathf.Lerp(ground, edgeY, border);
             }
             float cx = map.WidthM * 0.5f, cz = map.DepthM * 0.5f;
             float ex = (x - cx) / (cx + 72f), ez = (z - cz) / (cz + 62f);
             float r = Mathf.Sqrt(ex * ex + ez * ez) + (Fbm(x * 0.021f, z * 0.021f) - 0.5f) * 0.28f;
 
             // Rolling ground that rises away from town, most of all to the north.
-            float h = Mathf.SmoothStep(5f, 32f, d) * (Fbm(x * 0.034f + 5f, z * 0.034f) * 10f - 2.4f);
+            float h = edgeY + Mathf.SmoothStep(5f, 32f, d) * (Fbm(x * 0.034f + 5f, z * 0.034f) * 10f - 2.4f);
             h += Mathf.SmoothStep(10f, 44f, -z) * 4.5f;
-            h = Mathf.Max(h, -0.4f);
+            h = Mathf.Max(h, edgeY - 0.4f);
 
             // The road west drops to the dock; the road east leaves level through the gate.
             float road = RoadWeight(map, x, z);
-            if (x < 0f) h = Mathf.Lerp(h, Mathf.Lerp(0f, DockTop, Mathf.SmoothStep(3f, 24f, -x)), road * (1f - Mathf.SmoothStep(26f, 34f, -x)));
-            else if (x > map.WidthM) h = Mathf.Lerp(h, 0f, road * (1f - Mathf.SmoothStep(20f, 40f, x - map.WidthM)));
+            if (x < 0f) h = Mathf.Lerp(h, Mathf.Lerp(edgeY, DockTop, Mathf.SmoothStep(3f, 24f, -x)), road * (1f - Mathf.SmoothStep(26f, 34f, -x)));
+            else if (x > map.WidthM) h = Mathf.Lerp(h, edgeY, road * (1f - Mathf.SmoothStep(20f, 40f, x - map.WidthM)));
 
             // The harbour bay, then the cliffs all round.
             float bay = 1f - Mathf.SmoothStep(15f, 30f, new Vector2(x, z).DistanceTo(Harbour));
@@ -219,6 +246,37 @@ namespace PerformativeMail.Client.Presentation
             return Palisade(batch, map);
         }
 
+        private static float[] BuildAxisCoords(float minVal, float maxVal, float edge0, float edge1)
+        {
+            var coords = new List<float>();
+            int i0 = Mathf.FloorToInt(minVal / Step), i1 = Mathf.CeilToInt(maxVal / Step);
+            for (int i = i0; i <= i1; i++) coords.Add(i * Step);
+            void Ensure(float v)
+            {
+                for (int k = 0; k < coords.Count; k++)
+                    if (Mathf.Abs(coords[k] - v) < 0.01f) return;
+                coords.Add(v);
+            }
+            Ensure(edge0);
+            Ensure(edge1);
+            coords.Sort();
+            return coords.ToArray();
+        }
+
+        /// <summary>
+        /// Vertex elevation for <see cref="Terrain"/>: matches <see cref="WorldMap.HeightAt"/> on land boundaries
+        /// and keeps water boundaries underwater so the surrounding seabed never pokes up at the map edge.
+        /// </summary>
+        private static float TerrainVertexY(WorldMap map, float x, float z)
+        {
+            if (Outside(map, x, z) <= 0f)
+            {
+                if (BorderHasLand(map, x, z)) return map.HeightAt(x, z);
+                return map.Terrain is IslandTerrain island ? island.MetresAboveTown(x, z) : SeaLevelOf(map) - 2f;
+            }
+            return Height(map, x, z);
+        }
+
         private static Mesh Terrain(WorldMap map)
         {
             var b = new MeshBuilder();
@@ -227,21 +285,64 @@ namespace PerformativeMail.Client.Presentation
             IslandCentre(map, out float cx, out float cz);
             float rx = 176f, rz = 136f;
             if (map.Terrain is IslandTerrain island) { rx = island.Cols * Tile * 0.5f; rz = island.Rows * Tile * 0.5f; }
-            int x0 = Mathf.FloorToInt((cx - rx) / Step), x1 = Mathf.CeilToInt((cx + rx) / Step);
-            int z0 = Mathf.FloorToInt((cz - rz) / Step), z1 = Mathf.CeilToInt((cz + rz) / Step);
-            var index = new int[x1 - x0 + 1, z1 - z0 + 1];
-            for (int ix = x0; ix <= x1; ix++)
-                for (int iz = z0; iz <= z1; iz++)
-                    index[ix - x0, iz - z0] = b.Add(new Vector3(ix * Step, Height(map, ix * Step, iz * Step), iz * Step), Vector3.Up);
-            for (int ix = x0; ix < x1; ix++)
+            float[] xs = BuildAxisCoords(cx - rx, cx + rx, 0f, map.WidthM);
+            float[] zs = BuildAxisCoords(cz - rz, cz + rz, 0f, map.DepthM);
+            var index = new int[xs.Length, zs.Length];
+            for (int i = 0; i < xs.Length; i++)
+                for (int j = 0; j < zs.Length; j++)
+                    index[i, j] = b.Add(new Vector3(xs[i], TerrainVertexY(map, xs[i], zs[j]), zs[j]), Vector3.Up);
+
+            const float Eps = 0.01f;
+            for (int i = 0; i < xs.Length - 1; i++)
             {
-                for (int iz = z0; iz < z1; iz++)
+                float xa = xs[i], xb = xs[i + 1], mx = (xa + xb) * 0.5f;
+                for (int j = 0; j < zs.Length - 1; j++)
                 {
-                    // The map's own ground is drawn by the town; the island starts at its edge.
-                    float mx = (ix + 0.5f) * Step, mz = (iz + 0.5f) * Step;
+                    float za = zs[j], zb = zs[j + 1], mz = (za + zb) * 0.5f;
+                    // The map's own ground is drawn by WorldView's chunked terrain mesh; IslandView starts at its edge.
                     if (mx > 0f && mx < map.WidthM && mz > 0f && mz < map.DepthM) continue;
-                    int i = ix - x0, j = iz - z0;
-                    b.Quad(index[i, j], index[i + 1, j], index[i + 1, j + 1], index[i, j + 1]);
+
+                    int v00 = index[i, j], v10 = index[i + 1, j], v11 = index[i + 1, j + 1], v01 = index[i, j + 1];
+
+                    // Watertight 2 m stitch along map land edges so 4 m IslandView quads match WorldView's 2 m border vertices
+                    // with zero T-junction cracks or vertical tears.
+                    bool onNorthBorder = Mathf.Abs(zb) < Eps && xa >= -Eps && xb <= map.WidthM + Eps && (xb - xa) > Tile + Eps;
+                    bool onSouthBorder = Mathf.Abs(za - map.DepthM) < Eps && xa >= -Eps && xb <= map.WidthM + Eps && (xb - xa) > Tile + Eps;
+                    bool onWestBorder = Mathf.Abs(xb) < Eps && za >= -Eps && zb <= map.DepthM + Eps && (zb - za) > Tile + Eps;
+                    bool onEastBorder = Mathf.Abs(xa - map.WidthM) < Eps && za >= -Eps && zb <= map.DepthM + Eps && (zb - za) > Tile + Eps;
+
+                    if (onNorthBorder && BorderHasLand(map, mx, zb))
+                    {
+                        int vm = b.Add(new Vector3(mx, TerrainVertexY(map, mx, zb), zb), Vector3.Up);
+                        b.Tri(v00, v10, vm);
+                        b.Tri(v10, v11, vm);
+                        b.Tri(vm, v01, v00);
+                    }
+                    else if (onSouthBorder && BorderHasLand(map, mx, za))
+                    {
+                        int vm = b.Add(new Vector3(mx, TerrainVertexY(map, mx, za), za), Vector3.Up);
+                        b.Tri(v00, vm, v01);
+                        b.Tri(vm, v10, v11);
+                        b.Tri(vm, v11, v01);
+                    }
+                    else if (onWestBorder && BorderHasLand(map, xb, mz))
+                    {
+                        int vm = b.Add(new Vector3(xb, TerrainVertexY(map, xb, mz), mz), Vector3.Up);
+                        b.Tri(v00, v10, vm);
+                        b.Tri(vm, v11, v01);
+                        b.Tri(v00, vm, v01);
+                    }
+                    else if (onEastBorder && BorderHasLand(map, xa, mz))
+                    {
+                        int vm = b.Add(new Vector3(xa, TerrainVertexY(map, xa, mz), mz), Vector3.Up);
+                        b.Tri(v00, v10, vm);
+                        b.Tri(v10, v11, vm);
+                        b.Tri(vm, v11, v01);
+                    }
+                    else
+                    {
+                        b.Quad(v00, v10, v11, v01);
+                    }
                 }
             }
             b.SmoothNormals();

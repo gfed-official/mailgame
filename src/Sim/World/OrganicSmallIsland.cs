@@ -556,12 +556,14 @@ namespace PerformativeMail.Sim.World
 
         internal static (bool[] Land, string Arch, uint NSeed) IslandMask(
             uint seed, int cols, int rows, string[] names,
-            int margin = 4, double warp = 0.13, double thr = 0.58, double scale = 0.98, int salt = 0, double period = 26.0)
+            int margin = 4, double warp = 0.13, double thr = 0.58, double scale = 0.98, int salt = 0, double period = 26.0,
+            Func<uint, string>? assignArchetype = null)
         {
             uint nseed = unchecked(seed * 2654435761u + 101u + (uint)salt * 7919u);
+            string baseArch = assignArchetype != null ? assignArchetype(seed) : AssignArchetype(seed, names);
             string arch = salt == 0
-                ? AssignArchetype(seed, names)
-                : names[(Array.IndexOf(names, AssignArchetype(seed, names)) + salt) % names.Length];
+                ? baseArch
+                : names[(Math.Max(0, Array.IndexOf(names, baseArch)) + salt) % names.Length];
             var lobes = GetLobes(arch);
             double rot = (Rnd(nseed, 1) - 0.5) * 0.7;
             double flip = Rnd(nseed, 2) < 0.5 ? -1.0 : 1.0;
