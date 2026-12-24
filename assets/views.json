@@ -14,7 +14,18 @@
     "prop.bench": 1000,
     "prop.lamp_post": 2200,
     "prop.flower_01": 1200,
-    "prop.flower_02": 1200
+    "prop.flower_02": 1200,
+    "weapon.hammer": 1500,
+    "weapon.cannon": 2800,
+    "weapon.slingshot": 1200,
+    "weapon.letter_opener": 1000,
+    "weapon.stamp_shooter": 1400,
+    "weapon.bulk_mailer": 1000,
+    "weapon.boomerang_parcel": 800,
+    "weapon.repair_hammer": 1100,
+    "weapon.axe": 800,
+    "weapon.pickaxe": 900,
+    "weapon.shovel": 900
   },
   "views": {
     "prop.tree_01": "res://assets/models/props/tree_01.glb",
@@ -29,7 +40,18 @@
     "prop.bench": "res://assets/models/props/bench_01.glb",
     "prop.lamp_post": "res://assets/models/props/lamp_post_01.glb",
     "prop.flower_01": "res://assets/models/props/flower_01.glb",
-    "prop.flower_02": "res://assets/models/props/flower_02.glb"
+    "prop.flower_02": "res://assets/models/props/flower_02.glb",
+    "weapon.hammer": "res://assets/models/weapons/hammer.glb",
+    "weapon.cannon": "res://assets/models/weapons/cannon.glb",
+    "weapon.slingshot": "res://assets/models/weapons/slingshot.glb",
+    "weapon.letter_opener": "res://assets/models/weapons/letter_opener.glb",
+    "weapon.stamp_shooter": "res://assets/models/weapons/stamp_shooter.glb",
+    "weapon.bulk_mailer": "res://assets/models/weapons/bulk_mailer.glb",
+    "weapon.boomerang_parcel": "res://assets/models/weapons/boomerang_parcel.glb",
+    "weapon.repair_hammer": "res://assets/models/weapons/repair_hammer.glb",
+    "weapon.axe": "res://assets/models/weapons/axe.glb",
+    "weapon.pickaxe": "res://assets/models/weapons/pickaxe.glb",
+    "weapon.shovel": "res://assets/models/weapons/shovel.glb"
   },
   "textures": {}
 }
