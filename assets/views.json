@@ -37,7 +37,12 @@
     "prop.fern_01": 1800,
     "prop.fern_02": 1600,
     "prop.shrub_01": 3600,
-    "prop.shrub_02": 3600
+    "prop.shrub_02": 3600,
+    "vehicle.bike": 5000,
+    "vehicle.mail_truck": 7000,
+    "vehicle.rowboat": 4000,
+    "vehicle.motorboat": 5000,
+    "vehicle.town_car_01": 7500
   },
   "views": {
     "prop.tree_01": "res://assets/models/props/tree_01.glb",
@@ -75,7 +80,12 @@
     "prop.fern_01": "res://assets/models/props/fern_01.glb",
     "prop.fern_02": "res://assets/models/props/fern_02.glb",
     "prop.shrub_01": "res://assets/models/props/shrub_01.glb",
-    "prop.shrub_02": "res://assets/models/props/shrub_02.glb"
+    "prop.shrub_02": "res://assets/models/props/shrub_02.glb",
+    "vehicle.bike": "res://assets/models/vehicles/bike.glb",
+    "vehicle.mail_truck": "res://assets/models/vehicles/mail_truck.glb",
+    "vehicle.rowboat": "res://assets/models/vehicles/rowboat.glb",
+    "vehicle.motorboat": "res://assets/models/vehicles/motorboat.glb",
+    "vehicle.town_car_01": "res://assets/models/vehicles/town_car_01.glb"
   },
   "textures": {}
 }

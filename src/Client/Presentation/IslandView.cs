@@ -19,6 +19,8 @@ namespace PerformativeMail.Client.Presentation
         private const float DockTop = -2.6f;
         private const float Step = 4f;
         private const float Tile = SimConstants.TileSize;
+        private const float TruckGroundOffset = -0.006f;
+        private const float MotorboatWaterlineOffset = -0.26f;
 
         private static readonly Vector2 Harbour = new Vector2(-40f, 36f);
 
@@ -210,9 +212,10 @@ namespace PerformativeMail.Client.Presentation
             {
                 // The harbour in the bay under the town's beach, its deck level with the shore.
                 float sea = SeaLevelOf(map);
-                Dock(batch, map, new Vector2(map.WidthM * 0.3f, map.DepthM + 14f), sea + 0.9f, sea, tower: false);
+                Dock(parent, batch, map, new Vector2(map.WidthM * 0.3f, map.DepthM + 14f), sea + 0.9f, sea, tower: false);
             }
-            else Dock(batch, map, Harbour, DockTop, SeaLevel, tower: true);
+            else Dock(parent, batch, map, Harbour, DockTop, SeaLevel, tower: true);
+            WestVergeCar(parent, map);
             return Palisade(batch, map);
         }
 
@@ -416,7 +419,7 @@ namespace PerformativeMail.Client.Presentation
             Run(new Vector3(-off, 0f, z), new Vector3(-off, 0f, map.DepthM + off));
         }
 
-        private static void Dock(MeshBatch batch, WorldMap map, Vector2 harbourAt, float deck, float sea, bool tower)
+        private static void Dock(Node3D parent, MeshBatch batch, WorldMap map, Vector2 harbourAt, float deck, float sea, bool tower)
         {
             var plank = Shaders.DockWood(alongZ: true, tile: 2.4f);
             var plankDark = Shaders.DockWood(new Color("cfbeb0"), alongZ: true, tile: 2.4f);
@@ -437,8 +440,8 @@ namespace PerformativeMail.Client.Presentation
                 for (float z = z1 + 2f; z <= z1 + 14f; z += 4f)
                     for (int side = -1; side <= 1; side += 2)
                         batch.Add(MeshKit.Cylinder(0.16f, 0.16f, 5.6f, 8), pile, new Vector3(jx + side * 1.1f, deck - 2.2f, z));
-                Boat(batch, new Vector3(jx + 3.6f, sea, z1 + 6f + j * 3f), 0.1f + j * 0.2f);
-                if (j == 0) Boat(batch, new Vector3(jx - 3.8f, sea, z1 + 10f), 3.3f);
+                PlaceBoat(parent, batch, new Vector3(jx + 3.6f, sea, z1 + 6f + j * 3f), 0.1f + j * 0.2f, $"HarbourBoat{j * 2}");
+                if (j == 0) PlaceBoat(parent, batch, new Vector3(jx - 3.8f, sea, z1 + 10f), 3.3f, "HarbourBoat1");
             }
 
             // Crates of mail, stacked where the trucks unload.
@@ -463,19 +466,74 @@ namespace PerformativeMail.Client.Presentation
                     batch.Box(at, new Vector3(size + 0.03f, size * 0.16f, size + 0.03f), band, 0.02f, turn);
                 }
             }
-            // Sheds, trucks, and the conveyor that carries parcels up to the sorting tower.
+            // Sheds, trucks, parked town cars, and the conveyor that carries parcels up to the sorting tower.
             Shed(batch, new Vector3(x0 + 5f, deck, z0 + 4f), 0.2f);
             Shed(batch, new Vector3(x1 - 6f, deck, z0 + 3.5f), -0.15f);
-            Truck(batch, new Vector3(x1 - 5f, deck, z1 - 5f), 2.2f);
-            Truck(batch, new Vector3(harbourAt.X + 1f, deck, z1 - 2.5f), 1.2f);
+            PlaceTruck(parent, batch, new Vector3(x1 - 5f, deck, z1 - 5f), 2.2f, "HarbourTruck0");
+            PlaceTruck(parent, batch, new Vector3(harbourAt.X + 1f, deck, z1 - 2.5f), 1.2f, "HarbourTruck1");
+            TryPlaceVehicle(parent, "vehicle.town_car_01", "HarbourCar0", new Vector3(x1 - 3.5f, deck, harbourAt.Y - 1.5f), 0.2f);
+            TryPlaceVehicle(parent, "vehicle.town_car_01", "HarbourCar1", new Vector3(x0 + 4f, deck, harbourAt.Y + 2.5f), Mathf.Pi - 0.3f);
             if (!tower) return;
-            Truck(batch, new Vector3(-14f, Height(map, -14f, 28f), 28.5f), -Mathf.Pi * 0.5f);
+            PlaceTruck(parent, batch, new Vector3(-14f, Height(map, -14f, 28f), 28.5f), -Mathf.Pi * 0.5f, "HarbourTruck2");
 
             var towerAt = new Vector3(-58f, 0f, -22f);
             towerAt.Y = Height(map, towerAt.X, towerAt.Z);
             Tower(batch, towerAt, 6.5f, true);
             Conveyor(batch, map, new Vector3(x0 + 9f, deck + 1.0f, z0 + 6f), new Vector3(-50f, towerAt.Y + 0.5f, -4f));
             Conveyor(batch, map, new Vector3(-50f, towerAt.Y + 0.5f, -4f), towerAt + new Vector3(0f, 6.5f, 1.5f));
+        }
+
+        private static void WestVergeCar(Node3D parent, WorldMap map)
+        {
+            float sea = SeaLevelOf(map);
+            foreach (var street in map.Streets)
+            {
+                var r = street.Rect;
+                if (r.W < r.H || r.X > 0) continue;
+                float z0 = r.Y * Tile, z1 = (r.Y + r.H) * Tile;
+                const float x = -5.5f;
+                foreach (float z in new[] { z0 - 3.2f, z1 + 3.2f })
+                {
+                    float y = Height(map, x, z);
+                    if (y < sea + 0.5f) continue;
+                    if (Mathf.Abs(Height(map, x + 2f, z) - Height(map, x - 2f, z)) > 0.6f) continue;
+                    if (Mathf.Abs(Height(map, x, z + 1f) - Height(map, x, z - 1f)) > 0.4f) continue;
+                    TryPlaceVehicle(parent, "vehicle.town_car_01", "WestVergeCar", new Vector3(x, y, z), -Mathf.Pi * 0.5f + 0.06f);
+                    return;
+                }
+            }
+        }
+
+        private static void PlaceTruck(Node3D parent, MeshBatch batch, Vector3 at, float yaw, string name)
+        {
+            // Procedural Truck() faces +Z while mail_truck.glb faces -Z: add pi so imported trucks face the same way.
+            if (!TryPlaceVehicle(parent, "vehicle.mail_truck", name, new Vector3(at.X, at.Y + TruckGroundOffset, at.Z), yaw + Mathf.Pi))
+                Truck(batch, at, yaw);
+        }
+
+        private static void PlaceBoat(Node3D parent, MeshBatch batch, Vector3 at, float yaw, string name)
+        {
+            if (!TryPlaceVehicle(parent, "vehicle.motorboat", name, new Vector3(at.X, at.Y + MotorboatWaterlineOffset, at.Z), yaw))
+                Boat(batch, at, yaw);
+        }
+
+        private static bool TryPlaceVehicle(Node3D parent, string viewId, string name, Vector3 position, float yaw)
+        {
+            if (AssetLibrary.Default.TryInstantiate(viewId) is not Node3D vehicle) return false;
+            vehicle.Name = name;
+            vehicle.Position = position;
+            vehicle.Rotation = new Vector3(0f, yaw, 0f);
+            ApplyLowDetail(vehicle);
+            parent.AddChild(vehicle);
+            return true;
+        }
+
+        private static void ApplyLowDetail(Node root)
+        {
+            if (!MeshKit.LowDetail) return;
+            if (root is GeometryInstance3D geo) geo.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            int count = root.GetChildCount();
+            for (int i = 0; i < count; i++) ApplyLowDetail(root.GetChild(i));
         }
 
         private static void Boat(MeshBatch batch, Vector3 at, float yaw)
