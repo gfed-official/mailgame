@@ -653,7 +653,8 @@ namespace PerformativeMail.Sim.World
                     float reach = c.Def.Radius + r;
                     float dist = Distance(c, x, z, out float nearX, out float nearZ);
                     if (dist >= reach) continue;
-                    if (feetY >= _map.HeightAt(nearX, nearZ) + c.Def.Height) continue;
+                    float baseY = ConstructHeight.ConstructBaseY(_map, c);
+                    if (feetY >= baseY + c.Def.Height) continue;
                     if (dist > 1e-5f)
                     {
                         float push = (reach - dist) / dist;
@@ -700,12 +701,27 @@ namespace PerformativeMail.Sim.World
         }
 
         /// <summary>
+        /// Default vertical offset above feet (torso/chest strike level, in metres) used by height-aware
+        /// cover checks (<see cref="Between(float, float, float, float)"/>) on relief maps.
+        /// </summary>
+        public const float CoverStrikeHeight = 1.0f;
+
+        /// <summary>
         /// The first wall or gate a straight line between two points goes through; null if none
-        /// stands between them. A chest is no cover.
+        /// stands between them. A chest is no cover. On flat maps (<see cref="WorldMap.Relief"/> == null)
+        /// this is a pure 2D walk; on relief maps it samples ground-based strike heights
+        /// (<c>HeightAt + CoverStrikeHeight</c>) and requires the strike line to intersect the wall's
+        /// vertical span <c>[ConstructBaseY, ConstructBaseY + Def.Height]</c>.
         /// </summary>
         public Construct? Between(float x0, float z0, float x1, float z1)
         {
             if (_all.Count == 0) return null;
+            if (_map.Relief != null)
+            {
+                return Between(
+                    x0, _map.HeightAt(x0, z0) + CoverStrikeHeight, z0,
+                    x1, _map.HeightAt(x1, z1) + CoverStrikeHeight, z1);
+            }
             const float tile = SimConstants.TileSize;
             float dx = x1 - x0, dz = z1 - z0;
             float dist = MathF.Sqrt(dx * dx + dz * dz);
@@ -717,6 +733,32 @@ namespace PerformativeMail.Sim.World
                 var c = At((int)MathF.Floor(x / tile), (int)MathF.Floor(z / tile));
                 if (c == null || !c.Def.Joins) continue;
                 if (Distance(c, x, z, out _, out _) <= c.Def.Radius) return c;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Height-aware cover check along the 3D segment from <c>(x0, y0, z0)</c> to <c>(x1, y1, z1)</c>:
+        /// returns the first wall or gate whose horizontal body and vertical span
+        /// <c>[ConstructBaseY, ConstructBaseY + Def.Height]</c> intersect the line, or null if none does.
+        /// </summary>
+        public Construct? Between(float x0, float y0, float z0, float x1, float y1, float z1)
+        {
+            if (_all.Count == 0) return null;
+            const float tile = SimConstants.TileSize;
+            float dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
+            float dist = MathF.Sqrt(dx * dx + dz * dz);
+            float span = MathF.Max(dist, MathF.Abs(dy));
+            int steps = Math.Max(1, (int)MathF.Ceiling(span / 0.15f));
+            for (int i = 0; i <= steps; i++)
+            {
+                float t = i / (float)steps;
+                float x = x0 + dx * t, y = y0 + dy * t, z = z0 + dz * t;
+                var c = At((int)MathF.Floor(x / tile), (int)MathF.Floor(z / tile));
+                if (c == null || !c.Def.Joins) continue;
+                if (Distance(c, x, z, out _, out _) > c.Def.Radius) continue;
+                float baseY = ConstructHeight.ConstructBaseY(_map, c);
+                if (y >= baseY && y <= baseY + c.Def.Height) return c;
             }
             return null;
         }
