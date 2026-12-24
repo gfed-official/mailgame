@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Godot;
 using PerformativeMail.Sim.Content;
@@ -32,6 +33,110 @@ namespace PerformativeMail.Client.Presentation
             new[] { (new Vector3(0f, 2.3f, 0f), 0.95f), (new Vector3(0f, 3.4f, 0f), 0.9f), (new Vector3(0f, 4.4f, 0f), 0.7f), (new Vector3(0f, 5.2f, 0f), 0.45f) },
         };
 
+        private readonly struct FoliageSpec
+        {
+            public readonly bool IsPine;
+            public readonly Color Tint;
+            public readonly float NormalStrength;
+
+            public FoliageSpec(bool isPine, Color tint, float normalStrength = 0.45f)
+            {
+                IsPine = isPine;
+                Tint = tint;
+                NormalStrength = normalStrength;
+            }
+        }
+
+        private static readonly Dictionary<string, FoliageSpec> FoliageSpecs = new Dictionary<string, FoliageSpec>(StringComparer.Ordinal)
+        {
+            ["prop.tree_01"] = new FoliageSpec(false, new Color(0.95f, 1.00f, 0.92f)), // rich oak green
+            ["prop.tree_02"] = new FoliageSpec(false, new Color(1.06f, 1.03f, 0.86f)), // slightly warmer sunlit maple green
+            ["prop.tree_03"] = new FoliageSpec(true,  new Color(0.90f, 0.98f, 0.90f)), // deep coastal pine evergreen
+            ["prop.bush_01"] = new FoliageSpec(false, new Color(0.92f, 0.98f, 0.90f)),
+            ["prop.bush_02"] = new FoliageSpec(false, new Color(1.02f, 1.00f, 0.86f)),
+        };
+
+        // Cached duplicate meshes with foliage surface material overridden once (zero per-frame allocation,
+        // never mutates shared imported Mesh resources, leaves BarkOak/BarkPine PBR surfaces untouched).
+        private static readonly Dictionary<string, (Mesh Source, Mesh Wrapped)> FoliageMeshes =
+            new Dictionary<string, (Mesh Source, Mesh Wrapped)>(StringComparer.Ordinal);
+
+        private static Texture2D? _deciduousAlbedo, _deciduousNormal, _pineAlbedo, _pineNormal;
+        private static bool _foliageTexturesLoaded;
+
+        // Constant res:// paths so Godot's export dependency scan detects all four foliage cluster textures.
+        private static void EnsureFoliageTexturesLoaded()
+        {
+            if (_foliageTexturesLoaded) return;
+            _foliageTexturesLoaded = true;
+            _deciduousAlbedo = ResourceLoader.Load<Texture2D>("res://assets/textures/foliage/deciduous_cluster_albedo.png");
+            _deciduousNormal = ResourceLoader.Load<Texture2D>("res://assets/textures/foliage/deciduous_cluster_normal.png");
+            _pineAlbedo = ResourceLoader.Load<Texture2D>("res://assets/textures/foliage/pine_cluster_albedo.png");
+            _pineNormal = ResourceLoader.Load<Texture2D>("res://assets/textures/foliage/pine_cluster_normal.png");
+        }
+
+        private static bool IsFoliageSurface(Mesh mesh, int surface)
+        {
+            Material? mat = mesh.SurfaceGetMaterial(surface);
+            string? matName = mat?.ResourceName;
+            if (string.Equals(matName, "FoliageDeciduous", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(matName, "FoliagePine", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            if (mesh is ArrayMesh arrayMesh)
+            {
+                string surfName = arrayMesh.SurfaceGetName(surface);
+                if (string.Equals(surfName, "FoliageDeciduous", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(surfName, "FoliagePine", StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            if (mat is BaseMaterial3D baseMat && baseMat.Transparency != BaseMaterial3D.TransparencyEnum.Disabled)
+                return true;
+
+            return false;
+        }
+
+        private static Mesh? TryGetFoliageMesh(string viewId)
+        {
+            Mesh? source = AssetLibrary.Default.TryGetMesh(viewId);
+            if (source == null) return null;
+            if (!FoliageSpecs.TryGetValue(viewId, out var spec)) return source;
+
+            if (FoliageMeshes.TryGetValue(viewId, out var cached)
+                && ReferenceEquals(cached.Source, source)
+                && GodotObject.IsInstanceValid(cached.Wrapped))
+            {
+                return cached.Wrapped;
+            }
+
+            EnsureFoliageTexturesLoaded();
+            Texture2D? albedo = spec.IsPine ? _pineAlbedo : _deciduousAlbedo;
+            Texture2D? normal = spec.IsPine ? _pineNormal : _deciduousNormal;
+            if (albedo == null) return source;
+
+            if (source.Duplicate(false) is not Mesh wrapped) return source;
+
+            ShaderMaterial foliageMat = Shaders.Foliage(albedo, normal, spec.Tint, spec.NormalStrength);
+            int surfaces = wrapped.GetSurfaceCount();
+            bool replaced = false;
+            for (int s = 0; s < surfaces; s++)
+            {
+                if (!IsFoliageSurface(wrapped, s)) continue;
+                wrapped.SurfaceSetMaterial(s, foliageMat);
+                replaced = true;
+            }
+
+            if (!replaced)
+            {
+                wrapped.Dispose();
+                return source;
+            }
+
+            FoliageMeshes[viewId] = (source, wrapped);
+            return wrapped;
+        }
+
         /// <param name="nodes">The props that are resource nodes are not drawn here: they change (<see cref="NodesView"/>).</param>
         /// <returns>Where the street lamps' lights are.</returns>
         public static List<Vector3> Build(MeshBatch batch, WorldMap map, NodeField? nodes = null)
@@ -63,7 +168,7 @@ namespace PerformativeMail.Client.Presentation
         {
             int idx = ((variant % TreeViews.Length) + TreeViews.Length) % TreeViews.Length;
             var basis = new Basis(Vector3.Up, yaw).Scaled(Vector3.One * scale);
-            if (AssetLibrary.Default.TryGetMesh(TreeViews[idx]) is Mesh mesh)
+            if (TryGetFoliageMesh(TreeViews[idx]) is Mesh mesh)
             {
                 batch.Add(mesh, null, new Transform3D(basis, at));
                 return;
@@ -77,7 +182,7 @@ namespace PerformativeMail.Client.Presentation
         {
             int idx = ((variant % BushViews.Length) + BushViews.Length) % BushViews.Length;
             var basis = new Basis(Vector3.Up, yaw).Scaled(Vector3.One * scale);
-            if (AssetLibrary.Default.TryGetMesh(BushViews[idx]) is Mesh mesh)
+            if (TryGetFoliageMesh(BushViews[idx]) is Mesh mesh)
             {
                 batch.Add(mesh, null, new Transform3D(basis, at));
                 return;
