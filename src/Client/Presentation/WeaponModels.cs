@@ -17,6 +17,11 @@ namespace PerformativeMail.Client.Presentation
         /// <summary>The stamp hammer: a block of grey stone with two red bands on a wooden handle that points up (+Y).</summary>
         public static Node3D Hammer()
         {
+            if (AssetLibrary.Default.TryInstantiate("weapon.hammer") is Node3D imported)
+            {
+                imported.Name = "Hammer";
+                return imported;
+            }
             var root = new Node3D { Name = "Hammer" };
             root.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.026f, 0.03f, 0.72f, 12), MeshKit.Mat(Wood, MeshKit.SatinSoft), new Vector3(0f, 0.3f, 0f)));
             root.AddChild(MeshKit.Instance(MeshKit.Sphere(0.04f, 12), MeshKit.Mat(Wood.Darkened(0.3f), MeshKit.SatinSoft), new Vector3(0f, -0.06f, 0f)));
@@ -75,6 +80,11 @@ namespace PerformativeMail.Client.Presentation
         /// <summary>Stamp Shooter (ML-52): small blocky pistol with a perforated stamp-coloured magazine.</summary>
         public static Node3D StampShooter()
         {
+            if (AssetLibrary.Default.TryInstantiate("weapon.stamp_shooter") is Node3D imported)
+            {
+                imported.Name = "Stamp Shooter";
+                return imported;
+            }
             var root = new Node3D { Name = "Stamp Shooter" };
             var dark = MeshKit.Mat(new Color("2c303a"), MeshKit.Iron);
             var steel = MeshKit.Mat(Iron.Lightened(0.18f), MeshKit.Steel);
@@ -98,6 +108,11 @@ namespace PerformativeMail.Client.Presentation
         /// <summary>Bulk Mailer (ML-52): wide blue mail-slot blunderbuss with flared mouth and brass bands.</summary>
         public static Node3D BulkMailer()
         {
+            if (AssetLibrary.Default.TryInstantiate("weapon.bulk_mailer") is Node3D imported)
+            {
+                imported.Name = "Bulk Mailer";
+                return imported;
+            }
             var root = new Node3D { Name = "Bulk Mailer" };
             var wood = MeshKit.Mat(Wood, MeshKit.SatinSoft);
             var postalBlue = MeshKit.Mat(new Color("2457a6"), MeshKit.PaintedMetal);
@@ -122,6 +137,20 @@ namespace PerformativeMail.Client.Presentation
         /// </summary>
         public static Node3D BoomerangParcel(float scale = 1f, bool flat = false)
         {
+            if (AssetLibrary.Default.TryInstantiate("weapon.boomerang_parcel") is Node3D imported)
+            {
+                var importedRoot = new Node3D { Name = "Boomerang Parcel" };
+                var importedBody = new Node3D { Name = "Body" };
+                imported.Scale = Vector3.One * scale;
+                importedBody.AddChild(imported);
+                if (flat)
+                {
+                    importedBody.Position = new Vector3(0f, 0f, -0.205f * scale);
+                    importedBody.RotationDegrees = new Vector3(90f, 0f, 0f);
+                }
+                importedRoot.AddChild(importedBody);
+                return importedRoot;
+            }
             var root = new Node3D { Name = "Boomerang Parcel" };
             var body = new Node3D { Name = "Body" };
             var paper = MeshKit.Glow(new Color("d4a466"), 0.24f);
@@ -166,6 +195,11 @@ namespace PerformativeMail.Client.Presentation
         /// </summary>
         public static Node3D Slingshot()
         {
+            if (AssetLibrary.Default.TryInstantiate("weapon.slingshot") is Node3D imported)
+            {
+                imported.Name = "Slingshot";
+                return imported;
+            }
             var root = new Node3D { Name = "Slingshot" };
             var wood = MeshKit.Mat(Wood.Lightened(0.1f), MeshKit.SatinSoft);
             root.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.022f, 0.026f, 0.26f, 10), wood, new Vector3(0f, 0.1f, 0f)));
@@ -186,6 +220,11 @@ namespace PerformativeMail.Client.Presentation
         /// </summary>
         public static Node3D RepairHammer()
         {
+            if (AssetLibrary.Default.TryInstantiate("weapon.repair_hammer") is Node3D imported)
+            {
+                imported.Name = "Repair Hammer";
+                return imported;
+            }
             var root = new Node3D { Name = "Repair Hammer" };
             root.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.022f, 0.026f, 0.56f, 12), MeshKit.Mat(Wood.Lightened(0.15f), MeshKit.SatinSoft), new Vector3(0f, 0.24f, 0f)));
             var grip = MeshKit.Mat(new Color("e8742a"), MeshKit.Satin);
@@ -203,6 +242,11 @@ namespace PerformativeMail.Client.Presentation
         /// <summary>The Axe: a long ash handle and a wedge of a head with a bright edge.</summary>
         public static Node3D Axe()
         {
+            if (AssetLibrary.Default.TryInstantiate("weapon.axe") is Node3D imported)
+            {
+                imported.Name = "Axe";
+                return imported;
+            }
             var root = new Node3D { Name = "Axe" };
             root.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.024f, 0.028f, 0.78f, 12), MeshKit.Mat(Wood, MeshKit.SatinSoft), new Vector3(0f, 0.32f, 0f)));
             root.AddChild(MeshKit.Instance(MeshKit.Sphere(0.036f, 12), MeshKit.Mat(Wood.Darkened(0.3f), MeshKit.SatinSoft), new Vector3(0f, -0.07f, 0f)));
@@ -216,6 +260,11 @@ namespace PerformativeMail.Client.Presentation
         /// <summary>The Pickaxe: a curved iron head across the top of the handle, a point each way.</summary>
         public static Node3D Pickaxe()
         {
+            if (AssetLibrary.Default.TryInstantiate("weapon.pickaxe") is Node3D imported)
+            {
+                imported.Name = "Pickaxe";
+                return imported;
+            }
             var root = new Node3D { Name = "Pickaxe" };
             root.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.025f, 0.029f, 0.74f, 12), MeshKit.Mat(Wood, MeshKit.SatinSoft), new Vector3(0f, 0.3f, 0f)));
             root.AddChild(MeshKit.Instance(MeshKit.Sphere(0.036f, 12), MeshKit.Mat(Wood.Darkened(0.3f), MeshKit.SatinSoft), new Vector3(0f, -0.07f, 0f)));
@@ -232,6 +281,11 @@ namespace PerformativeMail.Client.Presentation
         /// <summary>The Shovel: a long handle with a D-grip and a rounded steel blade.</summary>
         public static Node3D Shovel()
         {
+            if (AssetLibrary.Default.TryInstantiate("weapon.shovel") is Node3D imported)
+            {
+                imported.Name = "Shovel";
+                return imported;
+            }
             var root = new Node3D { Name = "Shovel" };
             var wood = MeshKit.Mat(Wood, MeshKit.SatinSoft);
             root.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.022f, 0.025f, 0.86f, 12), wood, new Vector3(0f, 0.35f, 0f)));
@@ -249,6 +303,11 @@ namespace PerformativeMail.Client.Presentation
         /// <summary>The mail cannon: a cream barrel along −Z with red trim and a glowing geared ring at the muzzle.</summary>
         public static Node3D Cannon()
         {
+            if (AssetLibrary.Default.TryInstantiate("weapon.cannon") is Node3D imported)
+            {
+                imported.Name = "Cannon";
+                return imported;
+            }
             var root = new Node3D { Name = "Cannon" };
             var cream = MeshKit.Mat(Cream, MeshKit.PaintedMetal);
             var red = MeshKit.Mat(Band, MeshKit.PaintedMetal);
