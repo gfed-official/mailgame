@@ -207,19 +207,25 @@ namespace PerformativeMail.App
             int perRank = _content.Balance.GetInt("rankXpPerRank");
             GD.Print($"[boot] profile {_profile.DisplayName}: rank {_profile.Rank(perRank)}, {_profile.RankXp} XP, {_profile.Runs} runs");
 
-            // Client settings (user://settings.json); automated runs keep settings in memory.
+            // A software renderer (the smoke under xvfb) draws the full look at about a frame a second.
+            // Set WorldView.Cheap before applying settings so --low overrides effective graphics without mutating saved settings.
+            string adapter = RenderingServer.GetVideoAdapterName() ?? "";
+            WorldView.Cheap = _low || ((_smoke || _menuShots || _perkDropShot || _perkChoiceShot || _perkChoiceGuest || _beltStreetShot || _beltStreetGuest || _buildMenuShot || _windupShot || _windupTwo != null || _beltRampShot || _watchShot || _watchGuest || _truckPayShot || _truckPayGuest || _nolimitsShot || _nolimitsGuest || _ffaShot || _ffaGuest || _weaponsShot || _weaponsGuest) && adapter.Contains("llvmpipe", StringComparison.OrdinalIgnoreCase));
+
+            // Client settings (user://settings.json); automated runs keep settings in memory unless --settings is given.
             ISettingsStore settingsStore = settingsPath != null ? new FileSettingsStore(settingsPath)
-                : _smoke || _bot || isHeadless || _menuShots || _perkDropShot || _perkChoiceShot || _perkChoiceGuest || _beltStreetShot || _beltStreetGuest || _buildMenuShot || _windupShot || _windupTwo != null || _beltRampShot || _watchShot || _watchGuest || _truckPayShot || _truckPayGuest || _nolimitsShot || _nolimitsGuest || _parcelShot || _parcelGuest || _ffaShot || _ffaGuest || _weaponsShot || _weaponsGuest ? new MemorySettingsStore()
+                : _smoke || _bot || isHeadless || _lookDev != null || _perfCapture != null || _menuShots || _perkDropShot || _perkChoiceShot || _perkChoiceGuest || _beltStreetShot || _beltStreetGuest || _buildMenuShot || _windupShot || _windupTwo != null || _beltRampShot || _watchShot || _watchGuest || _truckPayShot || _truckPayGuest || _nolimitsShot || _nolimitsGuest || _parcelShot || _parcelGuest || _ffaShot || _ffaGuest || _weaponsShot || _weaponsGuest ? new MemorySettingsStore()
                 : new FileSettingsStore(ProjectSettings.GlobalizePath("user://settings.json"));
             var loadedSettings = SettingsTracker.LoadOrDefault(settingsStore, out string? settingsProblem);
             if (settingsProblem != null) GD.PrintErr($"[settings] could not read settings ({settingsProblem}); using defaults");
             _settings = new SettingsTracker(loadedSettings, settingsStore);
-            SettingsPanel.ApplyRuntime(_settings.Settings, allowWindowMode: !_smoke && !_bot && !_menuShots && !_perkDropShot && !_perkChoiceShot && !_perkChoiceGuest && !_beltStreetShot && !_beltStreetGuest && !_buildMenuShot && !_windupShot && _windupTwo == null && !_beltRampShot && !_watchShot && !_watchGuest && !_truckPayShot && !_truckPayGuest && !_ffaShot && !_ffaGuest && !_weaponsShot && !_weaponsGuest && !isHeadless);
-            if (!isHeadless) GD.Print($"[settings] fps cap {GameSettings.FpsCapLabel(_settings.Settings.FpsCap)}, engine max fps {Engine.MaxFps}");
-
-            // A software renderer (the smoke under xvfb) draws the full look at about a frame a second.
-            string adapter = RenderingServer.GetVideoAdapterName() ?? "";
-            WorldView.Cheap = _low || ((_smoke || _menuShots || _perkDropShot || _perkChoiceShot || _perkChoiceGuest || _beltStreetShot || _beltStreetGuest || _buildMenuShot || _windupShot || _windupTwo != null || _beltRampShot || _watchShot || _watchGuest || _truckPayShot || _truckPayGuest || _nolimitsShot || _nolimitsGuest || _ffaShot || _ffaGuest || _weaponsShot || _weaponsGuest) && adapter.Contains("llvmpipe", StringComparison.OrdinalIgnoreCase));
+            _settings.Changed += OnSettingsChanged;
+            SettingsPanel.ApplyRuntime(_settings.Settings, allowWindowMode: !_smoke && !_bot && _lookDev == null && _perfCapture == null && !_menuShots && !_perkDropShot && !_perkChoiceShot && !_perkChoiceGuest && !_beltStreetShot && !_beltStreetGuest && !_buildMenuShot && !_windupShot && _windupTwo == null && !_beltRampShot && !_watchShot && !_watchGuest && !_truckPayShot && !_truckPayGuest && !_ffaShot && !_ffaGuest && !_weaponsShot && !_weaponsGuest && !isHeadless);
+            if (!isHeadless)
+            {
+                var gfx = WorldView.CurrentGraphics;
+                GD.Print($"[settings] fps cap {GameSettings.FpsCapLabel(_settings.Settings.FpsCap)}, engine max fps {Engine.MaxFps}, graphics {GraphicsSettings.PresetLabel(_settings.Settings.Graphics.Preset)} (tier {GraphicsSettings.PresetLabel(gfx.QualityTier)}, tonemap {GraphicsSettings.TonemapLabel(gfx.Tonemap)}, {(gfx.IsForwardPlus ? "Forward+" : "Compatibility")}{(gfx.ForceLow ? ", --low" : "")})");
+            }
 
             InputActions.Register();
 
@@ -246,6 +252,13 @@ namespace PerformativeMail.App
             }
 
             StartSessionFromCli();
+        }
+
+        private static void OnSettingsChanged(GameSettings settings) => WorldView.ApplySettings(settings);
+
+        public override void _ExitTree()
+        {
+            if (_settings != null) _settings.Changed -= OnSettingsChanged;
         }
 
         private void EnsureMainMenu()

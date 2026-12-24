@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using Godot;
+using PerformativeMail.Client.Meta;
 using PerformativeMail.Sim.Core;
 using PerformativeMail.Sim.World;
 
@@ -51,29 +53,97 @@ namespace PerformativeMail.Client.Presentation
         /// </summary>
         public static bool Cheap;
 
+        /// <summary>True when running on Godot's Forward+ renderer (not Compatibility, Mobile, or dummy).</summary>
+        public static bool IsForwardPlus
+        {
+            get
+            {
+                string method = RenderingServer.GetCurrentRenderingMethod() ?? "";
+                return method != "gl_compatibility" && method != "mobile" && method != "dummy";
+            }
+        }
+
+        private static readonly List<WorldView> ActiveWorlds = new List<WorldView>();
+        private static GraphicsSettings? _lastSettings;
+        public static EffectiveGraphics CurrentGraphics { get; private set; }
+
+        private ShaderMaterial? _ground;
+
+        /// <summary>Resolves effective graphics for the active renderer and <see cref="Cheap"/> / <paramref name="forceLowOverride"/>.</summary>
+        public static EffectiveGraphics ResolveCurrentGraphics(bool forceLowOverride = false)
+        {
+            var source = _lastSettings ?? GraphicsSettings.Defaults();
+            return source.ResolveEffective(IsForwardPlus, Cheap || forceLowOverride);
+        }
+
+        /// <summary>Applies user graphics settings live to Shaders and every active WorldView / Atmosphere.</summary>
+        public static EffectiveGraphics ApplySettings(GameSettings settings)
+        {
+            _lastSettings = (settings.Graphics ?? GraphicsSettings.Defaults()).Clone();
+            var gfx = ResolveCurrentGraphics();
+            CurrentGraphics = gfx;
+            Shaders.ApplyGraphics(gfx.TownPbrTextures, gfx.WaterReflections);
+            for (int i = ActiveWorlds.Count - 1; i >= 0; i--)
+            {
+                var world = ActiveWorlds[i];
+                if (!GodotObject.IsInstanceValid(world))
+                {
+                    ActiveWorlds.RemoveAt(i);
+                    continue;
+                }
+                world.ApplyGraphics(gfx);
+            }
+            return gfx;
+        }
+
+        public void ApplyGraphics(EffectiveGraphics gfx)
+        {
+            Atmosphere?.ApplyGraphics(gfx);
+            if (IsInsideTree() && DisplayServer.GetName() != "headless")
+            {
+                var vp = GetViewport();
+                if (vp != null)
+                    vp.Msaa3D = gfx.Msaa ? Viewport.Msaa.Msaa2X : Viewport.Msaa.Disabled;
+            }
+        }
+
         public override void _EnterTree()
         {
-            if (!Cheap) GetViewport().Msaa3D = Viewport.Msaa.Msaa2X;
+            if (!ActiveWorlds.Contains(this)) ActiveWorlds.Add(this);
+            var gfx = ResolveCurrentGraphics();
+            CurrentGraphics = gfx;
+            ApplyGraphics(gfx);
+        }
+
+        public override void _ExitTree()
+        {
+            ActiveWorlds.Remove(this);
+            _ground?.Dispose();
+            _ground = null;
         }
 
         /// <param name="nodes">The props of the map that <see cref="NodesView"/> draws, if one does.</param>
         public void Build(WorldMap map, NodeField? nodes = null)
         {
             _map = map;
+            var gfx = ResolveCurrentGraphics();
+            CurrentGraphics = gfx;
+            Shaders.ApplyGraphics(gfx.TownPbrTextures, gfx.WaterReflections);
             MeshKit.LowDetail = Cheap;
             Atmosphere = new Atmosphere { Name = "Atmosphere" };
             AddChild(Atmosphere);
-            Atmosphere.Build(Cheap);
+            Atmosphere.Build(gfx);
 
-            // The meshes keep the material and the material keeps the texture; C# lets go of both now rather than at exit, after the renderer has gone.
+            // Ground textures are released immediately; the ground ShaderMaterial stays live until _ExitTree so live PBR toggles update it.
             using var groundMap = GroundMap(map);
-            using var ground = Shaders.Ground(groundMap, new Vector2(-GroundMargin, -GroundMargin), new Vector2(map.WidthM + GroundMargin * 2f, map.DepthM + GroundMargin * 2f), IslandView.SeaLevelOf(map));
+            _ground?.Dispose();
+            _ground = Shaders.Ground(groundMap, new Vector2(-GroundMargin, -GroundMargin), new Vector2(map.WidthM + GroundMargin * 2f, map.DepthM + GroundMargin * 2f), IslandView.SeaLevelOf(map));
             if (map.Terrain is IslandTerrain island)
             {
                 using var biomeMap = BiomeMap(island);
-                Shaders.GroundBiomes(ground, biomeMap, new Vector2(-island.TownX * Tile, -island.TownZ * Tile), new Vector2(island.Cols * Tile, island.Rows * Tile), new Vector2(map.WidthM, map.DepthM));
+                Shaders.GroundBiomes(_ground, biomeMap, new Vector2(-island.TownX * Tile, -island.TownZ * Tile), new Vector2(island.Cols * Tile, island.Rows * Tile), new Vector2(map.WidthM, map.DepthM));
             }
-            AddGround(map, ground);
+            AddGround(map, _ground);
             IslandView.Basin(this, map);
 
             var batch = new MeshBatch();
@@ -106,7 +176,7 @@ namespace PerformativeMail.Client.Presentation
             AddPostOffice(batch, map);
             foreach (var street in map.Streets) AddStreetSign(batch, map, street);
             foreach (var lamp in SceneryView.Build(batch, map, nodes)) AddLight(lamp + new Vector3(0f, -0.3f, 0f), SceneryView.LampLight, 12f, 0.8f, 4.5f);
-            foreach (var torch in IslandView.Build(this, batch, map, ground)) AddLight(torch + new Vector3(-0.4f, 0.2f, 0f), new Color(1.0f, 0.6f, 0.25f), 12f, 0.8f, 3.0f);
+            foreach (var torch in IslandView.Build(this, batch, map, _ground)) AddLight(torch + new Vector3(-0.4f, 0.2f, 0f), new Color(1.0f, 0.6f, 0.25f), 12f, 0.8f, 3.0f);
             batch.Flush(this, "Batch");
             ApplyNight();
         }
