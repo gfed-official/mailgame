@@ -20,19 +20,16 @@ namespace PerformativeMail.Net.Tests
 
         private const double Dt = 1.0 / 30.0;
 
-        private sealed class Session
+        private sealed class Session : NetSession
         {
-            public readonly LoopbackHub Hub = new LoopbackHub();
-            public readonly ServerRuntime Server;
             public readonly ClientRuntime Client;
             public readonly InteractionController Interaction;
             public readonly EventFeed Feed = new EventFeed();
             private uint _nextMailId = 100000;
 
-            public Session()
+            public Session() : base(new SimSettings { Seed = 3, QuickStart = true })
             {
-                Server = new ServerRuntime(Shared.Content, new SimSettings { Seed = 3, QuickStart = true }, Hub);
-                Client = new ClientRuntime(Shared.Content, Hub.CreateClient(), "Ada");
+                Client = Join("Ada", settle: false);
                 Interaction = new InteractionController(Client);
                 Client.EventReceived += e => Feed.OnEvent(Client.World!, e);
                 Client.RequestCompleted += (_, _) => Requests++;
@@ -42,17 +39,8 @@ namespace PerformativeMail.Net.Tests
             /// <summary>Requests the server has answered.</summary>
             public int Requests { get; private set; }
 
-            public Player Player => Server.World.Players[0];
+            public Player Player => Sim.Players[0];
             public ClientWorld World => Client.World!;
-
-            public void Run(int ticks)
-            {
-                for (int i = 0; i < ticks; i++)
-                {
-                    Client.Tick();
-                    Server.Tick();
-                }
-            }
 
             /// <summary>One frame at 30 fps: interaction, then one tick of both ends.</summary>
             public void Frame(bool interact, bool deliverAll = false)
@@ -61,12 +49,7 @@ namespace PerformativeMail.Net.Tests
                 Run(1);
             }
 
-            public void Teleport(float x, float z)
-            {
-                Player.Move.X = x;
-                Player.Move.Z = z;
-                Run(6);
-            }
+            public void Teleport(float x, float z) => Put(Client, x, z, ticks: 6);
 
             public void Give(GridContainer container, string kindId, DestinationDef dest, int count = 1)
             {

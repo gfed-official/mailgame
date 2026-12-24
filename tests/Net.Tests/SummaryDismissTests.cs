@@ -18,56 +18,31 @@ namespace PerformativeMail.Net.Tests
     /// </summary>
     public class SummaryDismissTests
     {
-        private sealed class Harness
+        private sealed class Harness : NetSession
         {
-            public readonly LoopbackHub Hub = new LoopbackHub();
-            public readonly ServerRuntime Server;
-            public readonly List<ClientRuntime> Clients = new List<ClientRuntime>();
             private uint _nextMailId = 870000;
 
-            public Harness(uint seed = 5, int startShift = 0)
-            {
-                Server = new ServerRuntime(Shared.Content, new SimSettings { Seed = seed, Raids = false }, Hub);
-                StartShift = startShift;
-            }
-
-            public int StartShift { get; }
-
-            public ClientRuntime Join(string name, ulong account = 0)
-            {
-                var client = new ClientRuntime(Shared.Content, Hub.CreateClient(), name, startShift: StartShift, account: account);
-                Clients.Add(client);
-                return client;
-            }
-
-            public void Step(int ticks)
-            {
-                for (int i = 0; i < ticks; i++)
-                {
-                    foreach (var c in Clients) c.Tick();
-                    Server.Tick();
-                }
-            }
+            public Harness(uint seed = 5) : base(new SimSettings { Seed = seed, Raids = false }) { }
 
             public void ReachPayday(ClientRuntime host, bool meetQuota)
             {
-                Step(10);
+                Run(10);
                 if (Server.World.Run.Phase == RunPhase.Lobby)
                 {
                     Assert.NotEqual(0u, host.PressGo());
-                    Step(5);
+                    Run(5);
                 }
                 if (Server.World.Run.Phase == RunPhase.Prep)
                 {
                     foreach (var c in Clients)
                         if (!c.World!.LocalReady) c.PressGo();
-                    Step(5);
+                    Run(5);
                 }
                 Assert.Equal(RunPhase.Delivery, Server.World.Run.Phase);
 
                 if (meetQuota)
                 {
-                    var p = Server.World.GetPlayer(host.World!.LocalId)!;
+                    var p = Truth(host);
                     var dest = Server.World.Map.Destinations[0];
                     var mail = new MailItem
                     {
@@ -81,15 +56,15 @@ namespace PerformativeMail.Net.Tests
                     Assert.True(Server.World.Give(p.Hotbar, ItemStack.OfMail(mail)));
                     p.Move.X = dest.MailboxX;
                     p.Move.Z = dest.MailboxZ;
-                    Step(15);
+                    Run(15);
                     var entry = p.Hotbar.Entries.Single(e => e.Stack.Kind == StackKind.Mail);
                     Assert.NotEqual(0u, host.Deliver(p.Hotbar.Id, entry.EntryId, dest.Id));
-                    Step(5);
+                    Run(5);
                     Assert.True(Server.World.Economy.ShiftEarnings >= Server.World.Run.Quota);
                 }
 
-                for (int i = 0; i < 30 * 320 && host.World!.Global.Phase != RunPhase.Payday; i++) Step(1);
-                Step(5);
+                for (int i = 0; i < 30 * 320 && host.World!.Global.Phase != RunPhase.Payday; i++) Run(1);
+                Run(5);
                 Assert.Equal(RunPhase.Payday, host.World!.Global.Phase);
                 Assert.NotNull(host.World.LastSummary);
             }
@@ -97,8 +72,8 @@ namespace PerformativeMail.Net.Tests
             public void ReachResults(ClientRuntime host, bool meetQuota = false)
             {
                 ReachPayday(host, meetQuota);
-                for (int i = 0; i < 30 * 25 && host.World!.Global.Phase != RunPhase.Results; i++) Step(1);
-                Step(5);
+                for (int i = 0; i < 30 * 25 && host.World!.Global.Phase != RunPhase.Results; i++) Run(1);
+                Run(5);
                 Assert.Equal(RunPhase.Results, host.World!.Global.Phase);
                 Assert.NotNull(host.World.Results);
             }
@@ -108,8 +83,8 @@ namespace PerformativeMail.Net.Tests
         public void Results_HostDismissesViaButtonEscEnterSpaceOrGo_AndGuestCannot()
         {
             var h = new Harness(seed: 11);
-            var host = h.Join("Ada", account: 101);
-            var guest = h.Join("Bo", account: 102);
+            var host = h.Join("Ada", account: 101, settle: false);
+            var guest = h.Join("Bo", account: 102, settle: false);
 
             // 1. Button / DismissSummary returns host & guest to Lobby; guest is refused.
             h.ReachResults(host);
@@ -119,11 +94,11 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(0u, guest.PressGo());
             Assert.False(SummaryDismissPolicy.TryHandleSummaryConfirmKey(guest, pauseMenuOpen: false, inventoryOrShopOpen: false, mapOpen: false, out uint guestReq));
             Assert.Equal(0u, guestReq);
-            h.Step(5);
+            h.Run(5);
             Assert.Equal(RunPhase.Results, host.World.Global.Phase);
 
             Assert.NotEqual(0u, host.DismissSummary());
-            h.Step(5);
+            h.Run(5);
             Assert.Equal(RunPhase.Lobby, host.World.Global.Phase);
             Assert.Equal(RunPhase.Lobby, guest.World.Global.Phase);
 
@@ -131,7 +106,7 @@ namespace PerformativeMail.Net.Tests
             h.ReachResults(host);
             Assert.True(SummaryDismissPolicy.TryHandleSummaryConfirmKey(host, pauseMenuOpen: false, inventoryOrShopOpen: false, mapOpen: false, out uint confirmReq));
             Assert.NotEqual(0u, confirmReq);
-            h.Step(5);
+            h.Run(5);
             Assert.Equal(RunPhase.Lobby, host.World.Global.Phase);
 
             // 3. Esc dismisses Results and does NOT open the pause menu; guest Esc opens pause menu instead.
@@ -143,7 +118,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(EscapeAction.OpenPauseMenu, guestEsc);
             Assert.Equal(0u, guestEscReq);
             Assert.True(guestPause.IsOpen);
-            h.Step(5);
+            h.Run(5);
             Assert.Equal(RunPhase.Results, host.World.Global.Phase);
             guestPause.Close();
 
@@ -152,35 +127,35 @@ namespace PerformativeMail.Net.Tests
             Assert.NotEqual(0u, hostEscReq);
             Assert.False(hostPause.IsOpen);
             Assert.False(h.Server.World.Paused);
-            h.Step(5);
+            h.Run(5);
             Assert.Equal(RunPhase.Lobby, host.World.Global.Phase);
 
             // 4. Play again (same seed) and New seed still work; Practice has no New seed.
             h.ReachResults(host);
             Assert.NotEqual(0u, host.PlayAgain(newSeed: false));
-            h.Step(10);
+            h.Run(10);
             Assert.Equal(RunPhase.Prep, host.World.Global.Phase);
             Assert.Equal(11u, host.World.Seed);
 
             h.ReachResults(host);
             Assert.NotEqual(0u, host.PlayAgain(newSeed: true));
-            h.Step(10);
+            h.Run(10);
             Assert.Equal(RunPhase.Prep, host.World.Global.Phase);
             Assert.NotEqual(11u, host.World.Seed);
 
             // Practice mode: Play again works, New seed is refused and omitted from labels.
             h.ReachResults(host);
             Assert.NotEqual(0u, host.DismissSummary());
-            h.Step(5);
+            h.Run(5);
             Assert.NotEqual(0u, host.TogglePractice());
-            h.Step(10);
+            h.Run(10);
             Assert.Equal(RunMode.Practice, host.World.Global.Mode);
             h.ReachResults(host);
             Assert.Equal(HudText.ResultsPracticeAgainButton, HudText.SummaryPlayAgainButton(host.World));
             Assert.Equal("", HudText.SummaryNewSeedButton(host.World));
             Assert.Equal(0u, host.PlayAgain(newSeed: true));
             Assert.NotEqual(0u, host.PlayAgain(newSeed: false));
-            h.Step(10);
+            h.Run(10);
             Assert.Equal(RunPhase.Prep, host.World.Global.Phase);
         }
 
@@ -189,29 +164,29 @@ namespace PerformativeMail.Net.Tests
         {
             // Quota met -> next Prep (shift 2).
             var prepH = new Harness();
-            var hostB = prepH.Join("Ada");
+            var hostB = prepH.Join("Ada", settle: false);
             prepH.ReachPayday(hostB, meetQuota: true);
             Assert.True(SummaryDismissPolicy.TryHandleSummaryConfirmKey(hostB, pauseMenuOpen: false, inventoryOrShopOpen: false, mapOpen: false, out uint reqB));
             Assert.NotEqual(0u, reqB);
-            prepH.Step(5);
+            prepH.Run(5);
             Assert.Equal((RunPhase.Prep, (byte)2), (hostB.World!.Global.Phase, hostB.World.Global.Shift));
 
             // Missed quota -> Results; rapid double-dismiss before Results arrives must NOT skip Results!
             var missedH = new Harness();
-            var hostC = missedH.Join("Ada");
+            var hostC = missedH.Join("Ada", settle: false);
             missedH.ReachPayday(hostC, meetQuota: false);
             Assert.NotEqual(0u, hostC.DismissSummary());
             Assert.Equal(0u, hostC.DismissSummary());
             Assert.Equal(0u, hostC.PressGo());
-            missedH.Step(5);
+            missedH.Run(5);
             Assert.Equal((RunPhase.Results, RunOutcome.QuotaMissed), (hostC.World!.Global.Phase, hostC.World.Global.Outcome));
 
             // Arcade shift 5 (quota met) -> endless: the next Prep (shift 6), never Victory.
-            var lastH = new Harness(startShift: 5);
-            var hostD = lastH.Join("Ada");
+            var lastH = new Harness();
+            var hostD = lastH.Join("Ada", startShift: 5, settle: false);
             lastH.ReachPayday(hostD, meetQuota: true);
             Assert.NotEqual(0u, hostD.DismissSummary());
-            lastH.Step(5);
+            lastH.Run(5);
             Assert.Equal((RunPhase.Prep, (byte)6, RunOutcome.None), (hostD.World!.Global.Phase, hostD.World.Global.Shift, hostD.World.Global.Outcome));
         }
 
@@ -219,8 +194,8 @@ namespace PerformativeMail.Net.Tests
         public void Payday_GuestCannotSkip_AndShopOpenBlocksSummaryDismiss()
         {
             var h = new Harness();
-            var host = h.Join("Ada", account: 201);
-            var guest = h.Join("Bo", account: 202);
+            var host = h.Join("Ada", account: 201, settle: false);
+            var guest = h.Join("Bo", account: 202, settle: false);
             h.ReachPayday(host, meetQuota: true);
 
             // Guest cannot skip Payday.
@@ -228,7 +203,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(0u, guest.DismissSummary());
             Assert.Equal(0u, guest.PressGo());
             Assert.False(SummaryDismissPolicy.TryHandleSummaryConfirmKey(guest, pauseMenuOpen: false, inventoryOrShopOpen: false, mapOpen: false, out _));
-            h.Step(5);
+            h.Run(5);
             Assert.Equal(RunPhase.Payday, host.World!.Global.Phase);
 
             // Host opens Payday shop -> summary is hidden behind the shop; Esc closes shop, Enter/Space do NOT end Payday.
@@ -252,7 +227,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(EscapeAction.DismissSummary, escOnSummary);
             Assert.NotEqual(0u, summaryEscReq);
             Assert.False(hostPause.IsOpen);
-            h.Step(5);
+            h.Run(5);
             Assert.Equal((RunPhase.Prep, (byte)2), (host.World.Global.Phase, host.World.Global.Shift));
         }
 
@@ -260,22 +235,22 @@ namespace PerformativeMail.Net.Tests
         public void SoloHost_EscOnSummaryDoesNotOpenPauseMenu_ReturnsToPauseAfterDismiss_AndCursorIsFree()
         {
             var h = new Harness();
-            var host = h.Join("Ada");
+            var host = h.Join("Ada", settle: false);
             using var pause = new PauseMenuController(host, isListenHost: true);
             var mouse = new MouseCapture();
 
             // Delivery: normal gameplay captures mouse.
-            h.Step(10);
+            h.Run(10);
             host.PressGo(); // Lobby -> Prep
-            h.Step(5);
+            h.Run(5);
             host.PressGo(); // Prep -> Delivery
-            h.Step(5);
+            h.Run(5);
             mouse.SetPanelOpen(SummaryDismissPolicy.ShouldPanelHoldMouse(host.World, inventoryOrShopOpen: false, pauseMenuOpen: pause.IsOpen));
             Assert.True(mouse.Wanted);
 
             // Reach Payday (quota missed -> Results): cursor is visible/clickable (Wanted == false, PanelOpen == true).
-            for (int i = 0; i < 30 * 250 && host.World!.Global.Phase != RunPhase.Payday; i++) h.Step(1);
-            h.Step(5);
+            for (int i = 0; i < 30 * 250 && host.World!.Global.Phase != RunPhase.Payday; i++) h.Run(1);
+            h.Run(5);
             Assert.Equal(RunPhase.Payday, host.World!.Global.Phase);
 
             mouse.SetPanelOpen(SummaryDismissPolicy.ShouldPanelHoldMouse(host.World, inventoryOrShopOpen: false, pauseMenuOpen: pause.IsOpen));
@@ -288,7 +263,7 @@ namespace PerformativeMail.Net.Tests
             Assert.NotEqual(0u, paydayReq);
             Assert.False(pause.IsOpen);
             pause.SyncPause();
-            h.Step(5);
+            h.Run(5);
             Assert.False(h.Server.World.Paused);
             Assert.False(host.World.Paused);
             Assert.Equal(RunPhase.Results, host.World.Global.Phase);
@@ -300,7 +275,7 @@ namespace PerformativeMail.Net.Tests
 
             // Because Esc on Payday did not pause the server, Go still works on Results (not blocked by world.Paused).
             Assert.NotEqual(0u, host.PressGo());
-            h.Step(5);
+            h.Run(5);
             Assert.Equal(RunPhase.Lobby, host.World.Global.Phase);
 
             // Back in Lobby: cursor is recaptured and Esc opens the Pause Menu (pausing solo) again!
@@ -312,14 +287,14 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(EscapeAction.OpenPauseMenu, lobbyEsc);
             Assert.Equal(0u, lobbyReq);
             Assert.True(pause.IsOpen);
-            h.Step(5);
+            h.Run(5);
             Assert.True(h.Server.World.Paused);
 
             // When PauseMenu is already open, Esc closes PauseMenu first even if a summary is behind it.
             var closePauseEsc = SummaryDismissPolicy.HandleEscape(host, pause, inventoryOrShopOpen: false, mapOpen: false, buildActive: false, out _);
             Assert.Equal(EscapeAction.PauseMenuBack, closePauseEsc);
             Assert.False(pause.IsOpen);
-            h.Step(5);
+            h.Run(5);
             Assert.False(h.Server.World.Paused);
         }
 
@@ -327,8 +302,8 @@ namespace PerformativeMail.Net.Tests
         public void CursorPolicy_GuestMouseStaysCapturedOnSummaries_HostMouseStaysFreeAfterPaydayShopCloses()
         {
             var h = new Harness();
-            var host = h.Join("Ada", account: 301);
-            var guest = h.Join("Bo", account: 302);
+            var host = h.Join("Ada", account: 301, settle: false);
+            var guest = h.Join("Bo", account: 302, settle: false);
             h.ReachPayday(host, meetQuota: true);
 
             var hostMouse = new MouseCapture();
@@ -349,7 +324,7 @@ namespace PerformativeMail.Net.Tests
 
             // Once Payday is dismissed into Prep, host mouse is recaptured immediately.
             Assert.NotEqual(0u, host.DismissSummary());
-            h.Step(5);
+            h.Run(5);
             Assert.Equal(RunPhase.Prep, host.World!.Global.Phase);
             hostMouse.SetPanelOpen(SummaryDismissPolicy.ShouldPanelHoldMouse(host.World, inventoryOrShopOpen: false, pauseMenuOpen: false));
             Assert.True(hostMouse.Wanted);
@@ -359,8 +334,8 @@ namespace PerformativeMail.Net.Tests
         public void HudText_NamesCloseControlOnPaydayAndResultsCards_ForHostOnly()
         {
             var h = new Harness();
-            var host = h.Join("Ada", account: 401);
-            var guest = h.Join("Bo", account: 402);
+            var host = h.Join("Ada", account: 401, settle: false);
+            var guest = h.Join("Bo", account: 402, settle: false);
 
             // Payday (quota met, shift 1 -> shop also serves)
             h.ReachPayday(host, meetQuota: true);
@@ -378,7 +353,7 @@ namespace PerformativeMail.Net.Tests
 
             // Advance into shift 2 and miss quota -> Results
             Assert.NotEqual(0u, host.DismissSummary());
-            h.Step(5);
+            h.Run(5);
             h.ReachResults(host, meetQuota: false);
             string hostResultsHint = HudText.PhaseHint(host.World!);
             string guestResultsHint = HudText.PhaseHint(guest.World!);
