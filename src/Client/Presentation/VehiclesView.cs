@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Godot;
 using PerformativeMail.Sim.Core;
+using PerformativeMail.Sim.Vehicles;
 
 namespace PerformativeMail.Client.Presentation
 {
@@ -33,6 +34,8 @@ namespace PerformativeMail.Client.Presentation
             public Node3D FrontWheel = null!, RearWheel = null!;
             public float WheelRadius = VehiclesView.WheelRadius;
             public Vector3 Last;
+            public float Heading;
+            public VehicleTilt Tilt;
             public bool Placed;
             /// <summary>A boat's time on the water, for its rocking.</summary>
             public float Bob;
@@ -109,6 +112,17 @@ namespace PerformativeMail.Client.Presentation
             return known;
         }
 
+        /// <summary>Current drawn Euler rotation (pitch, yaw, roll) of a vehicle in radians; false if not drawn.</summary>
+        public bool TryGetRotation(EntityId id, out Vector3 rotation)
+        {
+            bool known = _drawn.TryGetValue(id, out var d);
+            rotation = known ? d!.Root.Rotation : Vector3.Zero;
+            return known;
+        }
+
+        /// <summary>Re-syncs all vehicle poses immediately without advancing smoothing timers.</summary>
+        public void Refresh() => Sync(0.0);
+
         private void Sync(double delta)
         {
             var world = _client?.World;
@@ -124,42 +138,59 @@ namespace PerformativeMail.Client.Presentation
                     }
                     Vector3 position;
                     float heading;
+                    VehicleTilt targetTilt;
                     if (!v.Ridden && v.NpcDriving && d.Placed)
                     {
                         // Between the snapshots that move it: eased after them, without a jump.
                         float k = 1f - Mathf.Exp(-12f * (float)delta);
-                        var target = new Vector3(v.X, VehicleGroundY(world, v), v.Z);
+                        heading = Mathf.LerpAngle(d.Heading, v.Heading, k);
+                        VehicleOrientation.ComputeTargetPose(world.Map, world.Constructs, v.Def, v.X, v.Z, v.Heading, out _, out float targetY);
+                        var target = new Vector3(v.X, targetY, v.Z);
                         position = d.Root.Position.DistanceTo(target) > 6f ? target : d.Root.Position.Lerp(target, k);
-                        heading = Mathf.LerpAngle(d.Root.Rotation.Y, v.Heading, k);
+                        VehicleOrientation.ComputeTargetPose(world.Map, world.Constructs, v.Def, position.X, position.Z, heading, out targetTilt, out float interpY);
+                        if (!v.Def.OnWater) position.Y = interpY;
                     }
                     else if (!v.Ridden)
                     {
-                        position = new Vector3(v.X, VehicleGroundY(world, v), v.Z);
                         heading = v.Heading;
+                        VehicleOrientation.ComputeTargetPose(world.Map, world.Constructs, v.Def, v.X, v.Z, heading, out targetTilt, out float groundY);
+                        position = new Vector3(v.X, groundY, v.Z);
                     }
                     else if (v.Rider == world.LocalId && world.Local.Riding)
                     {
                         // Under the camera: where the local body is drawn, pointing as the prediction has it.
                         position = _players?.LocalView?.Position ?? new Vector3(world.Local.X, world.Local.Y, world.Local.Z);
                         heading = Sim.Vehicles.Vehicle.YawOf(world.Local.HeadX, world.Local.HeadZ, v.Heading);
+                        VehicleOrientation.ComputeTargetPose(world.Map, world.Constructs, v.Def, position.X, position.Z, heading, out targetTilt, out _);
                     }
                     else if (_players != null && _players.TryGetPosition(v.Rider, out var body) && world.Players.TryGetValue(v.Rider, out var rider))
                     {
                         position = new Vector3(body.X, body.Y - SaddleRise, body.Z);
                         heading = rider.Ride != 0 ? rider.Heading : v.Heading;
+                        VehicleOrientation.ComputeTargetPose(world.Map, world.Constructs, v.Def, position.X, position.Z, heading, out targetTilt, out _);
                     }
                     else
                     {
-                        position = new Vector3(v.X, VehicleGroundY(world, v), v.Z);
                         heading = v.Heading;
+                        VehicleOrientation.ComputeTargetPose(world.Map, world.Constructs, v.Def, v.X, v.Z, heading, out targetTilt, out float groundY);
+                        position = new Vector3(v.X, groundY, v.Z);
                     }
-                    // A boat floats on the basin, rocking a little.
+                    // A boat floats on the basin, rocking a little (always level: never tilted by underwater terrain).
                     if (v.Def.OnWater)
                     {
                         d.Bob += (float)delta;
                         position.Y = IslandView.BasinLevel + Mathf.Sin(d.Bob * 1.7f + v.Id.Counter) * 0.03f;
+                        d.Tilt = VehicleTilt.Zero;
                     }
-                    Place(d, position, heading);
+                    else if (!d.Placed || position.DistanceTo(d.Last) > 6f)
+                    {
+                        d.Tilt = targetTilt;
+                    }
+                    else
+                    {
+                        d.Tilt = VehicleOrientation.Smooth(d.Tilt, targetTilt, (float)delta);
+                    }
+                    Place(d, position, heading, d.Tilt);
                     if (d.Driver != null)
                     {
                         // At the wheel (the left), or beside the carrier who took it.
@@ -190,19 +221,7 @@ namespace PerformativeMail.Client.Presentation
             }
         }
 
-        private static float VehicleGroundY(ClientWorld world, ClientVehicle v)
-        {
-            if (!v.Def.OnWater && world.Map.Relief != null)
-            {
-                int tx = (int)Mathf.Floor(v.X / SimConstants.TileSize);
-                int tz = (int)Mathf.Floor(v.Z / SimConstants.TileSize);
-                if (world.Constructs.At(tx, tz) is { Def.IsVehicleDepot: true } vdepot)
-                    return ConstructSeating.ConstructBaseY(world.Map, vdepot);
-            }
-            return world.Map.HeightAt(v.X, v.Z);
-        }
-
-        private static void Place(Drawn d, Vector3 position, float heading)
+        private static void Place(Drawn d, Vector3 position, float heading, VehicleTilt tilt)
         {
             // The wheels turn with the ground covered along the way the bike points.
             if (d.Placed)
@@ -224,9 +243,10 @@ namespace PerformativeMail.Client.Presentation
                 }
             }
             d.Last = position;
+            d.Heading = heading;
             d.Placed = true;
             d.Root.Position = position;
-            d.Root.Rotation = new Vector3(0f, heading, 0f);
+            d.Root.Rotation = new Vector3(tilt.Pitch, heading, tilt.Roll);
         }
 
         private static readonly Color HullWood = new Color("8a5a36"), HullPaint = new Color("2d6f8e"), HullInside = new Color("6b4a30"), Gunwale = new Color("e9e2d0");

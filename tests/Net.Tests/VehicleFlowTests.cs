@@ -9,6 +9,7 @@ using PerformativeMail.Sim.Content;
 using PerformativeMail.Sim.Inventory;
 using PerformativeMail.Sim.Players;
 using PerformativeMail.Sim.Run;
+using PerformativeMail.Sim.Vehicles;
 using PerformativeMail.Sim.World;
 using Xunit;
 
@@ -245,11 +246,15 @@ namespace PerformativeMail.Net.Tests
                 worst = MathF.Max(worst, MathF.Abs(a.Local.X - truth.Move.X) + MathF.Abs(a.Local.Z - truth.Move.Z));
             }
             Assert.True(worst < 0.6f, $"seed {seed}: the prediction was {worst:0.00} m from the server");
-            Assert.Equal(8f, a.Local.RideSpeed, 2);
+            var bikeDef = s.Content.Vehicle("bike");
+            float minRoad = bikeDef.RoadSpeed * VehicleSlopePhysics.GradeSpeedMultiplier(bikeDef, 0.10f) - 0.1f;
+            float maxRoad = bikeDef.RoadSpeed * VehicleSlopePhysics.GradeSpeedMultiplier(bikeDef, -0.10f) + 0.1f;
+            Assert.InRange(a.Local.RideSpeed, minRoad, maxRoad);
             ada.Input.MoveX = 0f;
             ada.Input.MoveZ = 0f;
             s.Run(100);
             Assert.Equal(truth.Move.X, a.Local.X, 3);
+            Assert.Equal(truth.Move.Y, a.Local.Y, 3);
             Assert.Equal(truth.Move.Z, a.Local.Z, 3);
         }
 

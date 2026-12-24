@@ -256,6 +256,7 @@ namespace PerformativeMail.Sim
                 && PlayerMovement.Ashore(Map, Constructs, p.Move.X, p.Move.Z, out float ax, out float az))
             {
                 p.Move.X = ax;
+                p.Move.Y = Map.HeightAt(ax, az);
                 p.Move.Z = az;
             }
             if (ffa)

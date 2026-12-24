@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using PerformativeMail.Sim.Automation;
 using PerformativeMail.Sim.Content;
 using PerformativeMail.Sim.Core;
+using PerformativeMail.Sim.Vehicles;
 using PerformativeMail.Sim.World;
 
 namespace PerformativeMail.Sim.Players
@@ -149,6 +150,12 @@ namespace PerformativeMail.Sim.Players
                     s.Ride = 0;
                     s.RideSpeed = 0f;
                     s.Becalmed = false;
+                    if (map.Relief != null)
+                    {
+                        s.Y = Floor(map, constructs, s.X, s.Z);
+                        s.VelY = 0f;
+                        s.Grounded = true;
+                    }
                     var afoot = input;
                     afoot.Buttons &= ~InputButtons.Jump;
                     Step(ref s, afoot, map, speedMult, c, constructs, airJumps, bikeMult, roadMult, closed, closedMult, boatMult);
@@ -623,11 +630,14 @@ namespace PerformativeMail.Sim.Players
             ConstructField? constructs, float topMult = 1f, float roadMult = 1f, TileRect closed = default, float closedMult = 1f)
         {
             const float dt = SimConstants.TickDt;
+            float prevX = s.X, prevZ = s.Z;
+            float prevHeadX = s.HeadX, prevHeadZ = s.HeadZ;
             float mx = input.MoveX / 127f, mz = input.MoveZ / 127f;
             float len = MathF.Sqrt(mx * mx + mz * mz);
             if (len > 1f) { mx /= len; mz /= len; len = 1f; }
             float top = (s.Becalmed ? 0f : v.OnWater ? v.WaterSpeed : OnRoad(map, s.X, s.Z) ? v.RoadSpeed * roadMult : v.OffRoadSpeed) * topMult;
             if (!v.OnWater && Closed(closed, s.X, s.Z)) top *= closedMult;
+            bool reliefLand = !v.OnWater && map.Relief != null;
 
             if (len > 0.01f)
             {
@@ -648,9 +658,13 @@ namespace PerformativeMail.Sim.Players
                         float hl = MathF.Sqrt(hx * hx + hz * hz);
                         s.HeadX = hx / hl; s.HeadZ = hz / hl;
                     }
-                    float target = top * len;
+                    float gradeMult = reliefLand
+                        ? VehicleSlopePhysics.GradeSpeedMultiplier(v, VehicleSlopePhysics.ForwardGrade(map, constructs, v, s.X, s.Z, s.HeadX, s.HeadZ))
+                        : 1f;
+                    float target = top * gradeMult * len;
+                    float accel = reliefLand ? v.Acceleration * gradeMult : v.Acceleration;
                     s.RideSpeed = s.RideSpeed < target
-                        ? MathF.Min(target, s.RideSpeed + v.Acceleration * dt)
+                        ? MathF.Min(target, s.RideSpeed + accel * dt)
                         : MathF.Max(target, s.RideSpeed - v.CoastDeceleration * dt);
                 }
             }
@@ -673,15 +687,32 @@ namespace PerformativeMail.Sim.Players
                         z += pz - ez;
                     }
                 }
-                float along = ((x - s.X) * s.HeadX + (z - s.Z) * s.HeadZ) / dt;
-                s.RideSpeed = Math.Clamp(along, 0f, s.RideSpeed);
+                bool slopePushed = reliefLand
+                    && VehicleSlopePhysics.ResolveTerrainSlope(prevX, prevZ, prevHeadX, prevHeadZ, s.HeadX, s.HeadZ, ref x, ref z, map, v, constructs);
+                float mdX = x - s.X, mdZ = z - s.Z;
+                float along = (mdX * s.HeadX + mdZ * s.HeadZ) / dt;
+                if (slopePushed && along > 0f)
+                {
+                    float mdLen = MathF.Sqrt(mdX * mdX + mdZ * mdZ);
+                    if (mdLen > 1e-4f)
+                    {
+                        float cosAlpha = (mdX * s.HeadX + mdZ * s.HeadZ) / mdLen;
+                        float slideKeep = along / MathF.Max(cosAlpha * cosAlpha, 0.35f);
+                        s.RideSpeed = Math.Clamp(slideKeep, 0f, s.RideSpeed);
+                    }
+                    else s.RideSpeed = 0f;
+                }
+                else
+                {
+                    s.RideSpeed = Math.Clamp(along, 0f, s.RideSpeed);
+                }
                 s.X = x; s.Z = z;
             }
             s.Fatigue = MathF.Max(0f, s.Fatigue - c.RecoveryPerTick);
             if (s.Fatigue <= 1f - c.RecoverFraction) s.Winded = false;
             s.VelY = 0f;
             s.Grounded = true;
-            s.Y = map.HeightAt(s.X, s.Z);
+            s.Y = VehicleSlopePhysics.GroundY(map, constructs, v, s.X, s.Z);
         }
 
         /// <summary>True on a tile with a deck built over the water (a Pier): walked on, and in a boat's way.</summary>

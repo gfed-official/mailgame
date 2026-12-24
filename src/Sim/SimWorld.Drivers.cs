@@ -319,27 +319,89 @@ namespace PerformativeMail.Sim
             float speed = ratio * (v.Def.OnWater ? v.Def.WaterSpeed * BoatMult : PlayerMovement.OnRoad(Map, v.X, v.Z) ? v.Def.RoadSpeed * RoadMult : v.Def.OffRoadSpeed);
             // Doc 10 §6 Street Festival: the crowd lets a driver through at a crawl, as it does a carrier.
             if (!v.Def.OnWater && RoadClosure is var closure && PlayerMovement.Closed(closure.Rect, v.X, v.Z)) speed *= closure.Mult;
-            float left = speed * SimConstants.TickDt;
             float reach = d.State == DriverState.Out && d.PortLeg == null ? Content.Balance.GetFloat("npcStopReach") : 0.05f;
             float goalX = d.Path[d.Path.Count - 1].X, goalZ = d.Path[d.Path.Count - 1].Z;
-            while (left > 0f && d.PathAt < d.Path.Count)
+            if (v.Def.OnWater || Map.Relief == null)
             {
-                if (Near(v.X, v.Z, goalX, goalZ, reach)) break;
-                var (px, pz) = d.Path[d.PathAt];
-                float dx = px - v.X, dz = pz - v.Z, dist = MathF.Sqrt(dx * dx + dz * dz);
-                if (dist > 1e-4f) v.Heading = Vehicle.YawOf(dx, dz, v.Heading);
-                if (dist <= left)
+                float left = speed * SimConstants.TickDt;
+                while (left > 0f && d.PathAt < d.Path.Count)
                 {
-                    v.X = px;
-                    v.Z = pz;
-                    left -= dist;
-                    d.PathAt++;
+                    if (Near(v.X, v.Z, goalX, goalZ, reach)) break;
+                    var (px, pz) = d.Path[d.PathAt];
+                    float dx = px - v.X, dz = pz - v.Z, dist = MathF.Sqrt(dx * dx + dz * dz);
+                    if (dist > 1e-4f) v.Heading = Vehicle.YawOf(dx, dz, v.Heading);
+                    if (dist <= left)
+                    {
+                        v.X = px;
+                        v.Z = pz;
+                        left -= dist;
+                        d.PathAt++;
+                    }
+                    else
+                    {
+                        v.X += dx / dist * left;
+                        v.Z += dz / dist * left;
+                        left = 0f;
+                    }
                 }
-                else
+            }
+            else
+            {
+                float timeLeft = SimConstants.TickDt;
+                while (timeLeft > 1e-6f && d.PathAt < d.Path.Count)
                 {
-                    v.X += dx / dist * left;
-                    v.Z += dz / dist * left;
-                    left = 0f;
+                    if (Near(v.X, v.Z, goalX, goalZ, reach)) break;
+                    var (px, pz) = d.Path[d.PathAt];
+                    float dx = px - v.X, dz = pz - v.Z, dist = MathF.Sqrt(dx * dx + dz * dz);
+                    if (dist <= 1e-4f)
+                    {
+                        v.X = px;
+                        v.Z = pz;
+                        d.PathAt++;
+                        continue;
+                    }
+                    float dirX = dx / dist, dirZ = dz / dist;
+                    Vehicle.Forward(v.Heading, out float prevHx, out float prevHz);
+                    float nextHeading = Vehicle.YawOf(dx, dz, v.Heading);
+                    float grade = VehicleSlopePhysics.ForwardGrade(Map, Constructs, v.Def, v.X, v.Z, dirX, dirZ);
+                    float gradeMult = VehicleSlopePhysics.GradeSpeedMultiplier(v.Def, grade);
+                    if (gradeMult <= 0f)
+                    {
+                        v.Heading = nextHeading;
+                        break;
+                    }
+                    float stepSpeed = speed * gradeMult;
+                    float stepDist = stepSpeed * timeLeft;
+                    bool reachedWaypoint = dist <= stepDist;
+                    float candX = reachedWaypoint ? px : v.X + dirX * stepDist;
+                    float candZ = reachedWaypoint ? pz : v.Z + dirZ * stepDist;
+                    float resolvedX = candX, resolvedZ = candZ;
+                    bool blocked = VehicleSlopePhysics.ResolveTerrainSlope(
+                        v.X, v.Z, prevHx, prevHz, dirX, dirZ,
+                        ref resolvedX, ref resolvedZ, Map, v.Def, Constructs, resolveSolidCollisions: false);
+                    v.Heading = nextHeading;
+                    if (blocked)
+                    {
+                        // Blocked by a cliff or over-grade slope: stop cleanly before it without crossing.
+                        float progress = (resolvedX - v.X) * dirX + (resolvedZ - v.Z) * dirZ;
+                        if (progress > 1e-4f)
+                        {
+                            v.X = resolvedX;
+                            v.Z = resolvedZ;
+                        }
+                        break;
+                    }
+                    v.X = candX;
+                    v.Z = candZ;
+                    if (reachedWaypoint)
+                    {
+                        timeLeft -= dist / stepSpeed;
+                        d.PathAt++;
+                    }
+                    else
+                    {
+                        timeLeft = 0f;
+                    }
                 }
             }
             MoveCargo(v);

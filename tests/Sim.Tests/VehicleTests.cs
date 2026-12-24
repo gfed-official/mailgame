@@ -334,7 +334,7 @@ namespace PerformativeMail.Sim.Tests
             int tx = (int)MathF.Floor(bike.X / SimConstants.TileSize), tz = (int)MathF.Floor(bike.Z / SimConstants.TileSize);
             Assert.False(world.Map.IsNavBlocked(tx, tz));
 
-            // Ride along the longest contiguous straight stretch of street at road top speed (8 m/s).
+            // Ride along the longest contiguous straight stretch of street at grade-scaled road top speed.
             var map = world.Map;
             var best = FindLongestStraightRoad(map);
             Assert.True(best.LenTiles >= 12, $"seed {seed}: longest straight street only {best.LenTiles} tiles");
@@ -343,7 +343,10 @@ namespace PerformativeMail.Sim.Tests
             SimDriver.Teleport(host, startX, startZ);
             Ride(world, host, best.AlongX ? 1f : 0f, best.AlongX ? 0f : 1f, 3 * Tps);
             Assert.True(PlayerMovement.OnRoad(map, host.Move.X, host.Move.Z));
-            Assert.Equal(8f, host.Move.RideSpeed, 3);
+            float minRoad = Bike.RoadSpeed * VehicleSlopePhysics.GradeSpeedMultiplier(Bike, 0.10f) - 0.1f;
+            float maxRoad = Bike.RoadSpeed * VehicleSlopePhysics.GradeSpeedMultiplier(Bike, -0.10f) + 0.1f;
+            Assert.InRange(host.Move.RideSpeed, minRoad, maxRoad);
+            Assert.Equal(map.HeightAt(host.Move.X, host.Move.Z), host.Move.Y, 4);
             if (best.AlongX) Assert.Equal(startZ, host.Move.Z, 1);
             else Assert.Equal(startX, host.Move.X, 1);
         }

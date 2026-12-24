@@ -108,7 +108,7 @@ namespace PerformativeMail.Sim
             public GridContainer Container = null!;
             /// <summary>Owning player for body containers; None for world containers.</summary>
             public EntityId Owner;
-            public float X, Z;
+            public float X, Y, Z;
             /// <summary>Metres more than the interact range it is reached from: a Depot's half width, its middle being far from its sides.</summary>
             public float Reach;
             /// <summary>The vehicle whose cargo it is: only its rider opens it.</summary>
