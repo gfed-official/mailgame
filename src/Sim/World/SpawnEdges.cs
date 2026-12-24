@@ -116,14 +116,26 @@ namespace PerformativeMail.Sim.World
 
             var edges = new List<SpawnEdge>();
             float padX = map.PostOffice.SpawnPadX, padZ = map.PostOffice.SpawnPadZ;
+            // What can be walked to the pad, once: a way in must be (a street beyond a Large Island's inlet or cliff is none).
+            var reach = TilePathfinder.Reach(map, padX, padZ);
             float half = map.Streets.Count > 0 ? map.Streets[0].Rect.H * SimConstants.TileSize * 0.5f - 0.6f : 1.4f;
             float gz = map.Streets.Count > 0 ? map.Streets[0].Rect.CenterZ : map.DepthM * 0.5f;
-            edges.Add(Make(map, 0, map.WidthM - MouthInset, gz, -1f, 0f, half, 1, map.Streets.Count > 0 ? StreetName(map, map.WidthM, gz) : ""));
+            float e0x = map.WidthM - MouthInset, e0z = gz;
+            if (!map.HasTerrainBlocks || (Reached(map, reach, e0x, e0z) && !IsCliffAt(map, e0x, e0z)))
+            {
+                edges.Add(Make(map, 0, e0x, e0z, -1f, 0f, half, 1, map.Streets.Count > 0 ? StreetName(map, map.WidthM, gz) : ""));
+            }
+            else if (FindOpenEdge(map, padX, padZ, e0x, e0z, reach, out float fx, out float fz, out float fInX, out float fInZ))
+            {
+                edges.Add(Make(map, 0, fx, fz, fInX, fInZ, OpenHalfWidth, 1, StreetName(map, fx, fz)));
+            }
+            else
+            {
+                edges.Add(Make(map, 0, e0x, e0z, -1f, 0f, half, 1, map.Streets.Count > 0 ? StreetName(map, map.WidthM, gz) : ""));
+            }
 
             var districts = new List<DistrictDef>(map.Districts);
             districts.Sort((a, b) => a.UnlockShift != b.UnlockShift ? a.UnlockShift.CompareTo(b.UnlockShift) : a.Id.CompareTo(b.Id));
-            // What can be walked to the pad, once: a way in must be (a street beyond a Large Island's inlet is none).
-            var reach = TilePathfinder.Reach(map, padX, padZ);
             foreach (var d in districts)
             {
                 if (d.UnlockShift <= 1) continue;
@@ -167,7 +179,7 @@ namespace PerformativeMail.Sim.World
                     if (!reach[tz * map.Cols + tx]) continue;
                     var t = map.GetTile(tx, tz);
                     if (t == TileType.Building || t == TileType.Beach || t == TileType.Water || t == TileType.DeepWater) continue;
-                    if (map.IsNavBlocked(tx, tz)) continue;
+                    if (map.IsNavBlocked(tx, tz) || map.IsCliff(tx, tz)) continue;
                     float x = Centre(tx), z = Centre(tz);
                     float dx = padX - x, dz = padZ - z;
                     float dist = MathF.Sqrt(dx * dx + dz * dz);
@@ -263,6 +275,7 @@ namespace PerformativeMail.Sim.World
         private static bool InwardClear(WorldMap map, float x, float z, float inX, float inZ, float half)
         {
             const float tile = SimConstants.TileSize;
+            bool checkTerrain = map.HasTerrainBlocks;
             for (int step = 0; step <= 3; step++)
             {
                 for (int side = -1; side <= 1; side++)
@@ -270,7 +283,8 @@ namespace PerformativeMail.Sim.World
                     float sx = x + inX * step + inZ * (side * half);
                     float sz = z + inZ * step - inX * (side * half);
                     int tx = (int)MathF.Floor(sx / tile), tz = (int)MathF.Floor(sz / tile);
-                    if (!map.InBounds(tx, tz) || map.IsSolid(tx, tz) || map.IsWater(tx, tz)) return false;
+                    if (!map.InBounds(tx, tz) || map.IsSolid(tx, tz) || map.IsWater(tx, tz) || map.IsCliff(tx, tz)) return false;
+                    if (checkTerrain && !TilePathfinder.TerrainLineClear(map, x, z, sx, sz)) return false;
                 }
             }
             return true;
@@ -313,8 +327,8 @@ namespace PerformativeMail.Sim.World
                     if (d > best) continue;
                     float mx = node.X + inX * MouthInset, mz = node.Z + inZ * MouthInset;
                     if (Dist(mx, mz, padX, padZ) < MinPadDistance) continue;
-                    // A street beyond an inlet the raiders cannot walk over (a Large Island's ferry lane) is no way in.
-                    if (!Reached(map, reach, mx, mz)) continue;
+                    // A street beyond an inlet or cliff the raiders cannot walk over is no way in.
+                    if (!Reached(map, reach, mx, mz) || IsCliffAt(map, mx, mz)) continue;
                     best = d; x = mx; z = mz; street = true;
                 }
                 if (street) return true;
@@ -325,7 +339,7 @@ namespace PerformativeMail.Sim.World
                 {
                     float mx = Centre(tx), mz = Centre(tz);
                     var tile = map.GetTile(tx, tz);
-                    if (tile == TileType.Building || tile == TileType.Beach || map.IsNavBlocked(tx, tz)) continue;
+                    if (tile == TileType.Building || tile == TileType.Beach || map.IsNavBlocked(tx, tz) || map.IsCliff(tx, tz)) continue;
                     if (Dist(mx, mz, padX, padZ) < MinPadDistance) continue;
                     if (!Reached(map, reach, mx, mz)) continue;
                     x = mx; z = mz;
@@ -339,6 +353,43 @@ namespace PerformativeMail.Sim.World
         {
             int tx = (int)MathF.Floor(x / SimConstants.TileSize), tz = (int)MathF.Floor(z / SimConstants.TileSize);
             return map.InBounds(tx, tz) && reach[tz * map.Cols + tx];
+        }
+
+        private static bool IsCliffAt(WorldMap map, float x, float z)
+        {
+            int tx = (int)MathF.Floor(x / SimConstants.TileSize), tz = (int)MathF.Floor(z / SimConstants.TileSize);
+            return map.IsCliff(tx, tz);
+        }
+
+        /// <summary>Fallback for edge 0 on a non-island map when the default east street mouth is on a cliff or cut off by cliffs.</summary>
+        private static bool FindOpenEdge(WorldMap map, float padX, float padZ, float targetX, float targetZ, bool[] reach,
+            out float x, out float z, out float inX, out float inZ)
+        {
+            x = z = inX = inZ = 0f;
+            Side[] order = { Side.East, Side.North, Side.West, Side.South };
+            for (int pass = 0; pass < 2; pass++)
+            {
+                bool enforceMinDist = pass == 0;
+                foreach (var side in order)
+                {
+                    if (!SideHasLand(map, side)) continue;
+                    Normal(side, out float nx, out float nz);
+                    var tiles = EdgeTiles(map, side);
+                    tiles.Sort((a, b) => Dist(Centre(a.Tx), Centre(a.Tz), targetX, targetZ).CompareTo(Dist(Centre(b.Tx), Centre(b.Tz), targetX, targetZ)));
+                    foreach (var (tx, tz) in tiles)
+                    {
+                        var tile = map.GetTile(tx, tz);
+                        if (tile == TileType.Building || tile == TileType.Beach || tile == TileType.Water || tile == TileType.DeepWater) continue;
+                        if (map.IsNavBlocked(tx, tz) || map.IsCliff(tx, tz)) continue;
+                        float mx = Centre(tx), mz = Centre(tz);
+                        if (enforceMinDist && Dist(mx, mz, padX, padZ) < MinPadDistance) continue;
+                        if (!reach[tz * map.Cols + tx]) continue;
+                        x = mx; z = mz; inX = -nx; inZ = -nz;
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
 
         private static SpawnEdge Make(WorldMap map, int index, float x, float z, float inX, float inZ, float half, int unlock, string street)
