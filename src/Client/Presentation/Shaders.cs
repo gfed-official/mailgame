@@ -1203,7 +1203,6 @@ void fragment() {
             return Materials[key] = material;
         }
 
-        public static ShaderMaterial Water() => new ShaderMaterial { Shader = Get("water", WaterCode) };
         public static ShaderMaterial Water()
         {
             if (Materials.TryGetValue("water", out var cached)) return cached;
