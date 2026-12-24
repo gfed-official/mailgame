@@ -93,7 +93,13 @@ namespace PerformativeMail.Client.Presentation
                     }
                     tx = end;
                 }
-            // The quay along the land, its coping level with the ground: a run of tile edges at a time, along x then along z.
+            // The quay along the land, its coping following the actual land-side terrain height cleanly
+            // (and extending downward well below BasinLevel), offset +0.02 m seaward of WorldView's bluff
+            // skirt so elevated shores never float coping, clip into bluffs, or z-fight (ADR-0019: 2 static meshes).
+            var quayBuilder = new MeshBuilder();
+            var copingBuilder = new MeshBuilder();
+            bool hasQuay = false;
+
             for (int tz = 0; tz <= map.Rows; tz++)
                 for (int tx = 0; tx < map.Cols;)
                 {
@@ -102,9 +108,34 @@ namespace PerformativeMail.Client.Presentation
                     while (end < map.Cols && Shore(map, end, tz - 1, end, tz) == side) end++;
                     if (side != 0)
                     {
-                        float len = (end - tx) * Tile, cx = (tx + end) * 0.5f * Tile, z = tz * Tile + side * 0.25f;
-                        parent.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(len, 3.2f, 0.5f)), stone, new Vector3(cx, -1.65f, z), name: "Quay"));
-                        parent.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(len, 0.12f, 0.6f)), cap, new Vector3(cx, 0.0f, tz * Tile + side * 0.3f), name: "QuayCoping"));
+                        float zLine = tz * Tile;
+                        var outDir = new Vector3(0f, 0f, side);
+                        if (map.Relief == null)
+                        {
+                            EmitQuaySegment(quayBuilder, copingBuilder,
+                                new Vector3(tx * Tile, 0f, zLine), new Vector3(end * Tile, 0f, zLine),
+                                outDir, zAxisOffset: false, capStart: true, capEnd: true);
+                        }
+                        else
+                        {
+                            for (int segStart = tx; segStart < end;)
+                            {
+                                float h0 = map.HeightAt(segStart * Tile, zLine);
+                                float h1 = map.HeightAt((segStart + 1) * Tile, zLine);
+                                int segEnd = segStart + 1;
+                                if (Mathf.IsEqualApprox(h0, h1))
+                                {
+                                    while (segEnd < end && Mathf.IsEqualApprox(map.HeightAt((segEnd + 1) * Tile, zLine), h0))
+                                        segEnd++;
+                                    h1 = h0;
+                                }
+                                EmitQuaySegment(quayBuilder, copingBuilder,
+                                    new Vector3(segStart * Tile, h0, zLine), new Vector3(segEnd * Tile, h1, zLine),
+                                    outDir, zAxisOffset: false, capStart: segStart == tx, capEnd: segEnd == end);
+                                segStart = segEnd;
+                            }
+                        }
+                        hasQuay = true;
                     }
                     tx = end;
                 }
@@ -116,12 +147,43 @@ namespace PerformativeMail.Client.Presentation
                     while (end < map.Rows && Shore(map, tx - 1, end, tx, end) == side) end++;
                     if (side != 0)
                     {
-                        float len = (end - tz) * Tile, cz = (tz + end) * 0.5f * Tile, x = tx * Tile + side * 0.25f;
-                        parent.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(0.5f, 3.2f, len)), stone, new Vector3(x, -1.65f, cz), name: "Quay"));
-                        parent.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(0.6f, 0.12f, len)), cap, new Vector3(tx * Tile + side * 0.3f, 0.0f, cz), name: "QuayCoping"));
+                        float xLine = tx * Tile;
+                        var outDir = new Vector3(side, 0f, 0f);
+                        if (map.Relief == null)
+                        {
+                            EmitQuaySegment(quayBuilder, copingBuilder,
+                                new Vector3(xLine, 0f, tz * Tile), new Vector3(xLine, 0f, end * Tile),
+                                outDir, zAxisOffset: true, capStart: true, capEnd: true);
+                        }
+                        else
+                        {
+                            for (int segStart = tz; segStart < end;)
+                            {
+                                float h0 = map.HeightAt(xLine, segStart * Tile);
+                                float h1 = map.HeightAt(xLine, (segStart + 1) * Tile);
+                                int segEnd = segStart + 1;
+                                if (Mathf.IsEqualApprox(h0, h1))
+                                {
+                                    while (segEnd < end && Mathf.IsEqualApprox(map.HeightAt(xLine, (segEnd + 1) * Tile), h0))
+                                        segEnd++;
+                                    h1 = h0;
+                                }
+                                EmitQuaySegment(quayBuilder, copingBuilder,
+                                    new Vector3(xLine, h0, segStart * Tile), new Vector3(xLine, h1, segEnd * Tile),
+                                    outDir, zAxisOffset: true, capStart: segStart == tz, capEnd: segEnd == end);
+                                segStart = segEnd;
+                            }
+                        }
+                        hasQuay = true;
                     }
                     tz = end;
                 }
+
+            if (hasQuay)
+            {
+                parent.AddChild(MeshKit.Instance(quayBuilder.Build(), stone, Vector3.Zero, name: "Quay"));
+                parent.AddChild(MeshKit.Instance(copingBuilder.Build(), cap, Vector3.Zero, name: "QuayCoping"));
+            }
             // Where the water meets the map's edge: a sea wall the basin is closed by — only on flat maps or
             // where dry land lies immediately outside the edge (never across open ocean on an irregular coastline).
             float sea = SeaLevelOf(map);
@@ -163,6 +225,64 @@ namespace PerformativeMail.Client.Presentation
             if (!map.InBounds(ax, az) || !map.InBounds(bx, bz)) return 0;
             bool aw = map.IsWater(ax, az), bw = map.IsWater(bx, bz);
             return aw == bw ? 0 : aw ? -1 : 1;
+        }
+
+        private static void EmitQuaySegment(
+            MeshBuilder quayBuilder, MeshBuilder copingBuilder,
+            Vector3 p0, Vector3 p1, Vector3 outDir,
+            bool zAxisOffset, bool capStart, bool capEnd)
+        {
+            var prof = BuildingSeating.ComputeQuayProfile(p0.Y, p1.Y, BasinLevel, zAxisOffset);
+            var alongVec = new Vector3(p1.X - p0.X, 0f, p1.Z - p0.Z);
+            if (alongVec.LengthSquared() < 1e-6f) return;
+            var along = alongVec.Normalized();
+
+            var slopeEdge = new Vector3(p1.X - p0.X, prof.CopingTop1 - prof.CopingTop0, p1.Z - p0.Z);
+            var topN = outDir.Cross(slopeEdge);
+            if (topN.Y < 0f) topN = -topN;
+            topN = topN.LengthSquared() > 1e-8f ? topN.Normalized() : Vector3.Up;
+
+            // Quay retaining wall: offset +0.02..+0.50 m seaward so its landward face never z-fights with WorldView's bluff skirt at 0.00 m.
+            var wi0 = new Vector3(p0.X, prof.WallTop0, p0.Z) + outDir * 0.02f;
+            var wi1 = new Vector3(p1.X, prof.WallTop1, p1.Z) + outDir * 0.02f;
+            var wo0 = new Vector3(p0.X, prof.WallTop0, p0.Z) + outDir * 0.50f;
+            var wo1 = new Vector3(p1.X, prof.WallTop1, p1.Z) + outDir * 0.50f;
+            var bi0 = new Vector3(wi0.X, prof.WallBottom, wi0.Z);
+            var bi1 = new Vector3(wi1.X, prof.WallBottom, wi1.Z);
+            var bo0 = new Vector3(wo0.X, prof.WallBottom, wo0.Z);
+            var bo1 = new Vector3(wo1.X, prof.WallBottom, wo1.Z);
+
+            AddQuayQuad(quayBuilder, wo0, wo1, bo1, bo0, outDir);
+            AddQuayQuad(quayBuilder, wi1, wi0, bi0, bi1, -outDir);
+            AddQuayQuad(quayBuilder, wi0, wi1, wo1, wo0, topN);
+            if (capStart) AddQuayQuad(quayBuilder, wo0, wi0, bi0, bo0, -along);
+            if (capEnd) AddQuayQuad(quayBuilder, wi1, wo1, bo1, bi1, along);
+
+            // Quay coping: -0.02..+0.60 m across the shore edge, flush with land-side terrain height and overlapping the quay wall.
+            var ci0 = new Vector3(p0.X, prof.CopingTop0, p0.Z) - outDir * 0.02f;
+            var ci1 = new Vector3(p1.X, prof.CopingTop1, p1.Z) - outDir * 0.02f;
+            var co0 = new Vector3(p0.X, prof.CopingTop0, p0.Z) + outDir * 0.60f;
+            var co1 = new Vector3(p1.X, prof.CopingTop1, p1.Z) + outDir * 0.60f;
+            var di0 = new Vector3(ci0.X, prof.CopingBottom0, ci0.Z);
+            var di1 = new Vector3(ci1.X, prof.CopingBottom1, ci1.Z);
+            var do0 = new Vector3(co0.X, prof.CopingBottom0, co0.Z);
+            var do1 = new Vector3(co1.X, prof.CopingBottom1, co1.Z);
+
+            AddQuayQuad(copingBuilder, ci0, ci1, co1, co0, topN);
+            AddQuayQuad(copingBuilder, co0, co1, do1, do0, outDir);
+            AddQuayQuad(copingBuilder, ci1, ci0, di0, di1, -outDir);
+            AddQuayQuad(copingBuilder, do0, do1, di1, di0, -topN);
+            if (capStart) AddQuayQuad(copingBuilder, co0, ci0, di0, do0, -along);
+            if (capEnd) AddQuayQuad(copingBuilder, ci1, co1, do1, di1, along);
+        }
+
+        private static void AddQuayQuad(MeshBuilder b, Vector3 a, Vector3 bPt, Vector3 c, Vector3 d, Vector3 normal)
+        {
+            int i0 = b.Add(a, normal, new Vector2(a.X + a.Z, a.Y));
+            int i1 = b.Add(bPt, normal, new Vector2(bPt.X + bPt.Z, bPt.Y));
+            int i2 = b.Add(c, normal, new Vector2(c.X + c.Z, c.Y));
+            int i3 = b.Add(d, normal, new Vector2(d.X + d.Z, d.Y));
+            b.Quad(i0, i1, i2, i3);
         }
 
         /// <summary>Where the sea stands: under a generated town by the island's level, else the test street's.</summary>
