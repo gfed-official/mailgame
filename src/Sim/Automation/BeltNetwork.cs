@@ -607,7 +607,11 @@ namespace PerformativeMail.Sim.Automation
                 else { if (!hasSide || level < minSide) { hasSide = true; minSide = level; } }
             }
 
-            if (tile == OutfeedTile && outDir == OutfeedRotation) Offer(0, rear: true);
+            if (tile == OutfeedTile && outDir == OutfeedRotation
+                && (_map.Relief == null || ConstructHeight.WithinLogisticsReach(
+                    ConstructHeight.GroundPortCm(_map, _map.PostOffice.IntakeX, _map.PostOffice.IntakeZ),
+                    ConstructHeight.BeltDeckCm(_map, tile, 0))))
+                Offer(0, rear: true);
 
             for (int d = 0; d < 4; d++)
             {
@@ -624,7 +628,8 @@ namespace PerformativeMail.Sim.Automation
                     {
                         if (line[i].Tx != fx || line[i].Tz != fz || line[i].State != OpResult.Ok) continue;
                         fromLine = true;
-                        if (outDir == d) Offer(priorLevels[i], rear);
+                        if (outDir == d && ConstructHeight.TryBeltLevelShift(_map, fromTile, tile, def, out sbyte lineShift))
+                            Offer(priorLevels[i] + lineShift, rear);
                         break;
                     }
                 }
@@ -639,19 +644,26 @@ namespace PerformativeMail.Sim.Automation
                         if (_outs.Contains(tile))
                         {
                             int outHalf = OutLevel(fromTile);
-                            if ((outHalf & 1) == 0) Offer(outHalf / 2, rear);
+                            if ((outHalf & 1) == 0 && ConstructHeight.TryBeltLevelShift(_map, fromTile, tile, def, out sbyte shift))
+                                Offer(outHalf / 2 + shift, rear);
                         }
                     }
                 }
                 else if (_field.At(fx, fz) is { Def.Behaviour: BuildingBehaviour.Sorter } sorter)
                 {
-                    for (int port = 0; port < SorterNode.Ports; port++)
-                        if (PortTile(sorter, port) == tile && SorterNode.Port(port, sorter.Facing).Dir == d) Offer(0, rear);
+                    if (_map.Relief == null || ConstructHeight.WithinLogisticsReach(
+                        ConstructHeight.LogisticsPortCm(_map, sorter), ConstructHeight.BeltDeckCm(_map, tile, 0)))
+                    {
+                        for (int port = 0; port < SorterNode.Ports; port++)
+                            if (PortTile(sorter, port) == tile && SorterNode.Port(port, sorter.Facing).Dir == d) Offer(0, rear);
+                    }
                 }
                 else if (_field.At(fx, fz) is { } src && (src.Def.Behaviour == BuildingBehaviour.Inserter || src.Def.PipeRole == PipeRole.Outlet)
                     && src.Facing == d && Ahead(fromTile, src.Facing, src.Def.Reach) == tile)
                 {
-                    Offer(0, rear);
+                    if (_map.Relief == null || ConstructHeight.WithinLogisticsReach(
+                        ConstructHeight.LogisticsPortCm(_map, src), ConstructHeight.BeltDeckCm(_map, tile, 0)))
+                        Offer(0, rear);
                 }
             }
 
@@ -662,7 +674,11 @@ namespace PerformativeMail.Sim.Automation
                 int fx = tx - Dirs[d].Dx * 2, fz = tz - Dirs[d].Dz * 2;
                 if (!_map.InBounds(fx, fz)) continue;
                 if (_field.At(fx, fz) is { Def.Behaviour: BuildingBehaviour.Inserter, Def.Reach: 2 } ins && ins.Facing == d)
-                    Offer(0, rear: d == outDir);
+                {
+                    if (_map.Relief == null || ConstructHeight.WithinLogisticsReach(
+                        ConstructHeight.LogisticsPortCm(_map, ins), ConstructHeight.BeltDeckCm(_map, tile, 0)))
+                        Offer(0, rear: d == outDir);
+                }
             }
 
             return hasRear ? minRear : hasSide ? minSide : minIn;
@@ -679,8 +695,12 @@ namespace PerformativeMail.Sim.Automation
             if (def.Behaviour != BuildingBehaviour.Belt || def.Ramp || !_map.InBounds(tx, tz)) return outDir;
             int tile = tz * _map.Cols + tx;
             int lvl = 2 * PreviewInLevel(tx, tz, def, rotation, line);
+            int tileDeckCm = _map.Relief == null ? 0 : ConstructHeight.BeltDeckCm(_map, tile, lvl);
             int mask = 0;
-            if (lvl == 0 && tile == OutfeedTile && outDir == OutfeedRotation) mask |= 1 << OutfeedRotation;
+            if (tile == OutfeedTile && outDir == OutfeedRotation
+                && (_map.Relief == null ? lvl == 0 : ConstructHeight.WithinLogisticsReach(
+                    ConstructHeight.GroundPortCm(_map, _map.PostOffice.IntakeX, _map.PostOffice.IntakeZ), tileDeckCm)))
+                mask |= 1 << OutfeedRotation;
             for (int d = 0; d < 4; d++)
             {
                 if (d == ((outDir + 2) & 3)) continue;
@@ -694,7 +714,8 @@ namespace PerformativeMail.Sim.Automation
                     {
                         if (line[i].Tx != fx || line[i].Tz != fz || line[i].State != OpResult.Ok) continue;
                         fromLine = true;
-                        if (outDir == d) mask |= 1 << d;
+                        if (outDir == d && (_map.Relief == null || Math.Abs(ConstructHeight.TileGroundCm(_map, fromTile) - ConstructHeight.TileGroundCm(_map, tile)) <= ConstructHeight.BeltMaxStepCm))
+                            mask |= 1 << d;
                         break;
                     }
                 }
@@ -702,12 +723,25 @@ namespace PerformativeMail.Sim.Automation
                 if (BeltOn(fromTile) != null)
                 {
                     Outputs(fromTile, _outs);
-                    if (_outs.Contains(tile) && OutLevel(fromTile) == lvl) mask |= 1 << d;
+                    if (_outs.Contains(tile))
+                    {
+                        int outLvl = OutLevel(fromTile);
+                        bool connects = _map.Relief == null
+                            ? outLvl == lvl
+                            : ((outLvl | lvl) & 1) == 0 && Math.Abs(ConstructHeight.BeltDeckCm(_map, fromTile, outLvl) - tileDeckCm) <= ConstructHeight.BeltMaxStepCm;
+                        if (connects) mask |= 1 << d;
+                    }
                 }
-                else if (lvl == 0 && _field.At(fx, fz) is { Def.Behaviour: BuildingBehaviour.Sorter } sorter)
+                else if (_field.At(fx, fz) is { Def.Behaviour: BuildingBehaviour.Sorter } sorter)
                 {
-                    for (int port = 0; port < SorterNode.Ports; port++)
-                        if (PortTile(sorter, port) == tile && SorterNode.Port(port, sorter.Facing).Dir == d) mask |= 1 << d;
+                    bool reaches = _map.Relief == null
+                        ? lvl == 0
+                        : ConstructHeight.WithinLogisticsReach(ConstructHeight.LogisticsPortCm(_map, sorter), tileDeckCm);
+                    if (reaches)
+                    {
+                        for (int port = 0; port < SorterNode.Ports; port++)
+                            if (PortTile(sorter, port) == tile && SorterNode.Port(port, sorter.Facing).Dir == d) mask |= 1 << d;
+                    }
                 }
             }
             return ResolveInDir(outDir, mask);
@@ -792,6 +826,43 @@ namespace PerformativeMail.Sim.Automation
             return (InLevel(tile) + (OutLevel(tile) - InLevel(tile)) * t) * 0.5f * LevelHeight;
         }
 
+        /// <summary>
+        /// World Y of the running belt deck surface at <paramref name="pos"/> metres along <paramref name="lane"/>
+        /// of <paramref name="s"/>, smoothly interpolating across sloped belt tiles between tile centres.
+        /// On flat maps this equals <see cref="SurfaceHeight"/> + <see cref="HeightAt(BeltSegment, float, byte)"/>.
+        /// </summary>
+        public float DeckSurfaceYAt(BeltSegment s, float pos, byte lane = LaneBoth)
+        {
+            if (_map.Relief == null) return SurfaceHeight + HeightAt(s, pos, lane);
+            float clamped = Math.Clamp(pos, 0f, s.LaneLength(lane));
+            s.Locate(clamped, lane, out int k, out float t);
+            t = Math.Clamp(t, 0f, 1f);
+            int tile = s.Tiles[k];
+            int tx = tile % _map.Cols, tz = tile / _map.Cols;
+            int inDir = s.HasCorners ? s.TileInDirs[k] : _inDir[tile];
+            PointAt(s, clamped, lane, out float x, out float z, out _);
+            return ConstructHeight.SampleBeltDeckY(_map, _field, tx, tz, inDir, t, x, z);
+        }
+
+        /// <summary>
+        /// Pitch angle (radians, positive uphill along travel) of the belt deck at <paramref name="pos"/> metres
+        /// along <paramref name="lane"/> of <paramref name="s"/>. Always 0 on flat ground level belts.
+        /// </summary>
+        public float DeckPitchAt(BeltSegment s, float pos, byte lane = LaneBoth)
+        {
+            float clamped = Math.Clamp(pos, 0f, s.LaneLength(lane));
+            s.Locate(clamped, lane, out int k, out float t);
+            t = Math.Clamp(t, 0f, 1f);
+            int tile = s.Tiles[k];
+            int tx = tile % _map.Cols, tz = tile / _map.Cols;
+            int inDir = s.HasCorners ? s.TileInDirs[k] : _inDir[tile];
+            ConstructHeight.BeltTileDeckY(_map, _field, tx, tz, inDir, out float yIn, out float yCenter, out float yOut);
+            float dy = t <= 0.5f ? yCenter - yIn : yOut - yCenter;
+            if (MathF.Abs(dy) < 1e-5f) return 0f;
+            float run = s.TileLength(lane, k) * 0.5f;
+            return run > 1e-4f ? MathF.Atan2(dy, run) : 0f;
+        }
+
         /// <summary>The direction from one tile to its neighbour; −1 if they are not neighbours.</summary>
         private int DirTo(int from, int to)
         {
@@ -810,6 +881,29 @@ namespace PerformativeMail.Sim.Automation
             int r = b.Rotation & 3;
             bool way = b.Def.Behaviour == BuildingBehaviour.Splitter || b.Def.Ramp ? dir == r : dir != ((r + 2) & 3);
             return way && (allGround ? level == 0 : level == inHalf![to]);
+        }
+
+        private bool AcceptsFromEndpoint(Construct?[] tiles, int dir, int to, int srcPortCm, bool allGround, byte[]? inHalf)
+        {
+            var b = tiles[to];
+            if (b == null || !b.Def.Carries) return false;
+            int r = b.Rotation & 3;
+            bool way = b.Def.Behaviour == BuildingBehaviour.Splitter || b.Def.Ramp ? dir == r : dir != ((r + 2) & 3);
+            if (!way) return false;
+            int inLvl = allGround ? 0 : inHalf![to];
+            if (_map.Relief == null) return inLvl == 0;
+            if ((inLvl & 1) != 0) return false;
+            return ConstructHeight.WithinLogisticsReach(srcPortCm, ConstructHeight.BeltDeckCm(_map, to, inLvl));
+        }
+
+        private bool ReachesFromIntake(int tile, bool allGround, byte[]? inHalf)
+        {
+            int inLvl = allGround ? 0 : inHalf![tile];
+            if (_map.Relief == null) return inLvl == 0;
+            if ((inLvl & 1) != 0) return false;
+            return ConstructHeight.WithinLogisticsReach(
+                ConstructHeight.GroundPortCm(_map, _map.PostOffice.IntakeX, _map.PostOffice.IntakeZ),
+                ConstructHeight.BeltDeckCm(_map, tile, inLvl));
         }
 
         private static int FrontOfFast(int tile, int rotation, int cols, int rows)
@@ -1007,6 +1101,7 @@ namespace PerformativeMail.Sim.Automation
             int beltCount = _belts.Count;
 
             bool allGround = _field.EnsureBeltLevels(out byte[]? inHalf, out byte[]? outHalf);
+            bool hasRelief = _map.Relief != null;
 
             // Compute feeders, directional feed masks, and primary output tile (_feedsTo) in one pass.
             for (int bi = 0; bi < beltCount; bi++)
@@ -1029,7 +1124,15 @@ namespace PerformativeMail.Sim.Automation
                     int br = b.Rotation & 3;
                     bool way = b.Def.Behaviour == BuildingBehaviour.Splitter || b.Def.Ramp ? dir == br : dir != ((br + 2) & 3);
                     if (!way) continue;
-                    if (!allGround && outLvl != inHalf![o]) continue;
+                    int inLvl = allGround ? 0 : inHalf![o];
+                    if (!hasRelief)
+                    {
+                        if (!allGround && outLvl != inLvl) continue;
+                    }
+                    else if (!ConstructHeight.BeltsConnectVertically(_map, a, t, outLvl, b, o, inLvl))
+                    {
+                        continue;
+                    }
                     if (_feeders[o] < byte.MaxValue) _feeders[o]++;
                     _feedDirs[o] |= (byte)(1 << dir);
                     if (firstTo < 0) firstTo = o;
@@ -1049,6 +1152,7 @@ namespace PerformativeMail.Sim.Automation
                     node.KeptInCompile = true;
                     Array.Clear(node.Outs, 0, node.Outs.Length);
                     _nextSorters.Add(node);
+                    int srcCm = hasRelief ? ConstructHeight.LogisticsPortCm(_map, c) : 0;
                     for (int port = 0; port < SorterNode.Ports; port++)
                     {
                         var (along, across, dir) = SorterNode.Port(port, c.Facing);
@@ -1056,7 +1160,7 @@ namespace PerformativeMail.Sim.Automation
                         int ox = sx + Dirs[dir].Dx, oz = sz + Dirs[dir].Dz;
                         if ((uint)ox >= (uint)cols || (uint)oz >= (uint)rows) continue;
                         int o = oz * cols + ox;
-                        if (AcceptsFromFast(tiles, dir, o, 0, allGround, inHalf))
+                        if (AcceptsFromEndpoint(tiles, dir, o, srcCm, allGround, inHalf))
                         {
                             if (_feeders[o] < byte.MaxValue) _feeders[o]++;
                             _feedDirs[o] |= (byte)(1 << dir);
@@ -1083,13 +1187,14 @@ namespace PerformativeMail.Sim.Automation
                 int ox = c.Tx + Dirs[dir].Dx * c.Def.Reach, oz = c.Tz + Dirs[dir].Dz * c.Def.Reach;
                 if ((uint)ox >= (uint)cols || (uint)oz >= (uint)rows) continue;
                 int o = oz * cols + ox;
-                if (AcceptsFromFast(tiles, dir, o, 0, allGround, inHalf) && _feeders[o] < byte.MaxValue) _feeders[o]++;
+                int srcCm = hasRelief ? ConstructHeight.LogisticsPortCm(_map, c) : 0;
+                if (AcceptsFromEndpoint(tiles, dir, o, srcCm, allGround, inHalf) && _feeders[o] < byte.MaxValue) _feeders[o]++;
             }
 
             // The Intake outfeed feeds its tile from behind so a side belt cannot bend it away from the chute.
             int outfeedTile = OutfeedTile;
             if (outfeedTile >= 0 && tiles[outfeedTile] is { } outBelt && outBelt.Def.Carries
-                && (outBelt.Rotation & 3) == OutfeedRotation && (allGround || inHalf![outfeedTile] == 0))
+                && (outBelt.Rotation & 3) == OutfeedRotation && ReachesFromIntake(outfeedTile, allGround, inHalf))
                 _feedDirs[outfeedTile] |= (byte)(1 << OutfeedRotation);
 
             // Derive each belt tile's entry direction (Factorio auto-corner rule) and segment continuation links (_from).
@@ -1144,7 +1249,19 @@ namespace PerformativeMail.Sim.Automation
                         int ox = ltx + Dirs[dir].Dx, oz = ltz + Dirs[dir].Dz;
                         if ((uint)ox >= (uint)cols || (uint)oz >= (uint)rows) continue;
                         int o = oz * cols + ox;
-                        if (!AcceptsFromFast(tiles, dir, o, outLvl, allGround, inHalf) || _segOf[o] is not { } outSeg) continue;
+                        bool connects;
+                        if (!hasRelief)
+                        {
+                            connects = AcceptsFromFast(tiles, dir, o, outLvl, allGround, inHalf);
+                        }
+                        else
+                        {
+                            var ob = tiles[o];
+                            int oIn = allGround ? 0 : inHalf![o];
+                            connects = ob != null && ob.Def.Carries && BeltLevels.AcceptsDir(ob, dir)
+                                && ConstructHeight.BeltsConnectVertically(_map, last, lastTile, outLvl, ob, o, oIn);
+                        }
+                        if (!connects || _segOf[o] is not { } outSeg) continue;
                         s.Outs.Add(outSeg);
                         s.OutPorts.Add(port);
                     }
@@ -1158,29 +1275,36 @@ namespace PerformativeMail.Sim.Automation
                     // A merger takes its inputs in turn: it knows them, back, left, right.
                     if (s.Next != null && tiles[s.Next.Head]!.Def.Behaviour == BuildingBehaviour.Merger) s.Next.Ins.Add(s);
                 }
-                else if (frontTile >= 0 && (allGround || outHalf![lastTile] == 0))
+                else if (frontTile >= 0 && (hasRelief ? ((allGround ? 0 : outHalf![lastTile]) & 1) == 0 : (allGround || outHalf![lastTile] == 0)))
                 {
+                    int lastOutLvl = allGround ? 0 : outHalf![lastTile];
+                    int beltOutCm = hasRelief ? ConstructHeight.BeltDeckCm(_map, lastTile, lastOutLvl) : 0;
                     var front = tiles[frontTile];
-                    // An Address Sorter takes it at its input: into the tile it was built on, from behind, on the ground.
+                    // An Address Sorter takes it at its input: into the tile it was built on, from behind, within reach.
                     if (front != null && front.Def.Behaviour == BuildingBehaviour.Sorter
-                        && front.Tz * cols + front.Tx == frontTile && (last.Rotation & 3) == front.Facing)
+                        && front.Tz * cols + front.Tx == frontTile && (last.Rotation & 3) == front.Facing
+                        && (!hasRelief || ConstructHeight.WithinLogisticsReach(beltOutCm, ConstructHeight.LogisticsPortCm(_map, front))))
                     {
                         s.End = BeltEndKind.Sorter;
                         s.Sorter = SorterOf(front);
                     }
-                    // A Depot (doc 04 §2.6 "belts can feed directly on any side"), from a belt on the ground.
-                    else if (front != null && front.ContainerId > 0 && front.Def.Container?.BeltAccess == "any_side")
+                    // A Depot (doc 04 §2.6 "belts can feed directly on any side"), within vertical reach.
+                    else if (front != null && front.ContainerId > 0 && front.Def.Container?.BeltAccess == "any_side"
+                        && (!hasRelief || ConstructHeight.WithinLogisticsReach(beltOutCm, ConstructHeight.LogisticsPortCm(_map, front))))
                     {
                         s.End = BeltEndKind.Container;
                         s.ContainerId = front.ContainerId;
                     }
-                    // A pipe inlet takes it from behind, from a belt on the ground (doc 04 §2.2).
-                    else if (front != null && front.Def.PipeRole == PipeRole.Inlet && (last.Rotation & 3) == front.Facing)
+                    // A pipe inlet takes it from behind, within vertical reach (doc 04 §2.2).
+                    else if (front != null && front.Def.PipeRole == PipeRole.Inlet && (last.Rotation & 3) == front.Facing
+                        && (!hasRelief || ConstructHeight.WithinLogisticsReach(beltOutCm, ConstructHeight.LogisticsPortCm(_map, front))))
                     {
                         s.End = BeltEndKind.Inlet;
                     }
-                    // A mailbox takes mail from a belt on the ground, not from one running over it.
-                    else if (_mailboxAt.TryGetValue(frontTile, out int dest))
+                    // A mailbox takes mail from a belt within vertical reach, not from one running over it.
+                    else if (_mailboxAt.TryGetValue(frontTile, out int dest)
+                        && (!hasRelief || (_map.GetDestination(dest) is { } md && ConstructHeight.WithinLogisticsReach(
+                            beltOutCm, ConstructHeight.GroundPortCm(_map, md.MailboxX, md.MailboxZ)))))
                     {
                         s.End = BeltEndKind.Mailbox;
                         s.DestId = dest;
@@ -1189,13 +1313,15 @@ namespace PerformativeMail.Sim.Automation
                 // The Intake's outfeed (doc 04 §2.6): a belt on its tile, facing away from the counter, is fed.
                 int headTile = s.Head;
                 var head = tiles[headTile]!;
-                s.FromIntake = _feeders[headTile] == 0 && headTile == outfeedTile && (head.Rotation & 3) == OutfeedRotation && (allGround || inHalf![headTile] == 0);
+                s.FromIntake = _feeders[headTile] == 0 && headTile == outfeedTile && (head.Rotation & 3) == OutfeedRotation
+                    && ReachesFromIntake(headTile, allGround, inHalf);
             }
 
             for (int si = 0; si < _sorters.Count; si++)
             {
                 var node = _sorters[si];
                 var built = node.Built;
+                int srcCm = hasRelief ? ConstructHeight.LogisticsPortCm(_map, built) : 0;
                 for (int port = 0; port < SorterNode.Ports; port++)
                 {
                     var (along, across, dir) = SorterNode.Port(port, built.Facing);
@@ -1203,7 +1329,7 @@ namespace PerformativeMail.Sim.Automation
                     int ox = sx + Dirs[dir].Dx, oz = sz + Dirs[dir].Dz;
                     if ((uint)ox >= (uint)cols || (uint)oz >= (uint)rows) continue;
                     int o = oz * cols + ox;
-                    if (AcceptsFromFast(tiles, dir, o, 0, allGround, inHalf)) node.Outs[port] = _segOf[o];
+                    if (AcceptsFromEndpoint(tiles, dir, o, srcCm, allGround, inHalf)) node.Outs[port] = _segOf[o];
                 }
             }
 
@@ -1806,8 +1932,11 @@ namespace PerformativeMail.Sim.Automation
                         break;
                     }
                     case BeltEndKind.None:
-                        // Doc 04 §3.1: a parked truck's rear on the tile in front loads from a belt on the ground.
-                        if (s.FrontTile < 0 || OutLevel(s.Tiles[s.Tiles.Count - 1]) != 0 || !sink.TryLoad(s, it)) break;
+                        // Doc 04 §3.1: a parked truck's rear on the tile in front loads from a belt within vertical reach.
+                        if (s.FrontTile < 0) break;
+                        int lastOut = OutLevel(s.Tiles[s.Tiles.Count - 1]);
+                        if (_map.Relief == null ? lastOut != 0 : (lastOut & 1) != 0) break;
+                        if (!sink.TryLoad(s, it)) break;
                         s.Items.RemoveAt(i);
                         ItemCount--;
                         gone = true;
@@ -1846,22 +1975,38 @@ namespace PerformativeMail.Sim.Automation
         }
 
         /// <summary>
-        /// The segment an inserter on (tx, tz) facing <paramref name="facing"/> puts mail on: the
-        /// one headed at the tile it reaches in front (a Long Inserter's two on), on the ground,
+        /// The segment an inserter or pipe outlet on (tx, tz) facing <paramref name="facing"/> puts mail on:
+        /// the one headed at the tile it reaches in front (a Long Inserter's two on), within vertical reach,
         /// taking mail from that way; null for none.
         /// </summary>
         public BeltSegment? FedBy(int tx, int tz, int facing, int reach = 1)
         {
             int o = Ahead(TileIndex(tx, tz), facing, reach);
-            if (o < 0 || !AcceptsFrom(facing & 3, o, 0)) return null;
+            if (o < 0) return null;
+            var b = BeltOn(o);
+            if (b == null || !BeltLevels.AcceptsDir(b, facing & 3)) return null;
+            int inLvl = InLevel(o);
+            if (_map.Relief == null)
+            {
+                if (inLvl != 0) return null;
+            }
+            else
+            {
+                if ((inLvl & 1) != 0) return null;
+                var src = _field.At(tx, tz);
+                int srcCm = src != null
+                    ? ConstructHeight.LogisticsPortCm(_map, src)
+                    : ConstructHeight.GroundPortCm(_map, Run.BuildRules.TileCentre(tx), Run.BuildRules.TileCentre(tz));
+                if (!ConstructHeight.WithinLogisticsReach(srcCm, ConstructHeight.BeltDeckCm(_map, o, inLvl))) return null;
+            }
             var s = _segOf[o];
             return s != null && s.Head == o ? s : null;
         }
 
         /// <summary>
         /// The segment whose end an inserter on (tx, tz) facing <paramref name="facing"/> takes
-        /// from: the belt behind it running into it, or for a Long Inserter the belt two behind
-        /// running into the tile between.
+        /// from: the belt behind it running into it (or for a Long Inserter the belt two behind
+        /// running into the tile between), within vertical reach.
         /// </summary>
         public BeltSegment? EndingAt(int tx, int tz, int facing, int reach = 1)
         {
@@ -1870,7 +2015,15 @@ namespace PerformativeMail.Sim.Automation
             int back = Ahead(self, (facing + 2) & 3, reach);
             if (back < 0) return null;
             var s = _segOf[back];
-            return s != null && s.Tiles[s.Tiles.Count - 1] == back && s.FrontTile == into && OutLevel(back) == 0 ? s : null;
+            if (s == null || s.Tiles[s.Tiles.Count - 1] != back || s.FrontTile != into) return null;
+            int outLvl = OutLevel(back);
+            if (_map.Relief == null) return outLvl == 0 ? s : null;
+            if ((outLvl & 1) != 0) return null;
+            var src = _field.At(tx, tz);
+            int srcCm = src != null
+                ? ConstructHeight.LogisticsPortCm(_map, src)
+                : ConstructHeight.GroundPortCm(_map, Run.BuildRules.TileCentre(tx), Run.BuildRules.TileCentre(tz));
+            return ConstructHeight.WithinLogisticsReach(srcCm, ConstructHeight.BeltDeckCm(_map, back, outLvl)) ? s : null;
         }
 
         /// <summary>The piece waiting at a segment's very end, if one is.</summary>

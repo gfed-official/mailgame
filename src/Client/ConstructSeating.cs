@@ -95,13 +95,9 @@ namespace PerformativeMail.Client
         /// True for solid and multi-tile land constructs seated on a deterministic pad (sorters, depots,
         /// vehicle depots, turrets, inserters, solid 1×1s, walls/gates, and Small Port land quay rows).
         /// False for belts, straight/underground pipes (V-08 scope), piers, and boats (water-anchored).
+        /// Delegates to shared Sim <see cref="ConstructHeight.UsesPad"/> so Sim and Client always agree.
         /// </summary>
-        public static bool UsesPad(BuildingDef def)
-        {
-            if (def.Carries || def.OnWater) return false;
-            if (def.PipeRole == PipeRole.Pipe || def.PipeRole == PipeRole.Underground) return false;
-            return true;
-        }
+        public static bool UsesPad(BuildingDef def) => ConstructHeight.UsesPad(def);
 
         /// <summary>True for pad-seated constructs that receive a concrete/stone foundation skirt on sloped terrain.</summary>
         public static bool UsesFoundationSkirt(BuildingDef def) => UsesPad(def) && !def.Joins;
@@ -111,101 +107,28 @@ namespace PerformativeMail.Client
 
         /// <summary>
         /// Computes the rotation-aware axis-aligned tile bounds of the construct's pad footprint using
-        /// <see cref="Construct.TileOf"/>. For a Small Port only the land quay rows
-        /// (<see cref="BuildRules.PortQuayRows"/>) are included; deep-water rows are excluded.
+        /// <see cref="ConstructHeight.GetPadTileBounds"/>.
         /// </summary>
         public static void GetPadTileBounds(
             BuildingDef def, int tx, int tz, int rotation,
-            out int minTx, out int maxTx, out int minTz, out int maxTz)
-        {
-            int length = def.IsPort ? Math.Min(def.Length, BuildRules.PortQuayRows) : Math.Max(1, def.Length);
-            int width = Math.Max(1, def.Width);
-            minTx = int.MaxValue;
-            maxTx = int.MinValue;
-            minTz = int.MaxValue;
-            maxTz = int.MinValue;
-            for (int across = 0; across < width; across++)
-            {
-                for (int along = 0; along < length; along++)
-                {
-                    var (x, z) = Construct.TileOf(tx, tz, rotation, along, across);
-                    if (x < minTx) minTx = x;
-                    if (x > maxTx) maxTx = x;
-                    if (z < minTz) minTz = z;
-                    if (z > maxTz) maxTz = z;
-                }
-            }
-        }
+            out int minTx, out int maxTx, out int minTz, out int maxTz) =>
+            ConstructHeight.GetPadTileBounds(def, tx, tz, rotation, out minTx, out maxTx, out minTz, out maxTz);
 
         /// <summary>
         /// Samples all unique heightfield grid corners covering the construct's pad footprint and
-        /// computes the unclamped rounded mean in whole centimetres via <see cref="PlayableRelief.DivRH"/>
-        /// (ADR-0006). Unlike <see cref="WorldMap.BuildingPadCm(TileRect)"/>, this is not clamped to ±1 m.
+        /// computes the unclamped rounded mean in whole centimetres via <see cref="ConstructHeight.SamplePadCornersCm"/>.
         /// </summary>
         public static void SamplePadCornersCm(
             WorldMap map, BuildingDef def, int tx, int tz, int rotation,
-            out int padCm, out int minCm, out int maxCm)
-        {
-            if (map.Relief == null || map.Cols <= 0 || map.Rows <= 0)
-            {
-                padCm = 0;
-                minCm = 0;
-                maxCm = 0;
-                return;
-            }
-
-            GetPadTileBounds(def, tx, tz, rotation, out int minTx, out int maxTx, out int minTz, out int maxTz);
-            int cx0 = Math.Clamp(minTx, 0, map.Cols);
-            int cx1 = Math.Clamp(maxTx + 1, 0, map.Cols);
-            int cz0 = Math.Clamp(minTz, 0, map.Rows);
-            int cz1 = Math.Clamp(maxTz + 1, 0, map.Rows);
-
-            long sum = 0;
-            long count = 0;
-            int lo = int.MaxValue;
-            int hi = int.MinValue;
-            for (int cz = cz0; cz <= cz1; cz++)
-            {
-                for (int cx = cx0; cx <= cx1; cx++)
-                {
-                    int h = map.CornerHeightCm(cx, cz);
-                    sum += h;
-                    count++;
-                    if (h < lo) lo = h;
-                    if (h > hi) hi = h;
-                }
-            }
-
-            if (count == 0)
-            {
-                padCm = 0;
-                minCm = 0;
-                maxCm = 0;
-                return;
-            }
-
-            padCm = (int)PlayableRelief.DivRH(sum, count);
-            minCm = lo;
-            maxCm = hi;
-        }
+            out int padCm, out int minCm, out int maxCm) =>
+            ConstructHeight.SamplePadCornersCm(map, def, tx, tz, rotation, out padCm, out minCm, out maxCm);
 
         /// <summary>
-        /// Deterministic base height in whole centimetres for a construct at (<paramref name="tx"/>, <paramref name="tz"/>).
-        /// Solid/multi-tile constructs sit at their unclamped footprint corner mean; boats return 0 datum
-        /// (so <c>RowboatHull</c>'s <c>BasinLevel</c> offset keeps them on the water); belts, straight/underground
-        /// pipes, and piers keep tile-centre <see cref="WorldMap.HeightCmAt"/>.
+        /// Deterministic base height in whole centimetres for a construct at (<paramref name="tx"/>, <paramref name="tz"/>),
+        /// delegated to shared Sim <see cref="ConstructHeight.ConstructBaseCm(WorldMap, BuildingDef, int, int, int)"/>.
         /// </summary>
-        public static int ConstructBaseCm(WorldMap map, BuildingDef def, int tx, int tz, int rotation)
-        {
-            if (def.Behaviour == BuildingBehaviour.Boat) return 0;
-            if (map.Relief == null || map.Cols <= 0 || map.Rows <= 0) return 0;
-            if (UsesPad(def))
-            {
-                SamplePadCornersCm(map, def, tx, tz, rotation, out int padCm, out _, out _);
-                return padCm;
-            }
-            return map.HeightCmAt(BuildRules.TileCentre(tx), BuildRules.TileCentre(tz));
-        }
+        public static int ConstructBaseCm(WorldMap map, BuildingDef def, int tx, int tz, int rotation) =>
+            ConstructHeight.ConstructBaseCm(map, def, tx, tz, rotation);
 
         /// <inheritdoc cref="ConstructBaseCm(WorldMap, BuildingDef, int, int, int)"/>
         public static float ConstructBaseY(WorldMap map, BuildingDef def, int tx, int tz, int rotation) =>

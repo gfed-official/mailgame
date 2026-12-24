@@ -59,7 +59,7 @@ namespace PerformativeMail.Client
                 var it = items[i];
                 float center = MathF.Max(0f, frontScratch[i] - it.Length * 0.5f);
                 belts.PointAt(segment, center, it.Lane, out float x, out float z, out float yaw);
-                float y = world.Map.HeightAt(x, z) + BeltNetwork.SurfaceHeight + belts.HeightAt(segment, center, it.Lane);
+                float y = belts.DeckSurfaceYAt(segment, center, it.Lane);
                 poses[i] = new BeltItemPose(it.Mail.Id, it.Mail.Kind, it.Lane, frontScratch[i], x, y, z, yaw);
             }
             return count;

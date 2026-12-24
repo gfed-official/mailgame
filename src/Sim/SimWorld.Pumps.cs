@@ -64,6 +64,9 @@ namespace PerformativeMail.Sim
                 {
                     if (!v.Def.Fuelled || v.Fuel + v.Def.FuelSecondsPerCan > v.Def.TankSeconds + 0.5f) continue;
                     if (!Near(v.X, v.Z, pump.CentreX, pump.CentreZ, PumpReach + v.Def.BodyOffset)) continue;
+                    if (Map.Relief != null && !ConstructHeight.WithinLogisticsReach(
+                        ConstructHeight.ConstructBaseCm(Map, pump),
+                        v.Def.OnWater ? 0 : Map.HeightCmAt(v.X, v.Z))) continue;
                     if (v.NpcDriving || (v.Ridden && GetPlayer(v.Rider) is { } rider && rider.Move.RideSpeed > 0.5f)) continue;
                     if (!TakeOne(tank, can.Index)) break;
                     CommitContainer(tank.Id);

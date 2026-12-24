@@ -17,7 +17,8 @@ namespace PerformativeMail.Sim.Automation
         {
             public readonly int To;
             public readonly bool Rear;
-            public Edge(int to, bool rear) { To = to; Rear = rear; }
+            public readonly sbyte LevelShift;
+            public Edge(int to, bool rear, sbyte levelShift = 0) { To = to; Rear = rear; LevelShift = levelShift; }
         }
 
         /// <summary>Reusable scratch buffers owned by <see cref="ConstructField"/> to avoid per-solve allocations.</summary>
@@ -205,7 +206,8 @@ namespace PerformativeMail.Sim.Automation
                         if (v < 0 || v == u) continue;
                         var cv = nodes[v].Built;
                         if (!AcceptsDir(cv, dir)) continue;
-                        outEdges[edgeBase + ec++] = new Edge(v, dir == (cv.Rotation & 3));
+                        if (!ConstructHeight.TryBeltLevelShift(map, oz * cols + ox, vz * cols + vx, cv.Def, out sbyte shift)) continue;
+                        outEdges[edgeBase + ec++] = new Edge(v, dir == (cv.Rotation & 3), shift);
                         remainingIn[v]++;
                     }
                 }
@@ -234,8 +236,12 @@ namespace PerformativeMail.Sim.Automation
             int intakeTz = (int)MathF.Floor(map.PostOffice.IntakeZ / SimConstants.TileSize);
             if ((uint)intakeTx < (uint)cols && (uint)(intakeTz - 1) < (uint)rows)
             {
-                int outfeedNode = nodeOfEntry[(intakeTz - 1) * cols + intakeTx];
-                if (outfeedNode >= 0 && (nodes[outfeedNode].Built.Rotation & 3) == BeltNetwork.OutfeedRotation)
+                int outfeedTile = (intakeTz - 1) * cols + intakeTx;
+                int outfeedNode = nodeOfEntry[outfeedTile];
+                if (outfeedNode >= 0 && (nodes[outfeedNode].Built.Rotation & 3) == BeltNetwork.OutfeedRotation
+                    && (map.Relief == null || ConstructHeight.WithinLogisticsReach(
+                        ConstructHeight.GroundPortCm(map, map.PostOffice.IntakeX, map.PostOffice.IntakeZ),
+                        ConstructHeight.BeltDeckCm(map, outfeedTile, 0))))
                     Offer(outfeedNode, 0, rear: true);
             }
             for (int i = 0; i < all.Count; i++)
@@ -243,16 +249,20 @@ namespace PerformativeMail.Sim.Automation
                 var c = all[i];
                 if (c.Def.Behaviour == BuildingBehaviour.Sorter)
                 {
+                    int srcCm = map.Relief == null ? 0 : ConstructHeight.LogisticsPortCm(map, c);
                     for (int port = 0; port < SorterNode.Ports; port++)
                     {
                         var (along, across, dir) = SorterNode.Port(port, c.Facing);
                         var (sx, sz) = Construct.TileOf(c.Tx, c.Tz, c.Facing, along, across);
                         int tx = sx + BeltNetwork.Dirs[dir].Dx, tz = sz + BeltNetwork.Dirs[dir].Dz;
                         if ((uint)tx >= (uint)cols || (uint)tz >= (uint)rows) continue;
-                        int v = nodeOfEntry[tz * cols + tx];
+                        int tile = tz * cols + tx;
+                        int v = nodeOfEntry[tile];
                         if (v < 0) continue;
                         var cv = nodes[v].Built;
-                        if (AcceptsDir(cv, dir)) Offer(v, 0, rear: dir == (cv.Rotation & 3));
+                        if (!AcceptsDir(cv, dir)) continue;
+                        if (map.Relief != null && !ConstructHeight.WithinLogisticsReach(srcCm, ConstructHeight.BeltDeckCm(map, tile, 0))) continue;
+                        Offer(v, 0, rear: dir == (cv.Rotation & 3));
                     }
                 }
                 else if (c.Def.Behaviour == BuildingBehaviour.Inserter || c.Def.PipeRole == PipeRole.Outlet)
@@ -260,10 +270,14 @@ namespace PerformativeMail.Sim.Automation
                     var (dx, dz) = BeltNetwork.Dirs[c.Facing];
                     int tx = c.Tx + dx * c.Def.Reach, tz = c.Tz + dz * c.Def.Reach;
                     if ((uint)tx >= (uint)cols || (uint)tz >= (uint)rows) continue;
-                    int v = nodeOfEntry[tz * cols + tx];
+                    int tile = tz * cols + tx;
+                    int v = nodeOfEntry[tile];
                     if (v < 0) continue;
                     var cv = nodes[v].Built;
-                    if (AcceptsDir(cv, c.Facing)) Offer(v, 0, rear: c.Facing == (cv.Rotation & 3));
+                    if (!AcceptsDir(cv, c.Facing)) continue;
+                    if (map.Relief != null && !ConstructHeight.WithinLogisticsReach(
+                        ConstructHeight.LogisticsPortCm(map, c), ConstructHeight.BeltDeckCm(map, tile, 0))) continue;
+                    Offer(v, 0, rear: c.Facing == (cv.Rotation & 3));
                 }
             }
 
@@ -282,7 +296,7 @@ namespace PerformativeMail.Sim.Automation
                 {
                     var e = outEdges[edgeBase + k];
                     if (settled[e.To]) continue;
-                    Offer(e.To, outL, e.Rear);
+                    Offer(e.To, outL + e.LevelShift, e.Rear);
                     if (--remainingIn[e.To] == 0) ready.Enqueue(e.To);
                 }
             }
@@ -446,13 +460,15 @@ namespace PerformativeMail.Sim.Automation
                     while (bfs.Count > 0 && consistent)
                     {
                         int u = bfs.Dequeue();
-                        int expected = rel[u] + delta[u];
+                        int outRel = rel[u] + delta[u];
                         int edgeBase = u * 3;
                         int ec = outCountArr[u];
                         for (int k = 0; k < ec; k++)
                         {
-                            int w = outEdges[edgeBase + k].To;
+                            var e = outEdges[edgeBase + k];
+                            int w = e.To;
                             if (!inScc[w]) continue;
+                            int expected = outRel + e.LevelShift;
                             if (!relSeen[w])
                             {
                                 relSeen[w] = true;

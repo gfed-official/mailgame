@@ -53,12 +53,10 @@ namespace PerformativeMail.Client.Presentation
             float ahead = _client!.TickFraction * SimConstants.TickDt * pipes.Speed;
             foreach (var cap in pipes.Capsules)
             {
-                pipes.PointAt(cap, ahead, out float x, out float z, out int dir, out int tile);
-                var under = world.Constructs.At(tile % world.Map.Cols, tile / world.Map.Cols);
-                if (under != null && under.Def.PipeRole == PipeRole.Underground) continue;
-                float y = world.Map.HeightAt(x, z) + ConstructsView.PipeAxis;
-                var basis = new Basis(Vector3.Up, dir * -Mathf.Pi * 0.5f) * new Basis(Vector3.Forward, Mathf.Pi * 0.5f);
-                _mesh.SetInstanceTransform(i, new Transform3D(basis, new Vector3(x, y, z)));
+                var pose = SlopedLogisticsGeometry.ComputePipeCapsulePose(world.Map, world.Constructs, pipes, cap, ahead);
+                if (pose.Hidden) continue;
+                var basis = new Basis(Vector3.Up, pose.Dir * -Mathf.Pi * 0.5f) * new Basis(Vector3.Forward, Mathf.Pi * 0.5f - pose.Pitch);
+                _mesh.SetInstanceTransform(i, new Transform3D(basis, new Vector3(pose.X, pose.Y, pose.Z)));
                 var dest = world.Map.FindDestination(cap.Mail.Address);
                 _mesh.SetInstanceColor(i, dest != null ? Palette.HouseColour(dest.Variant) : new Color("f2ead8"));
                 i++;

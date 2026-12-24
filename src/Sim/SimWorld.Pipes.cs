@@ -109,7 +109,16 @@ namespace PerformativeMail.Sim
             if (!filter.IsEmpty) return filter.Matches(Map, mail) ? 1 : -1;
             int front = FrontTile(outlet.Built);
             int dest = front >= 0 ? Belts.MailboxOn(front) : -1;
-            if (dest >= 0) return Map.GetDestination(dest)?.Takes(mail.Address) == true ? 1 : -1;
+            if (dest >= 0)
+            {
+                var md = Map.GetDestination(dest);
+                if (md == null) return -1;
+                if (Map.Relief != null && !ConstructHeight.WithinLogisticsReach(
+                    ConstructHeight.LogisticsPortCm(Map, outlet.Built),
+                    ConstructHeight.GroundPortCm(Map, md.MailboxX, md.MailboxZ)))
+                    return -1;
+                return md.Takes(mail.Address) ? 1 : -1;
+            }
             return 0;
         }
 
@@ -164,6 +173,10 @@ namespace PerformativeMail.Sim
         private void StepIntakeInlet(InletNode inlet)
         {
             if (inlet.Tile != Belts.OutfeedTile || inlet.Built.Facing != BeltNetwork.OutfeedRotation || Tick < inlet.NextTick) return;
+            if (Map.Relief != null && !ConstructHeight.WithinLogisticsReach(
+                ConstructHeight.LogisticsPortCm(Map, inlet.Built),
+                ConstructHeight.GroundPortCm(Map, Map.PostOffice.IntakeX, Map.PostOffice.IntakeZ)))
+                return;
             GridEntry? pick = null;
             int index = -1;
             foreach (var e in Intake.Entries)
@@ -202,24 +215,37 @@ namespace PerformativeMail.Sim
             outlet.NextTick = Tick + Math.Max(1u, SimConstants.SecondsToTicks(1.0 / Math.Max(0.01, rate)));
         }
 
-        /// <summary>A belt's end before a parked truck's rear (doc 04 §3.1 loading zone): into its cargo while it has room.</summary>
+        /// <summary>A belt's end before a parked truck's rear (doc 04 §3.1 loading zone): into its cargo while it has room and is within vertical reach.</summary>
         bool IBeltSink.TryLoad(BeltSegment segment, in BeltItem item)
         {
             if (_vehicles.Count == 0) return false;
-            var v = LoadingFaceOn(segment.FrontTile % Map.Cols, segment.FrontTile / Map.Cols);
+            int ftx = segment.FrontTile % Map.Cols, ftz = segment.FrontTile / Map.Cols;
+            var v = LoadingFaceOn(ftx, ftz);
+            if (v == null) return false;
+            if (Map.Relief != null)
+            {
+                int beltOutCm = ConstructHeight.BeltOutDeckCm(Map, Constructs, segment.Tiles[segment.Tiles.Count - 1]);
+                if (!ConstructHeight.WithinLogisticsReach(beltOutCm, VehicleLoadingPortCm(ftx, ftz, v))) return false;
+            }
             var stack = ItemStack.OfMail(item.Mail);
-            if (v == null || !InventoryOps.HasRoomFor(Content, v.Cargo, stack)) return false;
+            if (!InventoryOps.HasRoomFor(Content, v.Cargo, stack)) return false;
             InventoryOps.AutoPlace(Content, v.Cargo, stack, _entryIds);
             CommitContainer(v.Cargo.Id);
             Events.Add(new BeltItemRemovedEvent { MailId = item.Mail.Id });
             return true;
         }
 
-        /// <summary>A belt's end at an inlet: the piece goes into a capsule if the inlet can send it now, else it waits.</summary>
+        /// <summary>A belt's end at an inlet: the piece goes into a capsule if the inlet is within vertical reach and can send it now, else it waits.</summary>
         bool IBeltSink.TryInlet(BeltSegment segment, in BeltItem item)
         {
             var inlet = Pipes.InletAt(segment.FrontTile);
-            if (inlet == null || !TryLaunch(inlet, item.Mail, dryRun: false)) return false;
+            if (inlet == null) return false;
+            if (Map.Relief != null)
+            {
+                int beltOutCm = ConstructHeight.BeltOutDeckCm(Map, Constructs, segment.Tiles[segment.Tiles.Count - 1]);
+                if (!ConstructHeight.WithinLogisticsReach(beltOutCm, ConstructHeight.LogisticsPortCm(Map, inlet.Built))) return false;
+            }
+            if (!TryLaunch(inlet, item.Mail, dryRun: false)) return false;
             Events.Add(new BeltItemRemovedEvent { MailId = item.Mail.Id });
             return true;
         }

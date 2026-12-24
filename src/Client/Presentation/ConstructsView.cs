@@ -456,6 +456,9 @@ namespace PerformativeMail.Client.Presentation
             var yaws = new System.Collections.Generic.Dictionary<Construct, float>();
             foreach (var g in _guns) yaws[g.Built] = g.Yaw;
             _guns.Clear();
+            bool hasRelief = world.Map.Relief != null;
+            Span<VerticalSupportSpec> legBuf = stackalloc VerticalSupportSpec[8];
+            Span<PipeTubeSpec> tubeBuf = stackalloc PipeTubeSpec[4];
             foreach (var c in field.All)
             {
                 var seating = ConstructSeating.Compute(world.Map, c);
@@ -465,16 +468,27 @@ namespace PerformativeMail.Client.Presentation
                     bool belt = c.Def.Behaviour == BuildingBehaviour.Belt;
                     bool worn = c.Hp * 2 < c.MaxHp;
                     int level = field.BeltBaseLevel(c);
-                    if (c.Def.Ramp) RampTile(batch, at, c.Facing, BeltNetwork.RampUp(c), null, worn, level);
-                    else if (level > 0) ElevatedTile(batch, at, belt ? BeltEntry(world, c) : c.Facing, c.Facing, null, worn, c.Def.Speed, level);
-                    else BeltTile(batch, at, belt ? BeltEntry(world, c) : c.Facing, c.Facing, null, worn, c.Def.Speed);
-                    if (!belt) Housing(batch, at + new Vector3(0f, level * BeltNetwork.LevelHeight, 0f), c.Facing, c.Def.Behaviour == BuildingBehaviour.Splitter, null);
+                    int inDir = belt ? BeltEntry(world, c) : c.Facing;
+                    if (!hasRelief)
+                    {
+                        if (c.Def.Ramp) RampTile(batch, at, c.Facing, BeltNetwork.RampUp(c), null, worn, level);
+                        else if (level > 0) ElevatedTile(batch, at, inDir, c.Facing, null, worn, c.Def.Speed, level);
+                        else BeltTile(batch, at, inDir, c.Facing, null, worn, c.Def.Speed);
+                        if (!belt) Housing(batch, at + new Vector3(0f, level * BeltNetwork.LevelHeight, 0f), c.Facing, c.Def.Behaviour == BuildingBehaviour.Splitter, null);
+                    }
+                    else
+                    {
+                        SlopedBeltConstruct(batch, world.Map, field, c, inDir, level, null, worn, legBuf);
+                    }
                     continue;
                 }
                 // Multi-tile constructs stand over the middle of their footprint at their deterministic pad height.
                 if (c.Def.Width > 1) at = new Vector3(c.CentreX, seating.BaseY, c.CentreZ);
                 bool constructWorn = c.Hp * 2 < c.MaxHp;
-                Draw(batch, c.Def, at, field.Arms(c), c.Rotation, null, constructWorn, seating.BaseDrop, c.Def.IsPort ? -seating.BaseY : 0f);
+                if (hasRelief && c.Def.Behaviour == BuildingBehaviour.Pipe)
+                    SlopedPipePiece(batch, world.Map, field, c.Def.PipeRole, c.Tx, c.Tz, c.Facing, at, null, constructWorn, tubeBuf);
+                else
+                    Draw(batch, c.Def, at, field.Arms(c), c.Rotation, null, constructWorn, seating.BaseDrop, c.Def.IsPort ? -seating.BaseY : 0f);
                 if (seating.HasSkirt) AddFoundationSkirt(batch, in seating, FoundationSkirtMat(constructWorn));
                 if (c.Def.Behaviour == BuildingBehaviour.Gate)
                 {
@@ -587,6 +601,22 @@ namespace PerformativeMail.Client.Presentation
             int anchorCm = _ghostSeatings[0].BaseCm;
             float anchorY = anchorCm / 100f;
             string key = ConstructSeating.BuildGhostCacheKey(world.Map, def, ghost.Tx, ghost.Tz, ghost.Rotation, tiles, _ghostInDirs, _ghostLevels, _ghostSeatings);
+            if (world.Map.Relief != null && (def.Carries || def.Behaviour == BuildingBehaviour.Pipe))
+            {
+                var sb = new System.Text.StringBuilder(key.Length + count * 12);
+                sb.Append(key).Append('|');
+                for (int k = 0; k < count; k++)
+                {
+                    var (tx, tz, _) = tiles[k];
+                    int minC = Math.Min(Math.Min(world.Map.CornerHeightCm(tx, tz), world.Map.CornerHeightCm(tx + 1, tz)),
+                        Math.Min(world.Map.CornerHeightCm(tx, tz + 1), world.Map.CornerHeightCm(tx + 1, tz + 1)));
+                    int maxC = Math.Max(Math.Max(world.Map.CornerHeightCm(tx, tz), world.Map.CornerHeightCm(tx + 1, tz)),
+                        Math.Max(world.Map.CornerHeightCm(tx, tz + 1), world.Map.CornerHeightCm(tx + 1, tz + 1)));
+                    if (k > 0) sb.Append(';');
+                    sb.Append(minC - anchorCm).Append(',').Append(maxC - anchorCm);
+                }
+                key = sb.ToString();
+            }
             var shape = (def, ghost.Rotation, ok, key);
             if (shape != _ghostShape)
             {
@@ -600,6 +630,7 @@ namespace PerformativeMail.Client.Presentation
                 var good = GhostMat(GhostOk);
                 var bad = GhostMat(GhostBad);
                 int arms = (ghost.Rotation & 1) != 0 ? ConstructField.ArmSouth | ConstructField.ArmNorth : ConstructField.ArmEast | ConstructField.ArmWest;
+                Span<PipeTubeSpec> ghostTubeBuf = stackalloc PipeTubeSpec[4];
                 for (int k = 0; k < count; k++)
                 {
                     var (tx, tz, state) = tiles[k];
@@ -617,8 +648,32 @@ namespace PerformativeMail.Client.Presentation
                     }
                     else if (def.Carries)
                     {
-                        BeltTile(batch, offset, inDir, ghost.Rotation & 3, mat, false, def.Speed);
-                        if (def.Behaviour != BuildingBehaviour.Belt) Housing(batch, offset, ghost.Rotation & 3, def.Behaviour == BuildingBehaviour.Splitter, mat);
+                        if (world.Map.Relief != null && def.Behaviour == BuildingBehaviour.Belt)
+                        {
+                            const float half = SimConstants.TileSize * 0.5f;
+                            float cx = BuildRules.TileCentre(tx), cz = BuildRules.TileCentre(tz);
+                            var (idx, idz) = BeltNetwork.Dirs[inDir & 3];
+                            var (odx, odz) = BeltNetwork.Dirs[ghost.Rotation & 3];
+                            float yInDelta = world.Map.HeightAt(cx - idx * half, cz - idz * half) - seating.BaseY;
+                            float yOutDelta = world.Map.HeightAt(cx + odx * half, cz + odz * half) - seating.BaseY;
+                            SlopedBeltDeck(batch, offset, inDir, ghost.Rotation & 3, yInDelta, yOutDelta, mat, false, def.Speed);
+                        }
+                        else
+                        {
+                            BeltTile(batch, offset, inDir, ghost.Rotation & 3, mat, false, def.Speed);
+                            if (def.Behaviour != BuildingBehaviour.Belt)
+                            {
+                                Housing(batch, offset, ghost.Rotation & 3, def.Behaviour == BuildingBehaviour.Splitter, mat);
+                                var pad = SlopedLogisticsGeometry.ComputeBeltPadSkirt(world.Map, def, tx, tz, level);
+                                if (pad.HasPad)
+                                    HouseBuilder.AddPlinth(batch, pad.CenterX - anchorX, pad.CenterZ - anchorZ, pad.SizeX, pad.SizeZ, pad.TopY - anchorY, pad.BottomY - anchorY, mat);
+                            }
+                        }
+                    }
+                    else if (world.Map.Relief != null && def.Behaviour == BuildingBehaviour.Pipe)
+                    {
+                        SlopedPipePiece(batch, world.Map, world.Constructs, def.PipeRole, tx, tz, ghost.Rotation & 3, offset, mat, false, ghostTubeBuf, anchorX, anchorY, anchorZ);
+                        if (seating.HasSkirt) AddFoundationSkirt(batch, in seating, mat, anchorX, anchorY, anchorZ, topOverlap: 0f);
                     }
                     else
                     {
@@ -655,6 +710,439 @@ namespace PerformativeMail.Client.Presentation
         public const float BeltBaseSpeed = 2f;
         /// <summary>Top of a belt's running surface above the ground: where the mail rides.</summary>
         public const float BeltTop = Sim.Automation.BeltNetwork.SurfaceHeight;
+
+        /// <summary>Adds a single stretched vertical support post/leg using the shared unit box mesh for ADR-0019 batching.</summary>
+        private static void AddSupportPost(
+            MeshBatch batch, in VerticalSupportSpec leg, float thickness, Material material,
+            float ox = 0f, float oy = 0f, float oz = 0f)
+        {
+            float h = leg.Height;
+            if (h <= 0.005f) return;
+            batch.Add(
+                MeshKit.Box(Vector3.One),
+                material,
+                new Transform3D(
+                    Basis.FromScale(new Vector3(thickness, h, thickness)),
+                    new Vector3(leg.X - ox, 0.5f * (leg.TopY + leg.BottomY) - oy, leg.Z - oz)));
+        }
+
+        /// <summary>
+        /// Draws a belt, splitter, merger, elevated belt, or ramp on sloped relief terrain: tilted decks
+        /// matching <see cref="ConstructHeight.BeltTileDeckY"/>, stretched legs/posts down into terrain via
+        /// shared unit meshes (ADR-0019), and concrete foundation pads beneath ground-level splitters/mergers.
+        /// </summary>
+        private static void SlopedBeltConstruct(
+            MeshBatch batch, WorldMap map, ConstructField field, Construct c, int inDir, int level,
+            Material? only, bool worn, Span<VerticalSupportSpec> legBuf)
+        {
+            var steel = only ?? MeshKit.Mat(BeltSteel, MeshKit.Steel);
+            var dark = only ?? MeshKit.Mat(SorterDark, MeshKit.Iron);
+            bool belt = c.Def.Behaviour == BuildingBehaviour.Belt;
+
+            if (c.Def.Ramp)
+            {
+                SlopedRampTile(batch, map, field, c, only, worn, legBuf);
+                return;
+            }
+
+            ConstructHeight.BeltTileDeckY(map, field, c.Tx, c.Tz, inDir, out float yIn, out float yCenter, out float yOut);
+            var deckAt = new Vector3(c.X, yCenter - BeltTop, c.Z);
+            SlopedBeltDeck(batch, deckAt, inDir, c.Facing, yIn - yCenter, yOut - yCenter, only, worn, c.Def.Speed);
+
+            int legCount = SlopedLogisticsGeometry.ComputeBeltLegs(map, field, c, inDir, legBuf);
+            float legThick = level > 0 ? 0.14f : 0.08f;
+            for (int i = 0; i < legCount; i++)
+                AddSupportPost(batch, in legBuf[i], legThick, steel);
+
+            if (level > 0)
+            {
+                // Cross-beams matching ElevatedTile at top and each intermediate story.
+                float baseY = ConstructHeight.ConstructBaseY(map, c);
+                float topY = yCenter - 0.16f;
+                if (BeltNetwork.TurnOf(inDir, c.Facing) != BeltNetwork.TurnNone)
+                {
+                    float half = SimConstants.TileSize * 0.5f;
+                    var u = Dir(inDir);
+                    var v = Dir(c.Facing);
+                    var pivot = new Vector3(c.X, 0f, c.Z) + (-u + v) * half;
+                    var diag = (-v + u).Normalized();
+                    var beamBasis = new Basis(Vector3.Up, Mathf.Atan2(diag.X, diag.Z));
+                    batch.Add(MeshKit.RoundedBox(new Vector3(0.12f, 0.12f, 1.42f), 0.02f), steel, new Transform3D(beamBasis, pivot + diag * half + new Vector3(0f, topY - 0.06f, 0f)));
+                    for (int lv = 1; lv < level; lv++)
+                        batch.Add(MeshKit.RoundedBox(new Vector3(0.1f, 0.1f, 1.42f), 0.02f), steel, new Transform3D(beamBasis, pivot + diag * half + new Vector3(0f, baseY + lv * BeltNetwork.LevelHeight, 0f)));
+                }
+                else
+                {
+                    var across = Dir(c.Facing).Z != 0f ? Vector3.Right : Vector3.Back;
+                    batch.Box(new Vector3(c.X, topY - 0.06f, c.Z), across * 1.78f + new Vector3(0.12f, 0.12f, 0.12f) - across * 0.12f, steel, 0.02f);
+                    for (int lv = 1; lv < level; lv++)
+                        batch.Box(new Vector3(c.X, baseY + lv * BeltNetwork.LevelHeight, c.Z), across * 1.72f + new Vector3(0.1f, 0.1f, 0.1f) - across * 0.1f, steel, 0.02f);
+                }
+            }
+
+            if (!belt)
+            {
+                Housing(batch, deckAt, c.Facing, c.Def.Behaviour == BuildingBehaviour.Splitter, only);
+                var pad = SlopedLogisticsGeometry.ComputeBeltPadSkirt(map, field, c);
+                if (pad.HasPad)
+                {
+                    batch.Add(
+                        MeshKit.Box(Vector3.One),
+                        dark,
+                        new Transform3D(Basis.FromScale(new Vector3(pad.SizeX, 0.06f, pad.SizeZ)), new Vector3(pad.CenterX, pad.TopY + 0.02f, pad.CenterZ)));
+                    HouseBuilder.AddPlinth(
+                        batch, pad.CenterX, pad.CenterZ, pad.SizeX - 0.04f, pad.SizeZ - 0.04f,
+                        pad.TopY + ConstructSeating.SkirtTopOverlap, pad.BottomY,
+                        only ?? FoundationSkirtMat(worn));
+                }
+            }
+        }
+
+        /// <summary>
+        /// Draws a tilted belt deck (rubber, steel frame, side rails, yellow/blue caps, chevrons) without legs,
+        /// using unit boxes scaled per instance so every sloped tile batches cleanly (ADR-0019).
+        /// </summary>
+        private static void SlopedBeltDeck(
+            MeshBatch batch, Vector3 at, int inDir, int dir, float yInDelta, float yOutDelta,
+            Material? only, bool worn, float speed)
+        {
+            bool fast = speed > BeltBaseSpeed + 0.01f;
+            var rubber = only ?? MeshKit.Mat(worn ? BeltRubber.Lightened(0.15f) : BeltRubber, MeshKit.MatteRough);
+            var steel = only ?? MeshKit.Mat(BeltSteel, MeshKit.Steel);
+            var yellow = only ?? MeshKit.Mat(fast ? BeltBlue : BeltYellow, MeshKit.PaintedMetal);
+            var arrow = only ?? Mat(BeltArrow);
+            float half = SimConstants.TileSize * 0.5f;
+            const float width = 1.4f;
+            sbyte turn = BeltNetwork.TurnOf(inDir, dir);
+
+            if (turn != BeltNetwork.TurnNone)
+            {
+                var u = Dir(inDir);
+                var v = Dir(dir);
+                var pivotXZ = new Vector3(at.X, 0f, at.Z) + (-u + v) * half;
+                bool sloped = Mathf.Abs(yInDelta) > 1e-4f || Mathf.Abs(yOutDelta) > 1e-4f;
+                var axisX = turn == BeltNetwork.TurnRight ? -v : u;
+                var axisZ = turn == BeltNetwork.TurnRight ? u : -v;
+                var flatBasis = new Basis(axisX, Vector3.Up, axisZ);
+                void Arc(float rIn, float rOut, float h, float yOff, Material mat)
+                {
+                    if (!sloped)
+                        batch.Add(MeshKit.QuarterArc(rIn, rOut, h), mat, new Transform3D(flatBasis, new Vector3(pivotXZ.X, at.Y + yOff, pivotXZ.Z)));
+                    else
+                        EmitHelicalArc(batch, pivotXZ, u, v, at.Y + yOff, yInDelta, yOutDelta, rIn, rOut, h, mat);
+                }
+                float halfW = width * 0.5f;
+                Arc(half - halfW, half + halfW, 0.07f, BeltTop - 0.04f, rubber);
+                Arc(half - halfW - 0.02f, half + halfW + 0.02f, 0.08f, BeltTop - 0.12f, steel);
+                Arc(half - halfW - 0.09f, half - halfW - 0.01f, 0.12f, BeltTop + 0.02f, steel);
+                Arc(half + halfW + 0.01f, half + halfW + 0.09f, 0.12f, BeltTop + 0.02f, steel);
+                Arc(half - halfW - 0.095f, half - halfW - 0.005f, 0.03f, BeltTop + 0.1f, yellow);
+                Arc(half + halfW + 0.005f, half + halfW + 0.095f, 0.03f, BeltTop + 0.1f, yellow);
+                int count = fast ? 3 : 2;
+                float halfArcLen = half * Mathf.Pi * 0.25f;
+                for (int n = 0; n < count; n++)
+                {
+                    float frac = (n + 0.5f) / count;
+                    float theta = frac * Mathf.Pi * 0.5f;
+                    float cs = Mathf.Cos(theta), sn = Mathf.Sin(theta);
+                    var arcPosFlat = pivotXZ + (-v * cs + u * sn) * half;
+                    float localY = frac <= 0.5f ? yInDelta * (1f - 2f * frac) : yOutDelta * (2f * frac - 1f);
+                    var tanFlat = u * cs + v * sn;
+                    float dSlope = (frac <= 0.5f ? -yInDelta : yOutDelta) / halfArcLen;
+                    float pitch = Mathf.Atan2(dSlope, 1f);
+                    float yaw = Mathf.Atan2(tanFlat.X, tanFlat.Z);
+                    var deckBasis = new Basis(Vector3.Up, yaw) * new Basis(Vector3.Right, -pitch);
+                    var arcPos = new Vector3(arcPosFlat.X, at.Y + BeltTop + localY + 0.004f, arcPosFlat.Z);
+                    for (int arm = -1; arm <= 1; arm += 2)
+                    {
+                        var basis = deckBasis * new Basis(Vector3.Up, arm * 0.75f);
+                        var tip = arcPos + deckBasis * new Vector3(0f, 0f, 0.08f) + basis * new Vector3(0f, 0f, -0.18f);
+                        batch.Add(MeshKit.Box(new Vector3(0.07f, 0.01f, 0.4f)), arrow, new Transform3D(basis, tip));
+                    }
+                }
+                return;
+            }
+
+            var unitBox = MeshKit.Box(Vector3.One);
+            for (int part = 0; part < 2; part++)
+            {
+                int d = part == 0 ? inDir : dir;
+                var v = Dir(d);
+                float dy = part == 0 ? -yInDelta : yOutDelta;
+                float slope = Mathf.Abs(dy) < 1e-5f ? 0f : Mathf.Atan2(dy, half);
+                float len = Mathf.Sqrt(half * half + dy * dy) + 0.03f;
+                var basis = new Basis(Vector3.Up, Mathf.Atan2(v.X, v.Z)) * new Basis(Vector3.Right, -slope);
+                var mid = part == 0
+                    ? at - v * (half * 0.5f) + new Vector3(0f, BeltTop + yInDelta * 0.5f, 0f)
+                    : at + v * (half * 0.5f) + new Vector3(0f, BeltTop + yOutDelta * 0.5f, 0f);
+                void Part(Vector3 local, Vector3 size, Material mat) =>
+                    batch.Add(unitBox, mat, new Transform3D(basis.ScaledLocal(size), mid + basis * local));
+                Part(new Vector3(0f, -0.04f, 0f), new Vector3(width, 0.07f, len), rubber);
+                Part(new Vector3(0f, -0.12f, 0f), new Vector3(width + 0.04f, 0.08f, len), steel);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    Part(new Vector3(side * (width * 0.5f + 0.05f), 0.02f, 0f), new Vector3(0.08f, 0.12f, len), steel);
+                    Part(new Vector3(side * (width * 0.5f + 0.05f), 0.1f, 0f), new Vector3(0.09f, 0.03f, len), yellow);
+                }
+                for (int n = 0; n < (fast ? 2 : 1); n++)
+                    for (int arm = -1; arm <= 1; arm += 2)
+                    {
+                        var chevron = basis * new Basis(Vector3.Up, arm * 0.75f);
+                        var pos = mid + basis * new Vector3(0f, 0.004f, -(fast ? 0.3f - n * 0.4f : 0.1f)) + chevron * new Vector3(0f, 0f, -0.18f);
+                        batch.Add(MeshKit.Box(new Vector3(0.07f, 0.01f, 0.4f)), arrow, new Transform3D(chevron, pos));
+                    }
+            }
+        }
+
+        /// <summary>
+        /// Emits a helical quarter-arc strip whose cross-section stays level at every angle along the turn,
+        /// meeting straight/splitter entry and exit edges seamlessly with zero cross-slope step.
+        /// </summary>
+        private static void EmitHelicalArc(
+            MeshBatch batch, Vector3 pivotXZ, Vector3 u, Vector3 v, float baseY,
+            float yInDelta, float yOutDelta, float innerRadius, float outerRadius, float height, Material mat)
+        {
+            int segments = MeshKit.LowDetail ? 6 : 12;
+            var b = batch.Custom(mat);
+            var frame = batch.Frame;
+            float halfH = height * 0.5f;
+            float halfArcLen = SimConstants.TileSize * 0.5f * Mathf.Pi * 0.25f;
+            int n = segments + 1;
+            Span<int> topIn = stackalloc int[n], topOut = stackalloc int[n];
+            Span<int> botIn = stackalloc int[n], botOut = stackalloc int[n];
+            Span<int> outTop = stackalloc int[n], outBot = stackalloc int[n];
+            Span<int> inTop = stackalloc int[n], inBot = stackalloc int[n];
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)segments;
+                float theta = t * Mathf.Pi * 0.5f;
+                float cs = Mathf.Cos(theta), sn = Mathf.Sin(theta);
+                var rad = -v * cs + u * sn;
+                var tan = u * cs + v * sn;
+                float dy = t <= 0.5f ? yInDelta * (1f - 2f * t) : yOutDelta * (2f * t - 1f);
+                float slope = (t <= 0.5f ? -yInDelta : yOutDelta) / halfArcLen;
+                var upN = (Vector3.Up - tan * slope).Normalized();
+                float yMid = baseY + dy;
+                var pTI = frame * (pivotXZ + rad * innerRadius + new Vector3(0f, yMid + halfH, 0f));
+                var pTO = frame * (pivotXZ + rad * outerRadius + new Vector3(0f, yMid + halfH, 0f));
+                var pBI = frame * (pivotXZ + rad * innerRadius + new Vector3(0f, yMid - halfH, 0f));
+                var pBO = frame * (pivotXZ + rad * outerRadius + new Vector3(0f, yMid - halfH, 0f));
+                var fUp = frame.Basis * upN;
+                var fRad = frame.Basis * rad;
+                topIn[i] = b.Add(pTI, fUp, new Vector2(t, 0f));
+                topOut[i] = b.Add(pTO, fUp, new Vector2(t, 1f));
+                botIn[i] = b.Add(pBI, -fUp, new Vector2(t, 0f));
+                botOut[i] = b.Add(pBO, -fUp, new Vector2(t, 1f));
+                outTop[i] = b.Add(pTO, fRad, new Vector2(t, 1f));
+                outBot[i] = b.Add(pBO, fRad, new Vector2(t, 0f));
+                inTop[i] = b.Add(pTI, -fRad, new Vector2(t, 1f));
+                inBot[i] = b.Add(pBI, -fRad, new Vector2(t, 0f));
+            }
+            for (int i = 0; i < segments; i++)
+            {
+                b.Quad(topIn[i], topOut[i], topOut[i + 1], topIn[i + 1]);
+                b.Quad(botIn[i], botOut[i], botOut[i + 1], botIn[i + 1]);
+                b.Quad(outBot[i], outTop[i], outTop[i + 1], outBot[i + 1]);
+                b.Quad(inBot[i], inTop[i], inTop[i + 1], inBot[i + 1]);
+            }
+            var nStart = frame.Basis * (-u);
+            float yStart = baseY + yInDelta;
+            b.Quad(
+                b.Add(frame * (pivotXZ - v * innerRadius + new Vector3(0f, yStart - halfH, 0f)), nStart),
+                b.Add(frame * (pivotXZ - v * outerRadius + new Vector3(0f, yStart - halfH, 0f)), nStart),
+                b.Add(frame * (pivotXZ - v * outerRadius + new Vector3(0f, yStart + halfH, 0f)), nStart),
+                b.Add(frame * (pivotXZ - v * innerRadius + new Vector3(0f, yStart + halfH, 0f)), nStart));
+            var nEnd = frame.Basis * v;
+            float yEnd = baseY + yOutDelta;
+            b.Quad(
+                b.Add(frame * (pivotXZ + u * innerRadius + new Vector3(0f, yEnd - halfH, 0f)), nEnd),
+                b.Add(frame * (pivotXZ + u * outerRadius + new Vector3(0f, yEnd - halfH, 0f)), nEnd),
+                b.Add(frame * (pivotXZ + u * outerRadius + new Vector3(0f, yEnd + halfH, 0f)), nEnd),
+                b.Add(frame * (pivotXZ + u * innerRadius + new Vector3(0f, yEnd + halfH, 0f)), nEnd));
+        }
+
+        /// <summary>Draws a 2-tile Belt Ramp on sloped relief terrain with stretched trestle posts down to terrain.</summary>
+        private static void SlopedRampTile(
+            MeshBatch batch, WorldMap map, ConstructField field, Construct c,
+            Material? only, bool worn, Span<VerticalSupportSpec> legBuf)
+        {
+            var rubber = only ?? MeshKit.Mat(worn ? BeltRubber.Lightened(0.15f) : BeltRubber, MeshKit.MatteRough);
+            var steel = only ?? MeshKit.Mat(BeltSteel, MeshKit.Steel);
+            var yellow = only ?? MeshKit.Mat(BeltYellow, MeshKit.PaintedMetal);
+            var arrow = only ?? Mat(BeltArrow);
+            const float run = 2f * SimConstants.TileSize, width = 1.4f;
+            int dir = c.Facing;
+            bool up = BeltNetwork.RampUp(c);
+            var v = Dir(dir);
+            ConstructHeight.RampDeckEndpointsY(map, field, c, out float startY, out float endY);
+            float rise = endY - startY;
+            float slope = Mathf.Atan2(rise, run);
+            float len = Mathf.Sqrt(run * run + rise * rise) + 0.05f;
+            var basis = new Basis(Vector3.Up, Mathf.Atan2(v.X, v.Z)) * new Basis(Vector3.Right, -slope);
+            var back = new Vector3(c.X, 0f, c.Z) - v * (SimConstants.TileSize * 0.5f);
+            var mid = back + v * (run * 0.5f) + new Vector3(0f, 0.5f * (startY + endY), 0f);
+            var unitBox = MeshKit.Box(Vector3.One);
+            void Part(Vector3 local, Vector3 size, Material mat) =>
+                batch.Add(unitBox, mat, new Transform3D(basis.ScaledLocal(size), mid + basis * local));
+            Part(new Vector3(0f, -0.04f, 0f), new Vector3(width, 0.07f, len), rubber);
+            Part(new Vector3(0f, -0.12f, 0f), new Vector3(width + 0.04f, 0.08f, len), steel);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Part(new Vector3(side * (width * 0.5f + 0.05f), 0.02f, 0f), new Vector3(0.08f, 0.12f, len), steel);
+                Part(new Vector3(side * (width * 0.5f + 0.05f), 0.1f, 0f), new Vector3(0.09f, 0.03f, len), yellow);
+            }
+            for (int n = -1; n <= 1; n++)
+                for (int arm = -1; arm <= 1; arm += 2)
+                {
+                    var chevron = basis * new Basis(Vector3.Up, arm * 0.75f);
+                    var pos = mid + basis * new Vector3(0f, 0.004f, n * 1.3f) + chevron * new Vector3(0f, 0f, -0.18f);
+                    batch.Add(MeshKit.Box(new Vector3(0.07f, 0.01f, 0.4f)), arrow, new Transform3D(chevron, pos));
+                }
+
+            int legCount = SlopedLogisticsGeometry.ComputeBeltLegs(map, field, c, dir, legBuf);
+            for (int i = 0; i < legCount; i++)
+                AddSupportPost(batch, in legBuf[i], 0.12f, steel);
+
+            var across = new Vector3(Mathf.Abs(v.Z), 0f, Mathf.Abs(v.X));
+            int lowLevel = field.BeltBaseLevel(c);
+            float[] stations = lowLevel > 0 ? new[] { 0.06f, 0.5f, 0.94f } : new[] { 0.5f, 0.94f };
+            foreach (float t in stations)
+            {
+                float along = up ? t : 1f - t;
+                var foot = back + v * (run * along);
+                float groundY = map.HeightAt(foot.X, foot.Z);
+                float h = startY + (endY - startY) * along - 0.16f - groundY;
+                for (int lv = 1; lv * BeltNetwork.LevelHeight < h - 0.4f; lv++)
+                    batch.Box(new Vector3(foot.X, groundY + lv * BeltNetwork.LevelHeight, foot.Z), across * 1.64f + new Vector3(0.1f, 0.1f, 0.1f) - across * 0.1f, steel, 0.02f);
+            }
+        }
+
+        /// <summary>
+        /// Draws a pneumatic pipe piece on sloped relief terrain: tilted glass tube segments meeting adjacent
+        /// pipes cleanly at tile edges, stretched pipe stands grounded below terrain (ADR-0019 unit meshes),
+        /// and grounded underground hatches.
+        /// </summary>
+        private static void SlopedPipePiece(
+            MeshBatch batch, WorldMap map, ConstructField? field, PipeRole role, int tx, int tz, int facing,
+            Vector3 at, Material? only, bool worn, Span<PipeTubeSpec> tubeBuf,
+            float ox = 0f, float oy = 0f, float oz = 0f)
+        {
+            var glass = only ?? PipeGlass;
+            var steel = only ?? MeshKit.Mat(worn ? SorterDark : SorterBody, MeshKit.Steel);
+            var dark = only ?? MeshKit.Mat(SorterDark, MeshKit.Iron);
+            var orange = only ?? MeshKit.Mat(SorterTrim, MeshKit.PaintedMetal);
+            var yellow = only ?? MeshKit.Mat(BeltYellow, MeshKit.PaintedMetal);
+            var f = Dir(facing);
+            var unitTube = MeshKit.Cylinder(PipeRadius, PipeRadius, 1f, 16);
+            var collarMesh = MeshKit.Cylinder(PipeRadius + 0.04f, PipeRadius + 0.04f, 0.12f, 16);
+            var unitBox = MeshKit.Box(Vector3.One);
+
+            void EmitTubes(ReadOnlySpan<PipeTubeSpec> tubes, int count)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    var t = tubes[i];
+                    var v = Dir(t.Dir);
+                    var basis = new Basis(Vector3.Up, Mathf.Atan2(v.X, v.Z)) * new Basis(Vector3.Right, Mathf.Pi * 0.5f - t.Pitch);
+                    var mid = new Vector3(0.5f * (t.StartX + t.EndX) - ox, 0.5f * (t.StartY + t.EndY) - oy, 0.5f * (t.StartZ + t.EndZ) - oz);
+                    batch.Add(unitTube, glass, new Transform3D(basis.ScaledLocal(new Vector3(1f, t.Length + 0.03f, 1f)), mid));
+                    var endPos = new Vector3(t.EndX - ox, t.EndY - oy, t.EndZ - oz);
+                    var dir3 = new Vector3(t.EndX - t.StartX, t.EndY - t.StartY, t.EndZ - t.StartZ);
+                    float dlen = dir3.Length();
+                    var collarPos = dlen > 1e-4f ? endPos - dir3 * (0.06f / dlen) : endPos;
+                    batch.Add(collarMesh, orange, new Transform3D(basis, collarPos));
+                }
+            }
+
+            int tubeCount = SlopedLogisticsGeometry.ComputePipeTubes(map, field, role, tx, tz, facing, tubeBuf);
+            switch (role)
+            {
+                case PipeRole.Pipe:
+                {
+                    if (tubeCount == 2 && Mathf.Abs(tubeBuf[0].Pitch + tubeBuf[1].Pitch) <= 0.02f)
+                    {
+                        var back = tubeBuf[1];
+                        var fwd = tubeBuf[0];
+                        float dy = fwd.EndY - back.EndY;
+                        float pitch = Mathf.Abs(dy) < 1e-5f ? 0f : Mathf.Atan2(dy, SimConstants.TileSize);
+                        float totalLen = Mathf.Sqrt(SimConstants.TileSize * SimConstants.TileSize + dy * dy);
+                        var basis = new Basis(Vector3.Up, Mathf.Atan2(f.X, f.Z)) * new Basis(Vector3.Right, Mathf.Pi * 0.5f - pitch);
+                        var mid = new Vector3(0.5f * (back.EndX + fwd.EndX) - ox, 0.5f * (back.EndY + fwd.EndY) - oy, 0.5f * (back.EndZ + fwd.EndZ) - oz);
+                        batch.Add(unitTube, glass, new Transform3D(basis.ScaledLocal(new Vector3(1f, totalLen + 0.03f, 1f)), mid));
+                        var dir3 = new Vector3(fwd.EndX - back.EndX, dy, fwd.EndZ - back.EndZ);
+                        float dlen = dir3.Length();
+                        var step = dlen > 1e-4f ? dir3 * (0.06f / dlen) : Vector3.Zero;
+                        batch.Add(collarMesh, orange, new Transform3D(basis, new Vector3(fwd.EndX - ox, fwd.EndY - oy, fwd.EndZ - oz) - step));
+                        batch.Add(collarMesh, orange, new Transform3D(basis, new Vector3(back.EndX - ox, back.EndY - oy, back.EndZ - oz) + step));
+                    }
+                    else
+                    {
+                        EmitTubes(tubeBuf, tubeCount);
+                        if (tubeCount == 2)
+                            batch.Add(MeshKit.Sphere(PipeRadius + 0.035f, 12), steel, at + new Vector3(0f, PipeAxis, 0f));
+                    }
+
+                    var stand = SlopedLogisticsGeometry.ComputePipeStand(map, tx, tz);
+                    var across = Dir((facing + 1) & 3);
+                    float postTop = stand.TopY + 0.02f;
+                    float postH = postTop - stand.BottomY;
+                    if (postH > 0.005f)
+                        batch.Add(unitBox, steel, new Transform3D(Basis.FromScale(new Vector3(0.1f, postH, 0.1f)),
+                            new Vector3(stand.X - ox, 0.5f * (postTop + stand.BottomY) - oy, stand.Z - oz)));
+                    if (stand.IsStretched)
+                    {
+                        HouseBuilder.AddPlinth(batch, stand.X - ox, stand.Z - oz, 0.5f, 0.5f,
+                            stand.BaseY + 0.06f - oy, stand.BottomY - oy, dark);
+                    }
+                    else
+                    {
+                        batch.Box(at + new Vector3(0f, 0.04f, 0f), new Vector3(0.5f, 0.08f, 0.5f), dark, 0.02f);
+                    }
+                    batch.Box(at + new Vector3(0f, PipeAxis - PipeRadius - 0.03f, 0f),
+                        new Vector3(Mathf.Abs(across.X) * 0.5f + Mathf.Abs(f.X) * 0.14f, 0.06f, Mathf.Abs(across.Z) * 0.5f + Mathf.Abs(f.Z) * 0.14f),
+                        steel, 0.02f);
+                    return;
+                }
+                case PipeRole.Underground:
+                {
+                    PipePiece(batch, role, at, facing, only, worn);
+                    int minC = Math.Min(Math.Min(map.CornerHeightCm(tx, tz), map.CornerHeightCm(tx + 1, tz)),
+                        Math.Min(map.CornerHeightCm(tx, tz + 1), map.CornerHeightCm(tx + 1, tz + 1)));
+                    int maxC = Math.Max(Math.Max(map.CornerHeightCm(tx, tz), map.CornerHeightCm(tx + 1, tz)),
+                        Math.Max(map.CornerHeightCm(tx, tz + 1), map.CornerHeightCm(tx + 1, tz + 1)));
+                    if (maxC > minC)
+                        HouseBuilder.AddPlinth(batch, at.X, at.Z, 1.46f, 1.46f, at.Y + 0.02f, minC / 100f - SlopedLogisticsGeometry.PipeStandBurial - oy, dark);
+                    return;
+                }
+                case PipeRole.Junction:
+                {
+                    batch.Box(at + new Vector3(0f, PipeAxis * 0.5f, 0f), new Vector3(0.36f, PipeAxis, 0.36f), dark, 0.03f);
+                    batch.Box(at + new Vector3(0f, PipeAxis, 0f), new Vector3(0.62f, 0.62f, 0.62f), steel, 0.1f);
+                    EmitTubes(tubeBuf, tubeCount);
+                    return;
+                }
+                case PipeRole.Inlet:
+                case PipeRole.Outlet:
+                {
+                    bool inlet = role == PipeRole.Inlet;
+                    int tubeSide = inlet ? facing : (facing + 2) & 3;
+                    var t = Dir(tubeSide);
+                    var box = at - t * 0.25f;
+                    batch.Box(box + new Vector3(0f, 0.5f, 0f), new Vector3(1.05f, 1.0f, 1.05f), steel, 0.08f);
+                    batch.Box(box + new Vector3(0f, 1.03f, 0f), new Vector3(1.12f, 0.08f, 1.12f), orange, 0.03f);
+                    var m = -t;
+                    var side = new Vector3(Mathf.Abs(m.Z), 0f, Mathf.Abs(m.X));
+                    var mouth = only ?? MeshKit.Mat(inlet ? PortIn : PortOut, MeshKit.PaintedMetal);
+                    batch.Box(box + m * 0.53f + new Vector3(0f, 0.5f, 0f), side * 0.8f + new Vector3(0f, 0.6f, 0f) + new Vector3(Mathf.Abs(m.X), 0f, Mathf.Abs(m.Z)) * 0.06f, mouth, 0.03f);
+                    batch.Box(box + m * 0.56f + new Vector3(0f, 0.47f, 0f), side * 0.6f + new Vector3(0f, 0.4f, 0f) + new Vector3(Mathf.Abs(m.X), 0f, Mathf.Abs(m.Z)) * 0.04f, dark, 0.02f);
+                    EmitTubes(tubeBuf, tubeCount);
+                    float yaw = Mathf.Atan2(f.X, f.Z);
+                    batch.Add(MeshKit.Box(new Vector3(0.1f, 0.02f, 0.36f)), yellow, new Transform3D(new Basis(Vector3.Up, yaw), box + new Vector3(0f, 1.08f, 0f) - f * 0.08f));
+                    batch.Add(MeshKit.Cone(0.13f, 0.2f, 3), yellow, new Transform3D(new Basis(Vector3.Up, yaw) * new Basis(Vector3.Right, Mathf.Pi * 0.5f), box + new Vector3(0f, 1.08f, 0f) + f * 0.18f));
+                    return;
+                }
+            }
+        }
 
         /// <summary>
         /// A Conveyor Belt tile in the look of the reference factory: a steel frame on four legs with

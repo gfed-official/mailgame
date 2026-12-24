@@ -60,17 +60,31 @@ namespace PerformativeMail.Sim
             var (dx, dz) = BeltNetwork.Dirs[c.Facing];
             int bx = c.Tx - dx * c.Def.Reach, bz = c.Tz - dz * c.Def.Reach;
             var filter = c.Filter(0, 0);
+            bool hasRelief = Map.Relief != null;
+            int portCm = hasRelief ? ConstructHeight.LogisticsPortCm(Map, c) : 0;
 
             // The Intake (doc 04 §2.6: inserters pull from it too): the oldest piece the front takes.
             if (Map.InBounds(bx, bz) && bz * Map.Cols + bx == Belts.IntakeTile)
+            {
+                if (hasRelief && !ConstructHeight.WithinLogisticsReach(portCm, ConstructHeight.GroundPortCm(Map, Map.PostOffice.IntakeX, Map.PostOffice.IntakeZ)))
+                    return false;
                 return TakeFromContainer(Intake, filter, target, oldestFirst: true, out kind);
+            }
             // A chest or a depot behind it.
             var behind = Constructs.At(bx, bz);
             // A Small Port's loading face behind it: the boat lying in the bay is unloaded (design choice 175).
             if (behind != null && behind.Def.IsPort && PortLoadingTile(behind) == (bx, bz))
+            {
+                if (hasRelief && !ConstructHeight.WithinLogisticsReach(portCm, BayHeightCm(Map, behind) + ConstructHeight.BeltSurfaceCm))
+                    return false;
                 return LyingAt(behind) is { } boat && TakeFromContainer(boat.Cargo, filter, target, oldestFirst: false, out kind);
+            }
             if (behind != null && behind.ContainerId != 0 && GetContainer(behind.ContainerId) is { } box)
+            {
+                if (hasRelief && !ConstructHeight.WithinLogisticsReach(portCm, ConstructHeight.LogisticsPortCm(Map, behind)))
+                    return false;
                 return TakeFromContainer(box, filter, target, oldestFirst: false, out kind);
+            }
             // The end of a belt running into it.
             var seg = Belts.EndingAt(c.Tx, c.Tz, c.Facing, c.Def.Reach);
             if (seg == null || !BeltNetwork.FrontWaiting(seg, out var item)) return false;
@@ -90,33 +104,45 @@ namespace PerformativeMail.Sim
             int fx = c.Tx + dx * c.Def.Reach, fz = c.Tz + dz * c.Def.Reach;
             var t = new InserterTarget();
             if (!Map.InBounds(fx, fz)) return t;
+            bool hasRelief = Map.Relief != null;
+            int srcCm = hasRelief ? ConstructHeight.LogisticsPortCm(Map, c) : 0;
+
             int mailbox = Belts.MailboxOn(fz * Map.Cols + fx);
             if (mailbox >= 0)
             {
-                t.Mailbox = Map.GetDestination(mailbox);
+                var dest = Map.GetDestination(mailbox);
+                if (dest != null && (!hasRelief || ConstructHeight.WithinLogisticsReach(srcCm, ConstructHeight.GroundPortCm(Map, dest.MailboxX, dest.MailboxZ))))
+                    t.Mailbox = dest;
                 return t;
             }
             var front = Constructs.At(fx, fz);
             if (front != null && front.ContainerId != 0)
             {
-                t.Container = GetContainer(front.ContainerId);
+                if (!hasRelief || ConstructHeight.WithinLogisticsReach(srcCm, ConstructHeight.LogisticsPortCm(Map, front)))
+                    t.Container = GetContainer(front.ContainerId);
                 return t;
             }
             // A pipe inlet takes it from behind (doc 04 §2.2).
             if (front != null && front.Def.PipeRole == PipeRole.Inlet && front.Facing == c.Facing)
             {
-                t.Inlet = Pipes.InletOf(front);
+                if (!hasRelief || ConstructHeight.WithinLogisticsReach(srcCm, ConstructHeight.LogisticsPortCm(Map, front)))
+                    t.Inlet = Pipes.InletOf(front);
                 return t;
             }
             // A sorter takes it at its input: into the tile it was built on, from behind.
             if (front != null && front.Def.Behaviour == BuildingBehaviour.Sorter && front.Tx == fx && front.Tz == fz && front.Facing == c.Facing)
             {
-                t.Sorter = Belts.SorterOf(front);
+                if (!hasRelief || ConstructHeight.WithinLogisticsReach(srcCm, ConstructHeight.LogisticsPortCm(Map, front)))
+                    t.Sorter = Belts.SorterOf(front);
                 return t;
             }
             t.Belt = Belts.FedBy(c.Tx, c.Tz, c.Facing, c.Def.Reach);
             // Nothing built there: a parked truck's rear (doc 04 §3.1 "a belt end or inserter facing it").
-            if (t.Belt == null && (front == null || front.Def.HasBay) && _vehicles.Count > 0 && LoadingFaceOn(fx, fz) is { } truck) t.Container = truck.Cargo;
+            if (t.Belt == null && (front == null || front.Def.HasBay) && _vehicles.Count > 0 && LoadingFaceOn(fx, fz) is { } truck)
+            {
+                if (!hasRelief || ConstructHeight.WithinLogisticsReach(srcCm, VehicleLoadingPortCm(fx, fz, truck)))
+                    t.Container = truck.Cargo;
+            }
             return t;
         }
 

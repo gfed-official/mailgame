@@ -123,8 +123,9 @@ namespace PerformativeMail.Client.Presentation
                     belts.PointAt(s, center, it.Lane, out float x, out float z, out float yaw);
                     var kind = it.Mail.Kind < world.Content.MailKinds.Count ? world.Content.MailKinds[it.Mail.Kind] : null;
                     var size = Size(kind?.Id);
-                    float y = world.Map.HeightAt(x, z) + ConstructsView.BeltTop + belts.HeightAt(s, center, it.Lane) + 0.04f + size.Y * 0.5f;
-                    var basis = new Basis(Vector3.Up, yaw).Scaled(size);
+                    float y = belts.DeckSurfaceYAt(s, center, it.Lane) + 0.04f + size.Y * 0.5f;
+                    float pitch = belts.DeckPitchAt(s, center, it.Lane);
+                    var basis = (pitch != 0f ? new Basis(Vector3.Up, yaw) * new Basis(Vector3.Back, pitch) : new Basis(Vector3.Up, yaw)).ScaledLocal(size);
                     _mesh.SetInstanceTransform(i, new Transform3D(basis, new Vector3(x, y, z)));
                     var dest = world.Map.FindDestination(it.Mail.Address);
                     var colour = dest != null ? Palette.HouseColour(dest.Variant) : new Color("f2ead8");
@@ -184,8 +185,10 @@ namespace PerformativeMail.Client.Presentation
                     float x = (tx + 0.5f) * SimConstants.TileSize, z = (tz + 0.5f) * SimConstants.TileSize;
                     int dir = world.Constructs.At(tx, tz)?.Rotation ?? 0;
                     float mid = s.TileStart(BeltNetwork.LaneBoth, k) + s.TileLength(BeltNetwork.LaneBoth, k) * 0.5f;
-                    float y = world.Map.HeightAt(x, z) + ConstructsView.BeltTop + belts.HeightAt(s, mid) + 0.01f;
+                    float y = belts.DeckSurfaceYAt(s, mid) + 0.01f;
+                    float pitch = belts.DeckPitchAt(s, mid);
                     var basis = new Basis(Vector3.Up, (dir & 3) * -Mathf.Pi * 0.5f);
+                    if (pitch != 0f) basis *= new Basis(Vector3.Back, pitch);
                     _farMesh.SetInstanceTransform(i++, new Transform3D(basis, new Vector3(x, y, z)));
                 }
             }
