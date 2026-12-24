@@ -872,7 +872,20 @@ namespace PerformativeMail.Client
         {
             if (amount <= 0) return;
             PruneConstructHits();
-            ConstructHits.Add(new ConstructHit { Tx = c.Tx, Tz = c.Tz, Def = c.Def, TopOverride = Constructs.TopHeight(c), X = c.CentreX, Z = c.CentreZ, Tick = ServerTick, Amount = amount, Broke = broke });
+            ConstructHits.Add(new ConstructHit
+            {
+                Tx = c.Tx,
+                Tz = c.Tz,
+                Def = c.Def,
+                TopOverride = Constructs.TopHeight(c),
+                HasBaseY = true,
+                BaseY = ConstructSeating.ConstructBaseY(Map, c),
+                X = c.CentreX,
+                Z = c.CentreZ,
+                Tick = ServerTick,
+                Amount = amount,
+                Broke = broke,
+            });
         }
 
         /// <summary>The Post Office's roof ridge over the ground, near enough: where its numbers and marker stand.</summary>
@@ -895,7 +908,10 @@ namespace PerformativeMail.Client
             if (amount <= 0) return;
             PruneConstructHits();
             var po = Map.PostOffice.Rect;
-            ConstructHits.Add(new ConstructHit { Tx = -1, Tz = -1, X = po.CenterX, Z = po.CenterZ, Tick = ServerTick, Amount = amount, Broke = hp <= 0 });
+            float poBaseY = Map.Relief != null && Map.PostOffice.Solid.Count > 0
+                ? BuildingSeating.ComputeBuildingPad(Map, Map.PostOffice.Solid[0], BuildingSeating.PostOfficeFoundation).PadY
+                : Map.HeightAt(po.CenterX, po.CenterZ);
+            ConstructHits.Add(new ConstructHit { Tx = -1, Tz = -1, HasBaseY = true, BaseY = poBaseY, X = po.CenterX, Z = po.CenterZ, Tick = ServerTick, Amount = amount, Broke = hp <= 0 });
         }
 
         /// <summary>
@@ -1385,7 +1401,11 @@ namespace PerformativeMail.Client
         public string Name => Def?.Name ?? "Post Office";
         /// <summary>Derived top height for multi-level belts (0 = fall back to Def.Height).</summary>
         public float TopOverride;
-        /// <summary>How high its top is over the ground (the numbers and the marker go over it).</summary>
+        /// <summary>True when <see cref="BaseY"/> holds the construct's deterministic pad base height at hit time.</summary>
+        public bool HasBaseY;
+        /// <summary>Deterministic world base elevation of the construct (or Post Office pad) when hit.</summary>
+        public float BaseY;
+        /// <summary>How high its top is over the base (the numbers and the marker go over it).</summary>
         public float Top => TopOverride > 0f ? TopOverride : Def == null ? ClientWorld.PostOfficeTop : Def.Height > 0f ? Def.Height : 1.2f;
         public float X, Z;
         public double Tick;
