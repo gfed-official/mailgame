@@ -36,6 +36,7 @@ namespace PerformativeMail.App
 
         private readonly List<CharacterModel> _carriers = new List<CharacterModel>();
         private bool _staged;
+        private bool _vehiclesStaged;
         private GameScreen _screen = null!;
         private Camera3D _camera = null!;
         private readonly List<View> _views = new List<View>();
@@ -71,6 +72,34 @@ namespace PerformativeMail.App
                 carrier.Aiming = i == 1;
                 _screen.AddChild(carrier);
                 _carriers.Add(carrier);
+            }
+        }
+
+        /// <summary>
+        /// Stages all five vehicles for LookDev views named "veh_…": bike, mail truck, rowboat and
+        /// motorboat through the live server/VehiclesView pipeline, plus a showcase town car on the
+        /// street, without touching normal gameplay or default LookDev tours.
+        /// </summary>
+        private void StageVehicles()
+        {
+            var sim = Server;
+            if (sim != null)
+            {
+                if (sim.Content.TryVehicle("bike", out var bike))
+                    sim.AddVehicleAt(bike, 26f, 28f, -0.55f);
+                if (sim.Content.TryVehicle("mail_truck", out var truck))
+                    sim.AddVehicleAt(truck, 31.5f, 28f, -0.55f);
+                if (sim.Content.TryVehicle("rowboat", out var rowboat))
+                    sim.AddVehicleAt(rowboat, 22f, 55.5f, -0.6f);
+                if (sim.Content.TryVehicle("motorboat", out var motorboat))
+                    sim.AddVehicleAt(motorboat, 29f, 56.5f, -0.55f);
+            }
+            if (AssetLibrary.Default.TryInstantiate("vehicle.town_car_01") is Node3D car)
+            {
+                car.Name = "LookDevTownCar";
+                car.Position = new Vector3(37.5f, 0f, 28f);
+                car.Rotation = new Vector3(0f, -0.55f, 0f);
+                _screen.AddChild(car);
             }
         }
 
@@ -146,10 +175,16 @@ namespace PerformativeMail.App
             if (_totalFrames == 1) _startMsec = Time.GetTicksMsec();
             var view = _views[_index];
             bool cast = view.Name.StartsWith("cast", StringComparison.Ordinal);
+            bool vehicles = view.Name.StartsWith("veh_", StringComparison.Ordinal);
             if (!_staged && (cast || view.Name.StartsWith("carriers", StringComparison.Ordinal)))
             {
                 _staged = true;
                 StageCast();
+            }
+            if (!_vehiclesStaged && vehicles)
+            {
+                _vehiclesStaged = true;
+                StageVehicles();
             }
             foreach (var carrier in _carriers) carrier.Animate((float)delta, 0f, windup: carrier == _carriers[0], down: false);
             if (_frames == 0)
@@ -166,6 +201,7 @@ namespace PerformativeMail.App
             if (cast && CastCentre(out var centre)) _camera.LookAtFromPosition(centre + view.Eye, centre + view.Target, Vector3.Up);
             // Enemies are drawn a few ticks in the past: no picture before every one of them is there.
             if (cast && Server != null && _screen.Enemies.ViewCount < Server.Enemies.Count) return;
+            if (vehicles && Server != null && _screen.Vehicles.Shown < Server.Vehicles.Count) return;
             if (_frames++ < _settleTarget) return;
             _frames = 0;
             _index++;

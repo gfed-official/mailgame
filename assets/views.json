@@ -25,7 +25,12 @@
     "weapon.repair_hammer": 1100,
     "weapon.axe": 800,
     "weapon.pickaxe": 900,
-    "weapon.shovel": 900
+    "weapon.shovel": 900,
+    "vehicle.bike": 5000,
+    "vehicle.mail_truck": 7000,
+    "vehicle.rowboat": 4000,
+    "vehicle.motorboat": 5000,
+    "vehicle.town_car_01": 7500
   },
   "views": {
     "prop.tree_01": "res://assets/models/props/tree_01.glb",
@@ -51,7 +56,12 @@
     "weapon.repair_hammer": "res://assets/models/weapons/repair_hammer.glb",
     "weapon.axe": "res://assets/models/weapons/axe.glb",
     "weapon.pickaxe": "res://assets/models/weapons/pickaxe.glb",
-    "weapon.shovel": "res://assets/models/weapons/shovel.glb"
+    "weapon.shovel": "res://assets/models/weapons/shovel.glb",
+    "vehicle.bike": "res://assets/models/vehicles/bike.glb",
+    "vehicle.mail_truck": "res://assets/models/vehicles/mail_truck.glb",
+    "vehicle.rowboat": "res://assets/models/vehicles/rowboat.glb",
+    "vehicle.motorboat": "res://assets/models/vehicles/motorboat.glb",
+    "vehicle.town_car_01": "res://assets/models/vehicles/town_car_01.glb"
   },
   "textures": {}
 }

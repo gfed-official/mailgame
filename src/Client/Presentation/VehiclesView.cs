@@ -21,6 +21,11 @@ namespace PerformativeMail.Client.Presentation
         public const float SaddleRise = 0.32f;
         /// <summary>How far off the middle of a truck's cab its two seats are.</summary>
         private const float DriverSeatX = 0.45f;
+        /// <summary>Lateral seat offset for the imported motorboat's narrower two-person helm bench.</summary>
+        private const float MotorboatSeatX = 0.16f;
+        private const float TruckGroundOffset = -0.006f;
+        private const float RowboatWaterlineOffset = -0.18f;
+        private const float MotorboatWaterlineOffset = -0.26f;
 
         private sealed class Drawn
         {
@@ -37,6 +42,7 @@ namespace PerformativeMail.Client.Presentation
             /// <summary>A truck's NPC driver (doc 04 §3.2), and the cab's side windows, rolled down beside whoever sits there.</summary>
             public Node3D? Driver;
             public Node3D? LeftWindow, RightWindow;
+            public float SeatOffsetX = DriverSeatX;
             /// <summary>A truck's cab: its roof, sides, windscreen and windows, not drawn for the one at its wheel.</summary>
             public Node3D? CabShell;
         }
@@ -159,7 +165,7 @@ namespace PerformativeMail.Client.Presentation
                         // At the wheel (the left), or beside the carrier who took it.
                         bool beside = v.Ridden;
                         d.Driver.Visible = v.NpcAboard;
-                        d.Driver.Position = new Vector3(beside ? DriverSeatX : -DriverSeatX, 0f, 0f);
+                        d.Driver.Position = new Vector3(beside ? d.SeatOffsetX : -d.SeatOffsetX, 0f, 0f);
                         d.LeftWindow!.Visible = !(v.NpcAboard && !beside);
                         d.RightWindow!.Visible = !(v.NpcAboard && beside);
                     }
@@ -257,6 +263,18 @@ namespace PerformativeMail.Client.Presentation
         {
             var root = new Node3D { Name = $"Rowboat{id.Counter}" };
             AddChild(root);
+            if (AssetLibrary.Default.TryInstantiate("vehicle.rowboat") is Node3D imported)
+            {
+                imported.Name = "Model";
+                imported.Position = new Vector3(0f, RowboatWaterlineOffset, 0f);
+                ApplyLowDetail(imported);
+                root.AddChild(imported);
+                var frontDummy = new Node3D { Name = "FrontWheel" };
+                var rearDummy = new Node3D { Name = "RearWheel" };
+                root.AddChild(frontDummy);
+                root.AddChild(rearDummy);
+                return new Drawn { Root = root, FrontWheel = frontDummy, RearWheel = rearDummy, WheelRadius = 1000f, Oars = false };
+            }
             var batch = new MeshBatch();
             RowboatHull(batch, Vector3.Zero, 0f, null);
             batch.Flush(root, "Hull");
@@ -287,6 +305,26 @@ namespace PerformativeMail.Client.Presentation
         {
             var root = new Node3D { Name = $"MotorBoat{id.Counter}" };
             AddChild(root);
+            if (AssetLibrary.Default.TryInstantiate("vehicle.motorboat") is Node3D imported)
+            {
+                imported.Name = "Model";
+                imported.Position = new Vector3(0f, MotorboatWaterlineOffset, 0f);
+                ApplyLowDetail(imported);
+                root.AddChild(imported);
+                var frontDummy = new Node3D { Name = "FrontWheel" };
+                var rearDummy = new Node3D { Name = "RearWheel" };
+                root.AddChild(frontDummy);
+                root.AddChild(rearDummy);
+                // Seated at the helm bench (z = 0.48) behind the center console windscreen and wheel.
+                var importedCaptain = BuildCaptain(root, torsoY: 0.78f, zSeat: 0.48f);
+                var importedNone = new Node3D { Name = "NoWindow" };
+                root.AddChild(importedNone);
+                return new Drawn
+                {
+                    Root = root, FrontWheel = frontDummy, RearWheel = rearDummy, WheelRadius = 1000f,
+                    Driver = importedCaptain, LeftWindow = importedNone, RightWindow = importedNone, SeatOffsetX = MotorboatSeatX,
+                };
+            }
             var batch = new MeshBatch();
             var white = MeshKit.Mat(new Color("eceae3"), MeshKit.PaintedMetal);
             var red = MeshKit.Mat(new Color("c0392b"), MeshKit.PaintedMetal);
@@ -328,18 +366,25 @@ namespace PerformativeMail.Client.Presentation
             root.AddChild(front);
             root.AddChild(rear);
             // Its NPC captain (doc 04 §3.3): navy and a white peaked cap, at the wheel behind the glass.
+            var captain = BuildCaptain(root, torsoY: 0.85f, zSeat: -0.3f);
+            var none = new Node3D { Name = "NoWindow" };
+            root.AddChild(none);
+            return new Drawn { Root = root, FrontWheel = front, RearWheel = rear, WheelRadius = 1000f, Driver = captain, LeftWindow = none, RightWindow = none };
+        }
+
+        private static Node3D BuildCaptain(Node3D root, float torsoY, float zSeat)
+        {
             var captain = new Node3D { Name = "Captain", Visible = false };
             root.AddChild(captain);
             var navy = MeshKit.Mat(new Color("23324f"), MeshKit.Matte);
             var skin = MeshKit.Mat(new Color("d9a679"), MeshKit.SatinSoft);
             var cap = MeshKit.Mat(new Color("f2f0ea"), MeshKit.Matte);
-            captain.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.42f, 0.5f, 0.3f), 0.1f), navy, new Vector3(0f, 0.85f, -0.3f)));
-            captain.AddChild(MeshKit.Instance(MeshKit.Sphere(0.14f, 12), skin, new Vector3(0f, 1.2f, -0.32f)));
-            captain.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.15f, 0.15f, 0.08f, 12), cap, new Vector3(0f, 1.33f, -0.32f)));
-            captain.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(0.2f, 0.02f, 0.12f)), MeshKit.Mat(new Color("1a1a1a"), MeshKit.Satin), new Vector3(0f, 1.3f, -0.47f)));
-            var none = new Node3D { Name = "NoWindow" };
-            root.AddChild(none);
-            return new Drawn { Root = root, FrontWheel = front, RearWheel = rear, WheelRadius = 1000f, Driver = captain, LeftWindow = none, RightWindow = none };
+            captain.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.42f, 0.5f, 0.3f), 0.1f), navy, new Vector3(0f, torsoY, zSeat)));
+            captain.AddChild(MeshKit.Instance(MeshKit.Sphere(0.14f, 12), skin, new Vector3(0f, torsoY + 0.35f, zSeat - 0.02f)));
+            captain.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.15f, 0.15f, 0.08f, 12), cap, new Vector3(0f, torsoY + 0.48f, zSeat - 0.02f)));
+            captain.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(0.2f, 0.02f, 0.12f)), MeshKit.Mat(new Color("1a1a1a"), MeshKit.Satin), new Vector3(0f, torsoY + 0.45f, zSeat - 0.17f)));
+            ApplyLowDetail(captain);
+            return captain;
         }
 
         /// <summary>A bike pointing along −Z (yaw 0), its wheels on the ground.</summary>
@@ -347,6 +392,17 @@ namespace PerformativeMail.Client.Presentation
         {
             var root = new Node3D { Name = $"Bike{id.Counter}" };
             AddChild(root);
+            if (AssetLibrary.Default.TryInstantiate("vehicle.bike") is Node3D imported)
+            {
+                imported.Name = "Model";
+                ApplyLowDetail(imported);
+                root.AddChild(imported);
+                var frontDummy = new Node3D { Name = "FrontWheel", Position = new Vector3(0f, WheelRadius, -WheelBase) };
+                var rearDummy = new Node3D { Name = "RearWheel", Position = new Vector3(0f, WheelRadius, WheelBase) };
+                root.AddChild(frontDummy);
+                root.AddChild(rearDummy);
+                return new Drawn { Root = root, FrontWheel = frontDummy, RearWheel = rearDummy };
+            }
             var frame = MeshKit.Mat(Frame, MeshKit.PaintedMetal);
             var steel = MeshKit.Mat(Steel, MeshKit.Steel);
             var tyre = MeshKit.Mat(Tyre, MeshKit.MatteRough);
@@ -424,6 +480,31 @@ namespace PerformativeMail.Client.Presentation
             var root = new Node3D { Name = $"Truck{id.Counter}" };
             AddChild(root);
             float len = def.Length, half = len * 0.5f, w = 1.8f;
+            if (AssetLibrary.Default.TryInstantiate("vehicle.mail_truck") is Node3D imported)
+            {
+                // Parented inside CabShell so first-person driving hides the imported body cleanly (PartsBlockingNearView == 0).
+                var importedShell = new Node3D { Name = "CabShell" };
+                root.AddChild(importedShell);
+                imported.Name = "Model";
+                imported.Position = new Vector3(0f, TruckGroundOffset, 0f);
+                ApplyLowDetail(imported);
+                importedShell.AddChild(imported);
+                var frontDummy = new Node3D { Name = "FrontWheel", Position = new Vector3(0f, TruckWheel, -half + 0.75f) };
+                var rearDummy = new Node3D { Name = "RearWheel", Position = new Vector3(0f, TruckWheel, half - 0.7f) };
+                root.AddChild(frontDummy);
+                root.AddChild(rearDummy);
+                var leftWindow = new Node3D { Name = "LeftWindow" };
+                var rightWindow = new Node3D { Name = "RightWindow" };
+                importedShell.AddChild(leftWindow);
+                importedShell.AddChild(rightWindow);
+                // Seated inside the LLV cab side-window span (z in [-1.13, -0.15]) and behind the first-person camera (-1.15).
+                var importedDriver = BuildTruckDriver(root, zSeat: -0.58f);
+                return new Drawn
+                {
+                    Root = root, FrontWheel = frontDummy, RearWheel = rearDummy, WheelRadius = TruckWheel,
+                    Driver = importedDriver, LeftWindow = leftWindow, RightWindow = rightWindow, CabShell = importedShell,
+                };
+            }
             var body = MeshKit.Mat(VanBody, MeshKit.PaintedMetal);
             var stripe = MeshKit.Mat(VanStripe, MeshKit.PaintedMetal);
             var glass = MeshKit.Mat(VanGlass, MeshKit.Glass);
@@ -470,18 +551,33 @@ namespace PerformativeMail.Client.Presentation
                     axle.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.2f, 0.2f, 0.32f, 12), steel, new Vector3(side * (w * 0.5f - 0.12f), 0f, 0f), new Vector3(0f, 0f, 90f)));
                 }
             // Its NPC driver: a carrier in the post's blue with a cap, seen through the rolled-down window.
-            var driver = new Node3D { Name = "Driver", Visible = false };
-            root.AddChild(driver);
-            var uniform = MeshKit.Mat(new Color("2f5fa8"), MeshKit.Matte);
-            var skin = MeshKit.Mat(new Color("d9a679"), MeshKit.SatinSoft);
-            driver.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.46f, 0.42f, 0.3f), 0.1f), uniform, new Vector3(0f, 1.3f, cabZ + 0.15f)));
-            driver.AddChild(MeshKit.Instance(MeshKit.Sphere(0.15f, 12), skin, new Vector3(0f, 1.62f, cabZ + 0.12f)));
-            driver.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.16f, 0.16f, 0.09f, 12), uniform, new Vector3(0f, 1.75f, cabZ + 0.12f)));
-            driver.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(0.22f, 0.025f, 0.14f)), MeshKit.Mat(VanTrim, MeshKit.Satin), new Vector3(0f, 1.72f, cabZ - 0.04f)));
+            var driver = BuildTruckDriver(root, zSeat: cabZ + 0.15f);
             return new Drawn
             {
                 Root = root, FrontWheel = front, RearWheel = rear, WheelRadius = TruckWheel, Driver = driver, LeftWindow = windows[0], RightWindow = windows[1], CabShell = shell,
             };
+        }
+
+        private static Node3D BuildTruckDriver(Node3D root, float zSeat)
+        {
+            var driver = new Node3D { Name = "Driver", Visible = false };
+            root.AddChild(driver);
+            var uniform = MeshKit.Mat(new Color("2f5fa8"), MeshKit.Matte);
+            var skin = MeshKit.Mat(new Color("d9a679"), MeshKit.SatinSoft);
+            driver.AddChild(MeshKit.Instance(MeshKit.RoundedBox(new Vector3(0.46f, 0.42f, 0.3f), 0.1f), uniform, new Vector3(0f, 1.3f, zSeat)));
+            driver.AddChild(MeshKit.Instance(MeshKit.Sphere(0.15f, 12), skin, new Vector3(0f, 1.62f, zSeat - 0.03f)));
+            driver.AddChild(MeshKit.Instance(MeshKit.Cylinder(0.16f, 0.16f, 0.09f, 12), uniform, new Vector3(0f, 1.75f, zSeat - 0.03f)));
+            driver.AddChild(MeshKit.Instance(MeshKit.Box(new Vector3(0.22f, 0.025f, 0.14f)), MeshKit.Mat(VanTrim, MeshKit.Satin), new Vector3(0f, 1.72f, zSeat - 0.19f)));
+            ApplyLowDetail(driver);
+            return driver;
+        }
+
+        private static void ApplyLowDetail(Node root)
+        {
+            if (!MeshKit.LowDetail) return;
+            if (root is GeometryInstance3D geo) geo.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            int count = root.GetChildCount();
+            for (int i = 0; i < count; i++) ApplyLowDetail(root.GetChild(i));
         }
 
         private static Node3D Wheel(Node3D root, string name, Vector3 hub, Material tyre, Material steel)
