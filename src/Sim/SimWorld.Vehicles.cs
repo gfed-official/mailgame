@@ -83,8 +83,10 @@ namespace PerformativeMail.Sim
 
         public Vehicle AddVehicleAt(VehicleDef def, float x, float z, float heading, EntityId buyer = default)
         {
+            float y = VehicleSlopePhysics.GroundY(Map, Constructs, def, x, z);
             var cargo = CreateContainer(def.Cargo.Id, EntityId.None, x, z);
-            var v = new Vehicle(_entityIds.Allocate(EntityClass.Vehicle), def, cargo.Container, x, z, heading);
+            cargo.Y = y;
+            var v = new Vehicle(_entityIds.Allocate(EntityClass.Vehicle), def, cargo.Container, x, z, heading, y);
             cargo.Vehicle = v;
             _vehicles.Add(v);
             ApplyContainerRows();
@@ -164,7 +166,8 @@ namespace PerformativeMail.Sim
             Vehicle.Forward(v.Heading, out float hx, out float hz);
             player.Move.X = v.X;
             player.Move.Z = v.Z;
-            player.Move.Y = Map.HeightAt(v.X, v.Z);
+            player.Move.Y = VehicleSlopePhysics.GroundY(Map, Constructs, v.Def, v.X, v.Z);
+            v.Y = player.Move.Y;
             player.Move.VelY = 0f;
             player.Move.Grounded = true;
             player.Move.Ride = (byte)(v.Def.Index + 1);
@@ -190,6 +193,7 @@ namespace PerformativeMail.Sim
                 if (rider != null && rider.Move.Ride == v.Def.Index + 1 && !rider.Dead && !rider.Away)
                 {
                     v.X = rider.Move.X;
+                    v.Y = rider.Move.Y;
                     v.Z = rider.Move.Z;
                     v.Heading = Vehicle.YawOf(rider.Move.HeadX, rider.Move.HeadZ, v.Heading);
                     MoveCargo(v);
@@ -278,8 +282,10 @@ namespace PerformativeMail.Sim
 
         private void MoveCargo(Vehicle v)
         {
+            v.Y = VehicleSlopePhysics.GroundY(Map, Constructs, v.Def, v.X, v.Z);
             if (!_containers.TryGetValue(v.Cargo.Id, out var info)) return;
             info.X = v.X;
+            info.Y = v.Y;
             info.Z = v.Z;
         }
 

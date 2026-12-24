@@ -233,6 +233,7 @@ namespace PerformativeMail.Sim
                 move.Ride = p.Move.Ride;
                 Vehicle.Forward(yaw, out move.HeadX, out move.HeadZ);
                 ride.X = x;
+                ride.Y = move.Y;
                 ride.Z = z;
                 ride.Heading = Vehicle.YawOf(move.HeadX, move.HeadZ, ride.Heading);
                 MoveCargo(ride);

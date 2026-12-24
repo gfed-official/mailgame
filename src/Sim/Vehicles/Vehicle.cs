@@ -15,7 +15,7 @@ namespace PerformativeMail.Sim.Vehicles
         public VehicleDef Def { get; }
         public GridContainer Cargo { get; }
         /// <summary>Where it stands, or where its rider was at the end of the last tick.</summary>
-        public float X, Z;
+        public float X, Y, Z;
         /// <summary>The way it points, as a yaw (0 looks along −Z, as the players' does).</summary>
         public float Heading;
         public EntityId Rider;
@@ -25,9 +25,9 @@ namespace PerformativeMail.Sim.Vehicles
         /// <summary>A depot's NPC driver drives it (doc 04 §3.2): it is neither parked nor a carrier's, and nothing loads it.</summary>
         public bool NpcDriving;
 
-        public Vehicle(EntityId id, VehicleDef def, GridContainer cargo, float x, float z, float heading)
+        public Vehicle(EntityId id, VehicleDef def, GridContainer cargo, float x, float z, float heading, float y = 0f)
         {
-            Id = id; Def = def; Cargo = cargo; X = x; Z = z; Heading = heading; Hp = def.Hp;
+            Id = id; Def = def; Cargo = cargo; X = x; Y = y; Z = z; Heading = heading; Hp = def.Hp;
             Fuel = def.FuelSecondsPerCan;
         }
 

@@ -61,7 +61,7 @@ namespace PerformativeMail.App
         private uint _seed = 1;
         private string? _shots, _join, _lookDev, _lookDevViews, _perfCapture, _forcedEvent;
         private string[]? _forcedPerks;
-        private bool _smoke, _quick, _debugWorld, _solo, _bot, _low, _forceTips, _boatRoute, _menuShots, _beltShots, _perkDropShot, _perkChoiceShot, _perkChoiceGuest, _beltStreetShot, _beltStreetGuest, _buildMenuShot, _pickupTest, _pickupObserver, _windupShot, _beltRampShot, _constructPadShot, _v08Shots, _watchShot, _watchGuest, _truckPayShot, _truckPayGuest, _nolimitsShot, _nolimitsGuest, _parcelShot, _parcelGuest, _ffaShot, _ffaGuest, _weaponsShot, _weaponsGuest;
+        private bool _smoke, _quick, _debugWorld, _solo, _bot, _low, _forceTips, _boatRoute, _menuShots, _beltShots, _perkDropShot, _perkChoiceShot, _perkChoiceGuest, _beltStreetShot, _beltStreetGuest, _buildMenuShot, _pickupTest, _pickupObserver, _windupShot, _beltRampShot, _constructPadShot, _v08Shots, _vehicleSlopeShots, _watchShot, _watchGuest, _truckPayShot, _truckPayGuest, _nolimitsShot, _nolimitsGuest, _parcelShot, _parcelGuest, _ffaShot, _ffaGuest, _weaponsShot, _weaponsGuest;
         private bool _fpsCapShot, _fpsCapCheck, _perkCodexShot;
         private string? _windupTwo;
         private int? _port;
@@ -95,6 +95,7 @@ namespace PerformativeMail.App
             static bool DoubleOpt(string arg, string prefix, out double val, double min = double.NegativeInfinity) =>
                 Opt(arg, prefix, out string s) && double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out val) && val >= min || (val = 0) != 0;
 
+            bool explicitSeed = false;
             for (int ai = 0; ai < userArgs.Length; ai++)
             {
                 string arg = userArgs[ai];
@@ -186,13 +187,23 @@ namespace PerformativeMail.App
                 else if (Opt(arg, "--playtest-factory=", out string fpText) && FactoryPreset.TryParse(fpText, out var fp)) _factory = fp;
                 else if (IntOpt(arg, "--playtest-raiders=", out int ra, 0)) _raidersAlive = Math.Min(ra, 48);
                 else if (Opt(arg, "--lookdev-views=", out string ldv)) _lookDevViews = ldv;
-                else if (Opt(arg, "--seed=", out string seedText) && uint.TryParse(seedText, out uint s)) _seed = s;
+                else if (Opt(arg, "--seed=", out string seedText) && uint.TryParse(seedText, out uint s)) { _seed = s; explicitSeed = true; }
                 else if (Opt(arg, "--name=", out string nm)) name = nm;
                 else if (Opt(arg, "--profile=", out string pf)) profilePath = pf;
                 else if (Opt(arg, "--settings=", out string sf)) settingsPath = sf;
                 else if (arg == "--fps-cap-shot") _fpsCapShot = true;
                 else if (arg == "--fps-cap-check") _fpsCapCheck = true;
                 else if (arg == "--perk-codex-shot") _perkCodexShot = true;
+            }
+
+            string? vehicleSlopeShotDir = System.Environment.GetEnvironmentVariable("MAILGAME_VEHICLE_SLOPE_SHOT_DIR");
+            if (!string.IsNullOrWhiteSpace(vehicleSlopeShotDir))
+            {
+                _vehicleSlopeShots = true;
+                _shots = vehicleSlopeShotDir;
+                _playtest |= PlaytestFlags.NoTimer | PlaytestFlags.NoQuota;
+                if (_mapId == "test_street") _mapId = WorldGenerator.SmallIsland;
+                if (!explicitSeed) _seed = 13;
             }
 
             try
@@ -207,14 +218,14 @@ namespace PerformativeMail.App
             }
 
             bool isHeadless = DisplayServer.GetName() == "headless";
-            bool showMenu = LaunchPolicy.ShouldShowMainMenu(userArgs, isHeadless);
-            _menuShots = LaunchPolicy.ShouldRunMenuShots(userArgs, isHeadless, _shots);
+            bool showMenu = !_vehicleSlopeShots && LaunchPolicy.ShouldShowMainMenu(userArgs, isHeadless);
+            _menuShots = !_vehicleSlopeShots && LaunchPolicy.ShouldRunMenuShots(userArgs, isHeadless, _shots);
 
             GD.Print($"[boot] content {_content.ContentHash:x8}, seed {_seed}, {(showMenu ? "menu" : _smoke ? "smoke" : _join != null ? $"join {_join}" : "host")}");
 
             // The smoke, bots, and shot runs never touch the player's own profile: they keep one in memory unless told a file.
             _profileStore = profilePath != null ? new FileProfileStore(profilePath)
-                : _smoke || _bot || _menuShots || _perkDropShot || _perkChoiceShot || _perkChoiceGuest || _beltStreetShot || _beltStreetGuest || _buildMenuShot || _pickupTest || _pickupObserver || _windupShot || _windupTwo != null || _beltRampShot || _constructPadShot || _v08Shots || _watchShot || _watchGuest || _truckPayShot || _truckPayGuest || _nolimitsShot || _nolimitsGuest || _ffaShot || _ffaGuest || _weaponsShot || _weaponsGuest ? new MemoryProfileStore()
+                : _smoke || _bot || _menuShots || _perkDropShot || _perkChoiceShot || _perkChoiceGuest || _beltStreetShot || _beltStreetGuest || _buildMenuShot || _pickupTest || _pickupObserver || _windupShot || _windupTwo != null || _beltRampShot || _constructPadShot || _v08Shots || _vehicleSlopeShots || _watchShot || _watchGuest || _truckPayShot || _truckPayGuest || _nolimitsShot || _nolimitsGuest || _ffaShot || _ffaGuest || _weaponsShot || _weaponsGuest ? new MemoryProfileStore()
                 : new FileProfileStore(ProjectSettings.GlobalizePath("user://profile.json"));
             _profile = ProfileTracker.LoadOrCreate(_profileStore, DefaultName, out string? problem);
             if (problem != null) GD.PrintErr($"[profile] could not read the profile ({problem}); it was set aside and a new one started");
@@ -230,13 +241,13 @@ namespace PerformativeMail.App
 
             // Client settings (user://settings.json); automated runs keep settings in memory unless --settings is given.
             ISettingsStore settingsStore = settingsPath != null ? new FileSettingsStore(settingsPath)
-                : _smoke || _bot || isHeadless || _lookDev != null || _perfCapture != null || _menuShots || _perkDropShot || _perkChoiceShot || _perkChoiceGuest || _beltStreetShot || _beltStreetGuest || _buildMenuShot || _windupShot || _windupTwo != null || _beltRampShot || _constructPadShot || _v08Shots || _watchShot || _watchGuest || _truckPayShot || _truckPayGuest || _nolimitsShot || _nolimitsGuest || _parcelShot || _parcelGuest || _ffaShot || _ffaGuest || _weaponsShot || _weaponsGuest ? new MemorySettingsStore()
+                : _smoke || _bot || isHeadless || _lookDev != null || _perfCapture != null || _menuShots || _perkDropShot || _perkChoiceShot || _perkChoiceGuest || _beltStreetShot || _beltStreetGuest || _buildMenuShot || _windupShot || _windupTwo != null || _beltRampShot || _constructPadShot || _v08Shots || _vehicleSlopeShots || _watchShot || _watchGuest || _truckPayShot || _truckPayGuest || _nolimitsShot || _nolimitsGuest || _parcelShot || _parcelGuest || _ffaShot || _ffaGuest || _weaponsShot || _weaponsGuest ? new MemorySettingsStore()
                 : new FileSettingsStore(ProjectSettings.GlobalizePath("user://settings.json"));
             var loadedSettings = SettingsTracker.LoadOrDefault(settingsStore, out string? settingsProblem);
             if (settingsProblem != null) GD.PrintErr($"[settings] could not read settings ({settingsProblem}); using defaults");
             _settings = new SettingsTracker(loadedSettings, settingsStore);
             _settings.Changed += OnSettingsChanged;
-            SettingsPanel.ApplyRuntime(_settings.Settings, allowWindowMode: !_smoke && !_bot && _lookDev == null && _perfCapture == null && !_menuShots && !_perkDropShot && !_perkChoiceShot && !_perkChoiceGuest && !_beltStreetShot && !_beltStreetGuest && !_buildMenuShot && !_windupShot && _windupTwo == null && !_beltRampShot && !_constructPadShot && !_v08Shots && !_watchShot && !_watchGuest && !_truckPayShot && !_truckPayGuest && !_ffaShot && !_ffaGuest && !_weaponsShot && !_weaponsGuest && !isHeadless);
+            SettingsPanel.ApplyRuntime(_settings.Settings, allowWindowMode: !_smoke && !_bot && _lookDev == null && _perfCapture == null && !_menuShots && !_perkDropShot && !_perkChoiceShot && !_perkChoiceGuest && !_beltStreetShot && !_beltStreetGuest && !_buildMenuShot && !_windupShot && _windupTwo == null && !_beltRampShot && !_constructPadShot && !_v08Shots && !_vehicleSlopeShots && !_watchShot && !_watchGuest && !_truckPayShot && !_truckPayGuest && !_ffaShot && !_ffaGuest && !_weaponsShot && !_weaponsGuest && !isHeadless);
             if (!isHeadless)
             {
                 var gfx = WorldView.CurrentGraphics;
@@ -337,7 +348,7 @@ namespace PerformativeMail.App
             }
 
             // The smoke takes any free port, so two of them can run side by side.
-            int listen = _solo ? -1 : _port ?? ((_perkDropShot || _perkChoiceShot || _beltStreetShot || _buildMenuShot || _windupShot || _beltRampShot || _constructPadShot || _v08Shots || _watchShot || _truckPayShot || _parcelShot || _ffaShot || _weaponsShot) && _waitPlayers <= 1 ? -1 : _smoke ? 0 : GameSession.DefaultPort);
+            int listen = _solo ? -1 : _port ?? ((_perkDropShot || _perkChoiceShot || _beltStreetShot || _buildMenuShot || _windupShot || _beltRampShot || _constructPadShot || _v08Shots || _vehicleSlopeShots || _watchShot || _truckPayShot || _parcelShot || _ffaShot || _weaponsShot) && _waitPlayers <= 1 ? -1 : _smoke ? 0 : GameSession.DefaultPort);
             if (_forcedEvent != null && !_content.TryRunEvent(_forcedEvent, out _))
             {
                 GD.PrintErr($"[boot] --event={_forcedEvent}: no such run event (content/events)");
@@ -360,7 +371,7 @@ namespace PerformativeMail.App
             if (_factory != null) GD.Print($"[boot] playtest: a factory of {_factory}");
             if (_raidersAlive > 0) GD.Print($"[boot] playtest: {_raidersAlive} raiders kept up through every Delivery");
             if ((_constructPadShot || _v08Shots) && _startShift == 0) _startShift = 5;
-            StartHostedSession(listen, quickStart: (_quick && !_smoke) || _debugWorld || _perkDropShot || _beltStreetShot || _buildMenuShot || _windupShot || _windupTwo == "host" || _beltRampShot || _constructPadShot || _v08Shots, fromMenu: false);
+            StartHostedSession(listen, quickStart: (_quick && !_smoke) || _debugWorld || _perkDropShot || _beltStreetShot || _buildMenuShot || _windupShot || _windupTwo == "host" || _beltRampShot || _constructPadShot || _v08Shots || _vehicleSlopeShots, fromMenu: false);
         }
 
         private void StartHostedSession(int listenPort, bool quickStart, bool fromMenu)
@@ -433,7 +444,7 @@ namespace PerformativeMail.App
                 GD.Print($"[boot] joined as {session.Client.World!.LocalId} on {session.Client.World.Map.Name}");
                 if (fromMenu) HideMainMenu();
                 var screen = new GameScreen { Name = "Screen" };
-                screen.Setup(session, humanInput: !_smoke && !_bot && !_beltShots && _lookDev == null && !_menuShots && !_perkDropShot && !_perkChoiceShot && !_perkChoiceGuest && !_beltStreetShot && !_beltStreetGuest && !_buildMenuShot && !_pickupTest && !_pickupObserver && !_windupShot && _windupTwo == null && !_beltRampShot && !_constructPadShot && !_v08Shots && !_watchShot && !_watchGuest && !_truckPayShot && !_truckPayGuest && !_ffaShot && !_ffaGuest && !_weaponsShot && !_weaponsGuest);
+                screen.Setup(session, humanInput: !_smoke && !_bot && !_beltShots && _lookDev == null && !_menuShots && !_perkDropShot && !_perkChoiceShot && !_perkChoiceGuest && !_beltStreetShot && !_beltStreetGuest && !_buildMenuShot && !_pickupTest && !_pickupObserver && !_windupShot && _windupTwo == null && !_beltRampShot && !_constructPadShot && !_v08Shots && !_vehicleSlopeShots && !_watchShot && !_watchGuest && !_truckPayShot && !_truckPayGuest && !_ffaShot && !_ffaGuest && !_weaponsShot && !_weaponsGuest);
                 screen.LeaveRequested += OnSessionLeaveRequested;
                 _screen = screen;
                 AddChild(screen);
@@ -532,6 +543,13 @@ namespace PerformativeMail.App
                 if (_v08Shots)
                 {
                     var shot = new SlopedLogisticsShotDriver { Name = "SlopedLogisticsShot", ShotDir = _shots };
+                    shot.Setup(session, screen);
+                    AddChild(shot);
+                    return;
+                }
+                if (_vehicleSlopeShots)
+                {
+                    var shot = new VehicleSlopeShotDriver { Name = "VehicleSlopeShot", ShotDir = _shots };
                     shot.Setup(session, screen);
                     AddChild(shot);
                     return;
