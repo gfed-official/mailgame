@@ -75,21 +75,23 @@ namespace PerformativeMail.Client.Presentation
     /// <summary>
     /// Collects placed meshes and turns every (mesh, material) pair into one MultiMesh, so a street
     /// of houses, fences and trees costs a few dozen draw calls instead of thousands.
+    /// Passing a null material leaves <see cref="GeometryInstance3D.MaterialOverride"/> unset so
+    /// multi-surface PBR materials embedded on an imported mesh render natively.
     /// </summary>
     public sealed class MeshBatch
     {
-        private readonly Dictionary<(Mesh, Material), List<Transform3D>> _groups = new Dictionary<(Mesh, Material), List<Transform3D>>();
+        private readonly Dictionary<(Mesh, Material?), List<Transform3D>> _groups = new Dictionary<(Mesh, Material?), List<Transform3D>>();
 
         /// <summary>Everything added is placed inside this frame (a house's, a truck's).</summary>
         public Transform3D Frame = Transform3D.Identity;
 
-        public void Add(Mesh mesh, Material material, Transform3D local)
+        public void Add(Mesh mesh, Material? material, Transform3D local)
         {
             if (!_groups.TryGetValue((mesh, material), out var list)) _groups[(mesh, material)] = list = new List<Transform3D>();
             list.Add(Frame * local);
         }
 
-        public void Add(Mesh mesh, Material material, Vector3 position, Vector3 rotationDegrees = default, Vector3? scale = null)
+        public void Add(Mesh mesh, Material? material, Vector3 position, Vector3 rotationDegrees = default, Vector3? scale = null)
         {
             var rotation = new Vector3(Mathf.DegToRad(rotationDegrees.X), Mathf.DegToRad(rotationDegrees.Y), Mathf.DegToRad(rotationDegrees.Z));
             var basis = Basis.FromEuler(rotation);
@@ -101,24 +103,63 @@ namespace PerformativeMail.Client.Presentation
         public void Box(Vector3 centre, Vector3 size, Material material, float radius = 0.04f, Vector3 rotationDegrees = default) =>
             Add(MeshKit.RoundedBox(size, radius), material, centre, rotationDegrees);
 
+        private const float ChunkSize = 48f;
+        private const int ChunkThreshold = 16;
+
         /// <summary>Adds the instances under <paramref name="parent"/> and empties the batch. Returns how many nodes that took.</summary>
         public int Flush(Node3D parent, string name, bool castShadows = true)
         {
             int index = 0;
+            var shadowMode = castShadows ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
             foreach (var ((mesh, material), transforms) in _groups)
             {
-                var multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = mesh, InstanceCount = transforms.Count };
-                for (int i = 0; i < transforms.Count; i++) multimesh.SetInstanceTransform(i, transforms[i]);
-                parent.AddChild(new MultiMeshInstance3D
+                if (transforms.Count > ChunkThreshold && SpansWideArea(transforms))
                 {
-                    Name = $"{name}{index++}",
-                    Multimesh = multimesh,
-                    MaterialOverride = material,
-                    CastShadow = castShadows ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off,
-                });
+                    var chunks = new Dictionary<(int, int), List<Transform3D>>();
+                    foreach (var t in transforms)
+                    {
+                        var key = (Mathf.FloorToInt(t.Origin.X / ChunkSize), Mathf.FloorToInt(t.Origin.Z / ChunkSize));
+                        if (!chunks.TryGetValue(key, out var list)) chunks[key] = list = new List<Transform3D>();
+                        list.Add(t);
+                    }
+                    foreach (var list in chunks.Values)
+                        AddMultiMesh(parent, $"{name}{index++}", mesh, material, list, shadowMode);
+                }
+                else
+                {
+                    AddMultiMesh(parent, $"{name}{index++}", mesh, material, transforms, shadowMode);
+                }
             }
             _groups.Clear();
             return index;
+        }
+
+        private static bool SpansWideArea(List<Transform3D> transforms)
+        {
+            float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
+            foreach (var t in transforms)
+            {
+                float x = t.Origin.X, z = t.Origin.Z;
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (z < minZ) minZ = z;
+                if (z > maxZ) maxZ = z;
+            }
+            return (maxX - minX) > ChunkSize || (maxZ - minZ) > ChunkSize;
+        }
+
+        private static void AddMultiMesh(Node3D parent, string name, Mesh mesh, Material? material, List<Transform3D> transforms, GeometryInstance3D.ShadowCastingSetting shadowMode)
+        {
+            var multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = mesh, InstanceCount = transforms.Count };
+            for (int i = 0; i < transforms.Count; i++) multimesh.SetInstanceTransform(i, transforms[i]);
+            var instance = new MultiMeshInstance3D
+            {
+                Name = name,
+                Multimesh = multimesh,
+                CastShadow = shadowMode,
+            };
+            if (material != null) instance.MaterialOverride = material;
+            parent.AddChild(instance);
         }
     }
 
