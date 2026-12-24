@@ -345,6 +345,309 @@ namespace PerformativeMail.Sim.World
             return t;
         }
 
+        /// <summary>
+        /// Builds the 500×500 Large Island terrain backdrop &amp; biome map from a V-03 §5.4
+        /// <see cref="OrganicLargeIsland.Result"/> irregular multi-lobe silhouette + ~20–22 m ridges,
+        /// stitched seamlessly to the playable town grid's corner heightfield <paramref name="cornersCm"/>,
+        /// southern harbour bay, and optional north through-inlet channel.
+        /// </summary>
+        internal static IslandTerrain FromOrganicLargeIsland(
+            uint seed, string suffix, OrganicLargeIsland.Result organic,
+            int terrainSize, int townX, int townZ, int townCols, int landRows, int allRows,
+            TileType[] townTiles, short[] cornersCm, IReadOnlyList<DestinationDef> destinations,
+            (int X0, int X1)? northChannel)
+        {
+            var biomeRng = new RngStream(seed, "biomes" + suffix);
+            uint forestSeed = biomeRng.NextUInt();
+
+            int cols = terrainSize, rows = terrainSize;
+            int n = cols * rows;
+            var h = new int[n];
+            double toOrg = organic.Cols / (double)terrainSize;
+            int cornerStride = townCols + 1;
+            int townX1 = townX + townCols;
+            int townLandZ1 = townZ + landRows;
+            int townAllZ1 = townZ + allRows;
+            int townMid = townX + townCols / 2;
+
+            var dockBeach = new bool[townCols * allRows];
+            for (int i = 0; i < destinations.Count; i++)
+            {
+                var d = destinations[i];
+                if (!d.IsDock || d.LaidOn != TileType.Beach) continue;
+                for (int tz = Math.Max(0, d.Lot.Y); tz < Math.Min(allRows, d.Lot.Y + d.Lot.H); tz++)
+                    for (int tx = Math.Max(0, d.Lot.X); tx < Math.Min(townCols, d.Lot.X + d.Lot.W); tx++)
+                        dockBeach[tz * townCols + tx] = true;
+            }
+
+            bool InPlayable(int ix, int iz) => ix >= townX && iz >= townZ && ix < townX1 && iz < townAllZ1;
+
+            int townLandCount = 0, townFlatCount = 0;
+            long townLevelSum = 0;
+
+            for (int iz = 0; iz < rows; iz++)
+            {
+                int irow = iz * cols;
+                for (int ix = 0; ix < cols; ix++)
+                {
+                    if (InPlayable(ix, iz))
+                    {
+                        int tx = ix - townX, tz = iz - townZ;
+                        var tile = townTiles[tz * townCols + tx];
+                        if (tile == TileType.DeepWater)
+                        {
+                            h[irow + ix] = -GridDeepCm;
+                        }
+                        else if (tile == TileType.Water)
+                        {
+                            h[irow + ix] = -GridShallowCm;
+                        }
+                        else
+                        {
+                            int crow0 = tz * cornerStride + tx;
+                            int crow1 = crow0 + cornerStride;
+                            int c00 = cornersCm[crow0], c10 = cornersCm[crow0 + 1];
+                            int c01 = cornersCm[crow1], c11 = cornersCm[crow1 + 1];
+                            int mean = (c00 + c10 + c01 + c11 + 2) / 4;
+                            int val = Math.Clamp(TownLevelCm + mean, TownLevelCm, 3000);
+                            h[irow + ix] = val;
+                            townLandCount++;
+                            townLevelSum += Math.Abs(val - TownLevelCm);
+                            int maxEdge = Math.Max(
+                                Math.Max(Math.Abs(c10 - c00), Math.Abs(c11 - c01)),
+                                Math.Max(Math.Abs(c01 - c00), Math.Abs(c11 - c10)));
+                            if (maxEdge <= FlatSlopeCm) townFlatCount++;
+                        }
+                        continue;
+                    }
+
+                    double sdf = OrganicLargeIsland.SampleSdf(organic, (ix + 0.5) * toOrg, (iz + 0.5) * toOrg);
+                    double relief = OrganicLargeIsland.SampleReliefCm(organic, (ix + 0.5) * toOrg, (iz + 0.5) * toOrg);
+                    int y = sdf >= 0.0
+                        ? Math.Clamp(TownLevelCm + (int)Math.Round(relief), TownLevelCm, 3000)
+                        : Math.Clamp((int)Math.Round(sdf * 110.0), -600, -10);
+
+                    // Smooth quintic collar around the town's west/north/east land perimeter so there is
+                    // zero step or tear between the playable heightfield and the irregular island silhouette.
+                    if (iz < townLandZ1)
+                    {
+                        int ox = Math.Max(0, Math.Max(townX - ix, ix - (townX1 - 1)));
+                        int oz = Math.Max(0, townZ - iz);
+                        double distTown = Math.Sqrt(ox * ox + oz * oz);
+                        if (distTown < 28.0)
+                        {
+                            int btx = Math.Clamp(ix - townX, 0, townCols - 1);
+                            int btz = Math.Clamp(iz - townZ, 0, landRows - 1);
+                            bool edgeIsWater = townTiles[btz * townCols + btx] is TileType.Water or TileType.DeepWater;
+                            if (!edgeIsWater)
+                            {
+                                int ecx = Math.Clamp(ix - townX, 0, townCols);
+                                int ecz = Math.Clamp(iz - townZ, 0, landRows);
+                                int edgeH = TownLevelCm + cornersCm[ecz * cornerStride + ecx];
+                                double w = OrganicSmallIsland.Quintic(1.0 - distTown / 28.0);
+                                y = (int)Math.Round(y * (1.0 - w) + edgeH * w);
+                            }
+                        }
+                    }
+
+                    // Southern harbour bay opening cleanly into the sea past the town's beach/basin.
+                    if (iz >= townLandZ1)
+                    {
+                        int row = iz - townLandZ1;
+                        int half = townCols / 2 + 6 + row / 2;
+                        int side = Math.Clamp((half - Math.Abs(ix - townMid)) * 1024 / 12, 0, 1024);
+                        int bay = Math.Max(-600, TownLevelCm - 60 * (row + 1));
+                        if (bay < y) y = (bay * side + y * (1024 - side)) / 1024;
+                    }
+
+                    // Through-inlet channel cut cleanly north to the sea with smooth 28-tile bank taper (0 cliffs).
+                    if (northChannel is { } ch && iz < townZ)
+                    {
+                        int c0 = townX + ch.X0, c1 = townX + ch.X1;
+                        int inside = Math.Min(ix - c0, c1 - 1 - ix);
+                        if (inside >= 0)
+                        {
+                            y = inside < 2 ? -GridShallowCm : -GridDeepCm;
+                        }
+                        else if (inside > -28 && y > 0)
+                        {
+                            double wt = OrganicSmallIsland.Quintic((-inside) / 28.0);
+                            int bankCap = (int)Math.Round(TownLevelCm + (y - TownLevelCm) * wt);
+                            y = Math.Min(y, bankCap);
+                        }
+                    }
+
+                    h[irow + ix] = Math.Clamp(y, -600, 3000);
+                }
+            }
+
+            // Smooth the outer coastline (no 1-tile spits).
+            for (int pass = 0; pass < 12; pass++)
+            {
+                bool changed = false;
+                for (int iz = 0; iz < rows; iz++)
+                {
+                    int irow = iz * cols;
+                    for (int ix = 0; ix < cols; ix++)
+                    {
+                        int i = irow + ix;
+                        if (h[i] <= 0 || InPlayable(ix, iz)) continue;
+                        int landSides = 0;
+                        if (ix > 0 && h[i - 1] > 0) landSides++;
+                        if (ix < cols - 1 && h[i + 1] > 0) landSides++;
+                        if (iz > 0 && h[i - cols] > 0) landSides++;
+                        if (iz < rows - 1 && h[i + cols] > 0) landSides++;
+                        if (landSides < 2) { h[i] = -50; changed = true; }
+                    }
+                }
+                if (!changed) break;
+            }
+
+            // Ensure outer non-playable land slopes stay smooth (<= 132 cm, strictly under CliffSlopeCm = 140 cm).
+            for (int pass = 0; pass < 16; pass++)
+            {
+                bool changed = false;
+                for (int iz = 1; iz < rows - 1; iz++)
+                {
+                    int irow = iz * cols;
+                    for (int ix = 1; ix < cols - 1; ix++)
+                    {
+                        int i = irow + ix;
+                        if (h[i] <= 0 || InPlayable(ix, iz)) continue;
+                        int hiNb = h[i];
+                        int loNb = h[i];
+                        int hL = h[i - 1], hR = h[i + 1], hU = h[i - cols], hD = h[i + cols];
+                        if (hL > 0) { if (hL > hiNb) hiNb = hL; if (hL < loNb) loNb = hL; }
+                        if (hR > 0) { if (hR > hiNb) hiNb = hR; if (hR < loNb) loNb = hR; }
+                        if (hU > 0) { if (hU > hiNb) hiNb = hU; if (hU < loNb) loNb = hU; }
+                        if (hD > 0) { if (hD > hiNb) hiNb = hD; if (hD < loNb) loNb = hD; }
+                        if (h[i] - loNb > 132)
+                        {
+                            h[i] = loNb + 132;
+                            changed = true;
+                        }
+                        else if (hiNb - h[i] > 132)
+                        {
+                            h[i] = hiNb - 132;
+                            changed = true;
+                        }
+                    }
+                }
+                if (!changed) break;
+            }
+
+            var heightCm = new short[n];
+            int maxHeight = TownLevelCm;
+            for (int i = 0; i < n; i++)
+            {
+                heightCm[i] = (short)h[i];
+                if (h[i] > maxHeight) maxHeight = h[i];
+            }
+
+            // Classify biomes across the 500×500 island.
+            var biomes = new Biome[n];
+            var toWater = new int[n];
+            var queue = new Queue<int>();
+            for (int i = 0; i < n; i++)
+            {
+                if (heightCm[i] <= 0) { toWater[i] = 0; queue.Enqueue(i); }
+                else toWater[i] = int.MaxValue;
+            }
+            while (queue.Count > 0)
+            {
+                int i = queue.Dequeue();
+                if (toWater[i] >= 3) continue;
+                int ix = i % cols, iz = i / cols;
+                for (int oz = -1; oz <= 1; oz++)
+                    for (int ox = -1; ox <= 1; ox++)
+                    {
+                        int x = ix + ox, z = iz + oz;
+                        if (x < 0 || z < 0 || x >= cols || z >= rows) continue;
+                        int j = z * cols + x;
+                        if (toWater[j] > toWater[i] + 1) { toWater[j] = toWater[i] + 1; queue.Enqueue(j); }
+                    }
+            }
+
+            int rockyAbove = TownLevelCm + (maxHeight - TownLevelCm) * 65 / 100;
+            var grass = new List<long>();
+            int totalLand = 0;
+            for (int iz = 0; iz < rows; iz++)
+            {
+                int irow = iz * cols;
+                for (int ix = 0; ix < cols; ix++)
+                {
+                    int i = irow + ix;
+                    int hv = heightCm[i];
+                    if (hv <= 0)
+                    {
+                        biomes[i] = -hv < DeepCm ? Biome.ShallowWater : Biome.DeepWater;
+                        continue;
+                    }
+                    totalLand++;
+                    if (InPlayable(ix, iz))
+                    {
+                        int tx = ix - townX, tz = iz - townZ;
+                        var tile = townTiles[tz * townCols + tx];
+                        if (tile == TileType.Beach || dockBeach[tz * townCols + tx])
+                        {
+                            biomes[i] = Biome.Beach;
+                            continue;
+                        }
+                    }
+                    else if (toWater[i] <= 3)
+                    {
+                        biomes[i] = Biome.Beach;
+                        continue;
+                    }
+
+                    int landSlope = 0;
+                    if (ix > 0 && heightCm[i - 1] > 0) landSlope = Math.Max(landSlope, Math.Abs(hv - heightCm[i - 1]));
+                    if (ix < cols - 1 && heightCm[i + 1] > 0) landSlope = Math.Max(landSlope, Math.Abs(hv - heightCm[i + 1]));
+                    if (iz > 0 && heightCm[i - cols] > 0) landSlope = Math.Max(landSlope, Math.Abs(hv - heightCm[i - cols]));
+                    if (iz < rows - 1 && heightCm[i + cols] > 0) landSlope = Math.Max(landSlope, Math.Abs(hv - heightCm[i + cols]));
+
+                    if (hv > rockyAbove || landSlope > RockySlopeCm)
+                    {
+                        biomes[i] = Biome.Rocky;
+                    }
+                    else
+                    {
+                        biomes[i] = Biome.Grassland;
+                        grass.Add(((long)FixedNoise.Fbm(forestSeed, ix, iz, 20, 3) << 20) | (uint)i);
+                    }
+                }
+            }
+
+            int forest = Math.Min(grass.Count, totalLand * 30 / 100);
+            grass.Sort();
+            for (int k = grass.Count - forest; k < grass.Count; k++)
+                biomes[(int)(grass[k] & 0xFFFFF)] = Biome.Forest;
+
+            int midDx = townX + townCols / 2 - cols / 2;
+            int midDz = townZ + landRows / 2 - rows / 2;
+            int fromCentre = ISqrt((long)midDx * midDx + (long)midDz * midDz);
+
+            return new IslandTerrain
+            {
+                Cols = cols,
+                Rows = rows,
+                TownX = townX,
+                TownZ = townZ,
+                TownCols = townCols,
+                TownRows = landRows,
+                HeightCm = heightCm,
+                Biomes = biomes,
+                MaxHeightCm = maxHeight,
+                Radius = terrainSize / 2,
+                Site = new SiteScore(
+                    land: townLandCount * 1000 / Math.Max(1, townCols * landRows),
+                    flat: townFlatCount * 1000 / Math.Max(1, townCols * landRows),
+                    levelling: townLandCount > 0 ? (int)(townLevelSum / townLandCount) : 0,
+                    coast: 0,
+                    fromCentre: fromCentre),
+            };
+        }
+
         private Shape _shape = Shape.Small;
 
         /// <summary>How deep the grid's own water is cut, centimetres under the sea: shallow and deep (doc 02 §3.2, 2 m).</summary>

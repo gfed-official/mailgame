@@ -123,6 +123,24 @@ void fragment() {
     float shore = smoothstep(0.35, 0.65, ma.a + (n - 0.5) * 0.35);
     float steep = 1.0 - smoothstep(0.62, 0.80, ng.y + (n - 0.5) * 0.15);
 
+    // Coastal proximity & biome masks: beach/wet-sand bands are gated by coastal proximity and beach
+    // tiles rather than raw world elevation alone so low inland ground near y = 0 never turns to beach.
+    float in_town = step(0.0, wp.x) * step(wp.x, town_size.x) * step(0.0, wp.z) * step(wp.z, town_size.y);
+    float wild = 1.0 - in_town;
+    vec4 bm = vec4(0.0);
+    float coast_prox = 0.0;
+    if (has_biomes) {
+        bm = texture(biome_map, (wp.xz - biome_origin) / biome_size);
+        shore = max(shore, smoothstep(0.3, 0.7, bm.r + (n - 0.5) * 0.3) * wild);
+        coast_prox = bm.a;
+    }
+    float coast_gate = has_biomes ? smoothstep(0.05, 0.45, coast_prox) * wild : wild;
+    float elev_beach = (1.0 - smoothstep(sea_level - 0.1, sea_level + 1.3, wp.y)) * coast_gate;
+    float beach = max(elev_beach, shore) * (1.0 - path_mask);
+    float elev_wet = (1.0 - smoothstep(sea_level - 0.05, sea_level + 0.55, wp.y)) * coast_gate;
+    float edge_wet = has_biomes ? smoothstep(0.55, 0.92, coast_prox) * 0.65 : 0.0;
+    float wet_shore = max(elev_wet, edge_wet) * beach;
+
     if (pbr_enabled < 0.5) {
         vec3 base_col = mix(
             vec3(0.24, 0.42, 0.16) * mix(0.90, 1.08, macro),
@@ -147,27 +165,22 @@ void fragment() {
             base_s = mix(base_s, 0.36, c_m);
         }
         if (has_biomes) {
-            vec4 bm = texture(biome_map, (wp.xz - biome_origin) / biome_size);
-            float wild_f = 1.0 - step(0.0, wp.x) * step(wp.x, town_size.x) * step(0.0, wp.z) * step(wp.z, town_size.y);
-            float f_m = smoothstep(0.3, 0.7, bm.g + (n - 0.5) * 0.3) * 0.72 * wild_f;
+            float f_m = smoothstep(0.3, 0.7, bm.g + (n - 0.5) * 0.3) * 0.72 * wild;
             base_col = mix(base_col, forest_floor * (0.85 + 0.3 * n), f_m);
-            float r_m = smoothstep(0.35, 0.75, bm.b + (n - 0.5) * 0.3) * 0.8 * wild_f;
+            float r_m = smoothstep(0.35, 0.75, bm.b + (n - 0.5) * 0.3) * 0.8 * wild;
             base_col = mix(base_col, rock * (0.85 + 0.3 * n), r_m);
-            shore = max(shore, smoothstep(0.3, 0.7, bm.r + (n - 0.5) * 0.3) * wild_f);
         }
-        float beach_f = max(1.0 - smoothstep(sea_level - 0.1, sea_level + 1.3, wp.y), shore) * (1.0 - path_mask);
-        if (beach_f > 0.005) {
-            base_col = mix(base_col, mix(sand, beach_sand, shore) * (0.92 + 0.16 * n), beach_f);
-            base_r = mix(base_r, 0.92, beach_f);
+        if (beach > 0.005) {
+            base_col = mix(base_col, mix(sand, beach_sand, shore) * (0.92 + 0.16 * n), beach);
+            base_r = mix(base_r, 0.92, beach);
         }
         if (steep > 0.005) {
             base_col = mix(base_col, rock * (0.85 + 0.3 * n), steep);
             base_r = mix(base_r, 0.92, steep);
         }
-        float wet_f = (1.0 - smoothstep(sea_level - 0.05, sea_level + 0.55, wp.y)) * beach_f;
-        ALBEDO = base_col * mix(1.0, 0.72, wet_f);
-        ROUGHNESS = mix(base_r, 0.30, wet_f);
-        SPECULAR = mix(base_s, 0.45, wet_f);
+        ALBEDO = base_col * mix(1.0, 0.72, wet_shore);
+        ROUGHNESS = mix(base_r, 0.30, wet_shore);
+        SPECULAR = mix(base_s, 0.45, wet_shore);
     } else {
     // 1. Grass / town lawn: dual-rotated leafy_grass with subtle macro variation to avoid tiling.
     vec3 g_alb = vec3(0.2);
@@ -270,17 +283,12 @@ void fragment() {
     }
 
     // 5. Island biomes, beach shore, and steep cliff rock off the town flat.
-    float wild = 0.0;
     if (has_biomes) {
-        vec4 bm = texture(biome_map, (wp.xz - biome_origin) / biome_size);
-        wild = 1.0 - step(0.0, wp.x) * step(wp.x, town_size.x) * step(0.0, wp.z) * step(wp.z, town_size.y);
         float f_m = smoothstep(0.3, 0.7, bm.g + (n - 0.5) * 0.3) * 0.72 * wild;
         col = mix(col, g_alb * forest_floor * 2.8 * (0.8 + 0.4 * n), f_m);
         float r_m = smoothstep(0.35, 0.75, bm.b + (n - 0.5) * 0.3) * 0.8 * wild;
         col = mix(col, rock * (0.8 + 0.4 * fbm(wp.xz * 0.4)), r_m);
-        shore = max(shore, smoothstep(0.3, 0.7, bm.r + (n - 0.5) * 0.3) * wild);
     }
-    float beach = max(1.0 - smoothstep(sea_level - 0.1, sea_level + 1.3, wp.y), shore) * (1.0 - path_mask);
     if (beach > 0.005) {
         vec2 suv = wp.xz / 3.0;
         vec3 s_alb = texture(dirt_albedo, suv).rgb;
@@ -301,7 +309,6 @@ void fragment() {
         ao = mix(ao, mix(ao, texture(path_ao, ruv).r, 0.7), steep);
     }
 
-    float wet_shore = (1.0 - smoothstep(sea_level - 0.05, sea_level + 0.55, wp.y)) * beach;
     col *= mix(1.0, 0.72, wet_shore);
 
     ALBEDO = col;
@@ -1057,7 +1064,7 @@ void fragment() {
             ground.SetShaderParameter("town_size", townSize);
         }
 
-        public static ShaderMaterial Ground(Texture2D groundMap, Vector2 origin, Vector2 size, float seaLevel = -3.5f)
+        public static ShaderMaterial Ground(Texture2D groundMap, Vector2 origin, Vector2 size, float seaLevel = -3.5f, Vector2? townSize = null)
         {
             var material = new ShaderMaterial { Shader = Get("ground", GroundCode) };
             // A Variant holding an object keeps a reference until C# finalises it, which at exit is
@@ -1067,6 +1074,7 @@ void fragment() {
             material.SetShaderParameter("map_origin", origin);
             material.SetShaderParameter("map_size", size);
             material.SetShaderParameter("sea_level", seaLevel);
+            material.SetShaderParameter("town_size", townSize ?? size);
             var grass = GrassSet();
             SetTex(material, "grass_albedo", grass.Albedo);
             SetTex(material, "grass_normal", grass.Normal);

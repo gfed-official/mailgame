@@ -119,7 +119,8 @@ namespace PerformativeMail.Tools.SeedViewer
             if (bank != null) apartments += string.Create(CultureInfo.InvariantCulture, $", {bank.Units} PO boxes at {bank.MailboxX:F0},{bank.MailboxZ:F0}");
             string ferries = map.FerryLanes.Count == 0 ? "" : string.Create(CultureInfo.InvariantCulture, $", ferry lanes {string.Join(" ", map.FerryLanes.Select(l => $"{l.Length:F0} m ({l.AX:F0},{l.AZ:F0} to {l.BX:F0},{l.BZ:F0})"))}");
             var r = WorldGenerator.ComputeReliefStats(map);
-            string arch = map.Id == WorldGenerator.SmallIsland ? $" ({WorldGenerator.SmallIslandArchetype(seed)})" : "";
+            string arch = map.Id == WorldGenerator.SmallIsland ? $" ({WorldGenerator.SmallIslandArchetype(seed)})"
+                : map.Id == LargeIslandGenerator.LargeIsland ? $" ({LargeIslandGenerator.LargeIslandArchetype(seed)})" : "";
             string relief = string.Create(CultureInfo.InvariantCulture,
                 $", relief{arch} {r.MinHeightM:F2}..{r.MaxHeightM:F2} m (cliffs {r.CliffTiles}, maxStreet {r.MaxStreetGradePct:F1}%, maxLotSpread {r.MaxLotSpreadCm} cm, components {r.LandComponents})");
             return string.Create(CultureInfo.InvariantCulture,
