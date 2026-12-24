@@ -37,6 +37,8 @@ namespace PerformativeMail.App
             ShotSorter,
             FrameTurretInserter,
             ShotTurretInserter,
+            FrameTurretSkirtAbove,
+            ShotTurretSkirtAbove,
             FrameWallsSlope,
             ShotWallsSlope,
             PositionForMultiGhost,
@@ -311,6 +313,19 @@ namespace PerformativeMail.App
                 return true;
             }
 
+            public float MinTreeDistance(float x, float z)
+            {
+                float best = 25f;
+                for (int i = 0; i < Props.Count; i++)
+                {
+                    var ob = Props[i];
+                    if (ob.Prop.Kind != PropKind.Tree) continue;
+                    float d = ob.Prop.Distance(x, z, out _, out _);
+                    if (d < best) best = d;
+                }
+                return best;
+            }
+
             public float MinPropDistanceToSegment(Vector3 from, Vector3 to)
             {
                 float best = 6f;
@@ -364,6 +379,8 @@ namespace PerformativeMail.App
         private bool _hasSorterCam;
         private CameraShot _turretInserterCam;
         private bool _hasTurretInserterCam;
+        private CameraShot _turretSkirtAboveCam;
+        private bool _hasTurretSkirtAboveCam;
         private CameraShot _wallsCam;
         private bool _hasWallsCam;
 
@@ -509,6 +526,23 @@ namespace PerformativeMail.App
                 {
                     if (_frames < 4) return;
                     SaveShot("construct-turret-inserter");
+                    Advance(_hasTurretSkirtAboveCam ? Step.FrameTurretSkirtAbove : Step.FrameWallsSlope);
+                    return;
+                }
+
+                case Step.FrameTurretSkirtAbove:
+                {
+                    if (_frames < 2) return;
+                    if (_hasTurretSkirtAboveCam)
+                        _screen.Camera.LookFrom(_turretSkirtAboveCam.Eye, _turretSkirtAboveCam.Target);
+                    Advance(Step.ShotTurretSkirtAbove);
+                    return;
+                }
+
+                case Step.ShotTurretSkirtAbove:
+                {
+                    if (_frames < 4) return;
+                    SaveShot("construct-turret-skirt-above");
                     Advance(Step.FrameWallsSlope);
                     return;
                 }
@@ -715,15 +749,16 @@ namespace PerformativeMail.App
                 else Check(false, "no sloped buildable 2x2 site for Address Sorter");
             }
 
-            // 2. Place Turret (1×1) and Inserter (1×1) side-by-side on a strong open slope (preferring near the main cluster
-            //    so they can also appear cleanly in the overview if unobstructed, and always crisp in construct-turret-inserter.png).
-            if (FindTurretInserterPair(server, turretDef, inserterDef, out int ttx, out int ttz, out int itx, out int itz, out int rot))
+            // 2. Place Turret (1×1) and Inserter (1×1) side-by-side on an open axis-aligned slope where both corners
+            //    of the turret skirt's downhill face are exposed by >= ~0.20 m so the skirt reads cleanly rectangular.
+            if (FindTurretInserterPair(server, turretDef, inserterDef, out int ttx, out int ttz, out int itx, out int itz, out int turretRot, out int inserterRot))
             {
-                _turret = server.PutUp(turretDef, ttx, ttz, rot);
-                // Turn the inserter sideways so its idle orange boom & grab show prominently in profile.
-                _inserter = server.PutUp(inserterDef, itx, itz, (rot + 1) & 3);
+                _turret = server.PutUp(turretDef, ttx, ttz, turretRot);
+                _inserter = server.PutUp(inserterDef, itx, itz, inserterRot);
                 LogConstruct(map, "Turret", _turret);
                 LogConstruct(map, "Inserter", _inserter);
+                LogSkirtFace(map, "Turret", _turret);
+                LogSkirtFace(map, "Inserter", _inserter);
             }
             else
             {
@@ -782,6 +817,80 @@ namespace PerformativeMail.App
             Add(_turret);
             Add(_inserter);
             foreach (var w in _wallLine) Add(w);
+        }
+
+        private readonly struct SkirtFaceInfo
+        {
+            public readonly string FaceName;
+            public readonly int FaceDx;
+            public readonly int FaceDz;
+            public readonly float MinCornerExp;
+            public readonly float MaxCornerExp;
+            public readonly float CornerDiff;
+            public readonly float ExpNW, ExpNE, ExpSE, ExpSW;
+
+            public SkirtFaceInfo(
+                string faceName, int faceDx, int faceDz,
+                float minCornerExp, float maxCornerExp, float cornerDiff,
+                float expNW, float expNE, float expSE, float expSW)
+            {
+                FaceName = faceName;
+                FaceDx = faceDx;
+                FaceDz = faceDz;
+                MinCornerExp = minCornerExp;
+                MaxCornerExp = maxCornerExp;
+                CornerDiff = cornerDiff;
+                ExpNW = expNW;
+                ExpNE = expNE;
+                ExpSE = expSE;
+                ExpSW = expSW;
+            }
+        }
+
+        private static SkirtFaceInfo AnalyzeSkirtFace(WorldMap map, in ConstructSeating.SeatingSpec s)
+        {
+            float hx = s.SkirtSizeX * 0.5f;
+            float hz = s.SkirtSizeZ * 0.5f;
+            float nw = s.BaseY - map.HeightAt(s.SkirtCenterX - hx, s.SkirtCenterZ - hz);
+            float ne = s.BaseY - map.HeightAt(s.SkirtCenterX + hx, s.SkirtCenterZ - hz);
+            float se = s.BaseY - map.HeightAt(s.SkirtCenterX + hx, s.SkirtCenterZ + hz);
+            float sw = s.BaseY - map.HeightAt(s.SkirtCenterX - hx, s.SkirtCenterZ + hz);
+
+            (string Name, int Dx, int Dz, float A, float B)[] faces =
+            {
+                ("North", 0, -1, nw, ne),
+                ("South", 0, +1, sw, se),
+                ("East", +1, 0, ne, se),
+                ("West", -1, 0, nw, sw),
+            };
+
+            int bestIdx = 0;
+            float bestMin = float.NegativeInfinity;
+            float bestDiff = float.PositiveInfinity;
+            for (int i = 0; i < faces.Length; i++)
+            {
+                float lo = MathF.Min(faces[i].A, faces[i].B);
+                float diff = MathF.Abs(faces[i].A - faces[i].B);
+                if (lo > bestMin + 1e-4f || (MathF.Abs(lo - bestMin) <= 1e-4f && diff < bestDiff))
+                {
+                    bestMin = lo;
+                    bestDiff = diff;
+                    bestIdx = i;
+                }
+            }
+            var f = faces[bestIdx];
+            return new SkirtFaceInfo(
+                f.Name, f.Dx, f.Dz,
+                MathF.Min(f.A, f.B), MathF.Max(f.A, f.B), MathF.Abs(f.A - f.B),
+                nw, ne, se, sw);
+        }
+
+        private static void LogSkirtFace(WorldMap map, string label, Construct c)
+        {
+            var s = ConstructSeating.Compute(map, c);
+            if (!s.HasSkirt) return;
+            var f = AnalyzeSkirtFace(map, in s);
+            GD.Print($"[construct-pad-shot] {label} skirt face={f.FaceName} minCorner={f.MinCornerExp:0.00}m maxCorner={f.MaxCornerExp:0.00}m diff={f.CornerDiff:0.00}m exposures=[NW={f.ExpNW:+0.00;-0.00} NE={f.ExpNE:+0.00;-0.00} SE={f.ExpSE:+0.00;-0.00} SW={f.ExpSW:+0.00;-0.00}]");
         }
 
         private static void LogConstruct(WorldMap map, string label, Construct c)
@@ -1001,109 +1110,134 @@ namespace PerformativeMail.App
 
         private bool FindTurretInserterPair(
             SimWorld server, BuildingDef turretDef, BuildingDef inserterDef,
-            out int bestTx, out int bestTz, out int bestIx, out int bestIz, out int bestRot)
+            out int bestTx, out int bestTz, out int bestIx, out int bestIz, out int bestTurretRot, out int bestInserterRot)
         {
             var map = server.Map;
             bestTx = bestTz = bestIx = bestIz = -1;
-            bestRot = 0;
-
-            float clusterCx = _vdepot != null ? _vdepot.CentreX : map.WidthM * 0.5f;
-            float clusterCz = _vdepot != null ? _vdepot.CentreZ : map.DepthM * 0.5f;
-            if (_vdepot != null && _depot != null && _sorter != null)
-            {
-                clusterCx = (_vdepot.CentreX + _depot.CentreX + _sorter.CentreX) / 3f;
-                clusterCz = (_vdepot.CentreZ + _depot.CentreZ + _sorter.CentreZ) / 3f;
-            }
-
-            // Collect all valid sloped open-grass 1×1 sites.
-            var singles = new List<(int Tx, int Tz, int Spread, int Exposed, ConstructSeating.SeatingSpec Spec, float Dx, float Dz)>();
-            for (int tz = 3; tz < map.Rows - 3; tz++)
-            {
-                for (int tx = 3; tx < map.Cols - 3; tx++)
-                {
-                    if (BuildRules.CheckPlacement(map, server.Constructs, turretDef, tx, tz, 0) != OpResult.Ok) continue;
-                    if (!IsOpenHillsideFootprint(map, turretDef, tx, tz, 0, grassOnly: true)) continue;
-                    var spec = ConstructSeating.Compute(map, turretDef, tx, tz, 0);
-                    int spread = spec.MaxGroundCm - spec.MinGroundCm;
-                    int exposed = spec.BaseCm - spec.MinGroundCm;
-                    if (spread < 28 || exposed < 16) continue;
-                    DownhillVector(map, turretDef, tx, tz, 0, out float ddx, out float ddz);
-                    singles.Add((tx, tz, spread, exposed, spec, ddx, ddz));
-                }
-            }
-
-            var byTile = new Dictionary<(int, int), int>(singles.Count);
-            for (int i = 0; i < singles.Count; i++) byTile[(singles[i].Tx, singles[i].Tz)] = i;
+            bestTurretRot = 0;
+            bestInserterRot = 1;
 
             var existingBoxes = new List<ConstructBox>();
             if (_vdepot != null) existingBoxes.Add(new ConstructBox(map, _vdepot));
             if (_depot != null) existingBoxes.Add(new ConstructBox(map, _depot));
             if (_sorter != null) existingBoxes.Add(new ConstructBox(map, _sorter));
 
-            (int OffX, int OffZ)[] pairOffsets = { (2, 0), (0, 2), (1, 1), (1, -1), (1, 0), (0, 1) };
+            // Try strict axis-aligned slope first (both turret downhill face corners exposed >= 0.20 m),
+            // then relax gently if a seed has milder slopes.
+            float[] minTurretExps = { 0.195f, 0.15f, 0.10f };
+            float[] minInsExps = { 0.11f, 0.08f, 0.05f };
 
-            // Phase 1: fast geometry scoring of all candidate pairs.
-            var pairCands = new List<(int I, int J, int Rot, float PreScore)>();
-            for (int i = 0; i < singles.Count; i++)
+            for (int pass = 0; pass < minTurretExps.Length; pass++)
             {
-                var a = singles[i];
-                for (int oi = 0; oi < pairOffsets.Length; oi++)
+                float minTExp = minTurretExps[pass];
+                float minIExp = minInsExps[pass];
+                var pairCands = new List<(int Tx, int Tz, int Ix, int Iz, ConstructSeating.SeatingSpec TSpec, ConstructSeating.SeatingSpec ISpec, SkirtFaceInfo TFace, float PreScore)>();
+
+                for (int tz = 3; tz < map.Rows - 3; tz++)
                 {
-                    var (ox, oz) = pairOffsets[oi];
-                    if (!byTile.TryGetValue((a.Tx + ox, a.Tz + oz), out int j)) continue;
-                    var b = singles[j];
+                    for (int tx = 3; tx < map.Cols - 3; tx++)
+                    {
+                        if (BuildRules.CheckPlacement(map, server.Constructs, turretDef, tx, tz, 0) != OpResult.Ok) continue;
+                        if (!IsOpenHillsideFootprint(map, turretDef, tx, tz, 0, grassOnly: true)) continue;
+                        var tSpec = ConstructSeating.Compute(map, turretDef, tx, tz, 0);
+                        if (!tSpec.HasSkirt) continue;
+                        var tFace = AnalyzeSkirtFace(map, in tSpec);
+                        if (tFace.MinCornerExp < minTExp || tFace.CornerDiff > 0.10f) continue;
 
-                    float dotDown = a.Dx * b.Dx + a.Dz * b.Dz;
-                    if (dotDown < 0.55f) continue;
+                        int perpX = -tFace.FaceDz;
+                        int perpZ = tFace.FaceDx;
+                        int[] lateralSteps = { 1, -1, 2, -2 };
+                        foreach (int st in lateralSteps)
+                        {
+                            int ix = tx + perpX * st;
+                            int iz = tz + perpZ * st;
+                            if (!map.InBounds(ix, iz)) continue;
+                            if (BuildRules.CheckPlacement(map, server.Constructs, inserterDef, ix, iz, 0) != OpResult.Ok) continue;
+                            if (!IsOpenHillsideFootprint(map, inserterDef, ix, iz, 0, grassOnly: true)) continue;
+                            var iSpec = ConstructSeating.Compute(map, inserterDef, ix, iz, 0);
+                            if (!iSpec.HasSkirt) continue;
+                            var iFace = AnalyzeSkirtFace(map, in iSpec);
+                            if (iFace.FaceDx != tFace.FaceDx || iFace.FaceDz != tFace.FaceDz) continue;
+                            if (iFace.MinCornerExp < minIExp) continue;
 
-                    float avgDx = a.Dx + b.Dx, avgDz = a.Dz + b.Dz;
-                    float len = MathF.Sqrt(avgDx * avgDx + avgDz * avgDz);
-                    if (len < 1e-3f) continue;
-                    avgDx /= len; avgDz /= len;
-                    float sepLen = MathF.Sqrt(ox * ox + oz * oz);
-                    float alongSlope = MathF.Abs((ox * avgDx + oz * avgDz) / sepLen);
-                    if (alongSlope > 0.65f) continue;
+                            float tcx = tSpec.SkirtCenterX, tcz = tSpec.SkirtCenterZ;
+                            float icx = iSpec.SkirtCenterX, icz = iSpec.SkirtCenterZ;
+                            float midX = (tcx + icx) * 0.5f, midZ = (tcz + icz) * 0.5f;
 
-                    float midX = (a.Spec.SkirtCenterX + b.Spec.SkirtCenterX) * 0.5f;
-                    float midZ = (a.Spec.SkirtCenterZ + b.Spec.SkirtCenterZ) * 0.5f;
-                    float distCluster = MathF.Sqrt((midX - clusterCx) * (midX - clusterCx) + (midZ - clusterCz) * (midZ - clusterCz));
-                    float clusterBonus = (distCluster >= 6.5f && distCluster <= 14.0f) ? 24f : (distCluster < 6.5f ? -20f : 0f);
-                    float gapBonus = (Math.Abs(ox) + Math.Abs(oz) == 2) ? 14f : 0f;
+                            // Ensure an open hillside with zero trees/branches overhanging the skirt or camera sightline.
+                            float treeT = _obstacles.MinTreeDistance(tcx, tcz);
+                            float treeI = _obstacles.MinTreeDistance(icx, icz);
+                            float treeM = _obstacles.MinTreeDistance(midX + tFace.FaceDx * 3.0f, midZ + tFace.FaceDz * 3.0f);
+                            float treeC = _obstacles.MinTreeDistance(midX + tFace.FaceDx * 6.0f, midZ + tFace.FaceDz * 6.0f);
+                            float minTree = MathF.Min(MathF.Min(treeT, treeI), MathF.Min(treeM, treeC));
+                            float treeScore = MathF.Min(minTree, 10f) * 10f + (minTree < 5.0f ? -120f : 0f);
 
-                    float preScore = (a.Exposed + b.Exposed) * 2.8f + (a.Spread + b.Spread) * 1.1f + gapBonus + clusterBonus;
-                    pairCands.Add((i, j, FacingFromVector(avgDx, avgDz), preScore));
+                            // Sunlit downhill faces (Atmosphere.ToSun ≈ (0.80, 0.33, 0.50)) give crisp masonry contrast.
+                            float sunDot = (tFace.FaceDx * 0.80f + tFace.FaceDz * 0.50f) / MathF.Sqrt(0.80f * 0.80f + 0.33f * 0.33f + 0.50f * 0.50f);
+
+                            // Prefer sloped grassy hillsides where the tile immediately downhill is grass and pad is elevated.
+                            int dtx = tx + tFace.FaceDx, dtz = tz + tFace.FaceDz;
+                            bool downIsGrass = map.InBounds(dtx, dtz) && map.GetTile(dtx, dtz) == TileType.Grass;
+                            float hillsideBonus = (downIsGrass ? 20f : 0f) + (tSpec.BaseY >= 0.65f ? 14f : 0f);
+
+                            float preScore =
+                                tFace.MinCornerExp * 220f +
+                                tFace.MaxCornerExp * 45f -
+                                tFace.CornerDiff * 90f +
+                                iFace.MinCornerExp * 75f +
+                                treeScore +
+                                sunDot * 24f +
+                                hillsideBonus +
+                                (Math.Abs(st) == 2 ? 6f : 0f);
+
+                            pairCands.Add((tx, tz, ix, iz, tSpec, iSpec, tFace, preScore));
+                        }
+                    }
                 }
-            }
-            pairCands.Sort((x, y) => y.PreScore.CompareTo(x.PreScore));
 
-            // Phase 2: camera-verify the top spatially diverse pairs.
-            float bestScore = float.NegativeInfinity;
-            int tested = 0;
-            for (int c = 0; c < pairCands.Count && tested < 80; c++)
-            {
-                var cand = pairCands[c];
-                var a = singles[cand.I];
-                var b = singles[cand.J];
-                tested++;
+                pairCands.Sort((x, y) => y.PreScore.CompareTo(x.PreScore));
 
-                var pairSpecs = new (BuildingDef Def, int Tx, int Tz, ConstructSeating.SeatingSpec Spec)[]
+                float bestScore = float.NegativeInfinity;
+                int tested = 0;
+                for (int c = 0; c < pairCands.Count && tested < 80; c++)
                 {
-                    (turretDef, a.Tx, a.Tz, a.Spec),
-                    (inserterDef, b.Tx, b.Tz, ConstructSeating.Compute(map, inserterDef, b.Tx, b.Tz, 0)),
-                };
-                if (!TryFindPairPreviewCamera(map, pairSpecs, existingBoxes, out var cam)) continue;
+                    var cand = pairCands[c];
+                    tested++;
 
-                float score = cand.PreScore + cam.Score;
-                if (score > bestScore)
-                {
-                    bestScore = score;
-                    bestTx = a.Tx; bestTz = a.Tz;
-                    bestIx = b.Tx; bestIz = b.Tz;
-                    bestRot = cand.Rot;
+                    var pairSpecs = new (BuildingDef Def, int Tx, int Tz, ConstructSeating.SeatingSpec Spec)[]
+                    {
+                        (turretDef, cand.Tx, cand.Tz, cand.TSpec),
+                        (inserterDef, cand.Ix, cand.Iz, cand.ISpec),
+                    };
+                    if (!TryFindAxisAlignedFaceCamera(
+                        map, pairSpecs, cand.TFace.FaceDx, cand.TFace.FaceDz, existingBoxes,
+                        minDist: 4.5f, maxDist: 7.0f, abovePadMin: 0.80f, abovePadMax: 1.65f, preferAbovePad: 1.15f,
+                        targetYOffset: 0.35f, maxTurretFaceAngleCos: 0.90f, out var pairCam))
+                        continue;
+
+                    var singleSpec = new[] { pairSpecs[0] };
+                    if (!TryFindAxisAlignedFaceCamera(
+                        map, singleSpec, cand.TFace.FaceDx, cand.TFace.FaceDz, existingBoxes,
+                        minDist: 3.4f, maxDist: 5.2f, abovePadMin: 0.95f, abovePadMax: 1.85f, preferAbovePad: 1.30f,
+                        targetYOffset: 0.30f, maxTurretFaceAngleCos: 0.96f, out var singleCam))
+                        continue;
+
+                    float score = cand.PreScore + pairCam.Score * 0.65f + singleCam.Score * 0.35f;
+                    if (score > bestScore)
+                    {
+                        bestScore = score;
+                        bestTx = cand.Tx; bestTz = cand.Tz;
+                        bestIx = cand.Ix; bestIz = cand.Iz;
+                        bestTurretRot = FacingFromVector(cand.TFace.FaceDx, cand.TFace.FaceDz);
+                        // Point the inserter's orange boom laterally away from the turret so it reads cleanly in profile.
+                        bestInserterRot = FacingFromVector(cand.Ix - cand.Tx, cand.Iz - cand.Tz);
+                    }
                 }
+
+                if (bestTx >= 0) return true;
             }
 
-            return bestTx >= 0;
+            return false;
         }
 
         private bool FindSlopedSite(
@@ -1550,16 +1684,55 @@ namespace PerformativeMail.App
             }
             Check(_hasCloseupCam, "failed to find unobstructed downhill closeup camera");
 
-            // 3. Close low shot of Turret + Inserter on slope.
+            // 3. Downhill face-on shot of Turret + Inserter from above the turret pad (looking slightly downward
+            //    at the rectangular downhill skirt face so both vertical edges enter the slope cleanly).
             var tiList = new List<Construct>();
             if (_turret != null) tiList.Add(_turret);
             if (_inserter != null) tiList.Add(_inserter);
-            if (tiList.Count > 0 && TryFindMultiConstructCamera(map, tiList, minDist: 4.0f, maxDist: 8.0f, out _turretInserterCam, lowBias: true))
+            if (_turret != null)
             {
-                _hasTurretInserterCam = true;
-                GD.Print($"[construct-pad-shot] turret+inserter camera eye={_turretInserterCam.Eye:0.00} target={_turretInserterCam.Target:0.00}");
+                var tSpec = ConstructSeating.Compute(map, _turret);
+                var tFace = AnalyzeSkirtFace(map, in tSpec);
+                var tiSpecs = new (BuildingDef Def, int Tx, int Tz, ConstructSeating.SeatingSpec Spec)[tiList.Count];
+                var ignoreTi = new HashSet<Construct>();
+                for (int i = 0; i < tiList.Count; i++)
+                {
+                    tiSpecs[i] = (tiList[i].Def, tiList[i].Tx, tiList[i].Tz, ConstructSeating.Compute(map, tiList[i]));
+                    ignoreTi.Add(tiList[i]);
+                }
+                var othersTi = new List<ConstructBox>();
+                for (int i = 0; i < _placedBoxes.Count; i++)
+                    if (!ignoreTi.Contains(_placedBoxes[i].Construct)) othersTi.Add(_placedBoxes[i]);
+
+                if (TryFindAxisAlignedFaceCamera(
+                        map, tiSpecs, tFace.FaceDx, tFace.FaceDz, othersTi,
+                        minDist: 4.5f, maxDist: 7.0f, abovePadMin: 0.80f, abovePadMax: 1.65f, preferAbovePad: 1.15f,
+                        targetYOffset: 0.35f, maxTurretFaceAngleCos: 0.90f, out _turretInserterCam) ||
+                    TryFindAxisAlignedFaceCamera(
+                        map, tiSpecs, tFace.FaceDx, tFace.FaceDz, othersTi,
+                        minDist: 4.0f, maxDist: 9.0f, abovePadMin: 0.65f, abovePadMax: 2.40f, preferAbovePad: 1.25f,
+                        targetYOffset: 0.35f, maxTurretFaceAngleCos: 0.82f, out _turretInserterCam) ||
+                    TryFindMultiConstructCamera(map, tiList, minDist: 4.5f, maxDist: 10.5f, out _turretInserterCam, lowBias: false, abovePadMin: 1.2f, abovePadMax: 3.0f, preferSideFace: true))
+                {
+                    _hasTurretInserterCam = true;
+                    GD.Print($"[construct-pad-shot] turret+inserter camera eye={_turretInserterCam.Eye:0.00} target={_turretInserterCam.Target:0.00}");
+                }
+
+                var singleSpec = new[] { tiSpecs[0] };
+                if (TryFindAxisAlignedFaceCamera(
+                        map, singleSpec, tFace.FaceDx, tFace.FaceDz, othersTi,
+                        minDist: 3.4f, maxDist: 5.2f, abovePadMin: 0.95f, abovePadMax: 1.85f, preferAbovePad: 1.30f,
+                        targetYOffset: 0.30f, maxTurretFaceAngleCos: 0.96f, out _turretSkirtAboveCam) ||
+                    TryFindAxisAlignedFaceCamera(
+                        map, singleSpec, tFace.FaceDx, tFace.FaceDz, othersTi,
+                        minDist: 3.2f, maxDist: 6.5f, abovePadMin: 0.80f, abovePadMax: 2.40f, preferAbovePad: 1.40f,
+                        targetYOffset: 0.30f, maxTurretFaceAngleCos: 0.90f, out _turretSkirtAboveCam))
+                {
+                    _hasTurretSkirtAboveCam = true;
+                    GD.Print($"[construct-pad-shot] turret-skirt-above camera eye={_turretSkirtAboveCam.Eye:0.00} target={_turretSkirtAboveCam.Target:0.00}");
+                }
             }
-            Check(_hasTurretInserterCam, "failed to find unobstructed low camera for Turret + Inserter");
+            Check(_hasTurretInserterCam, "failed to find unobstructed downhill face-on above-pad camera for Turret + Inserter");
 
             if (_hasWallsCam)
                 GD.Print($"[construct-pad-shot] walls+gate camera eye={_wallsCam.Eye:0.00} target={_wallsCam.Target:0.00}");
@@ -1591,13 +1764,184 @@ namespace PerformativeMail.App
             return TryFindSpecGroupCamera(map, items, existingBoxes: null, minDist: 9.5f, maxDist: 20.5f, lowBias: false, out best);
         }
 
-        private bool TryFindPairPreviewCamera(
+        private bool TryFindAxisAlignedFaceCamera(
             WorldMap map,
             (BuildingDef Def, int Tx, int Tz, ConstructSeating.SeatingSpec Spec)[] items,
-            IReadOnlyList<ConstructBox> existingBoxes,
+            int faceDx, int faceDz,
+            IReadOnlyList<ConstructBox>? existingBoxes,
+            float minDist, float maxDist,
+            float abovePadMin, float abovePadMax, float preferAbovePad,
+            float targetYOffset, float maxTurretFaceAngleCos,
             out CameraShot best)
         {
-            return TryFindSpecGroupCamera(map, items, existingBoxes, minDist: 4.0f, maxDist: 7.4f, lowBias: true, out best);
+            best = default;
+            if (items.Length == 0) return false;
+
+            float sumX = 0f, sumZ = 0f, sumPadY = 0f, maxPadY = float.NegativeInfinity;
+            var padCenters = new Vector3[items.Length];
+            var topCenters = new Vector3[items.Length];
+            var itemBounds = new (float MinX, float MaxX, float MinZ, float MaxZ, float MinY, float MaxY)[items.Length];
+
+            for (int i = 0; i < items.Length; i++)
+            {
+                var it = items[i];
+                var s = it.Spec;
+                float cx = s.HasSkirt ? s.SkirtCenterX : BuildRules.TileCentre(it.Tx);
+                float cz = s.HasSkirt ? s.SkirtCenterZ : BuildRules.TileCentre(it.Tz);
+                sumX += cx;
+                sumZ += cz;
+                sumPadY += s.BaseY;
+                if (s.BaseY > maxPadY) maxPadY = s.BaseY;
+                padCenters[i] = new Vector3(cx, s.BaseY + 0.16f, cz);
+                topCenters[i] = new Vector3(cx, s.BaseY + VisualHeight(it.Def) * 0.85f, cz);
+                ConstructSeating.GetPadTileBounds(it.Def, it.Tx, it.Tz, 0, out int x0, out int x1, out int z0, out int z1);
+                itemBounds[i] = (
+                    x0 * Tile + 0.08f, (x1 + 1) * Tile - 0.08f,
+                    z0 * Tile + 0.08f, (z1 + 1) * Tile - 0.08f,
+                    s.MinGroundY, s.BaseY + VisualHeight(it.Def));
+            }
+
+            float avgX = sumX / items.Length;
+            float avgZ = sumZ / items.Length;
+            float avgPadY = sumPadY / items.Length;
+            float baseAngle = MathF.Atan2(faceDz, faceDx);
+            float perpX = -faceDz, perpZ = faceDx;
+
+            float[] angleOffsets = { 0f, 0.08f, -0.08f, 0.15f, -0.15f, 0.22f, -0.22f };
+            float[] distFracs = { 0f, 0.2f, 0.4f, 0.6f, 0.8f, 1.0f };
+            float[] eyeOffsets =
+            {
+                abovePadMin,
+                abovePadMin + (abovePadMax - abovePadMin) * 0.33f,
+                abovePadMin + (abovePadMax - abovePadMin) * 0.67f,
+                abovePadMax,
+            };
+
+            float bestScore = float.NegativeInfinity;
+            var target = new Vector3(avgX, avgPadY + targetYOffset, avgZ);
+
+            for (int di = 0; di < distFracs.Length; di++)
+            {
+                float dist = minDist + (maxDist - minDist) * distFracs[di];
+                for (int ai = 0; ai < angleOffsets.Length; ai++)
+                {
+                    float angOff = angleOffsets[ai];
+                    float a = baseAngle + angOff;
+                    float ex = avgX + MathF.Cos(a) * dist;
+                    float ez = avgZ + MathF.Sin(a) * dist;
+
+                    // Verify camera looks squarely at the turret's downhill face (not a diagonal corner!).
+                    float tdx = ex - padCenters[0].X, tdz = ez - padCenters[0].Z;
+                    float tdLen = MathF.Sqrt(tdx * tdx + tdz * tdz);
+                    if (tdLen < 1e-3f) continue;
+                    float turretFaceCos = (tdx * faceDx + tdz * faceDz) / tdLen;
+                    if (turretFaceCos < maxTurretFaceAngleCos) continue;
+
+                    float eyeGround = map.HeightAt(ex, ez);
+                    for (int hi = 0; hi < eyeOffsets.Length; hi++)
+                    {
+                        float ey = MathF.Max(maxPadY + eyeOffsets[hi], eyeGround + 0.78f);
+                        var eye = new Vector3(ex, ey, ez);
+                        if (!_obstacles.EyeClear(eye, allowWater: false, minAboveGround: 0.72f)) continue;
+
+                        bool allOk = true;
+                        float minNdcX = float.PositiveInfinity, maxNdcX = float.NegativeInfinity;
+                        float minNdcY = float.PositiveInfinity, maxNdcY = float.NegativeInfinity;
+                        float minPropClear = 12f;
+
+                        for (int k = 0; k < items.Length; k++)
+                        {
+                            var b = itemBounds[k];
+                            var s = items[k].Spec;
+                            for (int ix = 0; ix < 2 && allOk; ix++)
+                            for (int iz = 0; iz < 2 && allOk; iz++)
+                            for (int iy = 0; iy < 2 && allOk; iy++)
+                            {
+                                var corner = new Vector3(ix == 0 ? b.MinX : b.MaxX, iy == 0 ? b.MinY : b.MaxY, iz == 0 ? b.MinZ : b.MaxZ);
+                                if (!ProjectPoint(eye, target, corner, out float nx, out float ny, out float depth))
+                                {
+                                    allOk = false;
+                                    break;
+                                }
+                                if (depth < 2.2f || MathF.Abs(nx) > 0.76f || ny < -0.52f || ny > 0.68f)
+                                {
+                                    allOk = false;
+                                    break;
+                                }
+                                if ((nx < -0.50f && ny > 0.45f) || (nx > 0.56f && ny > 0.32f))
+                                {
+                                    allOk = false;
+                                    break;
+                                }
+                                if (nx < minNdcX) minNdcX = nx;
+                                if (nx > maxNdcX) maxNdcX = nx;
+                                if (ny < minNdcY) minNdcY = ny;
+                                if (ny > maxNdcY) maxNdcY = ny;
+                            }
+                            if (!allOk) break;
+
+                            // Check clear line-of-sight to BOTH vertical side corners & center of the downhill skirt face!
+                            float halfAlong = (faceDx != 0 ? s.SkirtSizeX : s.SkirtSizeZ) * 0.5f;
+                            float halfAcross = (faceDx != 0 ? s.SkirtSizeZ : s.SkirtSizeX) * 0.48f;
+                            float fx = s.SkirtCenterX + faceDx * halfAlong;
+                            float fz = s.SkirtCenterZ + faceDz * halfAlong;
+                            float lx = fx + perpX * halfAcross, lz = fz + perpZ * halfAcross;
+                            float rx = fx - perpX * halfAcross, rz = fz - perpZ * halfAcross;
+
+                            var faceMid = new Vector3(fx, (s.BaseY + map.HeightAt(fx, fz)) * 0.5f, fz);
+                            var leftBot = new Vector3(lx, map.HeightAt(lx, lz) + 0.08f, lz);
+                            var rightBot = new Vector3(rx, map.HeightAt(rx, rz) + 0.08f, rz);
+
+                            if (!_obstacles.SegmentClearOfObstacles(eye, faceMid, existingBoxes, null, terrainClearance: 0.05f, checkTerrain: true, endT: 0.90f) ||
+                                !_obstacles.SegmentClearOfObstacles(eye, leftBot, existingBoxes, null, terrainClearance: 0.04f, checkTerrain: true, endT: 0.90f) ||
+                                !_obstacles.SegmentClearOfObstacles(eye, rightBot, existingBoxes, null, terrainClearance: 0.04f, checkTerrain: true, endT: 0.90f) ||
+                                !_obstacles.SegmentClearOfObstacles(eye, padCenters[k], existingBoxes, null, terrainClearance: 0.06f, checkTerrain: true, endT: 0.88f) ||
+                                !_obstacles.SegmentClearOfObstacles(eye, topCenters[k], existingBoxes, null, terrainClearance: 0.06f, checkTerrain: true, endT: 0.88f))
+                            {
+                                allOk = false;
+                                break;
+                            }
+
+                            for (int other = 0; other < items.Length; other++)
+                            {
+                                if (other == k) continue;
+                                var ob = itemBounds[other];
+                                if (SegmentHitsBox(eye, faceMid, ob.MinX, ob.MaxX, ob.MinZ, ob.MaxZ, ob.MinY, ob.MaxY) ||
+                                    SegmentHitsBox(eye, leftBot, ob.MinX, ob.MaxX, ob.MinZ, ob.MaxZ, ob.MinY, ob.MaxY) ||
+                                    SegmentHitsBox(eye, rightBot, ob.MinX, ob.MaxX, ob.MinZ, ob.MaxZ, ob.MinY, ob.MaxY))
+                                {
+                                    allOk = false;
+                                    break;
+                                }
+                            }
+                            if (!allOk) break;
+
+                            float pc = MathF.Min(
+                                _obstacles.MinPropDistanceToSegment(eye, padCenters[k]),
+                                MathF.Min(_obstacles.MinPropDistanceToSegment(eye, leftBot), _obstacles.MinPropDistanceToSegment(eye, rightBot)));
+                            if (pc < minPropClear) minPropClear = pc;
+                        }
+                        if (!allOk) continue;
+
+                        float spanX = maxNdcX - minNdcX;
+                        float spanY = maxNdcY - minNdcY;
+                        float fillScore = Math.Min(spanX, 1.15f) * 28f + Math.Min(spanY, 0.95f) * 20f;
+                        // Prefer slight 6°-12° off-axis view of the rectangular downhill face so it reads solidly 3D and rectangular!
+                        float turretAngle = MathF.Acos(Math.Clamp(turretFaceCos, -1f, 1f));
+                        float angleScore = 26f - MathF.Abs(turretAngle - 0.14f) * 75f;
+                        float heightScore = -MathF.Abs(ey - (maxPadY + preferAbovePad)) * 14f;
+                        float propScore = Math.Min(minPropClear, 6f) * 10f;
+                        float score = fillScore + angleScore + heightScore + propScore - dist * 2.4f;
+
+                        if (score > bestScore)
+                        {
+                            bestScore = score;
+                            best = new CameraShot(eye, target, score);
+                        }
+                    }
+                }
+            }
+            return bestScore > float.NegativeInfinity;
         }
 
         private bool TryFindSingleConstructCamera(WorldMap map, Construct c, float minDist, float maxDist, out CameraShot best)
@@ -1607,7 +1951,8 @@ namespace PerformativeMail.App
 
         private bool TryFindMultiConstructCamera(
             WorldMap map, IReadOnlyList<Construct> list, float minDist, float maxDist,
-            out CameraShot best, bool lowBias = false)
+            out CameraShot best, bool lowBias = false,
+            float abovePadMin = 0f, float abovePadMax = 0f, bool preferSideFace = false)
         {
             var items = new (BuildingDef Def, int Tx, int Tz, ConstructSeating.SeatingSpec Spec)[list.Count];
             var ignore = new HashSet<Construct>();
@@ -1620,7 +1965,7 @@ namespace PerformativeMail.App
             for (int i = 0; i < _placedBoxes.Count; i++)
                 if (!ignore.Contains(_placedBoxes[i].Construct)) others.Add(_placedBoxes[i]);
 
-            return TryFindSpecGroupCamera(map, items, others, minDist, maxDist, lowBias, out best);
+            return TryFindSpecGroupCamera(map, items, others, minDist, maxDist, lowBias, out best, abovePadMin, abovePadMax, preferSideFace);
         }
 
         private bool TryFindSpecGroupCamera(
@@ -1628,13 +1973,15 @@ namespace PerformativeMail.App
             (BuildingDef Def, int Tx, int Tz, ConstructSeating.SeatingSpec Spec)[] items,
             IReadOnlyList<ConstructBox>? existingBoxes,
             float minDist, float maxDist, bool lowBias,
-            out CameraShot best)
+            out CameraShot best,
+            float abovePadMin = 0f, float abovePadMax = 0f, bool preferSideFace = false)
         {
             best = default;
             if (items.Length == 0) return false;
 
-            float sumX = 0f, sumZ = 0f, sumY = 0f, minGround = float.PositiveInfinity;
-            float sumDx = 0f, sumDz = 0f;
+            bool abovePad = abovePadMax > 0f;
+            float sumX = 0f, sumZ = 0f, sumY = 0f, minGround = float.PositiveInfinity, maxPadY = float.NegativeInfinity;
+            float sumDx = 0f, sumDz = 0f, primaryDx = 0.707f, primaryDz = 0.707f;
             var lowCorners = new Vector3[items.Length];
             var padCenters = new Vector3[items.Length];
             var topCenters = new Vector3[items.Length];
@@ -1648,10 +1995,12 @@ namespace PerformativeMail.App
                 float cz = s.HasSkirt ? s.SkirtCenterZ : BuildRules.TileCentre(it.Tz);
                 sumX += cx;
                 sumZ += cz;
-                sumY += s.BaseY + VisualHeight(it.Def) * 0.35f;
+                sumY += s.BaseY + VisualHeight(it.Def) * (abovePad ? 0.18f : 0.35f);
                 if (s.MinGroundY < minGround) minGround = s.MinGroundY;
+                if (s.BaseY > maxPadY) maxPadY = s.BaseY;
 
                 DownhillVector(map, it.Def, it.Tx, it.Tz, 0, out float ddx, out float ddz);
+                if (i == 0) { primaryDx = ddx; primaryDz = ddz; }
                 sumDx += ddx;
                 sumDz += ddz;
 
@@ -1673,11 +2022,21 @@ namespace PerformativeMail.App
             float baseDz = dLen > 1e-3f ? sumDz / dLen : 0.707f;
             float baseAngle = MathF.Atan2(baseDz, baseDx);
 
-            float[] angleOffsets = { 0.42f, -0.42f, 0.22f, -0.22f, 0.68f, -0.68f, 0f, 0.92f, -0.92f };
+            float[] angleOffsets = preferSideFace
+                ? new[] { 0.35f, -0.35f, 0.52f, -0.52f, 0.68f, -0.68f, 0.85f, -0.85f, 1.02f, -1.02f, 0.18f, -0.18f }
+                : new[] { 0.42f, -0.42f, 0.22f, -0.22f, 0.68f, -0.68f, 0f, 0.92f, -0.92f };
             float[] distFracs = { 0f, 0.2f, 0.4f, 0.6f, 0.8f, 1.0f };
-            float[] eyeHeights = lowBias
-                ? new[] { 0.85f, 1.15f, 1.50f, 1.90f }
-                : new[] { 1.15f, 1.65f, 2.20f, 2.85f };
+            float[] eyeHeights = abovePad
+                ? new[]
+                {
+                    abovePadMin,
+                    abovePadMin + (abovePadMax - abovePadMin) * 0.33f,
+                    abovePadMin + (abovePadMax - abovePadMin) * 0.67f,
+                    abovePadMax,
+                }
+                : lowBias
+                    ? new[] { 0.85f, 1.15f, 1.50f, 1.90f }
+                    : new[] { 1.15f, 1.65f, 2.20f, 2.85f };
 
             float bestScore = float.NegativeInfinity;
 
@@ -1691,10 +2050,24 @@ namespace PerformativeMail.App
                     float ex = avgX + MathF.Cos(a) * dist;
                     float ez = avgZ + MathF.Sin(a) * dist;
 
+                    float sideFaceBonus = 0f;
+                    if (preferSideFace)
+                    {
+                        float ptx = ex - padCenters[0].X, ptz = ez - padCenters[0].Z;
+                        float ptLen = MathF.Max(1e-3f, MathF.Sqrt(ptx * ptx + ptz * ptz));
+                        float pux = ptx / ptLen, puz = ptz / ptLen;
+                        if (pux * primaryDx + puz * primaryDz < 0.45f) continue;
+                        float ax = MathF.Abs(pux), az = MathF.Abs(puz);
+                        float faceRatio = MathF.Min(ax, az) / MathF.Max(1e-3f, MathF.Max(ax, az));
+                        sideFaceBonus = 28f - MathF.Abs(faceRatio - 0.48f) * 56f;
+                    }
+
                     float eyeGround = map.HeightAt(ex, ez);
                     for (int hi = 0; hi < eyeHeights.Length; hi++)
                     {
-                        float ey = MathF.Max(minGround + eyeHeights[hi], eyeGround + 0.78f);
+                        float ey = abovePad
+                            ? MathF.Max(maxPadY + eyeHeights[hi], eyeGround + 0.78f)
+                            : MathF.Max(minGround + eyeHeights[hi], eyeGround + 0.78f);
                         var eye = new Vector3(ex, ey, ez);
                         if (!_obstacles.EyeClear(eye, allowWater: false, minAboveGround: 0.72f)) continue;
 
@@ -1777,6 +2150,8 @@ namespace PerformativeMail.App
                             if (!allOk) break;
 
                             float pc = _obstacles.MinPropDistanceToSegment(eye, padCenters[k]);
+                            if (preferSideFace)
+                                pc = MathF.Min(pc, MathF.Min(_obstacles.MinPropDistanceToSegment(eye, leftPt), _obstacles.MinPropDistanceToSegment(eye, rightPt)));
                             if (pc < minPropClear) minPropClear = pc;
                         }
                         if (!allOk) continue;
@@ -1800,10 +2175,12 @@ namespace PerformativeMail.App
                         float spanY = maxNdcY - minNdcY;
                         float fillScore = Math.Min(spanX, 1.25f) * 28f + Math.Min(spanY, 0.95f) * 18f;
                         float sepScore = Math.Min(minCenterSepX, 0.45f) * 55f;
-                        float angleScore = 18f - MathF.Abs(MathF.Abs(angOff) - 0.42f) * 22f;
-                        float lowScore = -MathF.Max(0f, ey - (minGround + 1.2f)) * 7.5f;
+                        float angleScore = preferSideFace ? sideFaceBonus : 18f - MathF.Abs(MathF.Abs(angOff) - 0.42f) * 22f;
+                        float lowScore = abovePad
+                            ? -MathF.Abs(ey - (maxPadY + (abovePadMin + abovePadMax) * 0.5f)) * 5.0f
+                            : -MathF.Max(0f, ey - (minGround + 1.2f)) * 7.5f;
                         float downhillEyeBonus = (minGround - eyeGround) * 6.0f;
-                        float propScore = Math.Min(minPropClear, 5f) * 4.0f;
+                        float propScore = Math.Min(minPropClear, 5f) * (preferSideFace ? 12.0f : 4.0f);
                         float score = fillScore + sepScore + angleScore + lowScore + downhillEyeBonus + propScore - dist * 1.4f;
 
                         if (score > bestScore)
