@@ -47,9 +47,11 @@ namespace PerformativeMail.Sim
         private void GoOff(Enemy e)
         {
             float r = e.Def.BlastRadius, mult = e.Damage / MathF.Max(1e-3f, e.Def.Damage);
+            bool hasRelief = Map.Relief != null;
+            float ey = hasRelief ? Map.HeightAt(e.X, e.Z) : 0f;
             _blastScratch.Clear();
             foreach (var c in Constructs.All)
-                if (Constructs.Distance(c, e.X, e.Z, out _, out _) - c.Def.Radius <= r) _blastScratch.Add(c);
+                if (ConstructSurfaceDistance(c, e.X, e.Z, out _, out _) <= r) _blastScratch.Add(c);
             foreach (var c in _blastScratch)
             {
                 var b = c.Def.Behaviour;
@@ -59,7 +61,8 @@ namespace PerformativeMail.Sim
             foreach (var p in _players)
             {
                 float dx = p.Move.X - e.X, dz = p.Move.Z - e.Z, reach = r + _move.Radius;
-                if (dx * dx + dz * dz <= reach * reach) DamagePlayer(p, e.Damage, e.Def.Index);
+                float dy = hasRelief ? p.Move.Y - ey : 0f;
+                if (dx * dx + dy * dy + dz * dz <= reach * reach) DamagePlayer(p, e.Damage, e.Def.Index);
             }
             Events.Add(new EnemyShotEvent { Kind = EnemyShotKind.Blast, FromX = e.X, FromZ = e.Z, ToX = e.X, ToZ = e.Z, AtConstruct = _blastScratch.Count > 0 });
             _blastScratch.Clear();

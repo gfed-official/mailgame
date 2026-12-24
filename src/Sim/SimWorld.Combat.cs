@@ -589,7 +589,7 @@ namespace PerformativeMail.Sim
             e.Edge = NearestEdge(x, z);
             // Each enemy thinks on its own tick, so a pulse does not path all at once.
             e.RepathTick = Tick + 1 + e.Id.Counter % RepathTicks;
-            if (!def.Airborne) PlayerMovement.ResolveCollisions(ref e.X, ref e.Z, 0f, Map, e.Radius, Constructs, carrier: false, jumper: def.JumpsWalls);
+            if (!def.Airborne) PlayerMovement.ResolveCollisions(ref e.X, ref e.Z, Map.HeightAt(e.X, e.Z), Map, e.Radius, Constructs, carrier: false, jumper: def.JumpsWalls);
             _enemies.Add(e);
             EnemiesSpawnedTotal++;
             return e;
@@ -654,7 +654,17 @@ namespace PerformativeMail.Sim
         {
             if (_enemies.Count == 0) return;
             const float dt = SimConstants.TickDt;
+            bool hasRelief = Map.Relief != null;
             bool fleeOver = _fleeEndTick != 0 && Tick >= _fleeEndTick;
+            if (hasRelief)
+            {
+                for (int i = 0; i < _enemies.Count; i++)
+                {
+                    var e = _enemies[i];
+                    e.StepFromX = e.X;
+                    e.StepFromZ = e.Z;
+                }
+            }
             RankAttackers();
             StepMegaAuras();
             for (int i = _enemies.Count - 1; i >= 0; i--)
@@ -690,7 +700,7 @@ namespace PerformativeMail.Sim
                         if (e.StrikeTx == PostOfficeStrike)
                         {
                             e.StrikeTx = -1;
-                            if (PostOfficeDistance(e.X, e.Z, out _, out _) <= e.Radius + MathF.Max(StrikeReach, e.Def.AttackRange) + ConstructWindupSlack) DamagePostOffice(e.Damage, e);
+                            if (PostOfficeDistance3D(e.X, e.Z, out _, out _) <= e.Radius + MathF.Max(StrikeReach, e.Def.AttackRange) + ConstructWindupSlack) DamagePostOffice(e.Damage, e);
                             break;
                         }
                         if (e.StrikeTx >= 0)
@@ -699,17 +709,24 @@ namespace PerformativeMail.Sim
                             e.StrikeTx = -1;
                             // A raider at a construct of its targetPriority strikes from its attackRange.
                             float strikeReach = MathF.Max(StrikeReach, e.Def.AttackRange);
-                            if (built != null && Constructs.Distance(built, e.X, e.Z, out _, out _) <= built.Def.Radius + e.Radius + strikeReach + ConstructWindupSlack)
+                            if (built != null)
                             {
-                                if (e.Def.StealsItems) Steal(e, built);
-                                DamageConstruct(built, e.Damage);
+                                bool inReach = !hasRelief
+                                    ? Constructs.Distance(built, e.X, e.Z, out _, out _) <= built.Def.Radius + e.Radius + strikeReach + ConstructWindupSlack
+                                    : ConstructSurfaceDistance(built, e.X, e.Z, out _, out _) <= e.Radius + strikeReach + ConstructWindupSlack;
+                                if (inReach)
+                                {
+                                    if (e.Def.StealsItems) Steal(e, built);
+                                    DamageConstruct(built, e.Damage);
+                                }
                             }
                             break;
                         }
                         var target = GetPlayer(e.Target);
                         if (target == null || target.Dead) break;
                         float dx = target.Move.X - e.X, dz = target.Move.Z - e.Z;
-                        float distSq = dx * dx + dz * dz;
+                        float dy = hasRelief ? target.Move.Y - Map.HeightAt(e.X, e.Z) : 0f;
+                        float distSq = dx * dx + dy * dy + dz * dz;
                         float reach = e.Def.AttackRange + e.Radius;
                         if (distSq > reach * reach) break;
                         // Standard melee swings land in front of the facing committed at wind-up start;
@@ -781,8 +798,17 @@ namespace PerformativeMail.Sim
                     b.X += dx * push; b.Z += dz * push;
                 }
             }
-            foreach (var e in _enemies)
-                if (!e.Def.Airborne) PlayerMovement.ResolveCollisions(ref e.X, ref e.Z, 0f, Map, e.Radius, Constructs, carrier: false, jumper: e.Def.JumpsWalls);
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e.Def.Airborne) continue;
+                PlayerMovement.ResolveCollisions(ref e.X, ref e.Z, Map.HeightAt(e.X, e.Z), Map, e.Radius, Constructs, carrier: false, jumper: e.Def.JumpsWalls);
+                // Ground enemies have no falling physics; symmetric cliff blocking (uphill and downhill,
+                // consistent with TilePathfinder's cliff/140 cm step mask) slides or stops them at cliff edges
+                // before NoteBlocked() checks progress for steer-aside. Airborne balloons are exempt.
+                if (hasRelief)
+                    PlayerMovement.ResolveEnemyTerrainSlope(e.StepFromX, e.StepFromZ, ref e.X, ref e.Z, Map, e.Radius, Constructs, jumper: e.Def.JumpsWalls);
+            }
             NoteBlocked();
         }
 
@@ -810,23 +836,49 @@ namespace PerformativeMail.Sim
             }
         }
 
-        private static float DistanceSq(Enemy e, Player p)
+        private float DistanceSq(Enemy e, Player p)
         {
             float dx = p.Move.X - e.X, dz = p.Move.Z - e.Z;
-            return dx * dx + dz * dz;
+            if (Map.Relief == null) return dx * dx + dz * dz;
+            float dy = p.Move.Y - Map.HeightAt(e.X, e.Z);
+            return dx * dx + dy * dy + dz * dz;
+        }
+
+        /// <summary>
+        /// Surface distance from <c>(fromX, fromZ)</c> to a construct's outer body: pure 2D on flat maps,
+        /// and 3D using terrain ground height vs <see cref="ConstructHeight.ConstructBaseY"/> on relief maps.
+        /// </summary>
+        private float ConstructSurfaceDistance(Construct c, float fromX, float fromZ, out float nearX, out float nearZ)
+        {
+            float horiz = Constructs.Distance(c, fromX, fromZ, out nearX, out nearZ) - c.Def.Radius;
+            if (Map.Relief == null) return horiz;
+            float h = MathF.Max(0f, horiz);
+            float dy = ConstructHeight.ConstructBaseY(Map, c) - Map.HeightAt(fromX, fromZ);
+            return MathF.Sqrt(h * h + dy * dy);
+        }
+
+        /// <summary>Distance to the Post Office's walls: pure 2D on flat maps, 3D on relief maps.</summary>
+        private float PostOfficeDistance3D(float fromX, float fromZ, out float nearX, out float nearZ)
+        {
+            float d = PostOfficeDistance(fromX, fromZ, out nearX, out nearZ);
+            if (Map.Relief == null) return d;
+            float dy = Map.HeightAt(nearX, nearZ) - Map.HeightAt(fromX, fromZ);
+            return MathF.Sqrt(d * d + dy * dy);
         }
 
         /// <summary>
         /// Whether an enemy may be after a carrier at most <paramref name="range"/> from a point:
         /// not one who is down or stands protected after a respawn; one who hurt it lately, from
-        /// any distance.
+        /// any distance. Uses 3D distance on relief maps (ground feet Y vs player feet Y).
         /// </summary>
         private bool ValidTarget(Enemy e, Player p, float range, float fromX, float fromZ)
         {
             if (p.Dead || p.Away || Protected(p)) return false;
             if (e.LastHitBy == p.Id && Tick < e.ProvokedUntilTick) return true;
             float dx = p.Move.X - fromX, dz = p.Move.Z - fromZ;
-            return dx * dx + dz * dz <= range * range;
+            if (Map.Relief == null) return dx * dx + dz * dz <= range * range;
+            float dy = p.Move.Y - Map.HeightAt(fromX, fromZ);
+            return dx * dx + dy * dy + dz * dz <= range * range;
         }
 
         /// <summary>Doc 05 §2: the nearest valid target within aggroRange.</summary>
@@ -875,20 +927,22 @@ namespace PerformativeMail.Sim
             if (target == null) { Hold(e, dt); return; }
 
             float dx = target.Move.X - e.X, dz = target.Move.Z - e.Z;
-            float dist = MathF.Sqrt(dx * dx + dz * dz);
+            float horizSq = dx * dx + dz * dz;
+            float dy = Map.Relief != null ? target.Move.Y - Map.HeightAt(e.X, e.Z) : 0f;
+            float dist = MathF.Sqrt(horizSq + dy * dy);
             float reach = e.Def.AttackRange + e.Radius;
             float triggerReach = MathF.Max(e.Radius + 0.3f, reach - MeleeTriggerMargin);
             if (dist <= triggerReach && Tick >= e.NextAttackTick)
             {
                 e.NextAttackTick = Tick + SimConstants.SecondsToTicks(e.Def.AttackRate);
-                if (dist > 1e-3f) e.Yaw = MathF.Atan2(-dx, -dz);
+                if (horizSq > 1e-6f) e.Yaw = MathF.Atan2(-dx, -dz);
                 StartWindup(e, _combat.WindupTicks, EnemyWindupKind.Melee, reach);
                 return;
             }
             // Close enough to strike, or waiting for room at the carrier: hold the ground rather than walk in.
             if (dist <= reach * 0.7f || (e.Waiting && dist <= _combat.WaitDistance + e.Radius))
             {
-                if (dist > 1e-3f) e.Yaw = MathF.Atan2(-dx, -dz);
+                if (horizSq > 1e-6f) e.Yaw = MathF.Atan2(-dx, -dz);
                 return;
             }
             if (StrikeWhatBlocks(e, target.Move.X, target.Move.Z)) return;

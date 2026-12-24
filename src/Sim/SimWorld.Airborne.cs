@@ -39,7 +39,7 @@ namespace PerformativeMail.Sim
             float r = e.Def.BombRadius;
             bool atConstruct = false;
             foreach (var c in Constructs.All)
-                if (Constructs.Distance(c, e.X, e.Z, out _, out _) - c.Def.Radius <= r) { atConstruct = true; break; }
+                if (ConstructSurfaceDistance(c, e.X, e.Z, out _, out _) <= r) { atConstruct = true; break; }
             _enemyBombs.Add(new EnemyBomb
             {
                 X = e.X,
@@ -55,20 +55,24 @@ namespace PerformativeMail.Sim
         private void StepEnemyBombs()
         {
             if (_enemyBombs.Count == 0) return;
+            bool hasRelief = Map.Relief != null;
             for (int i = _enemyBombs.Count - 1; i >= 0; i--)
             {
                 var b = _enemyBombs[i];
                 if (Tick < b.ExplodeTick) continue;
                 _enemyBombs.RemoveAt(i);
+                float impactY = hasRelief ? Map.HeightAt(b.X, b.Z) : 0f;
                 _bombScratch.Clear();
                 foreach (var c in Constructs.All)
-                    if (Constructs.Distance(c, b.X, b.Z, out _, out _) - c.Def.Radius <= b.Radius) _bombScratch.Add(c);
+                    if (ConstructSurfaceDistance(c, b.X, b.Z, out _, out _) <= b.Radius) _bombScratch.Add(c);
                 foreach (var c in _bombScratch) DamageConstruct(c, b.Damage);
                 float reach = b.Radius + _move.Radius;
                 foreach (var p in _players)
                 {
+                    if (p.Dead) continue;
                     float dx = p.Move.X - b.X, dz = p.Move.Z - b.Z;
-                    if (!p.Dead && dx * dx + dz * dz <= reach * reach) DamagePlayer(p, b.Damage, b.EnemyKind);
+                    float dy = hasRelief ? p.Move.Y - impactY : 0f;
+                    if (dx * dx + dy * dy + dz * dz <= reach * reach) DamagePlayer(p, b.Damage, b.EnemyKind);
                 }
                 _bombScratch.Clear();
             }

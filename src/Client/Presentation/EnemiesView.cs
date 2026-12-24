@@ -35,9 +35,8 @@ namespace PerformativeMail.Client.Presentation
             /// <summary>Hurt, so its bar is up unless it would lie on the HUD.</summary>
             public bool BarWanted;
             public EnemyState State;
-            /// <summary>An airborne one's dark patch on the ground under it (null for the rest), and how high it flies.</summary>
+            /// <summary>An airborne one's dark patch on the ground under it (null for the rest).</summary>
             public MeshInstance3D? Shadow;
-            public float Altitude;
             /// <summary>Cheap ground telegraph ring for heavy/AoE attacks (lazily created for Heavy, Fuse, Bomb).</summary>
             public Node3D? Telegraph;
             public MeshInstance3D? TelegraphRim, TelegraphFill;
@@ -50,6 +49,13 @@ namespace PerformativeMail.Client.Presentation
         public string? ModelOf(ushort id) => _views.TryGetValue(id, out var view) ? view.Model.Name : null;
         /// <summary>How high off the ground an enemy was drawn last frame (a Hog Rider over a wall); 0 for one not drawn.</summary>
         public float LiftOf(ushort id) => _views.TryGetValue(id, out var view) ? view.Root.Position.Y : 0f;
+        /// <summary>World position where an enemy's root node was drawn last frame; false for one not drawn.</summary>
+        public bool TryGetPosition(ushort id, out Vector3 position)
+        {
+            if (_views.TryGetValue(id, out var view)) { position = view.Root.Position; return true; }
+            position = Vector3.Zero;
+            return false;
+        }
         /// <summary>How many raiders wear the Alarm Posts' mark as of the last frame.</summary>
         public int MarksShown { get; private set; }
         /// <summary>The view, and the boxes of the HUD a bar keeps off (<see cref="WorldBarClear"/>); without them every bar is drawn.</summary>
@@ -97,15 +103,15 @@ namespace PerformativeMail.Client.Presentation
             {
                 if (!_views.TryGetValue(enemy.Id, out var view)) _views[enemy.Id] = view = Create(enemy);
                 enemy.Interpolate(tick, out float x, out float z, out float yaw);
-                float ground = world.Map.HeightAt(x, z);
-                var position = new Vector3(x, 0f, z);
+                float ground = EnemyGrounding.GroundY(world.Map, x, z);
+                float bob = view.Shadow != null ? EnemyGrounding.AirborneBob(tick, enemy.Id) : 0f;
+                float y = EnemyGrounding.DrawnY(world.Map, enemy.Def, x, z, world.Constructs, bob);
+                var position = new Vector3(x, y, z);
                 float moved = view.Placed ? new Vector2(view.Last.X - x, view.Last.Z - z).Length() : 0f;
-                if (enemy.Def.JumpsWalls) position.Y = JumpLift(world.Constructs, x, z);
                 if (view.Shadow != null)
                 {
                     // Aloft at its altitude, bobbing a little; its shadow on the ground under it.
-                    position.Y = ground + view.Altitude + 0.15f * Mathf.Sin((float)(tick / SimConstants.TickRate) * 1.3f + enemy.Id);
-                    view.Shadow.Position = new Vector3(0f, ground + 0.04f - position.Y, 0f);
+                    view.Shadow.Position = new Vector3(0f, EnemyGrounding.ShadowLocalY(ground, y), 0f);
                 }
                 if (dt > 0f) view.Speed = Mathf.Lerp(view.Speed, moved / dt, 1f - Mathf.Exp(-10f * dt));
                 view.Last = position;
@@ -174,7 +180,8 @@ namespace PerformativeMail.Client.Presentation
                 {
                     // Out of the sky as it goes, the shadow staying on the ground.
                     var at = view.Root.Position;
-                    float drop = Mathf.Min(at.Y, 9f * view.Dying * dt);
+                    float ground = EnemyGrounding.GroundY(world.Map, at.X, at.Z);
+                    float drop = Mathf.Min(Mathf.Max(0f, at.Y - ground), 9f * view.Dying * dt);
                     view.Root.Position = at - new Vector3(0f, drop, 0f);
                     view.Shadow.Position += new Vector3(0f, drop, 0f);
                 }
@@ -187,31 +194,11 @@ namespace PerformativeMail.Client.Presentation
             }
         }
 
-        /// <summary>Within this of a wall's or gate's middle a raider that jumps walls is in the air over it.</summary>
-        private const float JumpReach = 1.3f;
-
         /// <summary>
         /// How high a raider that jumps walls (doc 05 §2 Hog Rider) is off the ground: a leap that
         /// clears the wall or gate it passes over at its middle, nothing away from one.
         /// </summary>
-        public static float JumpLift(ConstructField constructs, float x, float z)
-        {
-            if (constructs.All.Count == 0) return 0f;
-            const float tile = SimConstants.TileSize;
-            int tx = (int)Mathf.Floor(x / tile), tz = (int)Mathf.Floor(z / tile);
-            float lift = 0f;
-            for (int dz = -1; dz <= 1; dz++)
-                for (int dx = -1; dx <= 1; dx++)
-                {
-                    var c = constructs.At(tx + dx, tz + dz);
-                    if (c == null || !c.Def.Joins) continue;
-                    float d = constructs.Distance(c, x, z, out _, out _);
-                    if (d >= JumpReach) continue;
-                    float t = d / JumpReach;
-                    lift = Mathf.Max(lift, (c.Def.Height + 0.15f) * (1f - t * t));
-                }
-            return lift;
-        }
+        public static float JumpLift(ConstructField constructs, float x, float z) => EnemyGrounding.JumpLift(constructs, x, z);
 
         private void HoldBarsOffHud()
         {
@@ -347,14 +334,13 @@ namespace PerformativeMail.Client.Presentation
             view.Root.AddChild(view.Mark);
             if (enemy.Def.Airborne)
             {
-                view.Altitude = enemy.Def.Altitude;
                 view.Shadow = new MeshInstance3D
                 {
                     Name = "Shadow",
                     Mesh = new CylinderMesh { TopRadius = 1.3f * scale, BottomRadius = 1.3f * scale, Height = 0.02f, RadialSegments = 24 },
                     MaterialOverride = ShadowMaterial,
                     CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                    Position = new Vector3(0f, -view.Altitude, 0f),
+                    Position = new Vector3(0f, -enemy.Def.Altitude, 0f),
                 };
                 view.Root.AddChild(view.Shadow);
             }

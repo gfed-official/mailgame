@@ -80,6 +80,8 @@ namespace PerformativeMail.Sim.Combat
         public uint BackingSince;
         /// <summary>Its step this tick and where from (0: it did not walk), and the ticks running its steps were undone.</summary>
         public float WalkStep, WalkFromX, WalkFromZ;
+        /// <summary>Start-of-tick position before knockback, movement, and body separation, used for terrain cliff blocking on relief maps.</summary>
+        internal float StepFromX, StepFromZ;
         public int Blocked;
         /// <summary>Stepping aside from what blocks it (design choice 147): ticks left, and which side (+1 / −1).</summary>
         public int SteerTicks;

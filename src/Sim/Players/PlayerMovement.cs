@@ -351,6 +351,210 @@ namespace PerformativeMail.Sim.Players
             }
         }
 
+        /// <summary>
+        /// Enforces terrain cliff and walkable-slope blocking for ground enemies on relief maps,
+        /// consistent with <see cref="MaxWalkableSlope"/> (0.70 / 700‰ / ~35°, ADR-0026 /
+        /// <see cref="IslandTerrain.CliffSlopeCm"/> = 140 cm) and <see cref="TilePathfinder"/>'s
+        /// symmetric cliff/step edge mask.
+        ///
+        /// <para>
+        /// <b>Downhill rule (V-12):</b> Ground enemies carry no vertical velocity or falling physics
+        /// (their elevation is derived deterministically from <see cref="WorldMap.HeightAt"/> on both
+        /// server and client), and <see cref="TilePathfinder"/> blocks cliff tiles and &gt; 140 cm
+        /// terrain edges symmetrically. Ground enemies are therefore blocked symmetrically from entering
+        /// any cliff tile (<see cref="WorldMap.IsCliff"/>) or steep face (&gt; ~35°) in either direction
+        /// (uphill OR downhill), sliding tangentially along the cliff foot or rim so direct steering,
+        /// body separation, and steer-aside (design choice 147) guide them smoothly around cliffs.
+        /// </para>
+        /// </summary>
+        public static void ResolveEnemyTerrainSlope(
+            float prevX, float prevZ, ref float x, ref float z,
+            WorldMap map, float r, ConstructField? constructs = null, bool jumper = false)
+        {
+            var relief = map.Relief;
+            if (relief == null) return;
+            bool crossedBlockedEdge = CrossedBlockedTerrainEdge(map, prevX, prevZ, x, z);
+            if (!crossedBlockedEdge && !HasNearbySteepTile(relief, x, z, r)) return;
+
+            float prevExact = relief.ExactHeightAt(prevX, prevZ);
+            float moveDx = x - prevX, moveDz = z - prevZ;
+            float moveLenSq = moveDx * moveDx + moveDz * moveDz;
+            bool hasMoveDir = moveLenSq > 1e-10f;
+            float moveDirX = 0f, moveDirZ = 0f;
+            if (hasMoveDir)
+            {
+                float inv = 1f / MathF.Sqrt(moveLenSq);
+                moveDirX = moveDx * inv;
+                moveDirZ = moveDz * inv;
+            }
+
+            bool pushed = false;
+            for (int iter = 0; iter < 3; iter++)
+            {
+                bool iterPushed = PushOutOfCliffTiles(relief, ref x, ref z, r);
+
+                float bestPush = 0f, bestDirX = 0f, bestDirZ = 0f;
+                TestEnemySlopeProbe(relief, x, z, prevX, prevZ, prevExact, r, ref bestPush, ref bestDirX, ref bestDirZ);
+                for (int i = 0; i < CircleProbes.Length; i++)
+                {
+                    var (ox, oz) = CircleProbes[i];
+                    TestEnemySlopeProbe(relief, x + ox * r, z + oz * r, prevX, prevZ, prevExact, r, ref bestPush, ref bestDirX, ref bestDirZ);
+                }
+                if (hasMoveDir)
+                    TestEnemySlopeProbe(relief, x + moveDirX * r, z + moveDirZ * r, prevX, prevZ, prevExact, r, ref bestPush, ref bestDirX, ref bestDirZ);
+
+                if (bestPush > 0f)
+                {
+                    x += bestDirX * bestPush;
+                    z += bestDirZ * bestPush;
+                    iterPushed = true;
+                }
+
+                if (!iterPushed) break;
+                pushed = true;
+                ResolveCollisions(ref x, ref z, map.HeightAt(x, z), map, r, constructs, carrier: false, jumper: jumper);
+                if (!HasNearbySteepTile(relief, x, z, r)) break;
+            }
+
+            // Acute wedge (wall + cliff corner) or blocked non-cliff step edge fallback:
+            // if still penetrating a cliff/steep face or crossing a blocked pathfinder edge while
+            // the previous position was valid, hold the previous position and re-verify solid collision.
+            bool stillBlocked = HasBlockedEnemyTerrain(relief, x, z, r) || CrossedBlockedTerrainEdge(map, prevX, prevZ, x, z);
+            if ((pushed || crossedBlockedEdge) && stillBlocked && !HasBlockedEnemyTerrain(relief, prevX, prevZ, r))
+            {
+                x = prevX;
+                z = prevZ;
+                ResolveCollisions(ref x, ref z, map.HeightAt(x, z), map, r, constructs, carrier: false, jumper: jumper);
+            }
+        }
+
+        private static bool CrossedBlockedTerrainEdge(WorldMap map, float prevX, float prevZ, float x, float z)
+        {
+            if (!map.HasTerrainBlocks) return false;
+            const float tile = SimConstants.TileSize;
+            int tx0 = (int)MathF.Floor(prevX / tile), tz0 = (int)MathF.Floor(prevZ / tile);
+            int tx1 = (int)MathF.Floor(x / tile), tz1 = (int)MathF.Floor(z / tile);
+            if (tx0 == tx1 && tz0 == tz1) return false;
+            return !TilePathfinder.TerrainLineClear(map, prevX, prevZ, x, z);
+        }
+
+        private static bool PushOutOfCliffTiles(PlayableRelief relief, ref float x, ref float z, float r)
+        {
+            const float tile = SimConstants.TileSize;
+            int minTx = Math.Max(0, (int)MathF.Floor((x - r) / tile));
+            int maxTx = Math.Min(relief.Cols - 1, (int)MathF.Floor((x + r) / tile));
+            int minTz = Math.Max(0, (int)MathF.Floor((z - r) / tile));
+            int maxTz = Math.Min(relief.Rows - 1, (int)MathF.Floor((z + r) / tile));
+            bool pushed = false;
+            for (int tz = minTz; tz <= maxTz; tz++)
+            {
+                for (int tx = minTx; tx <= maxTx; tx++)
+                {
+                    if (!relief.IsCliff(tx, tz)) continue;
+                    float x0 = tx * tile, z0 = tz * tile, x1 = x0 + tile, z1 = z0 + tile;
+                    float cx = Math.Clamp(x, x0, x1);
+                    float cz = Math.Clamp(z, z0, z1);
+                    float dx = x - cx, dz = z - cz;
+                    float distSq = dx * dx + dz * dz;
+                    if (distSq >= r * r) continue;
+                    if (distSq > 1e-12f)
+                    {
+                        float dist = MathF.Sqrt(distSq);
+                        float push = (r - dist) / dist;
+                        x += dx * push;
+                        z += dz * push;
+                    }
+                    else
+                    {
+                        float left = x - x0, right = x1 - x, up = z - z0, down = z1 - z;
+                        float min = Math.Min(Math.Min(left, right), Math.Min(up, down));
+                        if (min == left) x = x0 - r;
+                        else if (min == right) x = x1 + r;
+                        else if (min == up) z = z0 - r;
+                        else z = z1 + r;
+                    }
+                    pushed = true;
+                }
+            }
+            return pushed;
+        }
+
+        private static bool IsBlockedEnemySteepPoint(
+            PlayableRelief relief, float px, float pz,
+            out float exactH, out float gx, out float gz, out float slope)
+        {
+            float minSlope = relief.MinSlopeAt(px, pz, out gx, out gz, out slope);
+            if (minSlope <= MaxWalkableSlope + WalkableSlopeEps || slope <= 1e-4f)
+            {
+                exactH = 0f;
+                return false;
+            }
+            exactH = relief.ExactHeightAt(px, pz);
+            return true;
+        }
+
+        private static void TestEnemySlopeProbe(
+            PlayableRelief relief, float px, float pz, float prevX, float prevZ, float prevExact, float r,
+            ref float bestPush, ref float bestDirX, ref float bestDirZ)
+        {
+            if (!IsBlockedEnemySteepPoint(relief, px, pz, out float exactH, out float gx, out float gz, out float slope))
+                return;
+            float ux = gx / slope, uz = gz / slope;
+            // Uphill penetration pushes downhill (-u); downhill drop penetration pushes uphill (+u).
+            float dh = exactH - prevExact;
+            float sign;
+            if (MathF.Abs(dh) > 1e-4f) sign = dh > 0f ? -1f : 1f;
+            else sign = (px - prevX) * ux + (pz - prevZ) * uz >= 0f ? -1f : 1f;
+            float dirX = ux * sign, dirZ = uz * sign;
+            float tHi = MathF.Min(MathF.Abs(dh) / slope + 0.02f, r + 0.5f);
+            if (tHi < 0.05f) tHi = 0.05f;
+            if (IsBlockedEnemySteepPoint(relief, px + dirX * tHi, pz + dirZ * tHi, out _, out _, out _, out _))
+                tHi = MathF.Min(tHi * 2f, r + 1.0f);
+            float tLo = 0f;
+            for (int b = 0; b < 7; b++)
+            {
+                float mid = 0.5f * (tLo + tHi);
+                if (IsBlockedEnemySteepPoint(relief, px + dirX * mid, pz + dirZ * mid, out _, out _, out _, out _))
+                    tLo = mid;
+                else
+                    tHi = mid;
+            }
+            if (tHi > bestPush)
+            {
+                bestPush = tHi;
+                bestDirX = dirX;
+                bestDirZ = dirZ;
+            }
+        }
+
+        private static bool HasBlockedEnemyTerrain(PlayableRelief relief, float x, float z, float r)
+        {
+            const float tile = SimConstants.TileSize;
+            float rCheck = MathF.Max(0f, r - 1e-3f);
+            float rCheckSq = rCheck * rCheck;
+            int minTx = Math.Max(0, (int)MathF.Floor((x - rCheck) / tile));
+            int maxTx = Math.Min(relief.Cols - 1, (int)MathF.Floor((x + rCheck) / tile));
+            int minTz = Math.Max(0, (int)MathF.Floor((z - rCheck) / tile));
+            int maxTz = Math.Min(relief.Rows - 1, (int)MathF.Floor((z + rCheck) / tile));
+            for (int tz = minTz; tz <= maxTz; tz++)
+                for (int tx = minTx; tx <= maxTx; tx++)
+                {
+                    if (!relief.IsCliff(tx, tz)) continue;
+                    float x0 = tx * tile, z0 = tz * tile, x1 = x0 + tile, z1 = z0 + tile;
+                    float cx = Math.Clamp(x, x0, x1), cz = Math.Clamp(z, z0, z1);
+                    float dx = x - cx, dz = z - cz;
+                    if (dx * dx + dz * dz < rCheckSq) return true;
+                }
+            if (IsBlockedEnemySteepPoint(relief, x, z, out _, out _, out _, out _)) return true;
+            for (int i = 0; i < CircleProbes.Length; i++)
+            {
+                var (ox, oz) = CircleProbes[i];
+                if (IsBlockedEnemySteepPoint(relief, x + ox * rCheck, z + oz * rCheck, out _, out _, out _, out _))
+                    return true;
+            }
+            return false;
+        }
+
         private static bool IsOnReachableBelt(WorldMap map, ConstructField? constructs, float x, float z, float feetY, float maxStepUp) =>
             BeltSurfaceAt(map, constructs, x, z, out float beltY)
             && beltY <= feetY + maxStepUp
