@@ -1192,6 +1192,9 @@ namespace PerformativeMail.Client
         /// server asks: Ok means a request to build it there would be granted as things stand.
         /// </summary>
         public OpResult PlaceState(RecipeDef recipe, int tx, int tz, int rotation = 0)
+            => PlaceStateCore(recipe, tx, tz, rotation, previewBeltLevel: -1);
+
+        private OpResult PlaceStateCore(RecipeDef recipe, int tx, int tz, int rotation, int previewBeltLevel)
         {
             var state = RecipeState(recipe);
             if (state != OpResult.Ok && state != OpResult.MissingMaterials) return state;
@@ -1199,6 +1202,8 @@ namespace PerformativeMail.Client
             var tile = BuildRules.CheckPlacement(Map, Constructs, def, tx, tz, rotation);
             if (tile != OpResult.Ok) return tile;
             if (!BuildRules.InRange(tx, tz, Local.X, Local.Z, Content.Balance.GetFloat("buildRange"))) return OpResult.OutOfRange;
+            float deckOffsetY = BuildRules.BeltDeckOffsetY(Belts, def, tx, tz, rotation, previewBeltLevel);
+            if (!BuildRules.InVerticalRange(Map, tx, tz, Local.Y, deckOffsetY)) return OpResult.OutOfRange;
             var existing = Constructs.At(tx, tz);
             if (BuildRules.CanReplaceBelt(def, existing))
             {
@@ -1245,9 +1250,13 @@ namespace PerformativeMail.Client
             var give = new List<(ItemDef Item, int Count)>();
             bool stoppedForMaterials = false;
             var def = recipe.Building;
-            foreach (var (tx, tz) in tiles)
+            Span<int> dragLevels = def.Carries ? stackalloc int[tiles.Count] : default;
+            for (int i = 0; i < tiles.Count; i++)
             {
-                var state = PlaceState(recipe, tx, tz, rotation);
+                var (tx, tz) = tiles[i];
+                int previewLevel = def.Carries ? Belts.PreviewNextInLevel(tx, tz, def, rotation, states, dragLevels.Slice(0, i)) : -1;
+                if (def.Carries) dragLevels[i] = previewLevel;
+                var state = PlaceStateCore(recipe, tx, tz, rotation, previewLevel);
                 if (state == OpResult.MissingMaterials) stoppedForMaterials = true;
                 else if (state == OpResult.Ok && stoppedForMaterials) state = OpResult.MissingMaterials;
                 else if (state == OpResult.Ok && trackMaterials)

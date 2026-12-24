@@ -268,6 +268,9 @@ namespace PerformativeMail.App
                         }
                         player.Move.X = BuildRules.TileCentre(at.X + 1);
                         player.Move.Z = BuildRules.TileCentre(at.Z - 1);
+                        player.Move.Y = world.Map.HeightAt(player.Move.X, player.Move.Z);
+                        player.Move.VelY = 0f;
+                        player.Move.Grounded = true;
                         _pending = (def, at.X, at.Z, rotation);
                         break;
                     }
@@ -291,6 +294,9 @@ namespace PerformativeMail.App
                         Check(sim.Give(_boat.Cargo, ItemStack.OfMail(new MailItem { Id = 997001 + i, Kind = content.MailKind("letter").Index, Address = _house.Address, Value = 10, SpawnShift = 4, DeadlineShift = 6 })), "no room for a letter");
                     player.Move.X = _home!.CentreX;
                     player.Move.Z = _home.CentreZ - 2f;
+                    player.Move.Y = world.Map.HeightAt(player.Move.X, player.Move.Z);
+                    player.Move.VelY = 0f;
+                    player.Move.Grounded = true;
                     Next();
                     break;
                 }

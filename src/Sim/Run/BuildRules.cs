@@ -59,6 +59,30 @@ namespace PerformativeMail.Sim.Run
         public const int MaxLine = 16;
 
         /// <summary>
+        /// Maximum tile edge step (cm over a 2 m tile) for solid buildings and machine-like pieces that
+        /// need level ground: 15° (<c>200 * tan 15° = 53.59 cm → 54 cm</c>).
+        /// </summary>
+        public const int BuildingMaxSlopeCm = 54;
+
+        /// <summary>
+        /// Maximum corner height spread (<c>max - min</c> in cm across all corners of a building's land
+        /// footprint tiles): 1.0 m (100 cm), matching <see cref="PlayableRelief.MaxBuildingPadCm"/>.
+        /// </summary>
+        public const int MaxBuildingCutFillCm = PlayableRelief.MaxBuildingPadCm;
+
+        /// <summary>
+        /// Maximum tile edge step (cm over a 2 m tile) for belt-family constructs (belts, splitters,
+        /// mergers, ramps, elevated belts): 20° (<see cref="IslandTerrain.RockySlopeCm"/> = 73 cm).
+        /// </summary>
+        public const int BeltMaxSlopeCm = IslandTerrain.RockySlopeCm;
+
+        /// <summary>
+        /// Maximum vertical distance in metres between a builder's feet and the target build height.
+        /// Single jump (1.2 m) and Bunny Hop double jump (2.4 m) remain well within this on flat ground.
+        /// </summary>
+        public const float VerticalBuildReach = 4f;
+
+        /// <summary>
         /// The tiles of a drag line from the first to the last, which share a row or a column;
         /// false (and no tiles) for any other pair or a line longer than <see cref="MaxLine"/>.
         /// </summary>
@@ -180,7 +204,7 @@ namespace PerformativeMail.Sim.Run
                 if (street != OpResult.Ok) return street;
                 if (map.IsWater(tx, tz)) return OpResult.NotOnWater;
                 if ((map.IsNavBlocked(tx, tz) && !map.IsBushOnlyBlocked(tx, tz)) || HoldsFixture(map, tx, tz)) return OpResult.Blocked;
-                return OpResult.Ok;
+                return CheckSlope(map, def, tx, tz, rotation);
             }
             for (int i = 0; i < Math.Max(1, def.TileCount); i++)
             {
@@ -190,6 +214,64 @@ namespace PerformativeMail.Sim.Run
                 // A Business Dock's yard is its unloading zone's way in: belts may run over it, nothing stands on it (design choice 114).
                 if (map.DockAt(x, z) != null && !def.Carries) return OpResult.Blocked;
             }
+            return CheckSlope(map, def, tx, tz, rotation);
+        }
+
+        /// <summary>
+        /// Terrain slope, cliff, and footprint cut/fill rules for land-placed constructs, evaluated
+        /// over the rotation-aware footprint tiles after existing tile checks pass. Returns
+        /// <see cref="OpResult.Ok"/> immediately on flat maps (<see cref="WorldMap.Relief"/> is null)
+        /// and for water-placed constructs (<see cref="BuildingDef.OnWater"/>).
+        /// </summary>
+        public static OpResult CheckSlope(WorldMap map, BuildingDef def, int tx, int tz, int rotation)
+        {
+            if (map.Relief == null || def.OnWater) return OpResult.Ok;
+
+            int tiles = Math.Max(1, def.TileCount);
+
+            // Belts, splitters, mergers, ramps, and elevated belts: gentle slopes up to 20° (73 cm), never on a cliff.
+            if (def.Carries)
+            {
+                for (int i = 0; i < tiles; i++)
+                {
+                    var (x, z) = Construct.TileOf(tx, tz, rotation, i % def.Length, i / def.Length);
+                    if (map.IsCliff(x, z) || map.TileMaxSlopeCm(x, z) > BeltMaxSlopeCm) return OpResult.TooSteep;
+                }
+                return OpResult.Ok;
+            }
+
+            // Straight pipes and underground pipes: allowed on any non-cliff slope (cliff refusal only).
+            if (def.PipeRole == PipeRole.Pipe || def.PipeRole == PipeRole.Underground)
+            {
+                for (int i = 0; i < tiles; i++)
+                {
+                    var (x, z) = Construct.TileOf(tx, tz, rotation, i % def.Length, i / def.Length);
+                    if (map.IsCliff(x, z)) return OpResult.TooSteep;
+                }
+                return OpResult.Ok;
+            }
+
+            // Solid buildings and machine-like pieces (walls, gates, chests, depots, alarm posts, spike strips,
+            // sorters, inserters, vehicle depots, pumps, turrets, pipe inlet/outlet/junction, and the land
+            // quay rows of a Small Port): <= 15° (54 cm) per tile and footprint cut/fill <= 1.0 m (100 cm).
+            int minCm = int.MaxValue;
+            int maxCm = int.MinValue;
+            for (int i = 0; i < tiles; i++)
+            {
+                int along = i % def.Length;
+                if (def.IsPort && along >= PortQuayRows) continue;
+                var (x, z) = Construct.TileOf(tx, tz, rotation, along, i / def.Length);
+                if (map.IsCliff(x, z) || map.TileMaxSlopeCm(x, z) > BuildingMaxSlopeCm) return OpResult.TooSteep;
+                int h00 = map.CornerHeightCm(x, z);
+                int h10 = map.CornerHeightCm(x + 1, z);
+                int h01 = map.CornerHeightCm(x, z + 1);
+                int h11 = map.CornerHeightCm(x + 1, z + 1);
+                int lo = Math.Min(Math.Min(h00, h10), Math.Min(h01, h11));
+                int hi = Math.Max(Math.Max(h00, h10), Math.Max(h01, h11));
+                if (lo < minCm) minCm = lo;
+                if (hi > maxCm) maxCm = hi;
+            }
+            if (minCm <= maxCm && maxCm - minCm > MaxBuildingCutFillCm) return OpResult.TooSteep;
             return OpResult.Ok;
         }
 
@@ -236,7 +318,7 @@ namespace PerformativeMail.Sim.Run
                 else if (!map.IsWater(x, z) || map.IsShallowWater(x, z)) return OpResult.NotOnWater;
                 else if (constructs.Taken(x, z)) return OpResult.Blocked;
             }
-            return OpResult.Ok;
+            return CheckSlope(map, def, tx, tz, rotation);
         }
 
         /// <summary>A Small Port's rows on land, from its back: the quay.</summary>
@@ -279,6 +361,35 @@ namespace PerformativeMail.Sim.Run
         {
             float dx = TileCentre(tx) - x, dz = TileCentre(tz) - z;
             return dx * dx + dz * dz <= range * range;
+        }
+
+        /// <summary>
+        /// Height above terrain (metres) of a belt-family construct's upper deck when placed at
+        /// (<paramref name="tx"/>, <paramref name="tz"/>); 0 for non-belt constructs or ground-level belts.
+        /// </summary>
+        public static float BeltDeckOffsetY(Automation.BeltNetwork? belts, BuildingDef def, int tx, int tz, int rotation, int previewInLevel = -1)
+        {
+            if (!def.Carries) return 0f;
+            int inLevel = previewInLevel >= 0 ? previewInLevel
+                : belts != null ? belts.PreviewInLevel(tx, tz, def, rotation)
+                : def.Ramp && rotation >= 4 ? 1 : def.Level;
+            int highLevel = def.Ramp && rotation < 4 ? inLevel + 1 : inLevel;
+            return highLevel * Automation.BeltNetwork.LevelHeight;
+        }
+
+        /// <summary>
+        /// True if the builder's feet <paramref name="feetY"/> are within <see cref="VerticalBuildReach"/>
+        /// of the terrain height at the centre of tile (<paramref name="tx"/>, <paramref name="tz"/>)
+        /// (or, for raised belt-family pieces whose deck rises <paramref name="deckOffsetY"/> above
+        /// terrain, within reach of the vertical span <c>[terrainY, terrainY + deckOffsetY]</c>).
+        /// </summary>
+        public static bool InVerticalRange(WorldMap map, int tx, int tz, float feetY, float deckOffsetY = 0f)
+        {
+            float groundY = map.HeightAt(TileCentre(tx), TileCentre(tz));
+            float low = groundY;
+            float high = deckOffsetY > 0f ? groundY + deckOffsetY : groundY;
+            float clamped = Math.Clamp(feetY, low, high);
+            return MathF.Abs(feetY - clamped) <= VerticalBuildReach;
         }
 
         /// <summary>The part of its materials a construct gives back when it is taken down (doc 04 §1.4): all of it in Prep, half in Delivery.</summary>

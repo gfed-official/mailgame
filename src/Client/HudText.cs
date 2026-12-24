@@ -2536,6 +2536,7 @@ namespace PerformativeMail.Client
             OpResult.NotFromShore => "A Pier is built out from the shore or another pier",
             OpResult.NotOnSeep => "An Oil Pump stands on an oil seep",
             OpResult.DoesNotFit => "No room in your pockets",
+            OpResult.TooSteep => "Too steep",
             _ => "Cannot be built here",
         };
 
@@ -2695,6 +2696,7 @@ namespace PerformativeMail.Client
             OpResult.NotEmpty => "Empty the chest first",
             OpResult.DoesNotFit => "No room in your pockets",
             OpResult.OutOfRange => "Too far away",
+            OpResult.TooSteep => "Too steep",
             OpResult.WrongPhase => BuildClosed,
             _ => "",
         };

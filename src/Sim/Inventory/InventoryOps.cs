@@ -94,6 +94,8 @@ namespace PerformativeMail.Sim.Inventory
         Manned,
         /// <summary>Doc 01 §4.2: the carrier holds the maximum number of personal perks (5) and cannot take another personal drop.</summary>
         PerkCapped,
+        /// <summary>Terrain slope, cliff, or footprint cut/fill exceeds what the construct allows.</summary>
+        TooSteep,
     }
 
     public enum SortKey : byte { Address = 0, Size = 1 }

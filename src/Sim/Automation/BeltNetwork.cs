@@ -580,6 +580,14 @@ namespace PerformativeMail.Sim.Automation
                 levelsOut[i] = PreviewSingleInLevel(line[i].Tx, line[i].Tz, def, rotation, line, levelsOut.Slice(0, i));
         }
 
+        /// <summary>
+        /// Predicts the entry level for the next tile of a ghost drag line given the already-evaluated
+        /// prefix <paramref name="priorLine"/> and its predicted <paramref name="priorLevels"/>.
+        /// </summary>
+        public int PreviewNextInLevel(int tx, int tz, BuildingDef def, int rotation,
+            IReadOnlyList<(int Tx, int Tz, OpResult State)> priorLine, ReadOnlySpan<int> priorLevels)
+            => !def.Carries ? 0 : PreviewSingleInLevel(tx, tz, def, rotation, priorLine, priorLevels);
+
         private int PreviewSingleInLevel(int tx, int tz, BuildingDef def, int rotation,
             IReadOnlyList<(int Tx, int Tz, OpResult State)>? line, ReadOnlySpan<int> priorLevels)
         {

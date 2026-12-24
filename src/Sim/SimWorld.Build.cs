@@ -75,6 +75,8 @@ namespace PerformativeMail.Sim
             if (verdict != OpResult.Ok) return verdict;
             float cx = BuildRules.TileCentre(tx), cz = BuildRules.TileCentre(tz);
             if (!player.WasWithin(cx, cz, _serverBuildRange, _rewindTicks)) return OpResult.OutOfRange;
+            float deckOffsetY = BuildRules.BeltDeckOffsetY(Belts, def, tx, tz, rotation);
+            if (!BuildRules.InVerticalRange(Map, tx, tz, player.Move.Y, deckOffsetY)) return OpResult.OutOfRange;
             var existing = Constructs.At(tx, tz);
             if (BuildRules.CanReplaceBelt(def, existing))
             {

@@ -54,7 +54,7 @@ namespace PerformativeMail.Sim.Tests
 
         private Construct Build(SimWorld world, Player host, BuildingDef def, int x, int z, int rotation, float standX, float standZ)
         {
-            SimDriver.Teleport(host, standX, standZ);
+            SimDriver.Teleport(world.Map, host, standX, standZ);
             SimDriver.StepTicks(world, 2);
             Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceConstruct(0, def.Index, x, z, rotation)));
             return world.Constructs.At(x, z)!;
