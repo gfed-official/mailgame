@@ -128,7 +128,7 @@ namespace PerformativeMail.Client.Presentation
         {
             float yaw = PlayerInput.YawToRadians(world.Local.Yaw);
             Sim.TurretSight.Seat(turret.CentreX, turret.CentreZ, -Mathf.Sin(yaw), -Mathf.Cos(yaw), out float x, out float z);
-            return new Vector3(x, world.Map.HeightAt(turret.CentreX, turret.CentreZ) + Sim.TurretSight.SeatHeight, z);
+            return new Vector3(x, ConstructSeating.TurretSeatY(world.Map, turret), z);
         }
 
         /// <summary>Places the camera for this frame; runs after the player views have moved.</summary>

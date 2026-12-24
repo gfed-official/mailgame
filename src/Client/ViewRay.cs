@@ -128,12 +128,12 @@ namespace PerformativeMail.Client
         /// </summary>
         public static AimBox Built(WorldMap map, Construct built, ConstructField? constructs = null)
         {
-            float ground = map.HeightAt(built.X, built.Z), h = built.Def.Height * 0.5f;
+            float ground = ConstructSeating.ConstructBaseY(map, built), h = built.Def.Height * 0.5f;
             if (built.Def.HasConsole)
             {
                 // Its Route Console: the pad is driven and walked over.
                 Sim.SimWorld.Console(built, out float kx, out float kz);
-                return new AimBox(kx, map.HeightAt(kx, kz) + 0.75f, kz, 0.4f, 0.75f, 0.4f);
+                return new AimBox(kx, ground + 0.75f, kz, 0.4f, 0.75f, 0.4f);
             }
             if (built.Def.Carries)
             {

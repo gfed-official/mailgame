@@ -78,7 +78,7 @@ namespace PerformativeMail.Client.Presentation
             foreach (var hit in world.ConstructHits)
             {
                 if (!_counted.Add(hit)) continue;
-                float y = world.Map.HeightAt(hit.X, hit.Z) + hit.Top + 0.2f;
+                float y = ConstructSeating.DamageNumberY(world.Map, hit);
                 var label = new Label3D
                 {
                     Text = "-" + hit.Amount,
@@ -133,7 +133,7 @@ namespace PerformativeMail.Client.Presentation
                         Mesh = new QuadMesh { Size = new Vector2(Mathf.Clamp(c.Def.Width * 0.9f, 0.9f, 2.4f), 0.14f) },
                         MaterialOverride = bar.Material,
                         CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                        Position = new Vector3(c.CentreX, world.Map.HeightAt(c.CentreX, c.CentreZ) + BarHeight(world.Constructs, c), c.CentreZ),
+                        Position = new Vector3(c.CentreX, ConstructSeating.HealthBarY(world.Map, world.Constructs, c), c.CentreZ),
                     };
                     AddChild(bar.Node);
                     _bars[c] = bar;
@@ -156,7 +156,7 @@ namespace PerformativeMail.Client.Presentation
             var hit = world.HasLocal ? world.UnderAttack(world.Local.X, world.Local.Z) : null;
             if (hit == null || _camera == null) { _marker.Visible = false; return; }
             // Over where its numbers rise to (playtest f32ea2e: "-200" sat on "Stone Wall under attack").
-            var at = new Vector3(hit.X, world.Map.HeightAt(hit.X, hit.Z) + hit.Top + MarkerHeight, hit.Z);
+            var at = new Vector3(hit.X, ConstructSeating.AttackMarkerY(world.Map, hit), hit.Z);
             bool behind = _camera.IsPositionBehind(at);
             var p = _camera.UnprojectPosition(at);
             var screen = _marker.GetViewportRect().Size;

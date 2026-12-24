@@ -1,8 +1,11 @@
+using System;
+using System.Collections.Generic;
 using Godot;
 using PerformativeMail.Sim.Automation;
 using PerformativeMail.Sim.Content;
 using PerformativeMail.Sim.Core;
 using PerformativeMail.Sim.Inventory;
+using PerformativeMail.Sim.Run;
 using PerformativeMail.Sim.World;
 
 namespace PerformativeMail.Client.Presentation
@@ -30,10 +33,12 @@ namespace PerformativeMail.Client.Presentation
         /// <summary>Constructs drawn as of the last redraw, and how often that was.</summary>
         public int Drawn { get; private set; }
         public int Redraws { get; private set; }
+        /// <summary>How often the build ghost mesh was rebuilt due to a shape/slope key change.</summary>
+        public int GhostRedraws { get; private set; }
         /// <summary>Whether the ghost is up, and in which colour.</summary>
         public bool GhostShown => _ghost != null && _ghost.Visible;
         public bool GhostGreen { get; private set; }
-        /// <summary>Where the ghost stands (the middle of its tile on the ground).</summary>
+        /// <summary>Where the ghost stands (the middle of its first tile at its pad/ground height).</summary>
         public Vector3 GhostPosition => _ghost?.Position ?? Vector3.Zero;
 
         private ClientRuntime? _client;
@@ -42,6 +47,10 @@ namespace PerformativeMail.Client.Presentation
         private int _version = -1;
         private Node3D? _built, _ghost;
         private (BuildingDef?, int, bool, string) _ghostShape;
+        private readonly List<(int Tx, int Tz, OpResult State)> _ghostSingle = new List<(int, int, OpResult)>(1);
+        private readonly List<ConstructSeating.SeatingSpec> _ghostSeatings = new List<ConstructSeating.SeatingSpec>(BuildRules.MaxLine);
+        private int[] _ghostInDirs = new int[BuildRules.MaxLine];
+        private int[] _ghostLevels = new int[BuildRules.MaxLine];
 
         private sealed class GateLeaves
         {
@@ -212,7 +221,7 @@ namespace PerformativeMail.Client.Presentation
                 if (flash)
                 {
                     var muzzle = g.Head.GlobalPosition + new Vector3(Mathf.Sin(g.Yaw), 0f, Mathf.Cos(g.Yaw)) * TurretMuzzle;
-                    var to = new Vector3(shot.X, world.Map.HeightAt(shot.X, shot.Z) + 1.1f, shot.Z);
+                    var to = new Vector3(shot.X, ConstructSeating.TracerTargetY(world.Map, world.Constructs, shot.X, shot.Z), shot.Z);
                     var span = to - muzzle;
                     float len = span.Length();
                     if (len > 0.1f)
@@ -270,7 +279,7 @@ namespace PerformativeMail.Client.Presentation
         }
 
         /// <summary>Radians a second a turret's gun turns; how far ahead of the pedestal its muzzle is.</summary>
-        private const float TurretTurnRate = 6f, TurretMuzzle = 0.95f, TurretHeadHeight = 1.45f;
+        private const float TurretTurnRate = 6f, TurretMuzzle = 0.95f, TurretHeadHeight = ConstructSeating.TurretHeadHeight;
 
         /// <summary>A turret's gun head on its own node over the pedestal, with the flash at the muzzle and the tracer (both hidden till it fires).</summary>
         private void TurretHead(Construct c, Vector3 at, float yaw, bool worn)
@@ -407,6 +416,25 @@ namespace PerformativeMail.Client.Presentation
             RefreshGhost(world);
         }
 
+        private static Material FoundationSkirtMat(bool worn) =>
+            Shaders.StoneMasonry(worn ? new Color("86827a") : new Color("b6b1a8"), wet: false, desaturate: 0.55f, tile: 1.8f);
+
+        private static void AddFoundationSkirt(
+            MeshBatch batch, in ConstructSeating.SeatingSpec seating, Material material,
+            float originX = 0f, float originY = 0f, float originZ = 0f, float topOverlap = ConstructSeating.SkirtTopOverlap)
+        {
+            if (!seating.HasSkirt) return;
+            HouseBuilder.AddPlinth(
+                batch,
+                seating.SkirtCenterX - originX,
+                seating.SkirtCenterZ - originZ,
+                seating.SkirtSizeX,
+                seating.SkirtSizeZ,
+                seating.BaseY + topOverlap - originY,
+                seating.SkirtBottomY - originY,
+                material);
+        }
+
         private void RefreshBuilt(ClientWorld world)
         {
             var field = world.Constructs;
@@ -430,7 +458,8 @@ namespace PerformativeMail.Client.Presentation
             _guns.Clear();
             foreach (var c in field.All)
             {
-                var at = new Vector3(c.X, world.Map.HeightAt(c.X, c.Z), c.Z);
+                var seating = ConstructSeating.Compute(world.Map, c);
+                var at = new Vector3(c.X, seating.BaseY, c.Z);
                 if (c.Def.Carries)
                 {
                     bool belt = c.Def.Behaviour == BuildingBehaviour.Belt;
@@ -442,32 +471,34 @@ namespace PerformativeMail.Client.Presentation
                     if (!belt) Housing(batch, at + new Vector3(0f, level * BeltNetwork.LevelHeight, 0f), c.Facing, c.Def.Behaviour == BuildingBehaviour.Splitter, null);
                     continue;
                 }
-                // A sorter stands over the middle of its four tiles.
-                if (c.Def.Width > 1) at = new Vector3(c.CentreX, world.Map.HeightAt(c.CentreX, c.CentreZ), c.CentreZ);
-                Draw(batch, c.Def, at, field.Arms(c), c.Rotation, null, c.Hp * 2 < c.MaxHp);
+                // Multi-tile constructs stand over the middle of their footprint at their deterministic pad height.
+                if (c.Def.Width > 1) at = new Vector3(c.CentreX, seating.BaseY, c.CentreZ);
+                bool constructWorn = c.Hp * 2 < c.MaxHp;
+                Draw(batch, c.Def, at, field.Arms(c), c.Rotation, null, constructWorn, seating.BaseDrop, c.Def.IsPort ? -seating.BaseY : 0f);
+                if (seating.HasSkirt) AddFoundationSkirt(batch, in seating, FoundationSkirtMat(constructWorn));
                 if (c.Def.Behaviour == BuildingBehaviour.Gate)
                 {
                     var g = new GateLeaves { Built = c, Open = previous.TryGetValue(c, out float was) ? was : 0f };
                     var frame = new Node3D { Name = $"Gate{c.Tx}_{c.Tz}", Position = at, Rotation = new Vector3(0f, c.AlongZ ? Mathf.Pi * 0.5f : 0f, 0f) };
-                    var plank = Mat(c.Hp * 2 < c.MaxHp ? LogDark : PlankColour);
+                    var plank = Mat(constructWorn ? LogDark : PlankColour);
                     var iron = MeshKit.Mat(IronColour, MeshKit.Iron);
                     g.Left = Leaf(frame, -1, plank, iron);
                     g.Right = Leaf(frame, 1, plank, iron);
                     _built.AddChild(frame);
                     _gates.Add(g);
                 }
-                else if (c.Def.Behaviour == BuildingBehaviour.Inserter) InserterArm(c, at, c.Hp * 2 < c.MaxHp);
+                else if (c.Def.Behaviour == BuildingBehaviour.Inserter) InserterArm(c, at, constructWorn);
                 else if (c.Def.IsPump)
                 {
                     // The beam nods about its pivot on a node turned the way the pump faces.
                     var holder = new Node3D { Name = $"Pump{c.Tx}_{c.Tz}", Position = at, Rotation = new Vector3(0f, PumpYaw(c.Rotation & 3), 0f) };
                     var beam = new Node3D { Name = "Beam", Position = new Vector3(0f, PumpPivotHeight, 0f) };
                     holder.AddChild(beam);
-                    PumpBeam(beam, null, c.Hp * 2 < c.MaxHp);
+                    PumpBeam(beam, null, constructWorn);
                     _built.AddChild(holder);
                     _beams.Add((c, beam));
                 }
-                else if (c.Def.IsTurret) TurretHead(c, at, yaws.TryGetValue(c, out float yaw) ? yaw : PumpYaw(c.Rotation & 3), c.Hp * 2 < c.MaxHp);
+                else if (c.Def.IsTurret) TurretHead(c, at, yaws.TryGetValue(c, out float yaw) ? yaw : PumpYaw(c.Rotation & 3), constructWorn);
                 else if (c.Def.Behaviour == BuildingBehaviour.Alarm)
                 {
                     var lamp = MeshKit.Instance(MeshKit.Sphere(0.11f, 12), MeshKit.Glow(new Color("ff2a1a"), 4f), at + new Vector3(0f, AlarmLampHeight, 0f), default, $"AlarmLamp{c.Tx}_{c.Tz}");
@@ -477,18 +508,23 @@ namespace PerformativeMail.Client.Presentation
                     _lamps.Add((c, lamp));
                 }
             }
-            // Ruins (doc 05 §5): a ghost of what stood, over a heap of rubble on each of its tiles.
+            // Ruins (doc 05 §5): a ghost of what stood at its pad height, over a heap of rubble on each of its tiles.
             if (field.Ruins.Count > 0)
             {
                 var ghost = GhostMat(RuinGhost);
                 var rubble = Mat(Rubble);
                 foreach (var r in field.Ruins)
                 {
-                    var at = new Vector3(r.X, world.Map.HeightAt(r.X, r.Z), r.Z);
+                    var seating = ConstructSeating.Compute(world.Map, r);
+                    var at = new Vector3(r.X, seating.BaseY, r.Z);
                     if (r.Def.Ramp) RampTile(batch, at, r.Facing, BeltNetwork.RampUp(r), ghost, true);
                     else if (r.Def.Level > 0) ElevatedTile(batch, at, r.Facing, r.Facing, ghost, true, r.Def.Speed);
                     else if (r.Def.Carries) BeltTile(batch, at, r.Facing, r.Facing, ghost, true, r.Def.Speed);
-                    else Draw(batch, r.Def, at + FootprintCentre(r.Def, r.Rotation), field.Arms(r), r.Rotation, ghost, true);
+                    else
+                    {
+                        Draw(batch, r.Def, at + FootprintCentre(r.Def, r.Rotation), field.Arms(r), r.Rotation, ghost, true, seating.BaseDrop, r.Def.IsPort ? -seating.BaseY : 0f);
+                        if (seating.HasSkirt) AddFoundationSkirt(batch, in seating, ghost, topOverlap: 0f);
+                    }
                     for (int i = 0; i < r.Def.TileCount; i++)
                     {
                         var (tx, tz) = r.TileAt(i);
@@ -520,19 +556,38 @@ namespace PerformativeMail.Client.Presentation
             var def = ghost.Recipe!.Building;
             bool ok = ghost.Line != null ? ghost.LineOk > 0 : ghost.State == OpResult.Ok;
             GhostGreen = ok;
-            GhostTiles = ghost.Line?.Count ?? 1;
-            var tiles = ghost.Line ?? new System.Collections.Generic.List<(int, int, OpResult)> { (ghost.Tx, ghost.Tz, ghost.State) };
-            bool canCurve = def.Behaviour == BuildingBehaviour.Belt && !def.Ramp;
-            int[] inDirs = new int[tiles.Count];
-            int[] levels = new int[tiles.Count];
-            if (def.Carries) world.Belts.PreviewLevels(tiles, def, ghost.Rotation, levels);
-            for (int k = 0; k < tiles.Count; k++)
+            IReadOnlyList<(int Tx, int Tz, OpResult State)> tiles;
+            if (ghost.Line != null) tiles = ghost.Line;
+            else
             {
-                inDirs[k] = canCurve ? world.Belts.PreviewInDir(tiles[k].Item1, tiles[k].Item2, def, ghost.Rotation, ghost.Line) : ghost.Rotation & 3;
-                if (def.Ramp && ghost.Rotation >= 4) levels[k] = System.Math.Max(0, levels[k] - 1);
+                _ghostSingle.Clear();
+                _ghostSingle.Add((ghost.Tx, ghost.Tz, ghost.State));
+                tiles = _ghostSingle;
             }
-            string line = ghost.Line == null ? $"{inDirs[0]}|{levels[0]}" : string.Join(";", tiles) + "|" + string.Join(",", inDirs) + "|" + string.Join(",", levels);
-            var shape = (def, ghost.Rotation, ok, line);
+            int count = tiles.Count;
+            GhostTiles = count;
+            if (_ghostInDirs.Length < count)
+            {
+                _ghostInDirs = new int[count];
+                _ghostLevels = new int[count];
+            }
+            bool canCurve = def.Behaviour == BuildingBehaviour.Belt && !def.Ramp;
+            if (def.Carries) world.Belts.PreviewLevels(tiles, def, ghost.Rotation, _ghostLevels.AsSpan(0, count));
+            else Array.Clear(_ghostLevels, 0, count);
+            _ghostSeatings.Clear();
+            for (int k = 0; k < count; k++)
+            {
+                var (tx, tz, _) = tiles[k];
+                _ghostInDirs[k] = canCurve ? world.Belts.PreviewInDir(tx, tz, def, ghost.Rotation, ghost.Line) : ghost.Rotation & 3;
+                if (def.Ramp && ghost.Rotation >= 4) _ghostLevels[k] = Math.Max(0, _ghostLevels[k] - 1);
+                _ghostSeatings.Add(ConstructSeating.Compute(world.Map, def, tx, tz, ghost.Rotation));
+            }
+            float anchorX = (ghost.Tx + 0.5f) * SimConstants.TileSize;
+            float anchorZ = (ghost.Tz + 0.5f) * SimConstants.TileSize;
+            int anchorCm = _ghostSeatings[0].BaseCm;
+            float anchorY = anchorCm / 100f;
+            string key = ConstructSeating.BuildGhostCacheKey(world.Map, def, ghost.Tx, ghost.Tz, ghost.Rotation, tiles, _ghostInDirs, _ghostLevels, _ghostSeatings);
+            var shape = (def, ghost.Rotation, ok, key);
             if (shape != _ghostShape)
             {
                 _ghostShape = shape;
@@ -545,13 +600,15 @@ namespace PerformativeMail.Client.Presentation
                 var good = GhostMat(GhostOk);
                 var bad = GhostMat(GhostBad);
                 int arms = (ghost.Rotation & 1) != 0 ? ConstructField.ArmSouth | ConstructField.ArmNorth : ConstructField.ArmEast | ConstructField.ArmWest;
-                for (int k = 0; k < tiles.Count; k++)
+                for (int k = 0; k < count; k++)
                 {
                     var (tx, tz, state) = tiles[k];
-                    int inDir = inDirs[k];
-                    int level = levels[k];
+                    int inDir = _ghostInDirs[k];
+                    int level = _ghostLevels[k];
+                    var seating = _ghostSeatings[k];
                     var mat = state == OpResult.Ok ? good : bad;
-                    var offset = new Vector3((tx - ghost.Tx) * SimConstants.TileSize, 0f, (tz - ghost.Tz) * SimConstants.TileSize);
+                    float dy = (seating.BaseCm - anchorCm) / 100f;
+                    var offset = new Vector3((tx - ghost.Tx) * SimConstants.TileSize, dy, (tz - ghost.Tz) * SimConstants.TileSize);
                     if (def.Ramp) RampTile(batch, offset, ghost.Rotation & 3, ghost.Rotation < 4, mat, false, level);
                     else if (def.Carries && level > 0)
                     {
@@ -563,18 +620,26 @@ namespace PerformativeMail.Client.Presentation
                         BeltTile(batch, offset, inDir, ghost.Rotation & 3, mat, false, def.Speed);
                         if (def.Behaviour != BuildingBehaviour.Belt) Housing(batch, offset, ghost.Rotation & 3, def.Behaviour == BuildingBehaviour.Splitter, mat);
                     }
-                    else Draw(batch, def, offset + FootprintCentre(def, ghost.Rotation), arms, ghost.Rotation, mat, false);
-                    // The tiles it takes, on the ground (a ramp's two, a sorter's four).
+                    else
+                    {
+                        Draw(batch, def, offset + FootprintCentre(def, ghost.Rotation), arms, ghost.Rotation, mat, false, seating.BaseDrop, def.IsPort ? -seating.BaseY : 0f);
+                        if (seating.HasSkirt) AddFoundationSkirt(batch, in seating, mat, anchorX, anchorY, anchorZ, topOverlap: 0f);
+                    }
+                    // The tiles it takes, seated on their own pad/ground height.
                     for (int i = 0; i < def.TileCount; i++)
                     {
                         var (fx, fz) = Construct.TileOf(0, 0, ghost.Rotation, i % def.Length, i / def.Length);
-                        batch.Box(offset + new Vector3(fx * SimConstants.TileSize, 0.02f, fz * SimConstants.TileSize), new Vector3(SimConstants.TileSize - 0.1f, 0.04f, SimConstants.TileSize - 0.1f), mat, 0.02f);
+                        float padDy = (ConstructSeating.GhostFootprintPadCm(world.Map, def, tx, tz, ghost.Rotation, i, in seating) - anchorCm) / 100f;
+                        batch.Box(
+                            new Vector3((tx - ghost.Tx + fx) * SimConstants.TileSize, padDy + 0.02f, (tz - ghost.Tz + fz) * SimConstants.TileSize),
+                            new Vector3(SimConstants.TileSize - 0.1f, 0.04f, SimConstants.TileSize - 0.1f),
+                            mat, 0.02f);
                     }
                 }
                 batch.Flush(_ghost, "Ghost", castShadows: false);
+                GhostRedraws++;
             }
-            float x = (ghost.Tx + 0.5f) * SimConstants.TileSize, z = (ghost.Tz + 0.5f) * SimConstants.TileSize;
-            _ghost.Position = new Vector3(x, world.Map.HeightAt(x, z), z);
+            _ghost.Position = new Vector3(anchorX, anchorY, anchorZ);
         }
 
         /// <summary>Tiles the ghost stands on: more than one while a drag line is held.</summary>
@@ -1074,7 +1139,7 @@ namespace PerformativeMail.Client.Presentation
         /// edge and bollards, a roller chute from the loading face at its back down to the boat, a
         /// derrick at one corner, and over the water two floating pontoons either side of the bay.
         /// </summary>
-        public static void SmallPort(MeshBatch batch, Vector3 at, int facing, Material? only, bool worn)
+        public static void SmallPort(MeshBatch batch, Vector3 at, int facing, Material? only, bool worn, float waterDeltaY = 0f)
         {
             const float t = SimConstants.TileSize;
             var slab = only ?? Shaders.StoneMasonry(worn ? new Color("a09c94") : new Color("d4d0c8"), wet: false, desaturate: 0.50f, tile: 2.2f);
@@ -1095,6 +1160,12 @@ namespace PerformativeMail.Client.Presentation
             var quay = at - f * t;
             batch.Box(quay + new Vector3(0f, 0.05f, 0f), across * w + along * (2f * t - 0.05f) + new Vector3(0f, 0.1f, 0f), slab, 0.03f);
             batch.Box(at - f * 0.2f + new Vector3(0f, -0.6f, 0f), across * w + along * 0.4f + new Vector3(0f, 1.3f, 0f), edge, 0.02f);
+            if (waterDeltaY < -0.01f)
+            {
+                var edgeAt = at - f * 0.2f;
+                var edgeSize = across * (w - 0.04f) + along * 0.36f;
+                HouseBuilder.AddPlinth(batch, edgeAt.X, edgeAt.Z, edgeSize.X, edgeSize.Z, at.Y - 1.2f, at.Y + waterDeltaY - 1.25f, edge);
+            }
             // The railing along the edge, the bay's gap in it; bollards either side of the gap.
             for (int k = -1; k <= 1; k += 2)
             {
@@ -1113,7 +1184,7 @@ namespace PerformativeMail.Client.Presentation
             for (int k = -3; k <= 3; k++)
                 batch.Add(MeshKit.Box(new Vector3(0.12f, 0.014f, 0.62f)), yellow, new Transform3D(new Basis(Vector3.Up, Mathf.Atan2(f.X, f.Z) + Mathf.Pi * 0.25f), back + r * (k * 0.27f) + new Vector3(0f, 0.11f, 0f)));
             var chuteFrom = back + f * 0.6f + new Vector3(0f, 0.55f, 0f);
-            var chuteTo = at + f * 0.5f + new Vector3(0f, 0.1f, 0f);
+            var chuteTo = at + f * 0.5f + new Vector3(0f, 0.1f + Mathf.Min(0f, waterDeltaY), 0f);
             var chuteMid = (chuteFrom + chuteTo) * 0.5f;
             float chuteLength = chuteFrom.DistanceTo(chuteTo), slope = Mathf.Atan2(chuteFrom.Y - chuteTo.Y, (chuteTo - chuteFrom).Length());
             var chuteBasis = new Basis(Vector3.Up, Mathf.Atan2(f.X, f.Z)) * new Basis(Vector3.Right, slope);
@@ -1123,7 +1194,8 @@ namespace PerformativeMail.Client.Presentation
             foreach (float s in new[] { 0.15f, 0.85f })
             {
                 var leg = chuteFrom.Lerp(chuteTo, s);
-                batch.Box(new Vector3(leg.X, (leg.Y - 0.05f) * 0.5f, leg.Z), new Vector3(0.08f, Mathf.Max(0.05f, leg.Y), 0.08f), steel, 0.01f);
+                float legH = Mathf.Max(0.05f, leg.Y - at.Y);
+                batch.Box(new Vector3(leg.X, at.Y + (legH - 0.05f) * 0.5f, leg.Z), new Vector3(0.08f, legH, 0.08f), steel, 0.01f);
             }
             // The derrick at the back corner: a post, a boom out over the bay, its hook.
             var post = at - f * (1.6f * t) + r * (1.1f * t);
@@ -1134,10 +1206,10 @@ namespace PerformativeMail.Client.Presentation
             batch.Add(MeshKit.Box(new Vector3(0.14f, 0.14f, boomFrom.DistanceTo(boomTip))), orange, new Transform3D(boomBasis, (boomFrom + boomTip) * 0.5f));
             batch.Add(MeshKit.Cylinder(0.012f, 0.012f, 1.6f, 6), steel, boomTip + new Vector3(0f, -0.8f, 0f));
             batch.Box(boomTip + new Vector3(0f, -1.65f, 0f), new Vector3(0.18f, 0.12f, 0.18f), iron, 0.02f);
-            // The pontoons over the water either side of the bay, on their floats, with posts at the end.
+            // The pontoons over the water either side of the bay, anchored to the water datum.
             for (int k = -1; k <= 1; k += 2)
             {
-                var pontoon = at + f * t + r * (k * 2.25f);
+                var pontoon = at + f * t + r * (k * 2.25f) + new Vector3(0f, waterDeltaY, 0f);
                 batch.Box(pontoon + new Vector3(0f, -0.2f, 0f), across * 1.0f + along * (2f * t - 0.1f) + new Vector3(0f, 0.1f, 0f), deck, 0.02f);
                 batch.Box(pontoon + new Vector3(0f, -0.38f, 0f), across * 0.9f + along * (2f * t - 0.3f) + new Vector3(0f, 0.26f, 0f), float_, 0.08f);
                 batch.Add(MeshKit.Cylinder(0.1f, 0.1f, 2.6f, 10), iron, pontoon + f * (t - 0.2f) + new Vector3(0f, -0.3f, 0f));
@@ -1426,9 +1498,11 @@ namespace PerformativeMail.Client.Presentation
 
         /// <summary>
         /// One construct of any kind, in its own colours or all in <paramref name="only"/> (the
-        /// ghost's). <paramref name="arms"/> are a wall's, <paramref name="worn"/> under half its HP.
+        /// ghost's). <paramref name="arms"/> are a wall's, <paramref name="worn"/> under half its HP,
+        /// <paramref name="baseDrop"/> extends wall/gate bases down into sloped terrain, and
+        /// <paramref name="waterDeltaY"/> keeps Small Port pontoons anchored to water datum.
         /// </summary>
-        public static void Draw(MeshBatch batch, BuildingDef def, Vector3 at, int arms, int rotation, Material? only, bool worn)
+        public static void Draw(MeshBatch batch, BuildingDef def, Vector3 at, int arms, int rotation, Material? only, bool worn, float baseDrop = 0f, float waterDeltaY = 0f)
         {
             switch (def.Behaviour)
             {
@@ -1437,8 +1511,8 @@ namespace PerformativeMail.Client.Presentation
                     // Its own two arms are the opening; what joins it from the sides is palisade.
                     int own = (rotation & 1) != 0 ? ConstructField.ArmSouth | ConstructField.ArmNorth : ConstructField.ArmEast | ConstructField.ArmWest;
                     var log = only ?? Mat(worn ? LogDark : LogColour);
-                    if ((arms & ~own) != 0) Wall(batch, at, arms & ~own, def.Height, log, only ?? Mat(RailColour), worn, centre: false);
-                    GateFrame(batch, at, (rotation & 1) != 0, def.Height, log, only ?? Mat(RailColour), only != null);
+                    if ((arms & ~own) != 0) Wall(batch, at, arms & ~own, def.Height, log, only ?? Mat(RailColour), worn, centre: false, baseDrop: baseDrop);
+                    GateFrame(batch, at, (rotation & 1) != 0, def.Height, log, only ?? Mat(RailColour), only != null, baseDrop: baseDrop, sill: only ?? FoundationSkirtMat(worn));
                     return;
                 }
                 case BuildingBehaviour.Alarm:
@@ -1466,7 +1540,7 @@ namespace PerformativeMail.Client.Presentation
                     Pier(batch, at, rotation & 3, only, worn);
                     return;
                 case BuildingBehaviour.Port:
-                    SmallPort(batch, at, rotation & 3, only, worn);
+                    SmallPort(batch, at, rotation & 3, only, worn, waterDeltaY);
                     return;
                 case BuildingBehaviour.Pump:
                     OilPump(batch, at, rotation & 3, only, worn);
@@ -1476,15 +1550,15 @@ namespace PerformativeMail.Client.Presentation
                     return;
                 case BuildingBehaviour.Boat:
                     // Only ever a ghost: what is placed is the boat itself (VehiclesView).
-                    VehiclesView.RowboatHull(batch, at + new Vector3(0f, IslandView.BasinLevel, 0f), Yaw(rotation) , only);
+                    VehiclesView.RowboatHull(batch, at + new Vector3(0f, IslandView.BasinLevel, 0f), Yaw(rotation), only);
                     return;
                 case BuildingBehaviour.Container:
-                    if (only != null) batch.Box(new Vector3(0f, 0.4f, 0f), new Vector3(0.96f, 0.8f, 0.66f), only, 0.1f, new Vector3(0f, Mathf.RadToDeg(Yaw(rotation)), 0f));
+                    if (only != null) batch.Box(at + new Vector3(0f, 0.4f, 0f), new Vector3(0.96f, 0.8f, 0.66f), only, 0.1f, new Vector3(0f, Mathf.RadToDeg(Yaw(rotation)), 0f));
                     else SceneryView.Chest(batch, at, Yaw(rotation));
                     return;
             }
-            if (def.Id == "wall_stone") StoneWall(batch, at, arms, def.Height, only ?? Mat(worn ? StoneDark : StoneColour), only ?? Mat(MortarColour), worn);
-            else Wall(batch, at, arms, def.Height, only ?? Mat(worn ? LogDark : LogColour), only ?? Mat(RailColour), worn);
+            if (def.Id == "wall_stone") StoneWall(batch, at, arms, def.Height, only ?? Mat(worn ? StoneDark : StoneColour), only ?? Mat(MortarColour), worn, baseDrop: baseDrop, isGhost: only != null);
+            else Wall(batch, at, arms, def.Height, only ?? Mat(worn ? LogDark : LogColour), only ?? Mat(RailColour), worn, baseDrop: baseDrop);
         }
 
         private static readonly Color StoneColour = new Color("a9a49a"), StoneDark = new Color("6f6a62"), MortarColour = new Color("8b857a");
@@ -1495,16 +1569,28 @@ namespace PerformativeMail.Client.Presentation
         /// <summary>
         /// A gate's frame: a squared post at each end of the opening and a beam across their
         /// tops. With <paramref name="leaves"/> (the ghost) the leaves are drawn shut into the batch.
+        /// When <paramref name="baseDrop"/> &gt; 0 on sloped terrain, posts and a threshold sill extend
+        /// down to the lowest corner of the tile so no daylight appears beneath the gate.
         /// </summary>
-        public static void GateFrame(MeshBatch batch, Vector3 at, bool alongZ, float height, Material post, Material beam, bool leaves)
+        public static void GateFrame(MeshBatch batch, Vector3 at, bool alongZ, float height, Material post, Material beam, bool leaves, float baseDrop = 0f, Material? sill = null)
         {
             float half = SimConstants.TileSize * 0.5f;
             var along = alongZ ? Vector3.Back : Vector3.Right;
             float h = height + 0.25f;
             for (int side = -1; side <= 1; side += 2)
             {
-                batch.Box(at + along * side * (half - GatePost) + new Vector3(0f, h * 0.5f, 0f), new Vector3(GatePost * 2f, h, GatePost * 2f), post, 0.04f);
-                batch.Add(MeshKit.Cone(GatePost * 1.1f, 0.3f, 4), post, at + along * side * (half - GatePost) + new Vector3(0f, h + 0.15f, 0f), new Vector3(0f, 45f, 0f));
+                var p = at + along * side * (half - GatePost);
+                batch.Box(p + new Vector3(0f, h * 0.5f, 0f), new Vector3(GatePost * 2f, h, GatePost * 2f), post, 0.04f);
+                batch.Add(MeshKit.Cone(GatePost * 1.1f, 0.3f, 4), post, p + new Vector3(0f, h + 0.15f, 0f), new Vector3(0f, 45f, 0f));
+                if (baseDrop > 0.005f)
+                    HouseBuilder.AddPlinth(batch, p.X, p.Z, GatePost * 1.9f, GatePost * 1.9f, at.Y + (leaves ? 0f : 0.02f), at.Y - baseDrop, post);
+            }
+            if (baseDrop > 0.005f)
+            {
+                float sillW = alongZ ? 0.26f : SimConstants.TileSize;
+                float sillD = alongZ ? SimConstants.TileSize : 0.26f;
+                float sillTop = at.Y + (leaves ? 0.08f : 0.09f);
+                HouseBuilder.AddPlinth(batch, at.X, at.Z, sillW, sillD, sillTop, at.Y - baseDrop, sill ?? beam);
             }
             var size = alongZ ? new Vector3(0.22f, 0.24f, SimConstants.TileSize) : new Vector3(SimConstants.TileSize, 0.24f, 0.22f);
             batch.Box(at + new Vector3(0f, h - 0.3f, 0f), size, beam, 0.04f);
@@ -1558,21 +1644,33 @@ namespace PerformativeMail.Client.Presentation
 
         /// <summary>
         /// A dry-stone wall: courses of rounded blocks along every arm, each course set off by half
-        /// a block from the one under it, on a footing a little wider.
+        /// a block from the one under it, on a footing a little wider. On sloped tiles
+        /// (<paramref name="baseDrop"/> &gt; 0) a stepped masonry plinth descends below the lowest corner.
         /// </summary>
-        public static void StoneWall(MeshBatch batch, Vector3 at, int arms, float height, Material stone, Material mortar, bool worn)
+        public static void StoneWall(MeshBatch batch, Vector3 at, int arms, float height, Material stone, Material mortar, bool worn, float baseDrop = 0f, bool isGhost = false)
         {
             float half = SimConstants.TileSize * 0.5f;
             const float thick = 0.5f, block = 0.5f;
             int courses = Mathf.Max(2, Mathf.RoundToInt(height / 0.36f));
             float course = height / courses;
+            float topOverlap = isGhost ? 0f : ConstructSeating.SkirtTopOverlap;
             // The middle of the tile, where the arms meet.
             batch.Box(at + new Vector3(0f, height * 0.5f, 0f), new Vector3(thick + 0.04f, height, thick + 0.04f), stone, 0.08f);
+            if (baseDrop > 0.005f)
+                HouseBuilder.AddPlinth(batch, at.X, at.Z, thick + 0.08f, thick + 0.08f, at.Y + topOverlap, at.Y - baseDrop, mortar);
             for (int d = 0; d < 4; d++)
             {
                 if ((arms & (1 << d)) == 0) continue;
                 var dir = d switch { 0 => Vector3.Right, 1 => Vector3.Back, 2 => Vector3.Left, _ => Vector3.Forward };
                 batch.Box(at + dir * (half * 0.5f) + new Vector3(0f, 0.06f, 0f), new Vector3(dir.X != 0f ? half : thick + 0.12f, 0.12f, dir.Z != 0f ? half : thick + 0.12f), mortar, 0.03f);
+                if (baseDrop > 0.005f)
+                {
+                    var armAt = at + dir * (half * 0.5f);
+                    HouseBuilder.AddPlinth(batch, armAt.X, armAt.Z,
+                        dir.X != 0f ? half : thick + 0.08f,
+                        dir.Z != 0f ? half : thick + 0.08f,
+                        at.Y + topOverlap, at.Y - baseDrop, mortar);
+                }
                 for (int k = 0; k < courses; k++)
                 {
                     // A worn wall has lost its top course or two at the far end.
@@ -1612,21 +1710,22 @@ namespace PerformativeMail.Client.Presentation
 
         /// <summary>
         /// A palisade: a post in the middle of the tile and pointed logs out along every arm to the
-        /// tile's edge, tied by two rails.
+        /// tile's edge, tied by two rails. On sloped tiles (<paramref name="baseDrop"/> &gt; 0) each
+        /// log extends downward below the lowest terrain corner so no gap opens under the palisade.
         /// </summary>
-        public static void Wall(MeshBatch batch, Vector3 at, int arms, float height, Material log, Material rail, bool worn, bool centre = true)
+        public static void Wall(MeshBatch batch, Vector3 at, int arms, float height, Material log, Material rail, bool worn, bool centre = true, float baseDrop = 0f)
         {
             float half = SimConstants.TileSize * 0.5f;
             var logMesh = MeshKit.Cylinder(LogRadius, LogRadius * 0.92f, 1f, 9);
             var tip = MeshKit.Cone(LogRadius, 0.32f, 9);
-            if (centre) AddLog(batch, at, Vector3.Zero, height, logMesh, tip, log, worn, 0);
+            if (centre) AddLog(batch, at, Vector3.Zero, height, logMesh, tip, log, worn, 0, baseDrop);
             for (int d = 0; d < 4; d++)
             {
                 if ((arms & (1 << d)) == 0) continue;
                 var dir = d switch { 0 => Vector3.Right, 1 => Vector3.Back, 2 => Vector3.Left, _ => Vector3.Forward };
                 int n = 0;
                 for (float s = LogStep; s <= half - LogRadius * 0.5f; s += LogStep)
-                    AddLog(batch, at, dir * s, height, logMesh, tip, log, worn, d * 7 + ++n);
+                    AddLog(batch, at, dir * s, height, logMesh, tip, log, worn, d * 7 + ++n, baseDrop);
                 // The rails run the arm's whole length, in front and behind.
                 var side = new Vector3(dir.Z, 0f, -dir.X) * (LogRadius + 0.03f);
                 var size = new Vector3(dir.X != 0f ? half : 0.06f, 0.12f, dir.Z != 0f ? half : 0.06f);
@@ -1639,14 +1738,15 @@ namespace PerformativeMail.Client.Presentation
             }
         }
 
-        private static void AddLog(MeshBatch batch, Vector3 at, Vector3 offset, float height, Mesh log, Mesh tip, Material mat, bool worn, int seed)
+        private static void AddLog(MeshBatch batch, Vector3 at, Vector3 offset, float height, Mesh log, Mesh tip, Material mat, bool worn, int seed, float baseDrop = 0f)
         {
             // A little uneven, as logs are; a worn wall leans and has lost some height.
             float h = height * (0.9f + 0.1f * MeshKit.Noise3(at + offset * 3.7f + new Vector3(seed, 0f, 0f)));
             if (worn) h *= 0.85f;
             var basis = Basis.Identity;
             if (worn) basis = new Basis(Vector3.Forward, 0.08f * (MeshKit.Noise3(at + offset + new Vector3(0f, seed, 0f)) - 0.5f) * 2f);
-            batch.Add(log, mat, new Transform3D(basis.Scaled(new Vector3(1f, h, 1f)), at + offset + new Vector3(0f, h * 0.5f, 0f)));
+            float totalH = h + baseDrop;
+            batch.Add(log, mat, new Transform3D(basis.Scaled(new Vector3(1f, totalH, 1f)), at + offset + new Vector3(0f, (h - baseDrop) * 0.5f, 0f)));
             batch.Add(tip, mat, new Transform3D(basis, at + offset + new Vector3(0f, h + 0.16f, 0f)));
         }
 
