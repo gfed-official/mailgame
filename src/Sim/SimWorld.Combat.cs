@@ -1097,7 +1097,7 @@ namespace PerformativeMail.Sim
             return best;
         }
 
-        /// <summary>True if a walker can go straight from one point to the other without leaving the open tiles.</summary>
+        /// <summary>True if a walker can go straight from one point to the other without leaving the open tiles or crossing a cliff/steep terrain edge.</summary>
         private bool LineClear(float x0, float z0, float x1, float z1, bool jumper = false, bool ignoreBuilt = false)
         {
             const float tile = SimConstants.TileSize;
@@ -1113,7 +1113,7 @@ namespace PerformativeMail.Sim
                 int tx = (int)MathF.Floor((x0 + dx * t) / tile), tz = (int)MathF.Floor((z0 + dz * t) / tile);
                 if ((uint)tx >= (uint)cols || (uint)tz >= (uint)rows || (navMask[(tz + 1) * stride + (tx + 1)] & blockMask) != 0) return false;
             }
-            return true;
+            return !Map.HasTerrainBlocks || TilePathfinder.TerrainLineClear(Map, x0, z0, x1, z1);
         }
 
         // --- the raid ---------------------------------------------------------------------------

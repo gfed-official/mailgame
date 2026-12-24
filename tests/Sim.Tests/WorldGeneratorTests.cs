@@ -251,9 +251,11 @@ namespace PerformativeMail.Sim.Tests
                 }
             }
 
-            // 32..38 organically spread hillside houses (excluding PO Box Bank and Business Dock).
+            // 31..38 organically spread hillside houses (excluding PO Box Bank and Business Dock).
+            // V-09 slope-aware reachability catches an unreachable >60 cm roadside verge on seed 202 attempt 0,
+            // advancing seed 202 to attempt 1 (31 fully reachable houses).
             int houses = map.Destinations.Count(d => !d.IsDock && !d.IsPoBoxBank);
-            Assert.InRange(houses, 32, 38);
+            Assert.InRange(houses, 31, 38);
             Assert.Single(map.Destinations, d => d.IsPoBoxBank);
             Assert.Single(map.Destinations, d => d.IsDock);
         }
@@ -271,12 +273,14 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void GoldenMapHashes_SeedsOneToSixteen_AreUnchanged()
         {
+            // Seed 13 updated for V-09: slope-aware Validate catches a >60 cm unreachable verge on attempt 0
+            // and advances to attempt 1; seeds 1–12 and 14–16 are unchanged.
             ulong[] expected =
             {
                 0x0d0928e6e2c4c90dUL, 0x9d8ae49bcf4cea40UL, 0xdaf780d4c47ba8b5UL, 0xa15e02a2f2df795cUL,
                 0xd95db1caae54e030UL, 0x60e831d74db5f5dfUL, 0x4a9f71bdaa329c52UL, 0x336758bd3502f165UL,
                 0xe6f95605f17dd3f2UL, 0x9b765d4784520776UL, 0x7b505c6ae2eaf4cbUL, 0x44ceda8451908ac6UL,
-                0x40631a647c4a905aUL, 0x7ce62dad1b8b86f5UL, 0x32d445827fdb20d8UL, 0x8245b63bd9a12fa5UL,
+                0x17a47331e1c7b73eUL, 0x7ce62dad1b8b86f5UL, 0x32d445827fdb20d8UL, 0x8245b63bd9a12fa5UL,
             };
             for (uint seed = 1; seed <= expected.Length; seed++)
                 Assert.Equal(expected[seed - 1], WorldGenerator.Generate(Db, seed).MapHash);

@@ -326,6 +326,7 @@ namespace PerformativeMail.Sim.World
                 Relief = new PlayableRelief(Cols, Rows, copy, owned: true);
             }
 
+            RebuildTerrainMask();
             if (_hashed) UpdateHashes();
         }
 
@@ -346,6 +347,13 @@ namespace PerformativeMail.Sim.World
         /// (<c>(0, 1, 0)</c> when flat, NaN, or Infinity).
         /// </summary>
         public (float X, float Y, float Z) NormalAt(float x, float z) => Relief != null ? Relief.NormalAt(x, z) : (0f, 1f, 0f);
+
+        /// <summary>
+        /// Tile-centre height in whole centimetres for tile <c>(tx, tz)</c> (integer mean of its 4
+        /// corners rounded half away from zero, equal to <see cref="HeightCmAt"/> at tile centre).
+        /// Returns 0 when flat or out of bounds.
+        /// </summary>
+        public int TileCenterHeightCm(int tx, int tz) => Relief != null ? Relief.TileCenterHeightCm(tx, tz) : 0;
 
         /// <summary>
         /// Largest absolute height difference in centimetres across the four 2 m edges of tile
@@ -590,6 +598,8 @@ namespace PerformativeMail.Sim.World
         private bool[] _navBlocked = Array.Empty<bool>();
         private bool[] _nonBushNavBlocked = Array.Empty<bool>();
         private byte[] _paddedNavMask = Array.Empty<byte>();
+        private byte[] _paddedTerrainMask = Array.Empty<byte>();
+        private bool _hasTerrainBlocks;
         private int[]?[] _tileBushes = Array.Empty<int[]?>();
         private (int Tx, int Tz)[]?[] _bushFootprints = Array.Empty<(int, int)[]?>();
 
@@ -597,6 +607,16 @@ namespace PerformativeMail.Sim.World
         internal byte[] PaddedNavMask => _paddedNavMask;
         /// <summary>Bumped whenever <see cref="PaddedNavMask"/> is rebuilt.</summary>
         internal int NavVersion { get; private set; }
+        /// <summary>
+        /// 1-tile padded symmetric terrain edge and cliff mask (<see cref="TilePathfinder.TerrainBlockE"/> etc.);
+        /// empty on flat maps or maps with no cliff tiles and no adjacent tile-centre steps exceeding
+        /// <see cref="TilePathfinder.WalkerMaxStepCm"/>.
+        /// </summary>
+        internal byte[] PaddedTerrainMask => _paddedTerrainMask;
+        /// <summary>True when <see cref="PaddedTerrainMask"/> contains at least one cliff tile or blocked terrain edge.</summary>
+        public bool HasTerrainBlocks => _hasTerrainBlocks;
+        /// <summary>Bumped whenever <see cref="Relief"/> / <see cref="PaddedTerrainMask"/> changes.</summary>
+        internal int TerrainVersion { get; private set; }
 
         /// <summary>Indices into <see cref="Props"/> of the solid props a walker standing on this tile can touch.</summary>
         public int[]? SolidPropsAt(int tx, int tz) => InBounds(tx, tz) && _tileProps.Length > 0 ? _tileProps[tz * Cols + tx] : null;
@@ -687,6 +707,96 @@ namespace PerformativeMail.Sim.World
                     _paddedNavMask[dstRow + tx] = _navBlocked[srcRow + tx] ? TilePathfinder.MaskNav : (byte)0;
             }
             NavVersion++;
+        }
+
+        /// <summary>
+        /// Precomputes the symmetric 1-tile padded terrain edge/cliff mask from <see cref="Relief"/>:
+        /// sets <see cref="TilePathfinder.TerrainCliff"/> on cliff tiles (<see cref="IsCliff"/>) and
+        /// symmetrically blocks any orthogonal edge whose tile-centre height difference exceeds
+        /// <see cref="TilePathfinder.WalkerMaxStepCm"/> (60 cm). Keeps <see cref="_paddedTerrainMask"/>
+        /// empty and <see cref="_hasTerrainBlocks"/> false when flat or when no tile/edge is blocked.
+        /// </summary>
+        private void RebuildTerrainMask()
+        {
+            TerrainVersion++;
+            var relief = Relief;
+            if (relief == null || Cols <= 0 || Rows <= 0)
+            {
+                _paddedTerrainMask = Array.Empty<byte>();
+                _hasTerrainBlocks = false;
+                return;
+            }
+
+            // Fast zero-alloc check: skip allocating the mask if no tile is a cliff and no interior edge exceeds WalkerMaxStepCm.
+            bool anyBlocked = false;
+            for (int tz = 0; tz < Rows && !anyBlocked; tz++)
+            {
+                for (int tx = 0; tx < Cols; tx++)
+                {
+                    if (relief.IsCliff(tx, tz)) { anyBlocked = true; break; }
+                    int h = relief.TileCenterHeightCm(tx, tz);
+                    if (tx + 1 < Cols && Math.Abs(h - relief.TileCenterHeightCm(tx + 1, tz)) > TilePathfinder.WalkerMaxStepCm)
+                    {
+                        anyBlocked = true;
+                        break;
+                    }
+                    if (tz + 1 < Rows && Math.Abs(h - relief.TileCenterHeightCm(tx, tz + 1)) > TilePathfinder.WalkerMaxStepCm)
+                    {
+                        anyBlocked = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!anyBlocked)
+            {
+                _paddedTerrainMask = Array.Empty<byte>();
+                _hasTerrainBlocks = false;
+                return;
+            }
+
+            int stride = Cols + 2;
+            var mask = new byte[stride * (Rows + 2)];
+            int lastRowStart = (Rows + 1) * stride;
+            for (int i = 0; i < stride; i++)
+            {
+                mask[i] = TilePathfinder.TerrainBlockAll;
+                mask[lastRowStart + i] = TilePathfinder.TerrainBlockAll;
+            }
+            for (int tz = 0; tz < Rows; tz++)
+            {
+                int rowStart = (tz + 1) * stride;
+                mask[rowStart] = TilePathfinder.TerrainBlockAll;
+                mask[rowStart + Cols + 1] = TilePathfinder.TerrainBlockAll;
+            }
+
+            for (int tz = 0; tz < Rows; tz++)
+            {
+                int pRow = (tz + 1) * stride + 1;
+                for (int tx = 0; tx < Cols; tx++)
+                {
+                    int p = pRow + tx;
+                    if (relief.IsCliff(tx, tz)) mask[p] |= TilePathfinder.TerrainCliff;
+                    if (tx == 0) mask[p] |= TilePathfinder.TerrainBlockW;
+                    if (tx == Cols - 1) mask[p] |= TilePathfinder.TerrainBlockE;
+                    if (tz == 0) mask[p] |= TilePathfinder.TerrainBlockN;
+                    if (tz == Rows - 1) mask[p] |= TilePathfinder.TerrainBlockS;
+                    int h = relief.TileCenterHeightCm(tx, tz);
+                    if (tx + 1 < Cols && Math.Abs(h - relief.TileCenterHeightCm(tx + 1, tz)) > TilePathfinder.WalkerMaxStepCm)
+                    {
+                        mask[p] |= TilePathfinder.TerrainBlockE;
+                        mask[p + 1] |= TilePathfinder.TerrainBlockW;
+                    }
+                    if (tz + 1 < Rows && Math.Abs(h - relief.TileCenterHeightCm(tx, tz + 1)) > TilePathfinder.WalkerMaxStepCm)
+                    {
+                        mask[p] |= TilePathfinder.TerrainBlockS;
+                        mask[p + stride] |= TilePathfinder.TerrainBlockN;
+                    }
+                }
+            }
+
+            _paddedTerrainMask = mask;
+            _hasTerrainBlocks = true;
         }
     }
 }

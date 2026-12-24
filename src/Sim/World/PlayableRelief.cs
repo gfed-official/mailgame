@@ -147,6 +147,22 @@ namespace PerformativeMail.Sim.World
         }
 
         /// <summary>
+        /// Tile-centre height in whole centimetres for tile <c>(tx, tz)</c>: the integer mean of its
+        /// four corners rounded half away from zero via <see cref="DivRH"/>. Mathematically identical
+        /// to <see cref="HeightCmAt"/> at tile centre <c>((tx + 0.5) * 2, (tz + 0.5) * 2)</c>.
+        /// Returns 0 when out of bounds.
+        /// </summary>
+        public int TileCenterHeightCm(int tx, int tz)
+        {
+            if (tx < 0 || tz < 0 || tx >= Cols || tz >= Rows) return 0;
+            int stride = Cols + 1;
+            int row0 = tz * stride + tx;
+            int row1 = row0 + stride;
+            long sum = (long)CornerCm[row0] + CornerCm[row0 + 1] + CornerCm[row1] + CornerCm[row1 + 1];
+            return (int)DivRH(sum, 4);
+        }
+
+        /// <summary>
         /// Largest absolute height difference in centimetres across the four 2 m edges of tile
         /// <c>(tx, tz)</c>. Returns 0 when out of bounds.
         /// </summary>

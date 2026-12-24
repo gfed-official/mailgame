@@ -294,9 +294,12 @@ namespace PerformativeMail.Sim.Tests
             {
                 var p = map.Props[b];
                 if ((int)MathF.Floor(p.X / SimConstants.TileSize) != x || (int)MathF.Floor(p.Z / SimConstants.TileSize) != z) return false;
-                // Only this single bush blocks (x, z) and the tiles immediately west and east are free of any other solid prop.
+                // Only this single bush blocks (x, z), the tiles immediately west and east are free of any other solid prop,
+                // and terrain steps across (x - 1, z) -> (x, z) -> (x + 1, z) stay within the walker step limit.
                 return map.BushesBlocking(x, z)?.Length == 1
                     && !map.IsNavBlocked(x - 1, z) && !map.IsNavBlocked(x + 1, z)
+                    && Math.Abs(map.TileCenterHeightCm(x - 1, z) - map.TileCenterHeightCm(x, z)) <= TilePathfinder.WalkerMaxStepCm
+                    && Math.Abs(map.TileCenterHeightCm(x, z) - map.TileCenterHeightCm(x + 1, z)) <= TilePathfinder.WalkerMaxStepCm
                     && (map.SolidPropsAt(x - 1, z) == null || map.SolidPropsAt(x - 1, z)!.All(i => i == b))
                     && (map.SolidPropsAt(x + 1, z) == null || map.SolidPropsAt(x + 1, z)!.All(i => i == b));
             });

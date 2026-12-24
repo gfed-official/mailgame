@@ -18,8 +18,9 @@ namespace PerformativeMail.Sim.Tests
         };
 
         /// <summary>
-        /// Straightforward reference implementation of the original TilePathfinder.Find BFS
-        /// (exact neighbour order, tie-breaking, corner rule, and start/goal special cases).
+        /// Straightforward reference implementation of TilePathfinder.Find BFS
+        /// (exact neighbour order, tie-breaking, corner rule, start/goal special cases,
+        /// and V-09 cliff/60 cm step rules queried directly from WorldMap without using PaddedTerrainMask).
         /// </summary>
         private static bool ReferenceFind(WorldMap map, float fromX, float fromZ, float toX, float toZ, List<(float X, float Z)> path,
             ConstructField? constructs = null, bool carrier = false, bool jumper = false, bool ignoreBuilt = false)
@@ -29,6 +30,12 @@ namespace PerformativeMail.Sim.Tests
             int sx = (int)MathF.Floor(fromX / tile), sz = (int)MathF.Floor(fromZ / tile);
             int gx = (int)MathF.Floor(toX / tile), gz = (int)MathF.Floor(toZ / tile);
             if (map.IsSolid(sx, sz) || map.IsSolid(gx, gz)) return false;
+            if (sx == gx && sz == gz)
+            {
+                path.Add((toX, toZ));
+                return true;
+            }
+            if (map.IsCliff(gx, gz)) return false;
 
             int cols = map.Cols;
             var cameFrom = new int[map.Cols * map.Rows];
@@ -41,12 +48,32 @@ namespace PerformativeMail.Sim.Tests
             {
                 int cur = queue.Dequeue();
                 int cx = cur % cols, cz = cur / cols;
+                int ch = map.TileCenterHeightCm(cx, cz);
                 foreach (var (dx, dz) in RefSteps)
                 {
                     int nx = cx + dx, nz = cz + dz;
+                    if (!map.InBounds(nx, nz)) continue;
                     int next = nz * cols + nx;
+                    if (map.IsCliff(nx, nz)) continue;
                     if (next == goal ? map.IsSolid(nx, nz) : ReferenceBlocked(map, constructs, nx, nz, carrier, jumper, ignoreBuilt)) continue;
-                    if (dx != 0 && dz != 0 && (ReferenceBlocked(map, constructs, cx + dx, cz, carrier, jumper, ignoreBuilt) || ReferenceBlocked(map, constructs, cx, cz + dz, carrier, jumper, ignoreBuilt))) continue;
+                    if (dx == 0 || dz == 0)
+                    {
+                        if (Math.Abs(ch - map.TileCenterHeightCm(nx, nz)) > TilePathfinder.WalkerMaxStepCm) continue;
+                    }
+                    else
+                    {
+                        int ox1 = cx + dx, oz1 = cz;
+                        int ox2 = cx, oz2 = cz + dz;
+                        if (ReferenceBlocked(map, constructs, ox1, oz1, carrier, jumper, ignoreBuilt) || map.IsCliff(ox1, oz1)) continue;
+                        if (ReferenceBlocked(map, constructs, ox2, oz2, carrier, jumper, ignoreBuilt) || map.IsCliff(ox2, oz2)) continue;
+                        int oh1 = map.TileCenterHeightCm(ox1, oz1);
+                        int oh2 = map.TileCenterHeightCm(ox2, oz2);
+                        int nh = map.TileCenterHeightCm(nx, nz);
+                        if (Math.Abs(ch - oh1) > TilePathfinder.WalkerMaxStepCm
+                            || Math.Abs(ch - oh2) > TilePathfinder.WalkerMaxStepCm
+                            || Math.Abs(oh1 - nh) > TilePathfinder.WalkerMaxStepCm
+                            || Math.Abs(oh2 - nh) > TilePathfinder.WalkerMaxStepCm) continue;
+                    }
                     if (cameFrom[next] >= 0) continue;
                     cameFrom[next] = cur;
                     queue.Enqueue(next);
