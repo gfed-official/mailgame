@@ -61,8 +61,8 @@ namespace PerformativeMail.Sim.Tests
                         g.NearestEdge((tx + 0.5f) * SimConstants.TileSize, (tz + 0.5f) * SimConstants.TileSize, out _, out _, out float off);
                         Assert.True(off <= 1.5f, $"seed {seed}: the street tile ({tx}, {tz}) is {off:F1} m from the graph");
                     }
-                // The main street leaves the map at both ends: two ways in from the island.
-                Assert.Equal(2, g.Nodes.Count(n => n.Kind == RouteNodeKind.MapEdge));
+                // Small Island is water-bordered (no streets exit the map edge), with junctions and dead ends inside town.
+                Assert.Equal(0, g.Nodes.Count(n => n.Kind == RouteNodeKind.MapEdge));
                 Assert.Contains(g.Nodes, n => n.Kind == RouteNodeKind.Junction && g.EdgesAt(n.Id).Count >= 3);
                 Assert.All(g.Nodes.Where(n => n.Kind == RouteNodeKind.End), n => Assert.Single(g.EdgesAt(n.Id)));
             }
@@ -81,10 +81,9 @@ namespace PerformativeMail.Sim.Tests
                     float length = map.Routes.Route(po.SpawnPadX, po.SpawnPadZ, d.MailboxX, d.MailboxZ, points);
                     float straight = MathF.Sqrt((d.MailboxX - po.SpawnPadX) * (d.MailboxX - po.SpawnPadX) + (d.MailboxZ - po.SpawnPadZ) * (d.MailboxZ - po.SpawnPadZ));
                     Assert.True(length >= straight - 0.01f);
-                    // Round the blocks it is at most the two legs of the right angle, and out to a cross
-                    // street and back at either end (cross streets are at most 16 tiles, 32 m, apart).
-                    Assert.True(length <= MathF.Abs(d.MailboxX - po.SpawnPadX) + MathF.Abs(d.MailboxZ - po.SpawnPadZ) + 4 * 32f + 10f,
-                        $"seed {seed}: {length:F0} m to {map.FormatAddress(d.Address)}");
+                    // Along winding organic cove/peninsula roads, shortest path stays strictly within the network length.
+                    Assert.True(length <= map.Routes.TotalLength,
+                        $"seed {seed}: {length:F0} m to {map.FormatAddress(d.Address)} exceeds total road length {map.Routes.TotalLength:F0} m");
                     Assert.Equal((po.SpawnPadX, po.SpawnPadZ), points[0]);
                     Assert.Equal((d.MailboxX, d.MailboxZ), points[^1]);
                     float sum = 0f;

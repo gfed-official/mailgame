@@ -577,20 +577,17 @@ namespace PerformativeMail.Sim.Tests
         }
 
         [Fact]
-        public void FlatMaps_FileSmallAndLargeIsland_DefaultToZeroReliefEverywhere()
+        public void FlatMaps_FileAndLargeIsland_DefaultToZeroReliefEverywhere_AndSmallIslandHasV02Relief()
         {
-            var maps = new[]
+            var flatMaps = new[]
             {
                 WorldGenerator.Resolve(Db, "test_street", 1),
                 WorldGenerator.Resolve(Db, "debug_world", 1),
-                WorldGenerator.Resolve(Db, WorldGenerator.SmallIsland, 1),
-                WorldGenerator.Resolve(Db, WorldGenerator.SmallIsland, 7),
-                WorldGenerator.Resolve(Db, WorldGenerator.SmallIsland, 42),
                 WorldGenerator.Resolve(Db, LargeIslandGenerator.LargeIsland, 1),
                 WorldGenerator.Resolve(Db, LargeIslandGenerator.LargeIsland, 3),
             };
 
-            foreach (var map in maps)
+            foreach (var map in flatMaps)
             {
                 Assert.Null(map.CornerCm);
                 Assert.Null(map.Relief);
@@ -624,15 +621,30 @@ namespace PerformativeMail.Sim.Tests
                 Assert.Equal(0f, map.HeightAt(-5f, -5f));
                 Assert.Equal(0f, map.HeightAt(map.WidthM + 10f, map.DepthM + 10f));
             }
+
+            // V-02 Small Island carries playable corner relief with 0 cliffs and 0 cm water/beach.
+            foreach (uint seed in new uint[] { 1, 7, 42 })
+            {
+                var map = WorldGenerator.Resolve(Db, WorldGenerator.SmallIsland, seed);
+                Assert.NotNull(map.CornerCm);
+                Assert.NotNull(map.Relief);
+                Assert.Equal(map.Cols + 1, map.CornerCols);
+                Assert.Equal(map.Rows + 1, map.CornerRows);
+                var stats = WorldGenerator.ComputeReliefStats(map);
+                Assert.Equal(0, stats.MinHeightCm);
+                Assert.True(stats.MaxHeightCm >= 800);
+                Assert.Equal(0, stats.CliffTiles);
+                Assert.True(stats.MaxStreetStepCm <= 20);
+            }
         }
 
         [Fact]
         public void MapHash_UnchangedWhenFlat_ChangesWhenNonZeroReliefSet_AndKeepsSceneryKeyStable()
         {
-            // Confirm existing golden MapHashes for Small Island (seeds 1..4) and Large Island (seeds 1..2).
+            // Confirm V-02 golden MapHashes for Small Island (seeds 1..4) and unchanged Large Island (seeds 1..2).
             ulong[] expectedSmall =
             {
-                0x99f447d49a97ac38UL, 0x008096d3d758d8e5UL, 0x7d0e00d1ebb4a318UL, 0x0ea6d995ed17d62dUL,
+                0x0d0928e6e2c4c90dUL, 0x9d8ae49bcf4cea40UL, 0xdaf780d4c47ba8b5UL, 0xa15e02a2f2df795cUL,
             };
             for (uint seed = 1; seed <= expectedSmall.Length; seed++)
                 Assert.Equal(expectedSmall[seed - 1], WorldGenerator.Generate(Db, seed).MapHash);
@@ -641,8 +653,8 @@ namespace PerformativeMail.Sim.Tests
             for (uint seed = 1; seed <= expectedLarge.Length; seed++)
                 Assert.Equal(expectedLarge[seed - 1], LargeIslandGenerator.Generate(Db, seed).MapHash);
 
-            // Setting all-zero corners leaves MapHash, LandHash, SceneryKey untouched.
-            var map = WorldGenerator.Generate(Db, 1);
+            // Setting all-zero corners on a flat Large Island leaves MapHash, LandHash, SceneryKey untouched.
+            var map = LargeIslandGenerator.Generate(Db, 1);
             ulong goldenHash = map.MapHash;
             ulong goldenLandHash = map.LandHash;
             ulong goldenSceneryKey = map.SceneryKey;

@@ -115,9 +115,10 @@ namespace PerformativeMail.Sim.World
                     if (i == j || lines[i].AlongX == lines[j].AlongX) continue;
                     var a = lines[i];
                     var b = lines[j];
-                    // a along x at a.Z0, b along z at b.X0: they meet at (b.X0, a.Z0) if both reach it.
+                    // a along x at a.Z0, b along z at b.X0: they meet at (b.X0, a.Z0) if both reach it on a street tile.
                     float px = a.AlongX ? b.X0 : a.X0, pz = a.AlongX ? a.Z0 : b.Z0;
                     if (!Reaches(a, px, pz) || !Reaches(b, px, pz)) continue;
+                    if (map.GetTile((int)MathF.Floor(px / SimConstants.TileSize), (int)MathF.Floor(pz / SimConstants.TileSize)) != TileType.Street) continue;
                     along[i].Add(a.AlongX ? px : pz);
                     // The crossings are nodes first, so a street's end on another's side snaps to the crossing.
                     g.NodeAt(px, pz);
@@ -128,14 +129,26 @@ namespace PerformativeMail.Sim.World
                 var l = lines[i];
                 var points = along[i];
                 points.Sort();
+                float endAt = l.AlongX ? l.X1 : l.Z1;
                 int previous = -1;
                 float previousAt = 0f;
                 foreach (float at in points)
                 {
                     float x = l.AlongX ? at : l.X0, z = l.AlongX ? l.Z0 : at;
+                    // A dead-end east/south street boundary lies one step past its last street tile;
+                    // inset half a tile into the street when it neither leaves the map nor snaps to a crossing.
+                    if (MathF.Abs(at - endAt) < 0.01f
+                        && x < map.WidthM - 0.5f && z < map.DepthM - 0.5f
+                        && g.FindNode(x, z) < 0
+                        && map.GetTile((int)MathF.Floor(x / SimConstants.TileSize), (int)MathF.Floor(z / SimConstants.TileSize)) != TileType.Street)
+                    {
+                        if (l.AlongX) x -= SimConstants.TileSize * 0.5f;
+                        else z -= SimConstants.TileSize * 0.5f;
+                    }
                     int node = g.NodeAt(x, z);
-                    if (previous >= 0 && node != previous && at - previousAt > 0.01f) g.AddEdge(previous, node, map.Streets[i].Id);
-                    if (node != previous) { previous = node; previousAt = at; }
+                    float effAt = l.AlongX ? x : z;
+                    if (previous >= 0 && node != previous && effAt - previousAt > 0.01f) g.AddEdge(previous, node, map.Streets[i].Id);
+                    if (node != previous) { previous = node; previousAt = effAt; }
                 }
             }
             // What a node is: where streets meet, where one ends in town, where one leaves the map.
@@ -156,10 +169,17 @@ namespace PerformativeMail.Sim.World
             return MathF.Abs(x - l.X0) < 0.01f && z >= l.Z0 - Snap && z <= l.Z1 + Snap;
         }
 
-        private int NodeAt(float x, float z)
+        private int FindNode(float x, float z)
         {
             for (int i = 0; i < _nodes.Count; i++)
                 if (MathF.Abs(_nodes[i].X - x) < Snap && MathF.Abs(_nodes[i].Z - z) < Snap) return i;
+            return -1;
+        }
+
+        private int NodeAt(float x, float z)
+        {
+            int existing = FindNode(x, z);
+            if (existing >= 0) return existing;
             _nodes.Add(new Node(_nodes.Count, x, z, RouteNodeKind.End));
             _adjacent.Add(new List<int>());
             return _nodes.Count - 1;

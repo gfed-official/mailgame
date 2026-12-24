@@ -503,10 +503,10 @@ namespace PerformativeMail.Sim.Players
                     {
                         if (constructs != null && constructs.BushCovered(index)) continue;
                         var prop = map.Props[index];
-                        if (feetY >= prop.Height) continue;
                         float reach = prop.Radius + r;
                         float dist = prop.Distance(x, z, out float nearX, out float nearZ);
                         if (dist >= reach) continue;
+                        if (feetY >= map.HeightAt(nearX, nearZ) + prop.Height) continue;
                         if (dist > 1e-5f)
                         {
                             float push = (reach - dist) / dist;
@@ -516,13 +516,23 @@ namespace PerformativeMail.Sim.Players
                         else
                         {
                             // Exact centre overlap (e.g. a bush reappearing under a carrier when a belt is removed):
-                            // push out along a direction that is not a wall or water.
+                            // push out along a direction where the walker's circle clears walls and water.
                             float px = nearX + reach, pz = nearZ;
-                            foreach (var (ox, oz) in PushDirs)
+                            bool found = false;
+                            for (int pass = 0; pass < 2 && !found; pass++)
                             {
-                                float cx = nearX + ox * reach, cz = nearZ + oz * reach;
-                                int ctx = (int)MathF.Floor(cx / tile), ctz = (int)MathF.Floor(cz / tile);
-                                if (!map.IsSolid(ctx, ctz) && !map.IsWater(ctx, ctz)) { px = cx; pz = cz; break; }
+                                float pad = pass == 0 ? r : 0f;
+                                foreach (var (ox, oz) in PushDirs)
+                                {
+                                    float cx = nearX + ox * reach, cz = nearZ + oz * reach;
+                                    int x0 = (int)MathF.Floor((cx - pad) / tile), x1 = (int)MathF.Floor((cx + pad) / tile);
+                                    int z0 = (int)MathF.Floor((cz - pad) / tile), z1 = (int)MathF.Floor((cz + pad) / tile);
+                                    bool clear = true;
+                                    for (int ctz = z0; ctz <= z1 && clear; ctz++)
+                                        for (int ctx = x0; ctx <= x1 && clear; ctx++)
+                                            if (map.IsSolid(ctx, ctz) || map.IsWater(ctx, ctz)) clear = false;
+                                    if (clear) { px = cx; pz = cz; found = true; break; }
+                                }
                             }
                             x = px; z = pz;
                         }

@@ -183,7 +183,7 @@ namespace PerformativeMail.Sim.World
             bool Walkable(float x, float z)
             {
                 int tx = (int)MathF.Floor(x / Tile), tz = (int)MathF.Floor(z / Tile);
-                return map.InBounds(tx, tz) && (!map.IsSolid(tx, tz) || OnDock(tx, tz) != null);
+                return map.InBounds(tx, tz) && !map.IsWater(tx, tz) && (!map.IsSolid(tx, tz) || OnDock(tx, tz) != null);
             }
             // Solid things keep a walker's width back from the street, so its tiles stay clear for tile paths.
             bool OffStreet(float x, float z, float r)
@@ -240,13 +240,14 @@ namespace PerformativeMail.Sim.World
                     {
                         float along = a + attempt * 2.5f;
                         float x = alongX ? along : b, z = alongX ? b : along;
-                        if (!Walkable(x, z) || !Free(x, z, 0.3f)) continue;
+                        if (!Walkable(x, z) || !Free(x, z, 0.3f) || !OffStreet(x, z, 0.18f)) continue;
                         props.Add(new Prop(PropKind.Lamp, x, z, x, z, lampYaw, 1f, 0, 0.18f, Tall));
                         if (index % 2 == 1) break;
                         float benchAlong = along + 2.6f, benchB = low ? b0 - 1.5f : b1 + 1.5f;
                         float bx = alongX ? benchAlong : benchB, bz = alongX ? benchB : benchAlong;
-                        if (!Walkable(bx, bz) || !Free(bx, bz, 1.1f)) break;
                         float hx = alongX ? 0.75f : 0f, hz = alongX ? 0f : 0.75f;
+                        if (!Walkable(bx, bz) || !Free(bx, bz, 1.1f)
+                            || !OffStreet(bx - hx, bz - hz, 0.32f) || !OffStreet(bx + hx, bz + hz, 0.32f)) break;
                         props.Add(new Prop(PropKind.Bench, bx - hx, bz - hz, bx + hx, bz + hz, lampYaw, 1f, 0, 0.32f, 0.85f));
                         break;
                     }
@@ -330,12 +331,13 @@ namespace PerformativeMail.Sim.World
                     if (Free(x, z, r) && OffStreet(x, z, r)) props.Add(new Prop(PropKind.SandPile, x, z, x, z, yaw, scale, 0, r, 0.45f * scale));
                 }
             }
-            // A dock's paved yard and warehouse take their lot, and a body's width round it.
+            // A dock's paved yard and warehouse take their lot, and a body's width round it (plus its unloading zone approach).
             foreach (var d in map.Destinations)
             {
                 if (!d.IsDock) continue;
                 float x0 = d.Lot.X * Tile - 1f, z0 = d.Lot.Y * Tile - 1f, x1 = (d.Lot.X + d.Lot.W) * Tile + 1f, z1 = (d.Lot.Y + d.Lot.H) * Tile + 1f;
-                props.RemoveAll(p => MathF.Max(p.X, p.X2) > x0 && MathF.Min(p.X, p.X2) < x1 && MathF.Max(p.Z, p.Z2) > z0 && MathF.Min(p.Z, p.Z2) < z1);
+                props.RemoveAll(p => (MathF.Max(p.X, p.X2) > x0 && MathF.Min(p.X, p.X2) < x1 && MathF.Max(p.Z, p.Z2) > z0 && MathF.Min(p.Z, p.Z2) < z1)
+                    || (p.Solid && p.Distance(d.MailboxX, d.MailboxZ, out _, out _) < p.Radius + 2.2f));
             }
             // Nothing stands on an oil seep, nor within a body's width of it (design choice 116).
             foreach (var (sx, sz) in map.OilSeeps)

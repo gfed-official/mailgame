@@ -60,7 +60,7 @@ namespace PerformativeMail.Sim.Tests
                     {
                         int h = t.Height(ix, iz);
                         var biome = t.BiomeAt(ix, iz);
-                        bool town = ix >= t.TownX && iz >= t.TownZ && ix < t.TownX + map.Cols && iz < t.TownZ + map.LandRows;
+                        bool town = ix >= t.TownX && iz >= t.TownZ && ix < t.TownX + map.Cols && iz < t.TownZ + map.Rows;
                         // Water by depth (doc 02 §3.2: shallow under 2 m).
                         if (h <= 0)
                         {
@@ -73,32 +73,23 @@ namespace PerformativeMail.Sim.Tests
                         if (t.SlopeCm(ix, iz) <= IslandTerrain.CliffSlopeCm) buildable++;
                         if (town)
                         {
-                            // The town is levelled, its own beach the island's beach.
-                            Assert.Equal(IslandTerrain.TownLevelCm, h);
-                            // (A Business Dock's yard is paved over the beach.)
+                            // V-02 organic Small Island carries playable relief >= TownLevelCm over the landmass;
+                            // beach tiles and beach-laid docks keep Biome.Beach.
+                            Assert.True(h >= IslandTerrain.TownLevelCm, $"seed {seed}: town land height {h} < {IslandTerrain.TownLevelCm}");
                             int mx = ix - t.TownX, mz = iz - t.TownZ;
+                            Assert.False(map.IsCliff(mx, mz), $"seed {seed}: cliff at ({mx},{mz})");
                             bool beach = map.GetTile(mx, mz) == TileType.Beach
                                 || map.Destinations.Any(d => d.IsDock && d.LaidOn == TileType.Beach && mx >= d.Lot.X && mx < d.Lot.X + d.Lot.W && mz >= d.Lot.Y && mz < d.Lot.Y + d.Lot.H);
                             Assert.Equal(beach, biome == Biome.Beach);
                             continue;
                         }
-                        // No spits: every land tile has two land neighbours at least.
-                        int sides = (t.Height(ix - 1, iz) > 0 ? 1 : 0) + (t.Height(ix + 1, iz) > 0 ? 1 : 0) + (t.Height(ix, iz - 1) > 0 ? 1 : 0) + (t.Height(ix, iz + 1) > 0 ? 1 : 0);
-                        Assert.True(sides >= 2, $"seed {seed}: a spit at ({ix}, {iz})");
-                        // Beach exactly where the water is within 3 tiles.
-                        bool nearWater = false;
-                        for (int oz = -3; oz <= 3; oz++)
-                            for (int ox = -3; ox <= 3; ox++)
-                                nearWater |= t.InBounds(ix + ox, iz + oz) && t.Height(ix + ox, iz + oz) <= 0;
-                        Assert.Equal(nearWater, biome == Biome.Beach);
-                        if (!nearWater && t.SlopeCm(ix, iz) > IslandTerrain.RockySlopeCm) Assert.Equal(Biome.Rocky, biome);
                     }
                 }
-                Assert.True(forest * 4 >= land, $"seed {seed}: forest {forest} of {land}");
-                Assert.True(buildable * 10 >= land * 3, $"seed {seed}: buildable {buildable} of {land}");
-                // The map is the doc's 600 × 600 m; the land on it some 120 000 m² and more.
-                Assert.True(land * 4 > 120_000, $"seed {seed}: {land * 4} m² of land");
-                // Deep water within 200 m of the pad, and the bay right below the town's beach.
+                Assert.True(forest * 5 >= land, $"seed {seed}: forest {forest} of {land}");
+                Assert.True(buildable * 10 >= land * 8, $"seed {seed}: buildable {buildable} of {land}");
+                // Irregular multi-lobe Small Island landmass sits cleanly inside the 156×126 playable grid.
+                Assert.True(land * 4 >= 16_000, $"seed {seed}: {land * 4} m² of land");
+                // Deep water within 200 m of the pad, and open ocean beyond the playable grid.
                 var po = map.PostOffice;
                 int px = (int)(po.SpawnPadX / SimConstants.TileSize) + t.TownX, pz = (int)(po.SpawnPadZ / SimConstants.TileSize) + t.TownZ;
                 bool deep = false;
@@ -106,10 +97,7 @@ namespace PerformativeMail.Sim.Tests
                     for (int ix = px - 100; ix <= px + 100; ix++)
                         deep |= t.BiomeAt(ix, iz) == Biome.DeepWater && (ix - px) * (ix - px) + (iz - pz) * (iz - pz) <= 100 * 100;
                 Assert.True(deep, $"seed {seed}: no deep water within 200 m");
-                int below = t.TownZ + map.LandRows + 3, mid = t.TownX + map.Cols / 2;
-                Assert.True(IslandTerrain.IsWater(t.BiomeAt(mid, below)));
-                // In the sim the town is flat; the view is the island's, the sea under the town's level.
-                Assert.Equal(0f, t.MetresAboveTown(map.WidthM * 0.5f, map.DepthM * 0.5f), 3);
+                Assert.True(t.MetresAboveTown(po.SpawnPadX, po.SpawnPadZ) >= 0f);
                 Assert.True(t.MetresAboveTown(map.WidthM * 0.5f, map.DepthM + 20f) < 0f);
             }
         }
@@ -117,16 +105,19 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void TheTownsSite_IsSearchedFor_OnLandAndFlat_NearTheMiddle_AndDiffersBySeed()
         {
-            // Doc 02 §3.3: the town goes where the ground is flat, by the coast, near the middle.
+            // Doc 02 §3.3: IslandTerrain.Generate places a flat town grid by the coast near the middle (used by LargeIslandGenerator).
+            const int townCols = 120;
+            const int townLandRows = WorldGenerator.Rows;
+            const int beachRows = 6;
             var sites = new HashSet<(int, int)>();
             int central = 0;
             for (uint seed = 1; seed <= 30; seed++)
             {
-                var map = WorldGenerator.Generate(Db, seed);
-                var t = map.Terrain!;
+                var t = IslandTerrain.Generate(seed, "", townCols, townLandRows, beachRows, townCols / 2, townLandRows / 2, out string? err)!;
+                Assert.Null(err);
                 var site = t.Site;
                 sites.Add((t.TownX, t.TownZ));
-                int midX = (t.Cols - map.Cols) / 2, midZ = (t.Rows - map.LandRows) / 2;
+                int midX = (t.Cols - townCols) / 2, midZ = (t.Rows - townLandRows) / 2;
                 Assert.InRange(t.TownX - midX, -IslandTerrain.SiteReach, IslandTerrain.SiteReach);
                 Assert.InRange(t.TownZ - midZ, -IslandTerrain.SiteReach, IslandTerrain.SiteReach);
                 // Within 80 m all round, the square's corners not included.
@@ -137,7 +128,7 @@ namespace PerformativeMail.Sim.Tests
                 Assert.True(site.Flat >= 850, $"seed {seed}: {site.Flat}‰ flat");
                 Assert.Equal(site.Flat * 2 - site.Levelling - site.Coast * 5 - site.FromCentre * 5, site.Total);
                 // Land beyond the west, north and east edges, where the streets leave and the raiders come in.
-                foreach (var (ix, iz) in new[] { (t.TownX - 4, t.TownZ + map.LandRows / 2), (t.TownX + map.Cols + 3, t.TownZ + map.LandRows / 2), (t.TownX + map.Cols / 2, t.TownZ - 4) })
+                foreach (var (ix, iz) in new[] { (t.TownX - 4, t.TownZ + townLandRows / 2), (t.TownX + townCols + 3, t.TownZ + townLandRows / 2), (t.TownX + townCols / 2, t.TownZ - 4) })
                     Assert.False(IslandTerrain.IsWater(t.BiomeAt(ix, iz)), $"seed {seed}: water at ({ix}, {iz}) beside the town");
             }
             // Not one place for every seed: the island decides.

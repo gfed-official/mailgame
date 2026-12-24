@@ -206,15 +206,40 @@ namespace PerformativeMail.Net.Tests
             s.Run(10);
             Assert.True(a.Local.Riding);
 
-            // East along the main street from its west end.
-            var main = s.Sim.Map.Streets[0].Rect;
-            truth.Move.X = 6f;
-            truth.Move.Z = (main.Y + 1) * 2f;
+            // Ride along the longest contiguous straight stretch of street so the bike stays on-road at 8 m/s.
+            var map = s.Sim.Map;
+            (int X, int Y, int Len, bool AlongX) best = (0, 0, 0, true);
+            for (int y = 0; y < map.Rows - 1; y++)
+            {
+                int x = 0;
+                while (x < map.Cols)
+                {
+                    if (map.GetTile(x, y) != TileType.Street || map.GetTile(x, y + 1) != TileType.Street) { x++; continue; }
+                    int x0 = x;
+                    while (x < map.Cols && map.GetTile(x, y) == TileType.Street && map.GetTile(x, y + 1) == TileType.Street) x++;
+                    if (x - x0 > best.Len) best = (x0, y, x - x0, true);
+                }
+            }
+            for (int x = 0; x < map.Cols - 1; x++)
+            {
+                int y = 0;
+                while (y < map.Rows)
+                {
+                    if (map.GetTile(x, y) != TileType.Street || map.GetTile(x + 1, y) != TileType.Street) { y++; continue; }
+                    int y0 = y;
+                    while (y < map.Rows && map.GetTile(x, y) == TileType.Street && map.GetTile(x + 1, y) == TileType.Street) y++;
+                    if (y - y0 > best.Len) best = (x, y0, y - y0, false);
+                }
+            }
+            Assert.True(best.Len >= 16, $"seed {seed}: longest straight street only {best.Len} tiles");
+            truth.Move.X = (best.X + 1) * 2f;
+            truth.Move.Z = (best.Y + 1) * 2f;
             s.Run(10);
-            ada.Input.MoveX = 1f;
-            ada.Input.MoveZ = 0f;
+            ada.Input.MoveX = best.AlongX ? 1f : 0f;
+            ada.Input.MoveZ = best.AlongX ? 0f : 1f;
             float worst = 0f;
-            for (int i = 0; i < 120; i++)
+            int rideTicks = Math.Min(120, Math.Max(70, (best.Len - 4) * 7));
+            for (int i = 0; i < rideTicks; i++)
             {
                 s.Run(1);
                 worst = MathF.Max(worst, MathF.Abs(a.Local.X - truth.Move.X) + MathF.Abs(a.Local.Z - truth.Move.Z));
@@ -222,8 +247,10 @@ namespace PerformativeMail.Net.Tests
             Assert.True(worst < 0.6f, $"seed {seed}: the prediction was {worst:0.00} m from the server");
             Assert.Equal(8f, a.Local.RideSpeed, 2);
             ada.Input.MoveX = 0f;
+            ada.Input.MoveZ = 0f;
             s.Run(100);
             Assert.Equal(truth.Move.X, a.Local.X, 3);
+            Assert.Equal(truth.Move.Z, a.Local.Z, 3);
         }
 
         private static float NormalisedYaw(float yaw)

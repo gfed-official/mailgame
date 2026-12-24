@@ -647,12 +647,13 @@ namespace PerformativeMail.Sim.World
                 for (int tx = minTx; tx <= maxTx; tx++)
                 {
                     var c = At(tx, tz);
-                    if (c == null || !c.Def.Solid || feetY >= c.Def.Height) continue;
+                    if (c == null || !c.Def.Solid) continue;
                     if (carrier && c.Def.Behaviour == BuildingBehaviour.Gate) continue;
                     if (jumper && c.Def.Joins) continue;
                     float reach = c.Def.Radius + r;
                     float dist = Distance(c, x, z, out float nearX, out float nearZ);
                     if (dist >= reach) continue;
+                    if (feetY >= _map.HeightAt(nearX, nearZ) + c.Def.Height) continue;
                     if (dist > 1e-5f)
                     {
                         float push = (reach - dist) / dist;

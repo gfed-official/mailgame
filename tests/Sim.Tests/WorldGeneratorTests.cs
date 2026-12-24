@@ -52,22 +52,42 @@ namespace PerformativeMail.Sim.Tests
                 // Unique names per street (segments of one street share it), all from streets.json.
                 foreach (var s in map.Streets) Assert.Contains(s.Name, Db.StreetNames);
                 // Every house a lot of its own on the grid, its mailbox on open ground at its front.
+                Assert.Equal((WorldGenerator.SmallCols, WorldGenerator.SmallRows), (map.Cols, map.Rows));
                 foreach (var d in map.Destinations)
                 {
                     int tx = (int)MathF.Floor(d.MailboxX / SimConstants.TileSize), tz = (int)MathF.Floor(d.MailboxZ / SimConstants.TileSize);
                     Assert.False(map.IsSolid(tx, tz));
                     // (The PO Box Bank's boxes stand on the verge before the Post Office, no lot of their own.)
-                    if (!d.IsPoBoxBank) Assert.Equal(TileType.Lot, map.GetTile(d.Lot.X + 3, d.Lot.Y + (d.Building.Y == d.Lot.Y ? 3 : 0)));
+                    if (!d.IsPoBoxBank)
+                    {
+                        bool hasLotTile = false;
+                        for (int lz = d.Lot.Y; lz < d.Lot.Y + d.Lot.H; lz++)
+                            for (int lx = d.Lot.X; lx < d.Lot.X + d.Lot.W; lx++)
+                            {
+                                var tt = map.GetTile(lx, lz);
+                                if (d.Building.Contains(lx, lz)) Assert.Equal(TileType.Building, tt);
+                                else if (tt == TileType.Lot) hasLotTile = true;
+                            }
+                        Assert.True(hasLotTile, $"seed {seed}: {map.FormatAddress(d.Address)} has no open lot tile");
+                    }
                 }
-                // A beach along the south shore, the Post Office on the main street with its counter.
-                Assert.Equal(TileType.Beach, map.GetTile(1, map.LandRows - 1));
-                // Under it the harbour basin (doc 02 §3.2): shallow rows, then deep ones, to the map's edge.
-                Assert.Equal((TileType.Water, TileType.DeepWater, map.LandRows + 6), (map.GetTile(1, map.LandRows), map.GetTile(map.Cols - 2, map.Rows - 1), map.Rows));
+                // Irregular multi-lobe coastline surrounded by shallow & deep water, with beach, harbour PO, and connected roads.
+                Assert.True(map.Tiles.Any(t => t == TileType.Beach), $"seed {seed}: no beach");
+                Assert.True(map.Tiles.Any(t => t == TileType.Water), $"seed {seed}: no shallow water");
+                Assert.True(map.Tiles.Any(t => t == TileType.DeepWater), $"seed {seed}: no deep water");
+                Assert.True(map.IsWater(0, 0) && map.IsWater(map.Cols - 1, map.Rows - 1));
                 Assert.True(map.PostOffice.HasShop);
                 Assert.Single(map.Chests);
-                // The main street runs from shore to shore in segments, the raiders' way in at its east end.
-                var mainStreet = map.Streets.Where(st => st.Rect.Y == map.Streets[0].Rect.Y && st.Rect.H == 2 && st.Rect.W > 2).ToList();
-                Assert.Equal((0, map.Cols), (mainStreet.Min(st => st.Rect.X), mainStreet.Sum(st => st.Rect.W)));
+                Assert.True(map.Routes.Connected(), $"seed {seed}: streets are not one connected network");
+
+                // V-02 playable relief invariants across all 50 seeds.
+                var relief = WorldGenerator.ComputeReliefStats(map);
+                Assert.Equal(1, relief.LandComponents);
+                Assert.Equal(0, relief.CliffTiles);
+                Assert.True(relief.MaxStreetStepCm <= 20, $"seed {seed}: max street grade {relief.MaxStreetGradePct:F1}%");
+                Assert.True(relief.MaxLotSpreadCm <= 98, $"seed {seed}: max lot spread {relief.MaxLotSpreadCm} cm");
+                Assert.Equal(0, relief.MinHeightCm);
+                Assert.True(relief.MaxHeightCm >= 600, $"seed {seed}: max height {relief.MaxHeightM:F2} m too flat");
             }
         }
 
@@ -102,16 +122,19 @@ namespace PerformativeMail.Sim.Tests
         public void NumbersRunFromTheWestEnd_OddNorthEvenSouth()
         {
             var map = WorldGenerator.Generate(Db, 7);
-            foreach (var group in map.Destinations.Where(d => !d.IsPoBoxBank).GroupBy(d => d.Street.Name))
+            foreach (var group in map.Destinations.Where(d => !d.IsPoBoxBank && !d.IsDock).GroupBy(d => d.Street.Name))
             {
+                static bool IsOddSide(DestinationDef d) =>
+                    d.Building.CenterZ < d.MailboxZ - 0.01f
+                    || (MathF.Abs(d.Building.CenterZ - d.MailboxZ) <= 0.01f && d.Building.CenterX < d.MailboxX);
+
                 foreach (var d in group)
-                {
-                    bool northSide = d.Building.CenterZ < d.MailboxZ;
-                    Assert.Equal(northSide ? 1 : 0, d.Address.Number % 2);
-                }
+                    Assert.Equal(IsOddSide(d) ? 1 : 0, d.Address.Number % 2);
                 foreach (bool side in new[] { true, false })
                 {
-                    var row = group.Where(d => (d.Building.CenterZ < d.MailboxZ) == side).OrderBy(d => d.MailboxX).Select(d => d.Address.Number).ToList();
+                    var row = group.Where(d => IsOddSide(d) == side)
+                        .OrderBy(d => d.MailboxX).ThenBy(d => d.MailboxZ)
+                        .Select(d => d.Address.Number).ToList();
                     for (int i = 0; i < row.Count; i++) Assert.Equal(side ? 2 * i + 1 : 2 * i + 2, row[i]);
                 }
             }
@@ -176,8 +199,63 @@ namespace PerformativeMail.Sim.Tests
                 Assert.False(map.IsSolid(tx, tz) || map.IsWater(tx, tz));
                 Assert.Equal(TileType.DeepWater, map.GetTile(tx, tz + 1));
                 Assert.True(TilePathfinder.Find(map, map.PostOffice.SpawnPadX, map.PostOffice.SpawnPadZ, dock.MailboxX, dock.MailboxZ, path), $"seed {seed}: no walk to the dock");
-                Assert.True(dock.MailboxX > map.PostOffice.SpawnPadX, $"seed {seed}: the dock is not east of the Post Office");
             }
+        }
+
+        [Theory]
+        [InlineData(42u, "twin")]
+        [InlineData(7u, "L")]
+        [InlineData(101u, "hook")]
+        [InlineData(202u, "comma")]
+        public void CanonicalSmallIslandSeeds_MeetV02ReliefAndOrganicTownInvariants(uint seed, string expectedArchetype)
+        {
+            Assert.Equal(expectedArchetype, WorldGenerator.SmallIslandArchetype(seed));
+            var map = WorldGenerator.Generate(Db, seed);
+            var repeat = WorldGenerator.Generate(Db, seed);
+
+            // Bit-identical determinism across repeated calls.
+            Assert.Equal(map.MapHash, repeat.MapHash);
+            Assert.Equal(map.CornerCm, repeat.CornerCm);
+            Assert.Equal(map.Tiles, repeat.Tiles);
+
+            Assert.Null(WorldGenerator.Validate(map));
+            Assert.Equal((WorldGenerator.SmallCols, WorldGenerator.SmallRows), (map.Cols, map.Rows));
+            Assert.NotNull(map.Relief);
+            Assert.Equal(1, map.Routes.Components());
+
+            var stats = WorldGenerator.ComputeReliefStats(map);
+            Assert.Equal(1, stats.LandComponents);
+            Assert.Equal(0, stats.MinHeightCm);
+            Assert.InRange(stats.MaxHeightM, 11.0f, 14.2f);
+            Assert.True(stats.MaxStreetStepCm <= 20, $"seed {seed}: max street grade {stats.MaxStreetGradePct:F1}% > 10.0%");
+            Assert.Equal(0, stats.CliffTiles);
+            Assert.True(stats.MaxLotSpreadCm <= 98, $"seed {seed}: max lot spread {stats.MaxLotSpreadCm} cm > 98 cm");
+
+            // Water and beach corners stay pinned at 0 cm; zero interior cliff tiles.
+            for (int tz = 0; tz < map.Rows; tz++)
+            {
+                for (int tx = 0; tx < map.Cols; tx++)
+                {
+                    var t = map.GetTile(tx, tz);
+                    if (t is TileType.Water or TileType.DeepWater or TileType.Beach)
+                    {
+                        Assert.Equal((short)0, map.CornerHeightCm(tx, tz));
+                        Assert.Equal((short)0, map.CornerHeightCm(tx + 1, tz));
+                        Assert.Equal((short)0, map.CornerHeightCm(tx, tz + 1));
+                        Assert.Equal((short)0, map.CornerHeightCm(tx + 1, tz + 1));
+                    }
+                    else
+                    {
+                        Assert.False(map.IsCliff(tx, tz), $"seed {seed}: cliff at ({tx},{tz})");
+                    }
+                }
+            }
+
+            // 32..38 organically spread hillside houses (excluding PO Box Bank and Business Dock).
+            int houses = map.Destinations.Count(d => !d.IsDock && !d.IsPoBoxBank);
+            Assert.InRange(houses, 32, 38);
+            Assert.Single(map.Destinations, d => d.IsPoBoxBank);
+            Assert.Single(map.Destinations, d => d.IsDock);
         }
 
         /// <summary>The dock's number is past the whole street's, not its segment's: seed 15 had "14 Heron Bend" for a house and the dock.</summary>
@@ -195,10 +273,10 @@ namespace PerformativeMail.Sim.Tests
         {
             ulong[] expected =
             {
-                0x99f447d49a97ac38UL, 0x008096d3d758d8e5UL, 0x7d0e00d1ebb4a318UL, 0x0ea6d995ed17d62dUL,
-                0xd3dd727278d9dd11UL, 0xcff6691690a97a44UL, 0xad5bd1acc15d82b9UL, 0x0ab7e728bd09ef10UL,
-                0x6d032bf6ed4f4412UL, 0xfed170469bb3a5efUL, 0x818a91b5676971cdUL, 0x1f9d1302e9c25011UL,
-                0x18c4efd0db7e1040UL, 0x0c6902b03c52a7c7UL, 0x835b47101f606d92UL, 0x9eaf9704b15b6135UL,
+                0x0d0928e6e2c4c90dUL, 0x9d8ae49bcf4cea40UL, 0xdaf780d4c47ba8b5UL, 0xa15e02a2f2df795cUL,
+                0xd95db1caae54e030UL, 0x60e831d74db5f5dfUL, 0x4a9f71bdaa329c52UL, 0x336758bd3502f165UL,
+                0xe6f95605f17dd3f2UL, 0x9b765d4784520776UL, 0x7b505c6ae2eaf4cbUL, 0x44ceda8451908ac6UL,
+                0x40631a647c4a905aUL, 0x7ce62dad1b8b86f5UL, 0x32d445827fdb20d8UL, 0x8245b63bd9a12fa5UL,
             };
             for (uint seed = 1; seed <= expected.Length; seed++)
                 Assert.Equal(expected[seed - 1], WorldGenerator.Generate(Db, seed).MapHash);

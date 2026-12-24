@@ -81,7 +81,7 @@ namespace PerformativeMail.Sim.Tests
                         int sx = tx + dx, sz = tz + dz;
                         if (Math.Max(Math.Abs(dx), Math.Abs(dz)) != r || !map.InBounds(sx, sz)) continue;
                         if (map.IsNavBlocked(sx, sz)) continue;
-                        SimDriver.Teleport(p, TileCentre(sx), TileCentre(sz));
+                        SimDriver.Teleport(map, p, TileCentre(sx), TileCentre(sz));
                         SimDriver.StepTicks(world, 15);
                         return;
                     }
@@ -294,10 +294,11 @@ namespace PerformativeMail.Sim.Tests
             {
                 var p = map.Props[b];
                 if ((int)MathF.Floor(p.X / SimConstants.TileSize) != x || (int)MathF.Floor(p.Z / SimConstants.TileSize) != z) return false;
-                // Only this single bush blocks (x, z) and the tiles immediately west and east are completely clear.
+                // Only this single bush blocks (x, z) and the tiles immediately west and east are free of any other solid prop.
                 return map.BushesBlocking(x, z)?.Length == 1
                     && !map.IsNavBlocked(x - 1, z) && !map.IsNavBlocked(x + 1, z)
-                    && map.SolidPropsAt(x - 1, z) == null && map.SolidPropsAt(x + 1, z) == null;
+                    && (map.SolidPropsAt(x - 1, z) == null || map.SolidPropsAt(x - 1, z)!.All(i => i == b))
+                    && (map.SolidPropsAt(x + 1, z) == null || map.SolidPropsAt(x + 1, z)!.All(i => i == b));
             });
             var prop = map.Props[bush];
             int fullHits = world.Nodes.HitsLeft(bush);
@@ -389,7 +390,7 @@ namespace PerformativeMail.Sim.Tests
             StandNearTile(world, host, cTx, cTz);
             Assert.Equal(OpResult.Ok, Place(world, host, Belt, cTx, cTz, rotation: 0));
             Assert.True(world.Constructs.BushCovered(cornerBush));
-            SimDriver.Teleport(host, cornerProp.X, cornerProp.Z);
+            SimDriver.Teleport(map, host, cornerProp.X, cornerProp.Z);
             SimDriver.StepTicks(world, 15);
             Assert.Equal(OpResult.Ok, Remove(world, host, cTx, cTz));
             Walk(world, host, 0f, 0f, 1);

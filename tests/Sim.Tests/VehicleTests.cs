@@ -334,14 +334,48 @@ namespace PerformativeMail.Sim.Tests
             int tx = (int)MathF.Floor(bike.X / SimConstants.TileSize), tz = (int)MathF.Floor(bike.Z / SimConstants.TileSize);
             Assert.False(world.Map.IsNavBlocked(tx, tz));
 
-            // The main street is the first street; ridden east along its middle it is road all the way.
-            var main = world.Map.Streets[0].Rect;
-            float z = (main.Y + 1) * SimConstants.TileSize;
-            SimDriver.Teleport(host, 6f, z);
-            Ride(world, host, 1f, 0f, 3 * Tps);
-            Assert.True(PlayerMovement.OnRoad(world.Map, host.Move.X, host.Move.Z));
+            // Ride along the longest contiguous straight stretch of street at road top speed (8 m/s).
+            var map = world.Map;
+            var best = FindLongestStraightRoad(map);
+            Assert.True(best.LenTiles >= 12, $"seed {seed}: longest straight street only {best.LenTiles} tiles");
+            float startX = best.AlongX ? (best.X + 1) * SimConstants.TileSize : (best.X + 1) * SimConstants.TileSize;
+            float startZ = best.AlongX ? (best.Y + 1) * SimConstants.TileSize : (best.Y + 1) * SimConstants.TileSize;
+            SimDriver.Teleport(host, startX, startZ);
+            Ride(world, host, best.AlongX ? 1f : 0f, best.AlongX ? 0f : 1f, 3 * Tps);
+            Assert.True(PlayerMovement.OnRoad(map, host.Move.X, host.Move.Z));
             Assert.Equal(8f, host.Move.RideSpeed, 3);
-            Assert.Equal(z, host.Move.Z, 1);
+            if (best.AlongX) Assert.Equal(startZ, host.Move.Z, 1);
+            else Assert.Equal(startX, host.Move.X, 1);
+        }
+
+        private static (int X, int Y, int LenTiles, bool AlongX) FindLongestStraightRoad(WorldMap map)
+        {
+            (int X, int Y, int LenTiles, bool AlongX) best = (0, 0, 0, true);
+            // Horizontal 2-tile-wide contiguous street stretches.
+            for (int y = 0; y < map.Rows - 1; y++)
+            {
+                int x = 0;
+                while (x < map.Cols)
+                {
+                    if (map.GetTile(x, y) != TileType.Street || map.GetTile(x, y + 1) != TileType.Street) { x++; continue; }
+                    int x0 = x;
+                    while (x < map.Cols && map.GetTile(x, y) == TileType.Street && map.GetTile(x, y + 1) == TileType.Street) x++;
+                    if (x - x0 > best.LenTiles) best = (x0, y, x - x0, true);
+                }
+            }
+            // Vertical 2-tile-wide contiguous street stretches.
+            for (int x = 0; x < map.Cols - 1; x++)
+            {
+                int y = 0;
+                while (y < map.Rows)
+                {
+                    if (map.GetTile(x, y) != TileType.Street || map.GetTile(x + 1, y) != TileType.Street) { y++; continue; }
+                    int y0 = y;
+                    while (y < map.Rows && map.GetTile(x, y) == TileType.Street && map.GetTile(x + 1, y) == TileType.Street) y++;
+                    if (y - y0 > best.LenTiles) best = (x, y0, y - y0, false);
+                }
+            }
+            return best;
         }
 
         [Fact]

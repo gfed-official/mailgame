@@ -477,13 +477,19 @@ namespace PerformativeMail.Sim.Tests
             var bigField = new ConstructField(big);
             var bigScratch = new TilePathfinder.Scratch();
             var rng = new Random(12345);
+            var walkable = new List<(int Tx, int Tz)>();
+            for (int tz = 0; tz < big.Rows; tz++)
+                for (int tx = 0; tx < big.Cols; tx++)
+                    if (!big.IsNavBlocked(tx, tz)) walkable.Add((tx, tz));
             int totalStored = 0;
             for (int i = 0; i < 600; i++)
             {
-                float fx = BuildRules.TileCentre(rng.Next(big.Cols));
-                float fz = BuildRules.TileCentre(rng.Next(big.Rows));
-                float tx = BuildRules.TileCentre(rng.Next(big.Cols));
-                float tz = BuildRules.TileCentre(rng.Next(big.Rows));
+                var from = walkable[rng.Next(walkable.Count)];
+                var to = walkable[rng.Next(walkable.Count)];
+                float fx = BuildRules.TileCentre(from.Tx);
+                float fz = BuildRules.TileCentre(from.Tz);
+                float tx = BuildRules.TileCentre(to.Tx);
+                float tz = BuildRules.TileCentre(to.Tz);
                 bool ok = TilePathfinder.Find(big, fx, fz, tx, tz, path, bigScratch, bigField);
                 if (ok) totalStored += Math.Max(0, path.Count - 1);
                 if (i % 25 == 0 || totalStored > 17000)

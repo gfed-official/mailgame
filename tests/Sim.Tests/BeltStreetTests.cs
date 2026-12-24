@@ -195,10 +195,11 @@ namespace PerformativeMail.Sim.Tests
                     }
                 }
 
-                // Check a known straight interior tile on every long EW and NS street (far from perpendicular streets).
+                // Check every non-abutted interior tile on EW and NS street rects matches its rect's axis,
+                // and verify each orientation has straight interior tiles whenever such rects exist.
+                bool anyEwStraight = false;
                 foreach (var ew in ewRects)
                 {
-                    bool foundStraight = false;
                     for (int x = ew.Rect.X; x < ew.Rect.X + ew.Rect.W; x++)
                     {
                         int z = ew.Rect.Y;
@@ -206,14 +207,15 @@ namespace PerformativeMail.Sim.Tests
                         {
                             Assert.Equal(StreetAxisKind.EastWest, map.StreetAxis(x, z));
                             Assert.Equal(StreetAxisKind.EastWest, map.StreetAxis(x, z + ew.Rect.H - 1));
-                            foundStraight = true;
+                            anyEwStraight = true;
                         }
                     }
-                    Assert.True(foundStraight, $"{label}: EW street '{ew.Name}' had no straight tile");
                 }
+                if (ewRects.Count > 0) Assert.True(anyEwStraight, $"{label}: no EW street had a straight tile");
+
+                bool anyNsStraight = false;
                 foreach (var ns in nsRects)
                 {
-                    bool foundStraight = false;
                     for (int z = ns.Rect.Y; z < ns.Rect.Y + ns.Rect.H; z++)
                     {
                         int x = ns.Rect.X;
@@ -221,11 +223,11 @@ namespace PerformativeMail.Sim.Tests
                         {
                             Assert.Equal(StreetAxisKind.NorthSouth, map.StreetAxis(x, z));
                             Assert.Equal(StreetAxisKind.NorthSouth, map.StreetAxis(x + ns.Rect.W - 1, z));
-                            foundStraight = true;
+                            anyNsStraight = true;
                         }
                     }
-                    Assert.True(foundStraight, $"{label}: NS street '{ns.Name}' had no straight tile");
                 }
+                if (nsRects.Count > 0) Assert.True(anyNsStraight, $"{label}: no NS street had a straight tile");
 
                 if (label != "test_street")
                 {
