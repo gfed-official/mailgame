@@ -14,33 +14,33 @@ namespace PerformativeMail.Client.Presentation
         public const float Foundation = 0.3f, Storey = 3.0f, Storeys = 3;
         public static float Height => Foundation + Storey * Storeys;
         private static readonly Color[] Bricks = { new Color("9c4a3a"), new Color("8a5a44"), new Color("7d4f5a"), new Color("a0643f") };
-        private static readonly Color Trim = new Color("f6f0e4");
 
         /// <returns>Where the entrance light sits, in world space.</returns>
         public static Vector3 Build(MeshBatch batch, DestinationDef dest)
         {
             var frame = HouseBuilder.Frame(dest, out float w, out float d);
             batch.Frame = frame;
-            var brick = MeshKit.Mat(Bricks[Mod(dest.Variant, Bricks.Length)], MeshKit.MatteRough);
-            var trim = MeshKit.Mat(Trim, MeshKit.Satin);
-            var stone = MeshKit.Mat(new Color("8d8794"), MeshKit.MatteRough);
-            var roof = MeshKit.Mat(new Color("3a3744"), MeshKit.Matte);
+            var brick = Shaders.Clapboard(Bricks[Mod(dest.Variant, Bricks.Length)]);
+            var trimH = Shaders.TrimWood(vertical: false);
+            var trimV = Shaders.TrimWood(vertical: true);
+            var stone = Shaders.StoneMasonry(new Color("b8b2be"), wet: false, desaturate: 0.45f, tile: 1.8f);
+            var roof = Shaders.Shingles(new Color("3a3744"));
             float hw = w * 0.5f, hd = d * 0.5f, top = Height;
 
             batch.Box(new Vector3(0f, Foundation * 0.5f, 0f), new Vector3(w + 0.2f, Foundation, d + 0.2f), stone, 0.05f);
             batch.Box(new Vector3(0f, Foundation + Storey * Storeys * 0.5f, 0f), new Vector3(w, Storey * Storeys, d), brick, 0.04f);
-            // A white band at each floor and the parapet round the flat roof.
+            // A timber band at each floor and the parapet round the flat roof.
             for (int f = 1; f < Storeys; f++)
-                batch.Box(new Vector3(0f, Foundation + f * Storey, 0f), new Vector3(w + 0.14f, 0.16f, d + 0.14f), trim, 0.03f);
+                batch.Box(new Vector3(0f, Foundation + f * Storey, 0f), new Vector3(w + 0.14f, 0.16f, d + 0.14f), trimH, 0.03f);
             batch.Box(new Vector3(0f, top + 0.05f, 0f), new Vector3(w - 0.2f, 0.1f, d - 0.2f), roof, 0.02f);
             for (int s = -1; s <= 1; s += 2)
             {
                 batch.Box(new Vector3(0f, top + 0.35f, s * (hd - 0.1f)), new Vector3(w + 0.1f, 0.7f, 0.25f), brick, 0.03f);
                 batch.Box(new Vector3(s * (hw - 0.1f), top + 0.35f, 0f), new Vector3(0.25f, 0.7f, d), brick, 0.03f);
-                batch.Box(new Vector3(0f, top + 0.74f, s * (hd - 0.1f)), new Vector3(w + 0.2f, 0.1f, 0.32f), trim, 0.02f);
+                batch.Box(new Vector3(0f, top + 0.74f, s * (hd - 0.1f)), new Vector3(w + 0.2f, 0.1f, 0.32f), trimH, 0.02f);
             }
             // A water tank on the roof, as such blocks have.
-            batch.Add(MeshKit.Cylinder(0.6f, 0.6f, 1.2f, 12), MeshKit.Mat(new Color("6e4a35"), MeshKit.Matte), new Vector3(-hw * 0.5f, top + 0.7f, -hd * 0.3f));
+            batch.Add(MeshKit.Cylinder(0.6f, 0.6f, 1.2f, 12), trimV, new Vector3(-hw * 0.5f, top + 0.7f, -hd * 0.3f));
 
             // Windows: four across each floor of the front (the door's bay left on the ground floor), two on each side.
             int across = Mathf.Max(3, Mathf.RoundToInt(w / 2.4f));
@@ -64,12 +64,12 @@ namespace PerformativeMail.Client.Presentation
             batch.Frame = frame;
 
             // The Mail Room's door: glazed, double, under a canopy on two posts, a lamp over it.
-            batch.Box(new Vector3(0f, Foundation + 1.25f, hd + 0.03f), new Vector3(2.0f, 2.5f, 0.12f), trim, 0.03f);
+            batch.Box(new Vector3(0f, Foundation + 1.25f, hd + 0.03f), new Vector3(2.0f, 2.5f, 0.12f), trimV, 0.03f);
             batch.Box(new Vector3(0f, Foundation + 1.15f, hd + 0.07f), new Vector3(1.7f, 2.3f, 0.1f), MeshKit.Glow(new Color("ffd98a"), 1.2f), 0.02f);
-            batch.Box(new Vector3(0f, Foundation + 1.15f, hd + 0.13f), new Vector3(0.08f, 2.3f, 0.06f), trim, 0.015f);
+            batch.Box(new Vector3(0f, Foundation + 1.15f, hd + 0.13f), new Vector3(0.08f, 2.3f, 0.06f), trimV, 0.015f);
             batch.Box(new Vector3(0f, Foundation + 2.95f, hd + 0.8f), new Vector3(2.8f, 0.14f, 1.6f), roof, 0.03f);
             for (int s = -1; s <= 1; s += 2)
-                batch.Box(new Vector3(s * 1.3f, Foundation + 1.45f, hd + 1.5f), new Vector3(0.12f, 2.9f, 0.12f), trim, 0.03f);
+                batch.Box(new Vector3(s * 1.3f, Foundation + 1.45f, hd + 1.5f), new Vector3(0.12f, 2.9f, 0.12f), trimV, 0.03f);
             batch.Box(new Vector3(0f, 0.1f, hd + 0.9f), new Vector3(2.6f, 0.2f, 1.8f), stone, 0.03f);
             var lamp = frame * new Vector3(0f, Foundation + 2.75f, hd + 0.8f);
             batch.Box(new Vector3(0f, Foundation + 2.75f, hd + 0.8f), new Vector3(0.4f, 0.14f, 0.4f), MeshKit.Glow(HouseBuilder.LanternLight, 3f), 0.04f);

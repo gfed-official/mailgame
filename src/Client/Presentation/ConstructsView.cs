@@ -1038,9 +1038,9 @@ namespace PerformativeMail.Client.Presentation
         public static void Pier(MeshBatch batch, Vector3 at, int facing, Material? only, bool worn)
         {
             const float t = SimConstants.TileSize;
-            var plank = only ?? MeshKit.Mat(worn ? new Color("6b5440") : new Color("9a7a58"), MeshKit.Matte);
-            var joist = only ?? MeshKit.Mat(new Color("5a4634"), MeshKit.Matte);
-            var post = only ?? MeshKit.Mat(new Color("4a3a2c"), MeshKit.MatteRough);
+            var plank = only ?? Shaders.DockWood(worn ? new Color("a8988a") : null, alongZ: (facing & 1) == 1, tile: 2.0f);
+            var joist = only ?? Shaders.TrimWood(new Color("b8a89a"), vertical: false, tile: 2.0f);
+            var post = only ?? Shaders.DockWood(new Color("9e8a7c"), vertical: true, tile: 2.0f);
             var iron = only ?? MeshKit.Mat(IronColour, MeshKit.Iron);
             var f = Dir(facing);
             var r = Dir((facing + 1) & 3);
@@ -1077,13 +1077,13 @@ namespace PerformativeMail.Client.Presentation
         public static void SmallPort(MeshBatch batch, Vector3 at, int facing, Material? only, bool worn)
         {
             const float t = SimConstants.TileSize;
-            var slab = only ?? MeshKit.Mat(worn ? new Color("6d6a64") : new Color("a8a49b"), MeshKit.MatteRough);
-            var edge = only ?? MeshKit.Mat(new Color("7c786f"), MeshKit.WetStone);
+            var slab = only ?? Shaders.StoneMasonry(worn ? new Color("a09c94") : new Color("d4d0c8"), wet: false, desaturate: 0.50f, tile: 2.2f);
+            var edge = only ?? Shaders.StoneMasonry(new Color("b8b4aa"), wet: true, desaturate: 0.25f, tile: 2.0f);
             var orange = only ?? MeshKit.Mat(SorterTrim, MeshKit.PaintedMetal);
             var steel = only ?? MeshKit.Mat(worn ? SorterDark : SorterBody, MeshKit.Steel);
             var dark = only ?? MeshKit.Mat(SorterDark, MeshKit.Iron);
             var yellow = only ?? MeshKit.Mat(BeltYellow, MeshKit.PaintedMetal);
-            var deck = only ?? MeshKit.Mat(new Color("8f6f50"), MeshKit.Matte);
+            var deck = only ?? Shaders.DockWood(alongZ: (facing & 1) == 0, tile: 2.0f);
             var float_ = only ?? MeshKit.Mat(new Color("dfe3e6"), MeshKit.Satin);
             var iron = only ?? MeshKit.Mat(IronColour, MeshKit.Iron);
             var f = Dir(facing);
