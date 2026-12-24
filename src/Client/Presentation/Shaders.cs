@@ -666,16 +666,41 @@ uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_disabl
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_disable;
 uniform vec3 tint : source_color = vec3(1.0, 1.0, 1.0);
 uniform float normal_strength = 0.45;
+uniform float alpha_scissor = 0.38;
 varying vec2 inst_var;
 " + Noise + @"
 void vertex() {
     vec2 cell = floor(MODEL_MATRIX[3].xz * 2.0 + 0.5);
     inst_var = vec2(hash21(cell + vec2(11.7, 37.3)), hash21(cell + vec2(53.1, 19.9)));
+
+    // Gentle grounded breeze sway: bases at y <= 0 never detach from the ground.
+    float sway_w = clamp(VERTEX.y * 0.25, 0.0, 1.0);
+    if (sway_w > 0.0) {
+        vec3 world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+        float phase = world_pos.x * 0.35 + world_pos.z * 0.27;
+        float gust_x = (sin(TIME * 1.45 + phase) * 0.045 + sin(TIME * 3.10 + phase * 1.9 + VERTEX.y * 1.2) * 0.015) * sway_w;
+        float gust_z = (cos(TIME * 1.15 + world_pos.z * 0.39 - world_pos.x * 0.21) * 0.032 + cos(TIME * 2.60 + phase * 1.5) * 0.012) * sway_w;
+        vec3 wind_w = vec3(gust_x, 0.0, gust_z);
+        vec3 ax = MODEL_MATRIX[0].xyz;
+        vec3 az = MODEL_MATRIX[2].xyz;
+        float lx = length(ax);
+        float lz = length(az);
+        if (lx > 1e-4) {
+            VERTEX.x += dot(wind_w, ax / lx);
+        }
+        if (lz > 1e-4) {
+            VERTEX.z += dot(wind_w, az / lz);
+        }
+    }
 }
 void fragment() {
     vec4 tex = texture(albedo_tex, UV);
-    ALPHA = tex.a;
-    ALPHA_SCISSOR_THRESHOLD = 0.38;
+    vec2 tex_size = vec2(textureSize(albedo_tex, 0));
+    vec2 uv_dx = dFdx(UV) * tex_size;
+    vec2 uv_dy = dFdy(UV) * tex_size;
+    float mip_level = max(0.0, 0.5 * log2(max(dot(uv_dx, uv_dx), dot(uv_dy, uv_dy))));
+    ALPHA = clamp(tex.a * (1.0 + mip_level * 0.25), 0.0, 1.0);
+    ALPHA_SCISSOR_THRESHOLD = alpha_scissor;
 
     // Un-flip Godot's automatic backface normal flip BEFORE applying normal map so
     // Blender-transferred outward spherical/lobe normals shade both sides of every leaf card
@@ -691,8 +716,10 @@ void fragment() {
     }
 
     // Subtle per-instance world-position hue & value variation so neighbouring trees/bushes vary naturally.
+    // Multiply COLOR.rgb so vertex-colored ferns and shrubs (COLOR_0) keep their per-frond/crown shading
+    // (meshes without COLOR_0 default to vec4(1.0) in Godot 4).
     vec3 inst_tint = mix(vec3(0.93, 0.98, 0.96), vec3(1.07, 1.02, 0.91), inst_var.x) * mix(0.94, 1.06, inst_var.y);
-    ALBEDO = tex.rgb * tint * inst_tint;
+    ALBEDO = tex.rgb * COLOR.rgb * tint * inst_tint;
     ROUGHNESS = 0.76;
     SPECULAR = 0.14;
     METALLIC = 0.0;
@@ -1184,22 +1211,25 @@ void fragment() {
         }
 
         /// <summary>
-        /// Alpha-tested foliage branch-cluster shader for rebuilt trees and shrubs: un-flips backface
-        /// normals before applying the normal map so spherical/lobe split normals shade both sides as
-        /// one cohesive crown volume, with subtle per-instance variation and matte leaf translucency.
+        /// Alpha-tested foliage branch-cluster shader for realistic trees, ferns, and shrubs: un-flips
+        /// backface normals before applying the normal map so spherical/lobe split normals shade both
+        /// sides as one cohesive crown volume, preserves vertex color (COLOR_0) shading, adds gentle
+        /// grounded breeze sway, subtle per-instance variation, and matte leaf translucency.
         /// </summary>
-        public static ShaderMaterial Foliage(Texture2D albedo, Texture2D? normal, Color tint, float normalStrength = 0.45f)
+        public static ShaderMaterial Foliage(Texture2D albedo, Texture2D? normal, Color tint, float normalStrength = 0.45f, float alphaScissor = 0.38f)
         {
             float strength = normal != null ? normalStrength : 0f;
+            float scissor = Mathf.Clamp(alphaScissor, 0.01f, 0.99f);
             string albedoKey = albedo != null ? albedo.GetInstanceId().ToString() : "null";
             string normalKey = normal != null ? normal.GetInstanceId().ToString() : "null";
-            string key = $"foliage_card/{albedoKey}/{normalKey}/{tint.R:0.###},{tint.G:0.###},{tint.B:0.###}/{strength:0.###}";
+            string key = $"foliage_card/{albedoKey}/{normalKey}/{tint.R:0.###},{tint.G:0.###},{tint.B:0.###}/{strength:0.###}/{scissor:0.###}";
             if (Materials.TryGetValue(key, out var cached) && GodotObject.IsInstanceValid(cached)) return cached;
             var material = new ShaderMaterial { Shader = Get("foliage_card", FoliageCardCode) };
             SetTex(material, "albedo_tex", albedo);
             SetTex(material, "normal_tex", normal);
             material.SetShaderParameter("tint", tint);
             material.SetShaderParameter("normal_strength", strength);
+            material.SetShaderParameter("alpha_scissor", scissor);
             return Materials[key] = material;
         }
 

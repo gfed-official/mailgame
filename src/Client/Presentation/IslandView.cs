@@ -285,13 +285,21 @@ namespace PerformativeMail.Client.Presentation
                     float scale = 0.9f + MeshKit.Noise3(seed * 5.3f) * 0.8f, yaw = roll * 0.7f;
                     int variant = (int)(MeshKit.Noise3(seed * 7.9f) * 2.99f);
                     var at = new Vector3(x, h - 0.05f, z);
-                    bool rocks = Outside(map, x, z) > RocksOff;
+                    float distOut = Outside(map, x, z);
+                    bool rocks = distOut > RocksOff;
+                    bool nearTown = distOut <= 20f;
+                    Biome biome = slope > 1.3f ? Biome.Rocky : (nearTown ? Biome.Grassland : Biome.Forest);
                     if (slope > 2.2f)
                     {
                         if (roll < 30f && rocks) SceneryView.Boulder(batch, at, yaw, scale * 2.2f, variant);
                     }
-                    else if (roll < 46f) SceneryView.Tree(batch, at, yaw, scale * 1.15f, variant);
-                    else if (roll < 60f) SceneryView.Bush(batch, at, yaw, scale * 1.2f, variant);
+                    else if (roll < 46f)
+                    {
+                        SceneryView.Tree(batch, at, yaw, scale * 1.15f, variant, biome, nearTown, map.SceneryKey);
+                        if (biome == Biome.Forest)
+                            SceneryView.UnderstoryFerns(batch, at, scale * 1.15f, variant, map.SceneryKey, (fx, fz) => Height(map, fx, fz) - 0.05f);
+                    }
+                    else if (roll < 60f) SceneryView.Bush(batch, at, yaw, scale * 1.2f, variant, biome, nearTown, map.SceneryKey);
                     else if (roll < 68f && rocks) SceneryView.Boulder(batch, at, yaw, scale * 1.4f, variant);
                 }
             }
@@ -332,20 +340,26 @@ namespace PerformativeMail.Client.Presentation
                     float scale = 0.9f + MeshKit.Noise3(seed * 5.3f) * 0.8f, yaw = roll * 0.7f;
                     int variant = (int)(MeshKit.Noise3(seed * 7.9f) * 2.99f);
                     var at = new Vector3(x, h - 0.05f, z);
+                    float distOut = Outside(map, x, z);
+                    bool nearTown = distOut <= 22f;
                     switch (biome)
                     {
                         case Biome.Forest:
-                            if (roll < 72f) SceneryView.Tree(batch, at, yaw, scale * 1.2f, variant);
-                            else if (roll < 84f) SceneryView.Bush(batch, at, yaw, scale * 1.2f, variant);
+                            if (roll < 72f)
+                            {
+                                SceneryView.Tree(batch, at, yaw, scale * 1.2f, variant, Biome.Forest, nearTown, map.SceneryKey);
+                                SceneryView.UnderstoryFerns(batch, at, scale * 1.2f, variant, map.SceneryKey, (fx, fz) => Height(map, fx, fz) - 0.05f);
+                            }
+                            else if (roll < 84f) SceneryView.Bush(batch, at, yaw, scale * 1.2f, variant, Biome.Forest, nearTown, map.SceneryKey);
                             break;
                         case Biome.Rocky:
-                            if (roll < 40f && Outside(map, x, z) > RocksOff) SceneryView.Boulder(batch, at, yaw, scale * 2.0f, variant);
-                            else if (roll < 46f) SceneryView.Tree(batch, at, yaw, scale, variant);
+                            if (roll < 40f && distOut > RocksOff) SceneryView.Boulder(batch, at, yaw, scale * 2.0f, variant);
+                            else if (roll < 46f) SceneryView.Tree(batch, at, yaw, scale, variant, Biome.Rocky, nearTown, map.SceneryKey);
                             break;
                         case Biome.Grassland:
-                            if (roll < 12f) SceneryView.Tree(batch, at, yaw, scale * 1.1f, variant);
-                            else if (roll < 26f) SceneryView.Bush(batch, at, yaw, scale * 1.2f, variant);
-                            else if (roll < 29f && Outside(map, x, z) > RocksOff) SceneryView.Boulder(batch, at, yaw, scale * 1.3f, variant);
+                            if (roll < 12f) SceneryView.Tree(batch, at, yaw, scale * 1.1f, variant, Biome.Grassland, nearTown, map.SceneryKey);
+                            else if (roll < 26f) SceneryView.Bush(batch, at, yaw, scale * 1.2f, variant, Biome.Grassland, nearTown, map.SceneryKey);
+                            else if (roll < 29f && distOut > RocksOff) SceneryView.Boulder(batch, at, yaw, scale * 1.3f, variant);
                             break;
                     }
                 }
