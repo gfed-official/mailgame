@@ -16,9 +16,12 @@ namespace PerformativeMail.Sim.World
     {
         /// <summary>
         /// Maximum passable tile-centre height difference in centimetres between orthogonally adjacent
-        /// tiles (~0.60 m). Edges with <c>|centerH(A) - centerH(B)| &gt; WalkerMaxStepCm</c> are blocked symmetrically.
+        /// tiles (35° over a 2 m tile, matching <see cref="IslandTerrain.CliffSlopeCm"/> = 140 cm).
+        /// Smooth slopes up to 35° (tile-centre rise &lt;= 140 cm) are passable; edges with
+        /// <c>|centerH(A) - centerH(B)| &gt; WalkerMaxStepCm</c> are blocked symmetrically, and cliff
+        /// tiles (<see cref="WorldMap.IsCliff"/>) are blocked.
         /// </summary>
-        public const int WalkerMaxStepCm = 60;
+        public const int WalkerMaxStepCm = IslandTerrain.CliffSlopeCm;
 
         /// <summary>Bit flags stored per tile in the padded nav mask grid.</summary>
         internal const byte MaskNav = 1 << 0;

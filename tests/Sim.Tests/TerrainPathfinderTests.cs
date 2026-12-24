@@ -15,7 +15,8 @@ namespace PerformativeMail.Sim.Tests
 {
     /// <summary>
     /// V-09 slope-aware TilePathfinder &amp; symmetric cliff/step edge mask tests:
-    /// blocks orthogonal edges with |Δh| &gt; 60 cm and cliff tiles (&gt; 140 cm), enforces symmetry and
+    /// allows smooth slopes up to 35° (|Δh| &lt;= 140 cm), blocks orthogonal edges with |Δh| &gt; 140 cm
+    /// and cliff tiles (&gt; 140 cm), enforces symmetry and
     /// diagonal no-corner-cutting, routes around cliffs when a detour exists, keeps the 4-way component
     /// cache equivalent to brute-force BFS (with zero-allocation reuse and cache invalidation on relief
     /// changes), updates Reach, TerrainLineClear / SimWorld.Combat.LineClear, and SpawnEdges, and
@@ -64,6 +65,28 @@ namespace PerformativeMail.Sim.Tests
             for (int cz = 0; cz <= rows; cz++)
                 for (int cx = 0; cx <= cols; cx++)
                     corners[cz * stride + cx] = (short)(baseCm + cx * stepCmPerTile);
+            return corners;
+        }
+
+        /// <summary>
+        /// Builds a relief with zero cliff tiles (every tile has <c>TileMaxSlopeCm &lt;= 140</c>)
+        /// where every orthogonal X-edge between column <c>wallCol - 1</c> (centre height -1 cm)
+        /// and column <c>wallCol</c> (centre height +140 cm) has <c>|Δh| == 141 &gt; WalkerMaxStepCm</c>.
+        /// Isolates the <see cref="TilePathfinder.WalkerMaxStepCm"/> edge-block rule without setting any cliff bit.
+        /// </summary>
+        private static short[] MakeNonCliffStepWallX(int cols, int rows, int wallCol)
+        {
+            int stride = cols + 1;
+            var corners = new short[stride * (rows + 1)];
+            for (int cz = 0; cz <= rows; cz++)
+            {
+                int zOff = (cz & 1) == 0 ? 0 : -1;
+                for (int cx = 0; cx <= cols; cx++)
+                {
+                    int h = cx < wallCol ? -70 : (cx == wallCol ? 70 : 210);
+                    corners[cz * stride + cx] = (short)(h + zOff);
+                }
+            }
             return corners;
         }
 
@@ -135,7 +158,7 @@ namespace PerformativeMail.Sim.Tests
             return true;
         }
 
-        /// <summary>Asserts every tile step along <paramref name="path"/> (starting from <c>(fromX, fromZ)</c>) obeys V-09 cliff and 60 cm step rules.</summary>
+        /// <summary>Asserts every tile step along <paramref name="path"/> (starting from <c>(fromX, fromZ)</c>) obeys V-09 cliff and 140 cm step rules.</summary>
         private static void AssertPathObeysTerrainRules(WorldMap map, float fromX, float fromZ, IReadOnlyList<(float X, float Z)> path)
         {
             const float tile = SimConstants.TileSize;
@@ -172,12 +195,27 @@ namespace PerformativeMail.Sim.Tests
         }
 
         [Fact]
-        public void StepThreshold_Allows60Cm_Blocks61Cm_Symmetrically_AndMatchesTileCenterHeight()
+        public void StepThreshold_AllowsUpTo140Cm_BlocksOver140Cm_Symmetrically_AndMatchesTileCenterHeight()
         {
             const int cols = 8, rows = 6;
             var path = new List<(float X, float Z)>();
 
-            // 1. Uniform 60 cm/tile slope along X: every tile slope is 60 (<= 140, not cliff) and |Δh| == 60 cm -> passable both ways.
+            Assert.Equal(IslandTerrain.CliffSlopeCm, TilePathfinder.WalkerMaxStepCm);
+            Assert.Equal(140, TilePathfinder.WalkerMaxStepCm);
+
+            // 1. Smooth 100 cm/tile slope along X (~26.6°, in 61..140 cm): non-cliff and |Δh| == 100 <= 140 -> passable both ways.
+            var midSlopeMap = MakeSyntheticMap(cols, rows);
+            midSlopeMap.SetCornerHeightsCm(MakeUniformSlopeX(cols, rows, 100));
+            Assert.False(midSlopeMap.HasTerrainBlocks);
+            Assert.Equal(100, Math.Abs(midSlopeMap.TileCenterHeightCm(1, 3) - midSlopeMap.TileCenterHeightCm(2, 3)));
+            Assert.True(TilePathfinder.Find(midSlopeMap, TileCentre(1), TileCentre(3), TileCentre(6), TileCentre(3), path));
+            Assert.Equal(5, path.Count);
+            AssertPathObeysTerrainRules(midSlopeMap, TileCentre(1), TileCentre(3), path);
+            Assert.True(TilePathfinder.Find(midSlopeMap, TileCentre(6), TileCentre(3), TileCentre(1), TileCentre(3), path));
+            Assert.Equal(5, path.Count);
+            AssertPathObeysTerrainRules(midSlopeMap, TileCentre(6), TileCentre(3), path);
+
+            // 2. Smooth 140 cm/tile slope along X (exact 35° WalkerMaxStepCm / CliffSlopeCm): non-cliff and |Δh| == 140 cm -> passable both ways.
             var okMap = MakeSyntheticMap(cols, rows);
             okMap.SetCornerHeightsCm(MakeUniformSlopeX(cols, rows, TilePathfinder.WalkerMaxStepCm));
             Assert.False(okMap.HasTerrainBlocks);
@@ -192,49 +230,70 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(5, path.Count);
             AssertPathObeysTerrainRules(okMap, TileCentre(6), TileCentre(3), path);
 
-            // 2. Uniform 61 cm/tile slope along X: still NOT a cliff (61 <= 140), but every X-edge has |Δh| == 61 > 60 -> blocked both ways!
+            // 3. Non-cliff 141 cm step wall between x = 3 and x = 4: ZERO cliff tiles anywhere, but |Δh| == 141 > 140 -> blocked both ways!
+            var stepWallMap = MakeSyntheticMap(cols, rows);
+            stepWallMap.SetCornerHeightsCm(MakeNonCliffStepWallX(cols, rows, wallCol: 4));
+            Assert.True(stepWallMap.HasTerrainBlocks);
+            for (int tz = 0; tz < rows; tz++)
+                for (int tx = 0; tx < cols; tx++)
+                    Assert.False(stepWallMap.IsCliff(tx, tz), $"expected zero cliff tiles on non-cliff step map, got cliff at ({tx},{tz})");
+            Assert.Equal(141, Math.Abs(stepWallMap.TileCenterHeightCm(3, 3) - stepWallMap.TileCenterHeightCm(4, 3)));
+
+            // Uphill and downhill across the 141 cm step wall are both symmetrically blocked.
+            Assert.False(TilePathfinder.Find(stepWallMap, TileCentre(3), TileCentre(3), TileCentre(4), TileCentre(3), path));
+            Assert.False(TilePathfinder.Find(stepWallMap, TileCentre(4), TileCentre(3), TileCentre(3), TileCentre(3), path));
+            Assert.False(TilePathfinder.Find(stepWallMap, TileCentre(1), TileCentre(3), TileCentre(6), TileCentre(3), path));
+            // Walking along Z (constant height, |Δh| == 0) and on either side of the wall (|Δh| <= 70) still works cleanly!
+            Assert.True(TilePathfinder.Find(stepWallMap, TileCentre(3), TileCentre(1), TileCentre(3), TileCentre(4), path));
+            Assert.Equal(3, path.Count);
+            AssertPathObeysTerrainRules(stepWallMap, TileCentre(3), TileCentre(1), path);
+            Assert.True(TilePathfinder.Find(stepWallMap, TileCentre(1), TileCentre(3), TileCentre(3), TileCentre(3), path));
+            Assert.True(TilePathfinder.Find(stepWallMap, TileCentre(4), TileCentre(3), TileCentre(6), TileCentre(3), path));
+
+            // 4. Uniform 141 cm/tile slope along X (> WalkerMaxStepCm and > CliffSlopeCm): blocked both ways.
             var badMap = MakeSyntheticMap(cols, rows);
             badMap.SetCornerHeightsCm(MakeUniformSlopeX(cols, rows, TilePathfinder.WalkerMaxStepCm + 1));
             Assert.True(badMap.HasTerrainBlocks);
-            Assert.False(badMap.IsCliff(1, 3));
-            Assert.False(badMap.IsCliff(2, 3));
-            Assert.Equal(61, Math.Abs(badMap.TileCenterHeightCm(1, 3) - badMap.TileCenterHeightCm(2, 3)));
-
-            // Uphill and downhill across X are both symmetrically blocked.
+            Assert.Equal(141, Math.Abs(badMap.TileCenterHeightCm(1, 3) - badMap.TileCenterHeightCm(2, 3)));
             Assert.False(TilePathfinder.Find(badMap, TileCentre(1), TileCentre(3), TileCentre(2), TileCentre(3), path));
             Assert.False(TilePathfinder.Find(badMap, TileCentre(2), TileCentre(3), TileCentre(1), TileCentre(3), path));
-            // Walking along Z (constant height, |Δh| == 0) still works cleanly!
-            Assert.True(TilePathfinder.Find(badMap, TileCentre(2), TileCentre(1), TileCentre(2), TileCentre(4), path));
-            Assert.Equal(3, path.Count);
-            AssertPathObeysTerrainRules(badMap, TileCentre(2), TileCentre(1), path);
 
-            // Verify symmetry across every adjacent non-cliff pair on a seeded hilly map (edge A->B open iff B->A open).
+            // 5. Verify symmetry across every adjacent non-cliff pair on both the non-cliff step-wall map (mix of open & blocked edges)
+            //    and a seeded hilly map (edge A->B open iff B->A open).
+            int sawBlockedNonCliff = 0, sawOpenNonCliff = 0;
             var randMap = MakeSyntheticMap(10, 8);
             var rng = new Random(777);
             var randCorners = new short[11 * 9];
             for (int i = 0; i < randCorners.Length; i++) randCorners[i] = (short)(rng.Next(-3, 4) * 45);
             randMap.SetCornerHeightsCm(randCorners);
-            for (int tz = 0; tz < 8; tz++)
-                for (int tx = 0; tx < 10; tx++)
-                {
-                    if (randMap.IsCliff(tx, tz)) continue;
-                    if (tx + 1 < 10 && !randMap.IsCliff(tx + 1, tz))
+
+            foreach (var testMap in new[] { stepWallMap, randMap })
+            {
+                for (int tz = 0; tz < testMap.Rows; tz++)
+                    for (int tx = 0; tx < testMap.Cols; tx++)
                     {
-                        bool ab = TilePathfinder.TerrainLineClear(randMap, TileCentre(tx), TileCentre(tz), TileCentre(tx + 1), TileCentre(tz));
-                        bool ba = TilePathfinder.TerrainLineClear(randMap, TileCentre(tx + 1), TileCentre(tz), TileCentre(tx), TileCentre(tz));
-                        bool expectedOpen = Math.Abs(randMap.TileCenterHeightCm(tx, tz) - randMap.TileCenterHeightCm(tx + 1, tz)) <= TilePathfinder.WalkerMaxStepCm;
-                        Assert.Equal(expectedOpen, ab);
-                        Assert.Equal(ab, ba);
+                        if (testMap.IsCliff(tx, tz)) continue;
+                        if (tx + 1 < testMap.Cols && !testMap.IsCliff(tx + 1, tz))
+                        {
+                            bool ab = TilePathfinder.TerrainLineClear(testMap, TileCentre(tx), TileCentre(tz), TileCentre(tx + 1), TileCentre(tz));
+                            bool ba = TilePathfinder.TerrainLineClear(testMap, TileCentre(tx + 1), TileCentre(tz), TileCentre(tx), TileCentre(tz));
+                            bool expectedOpen = Math.Abs(testMap.TileCenterHeightCm(tx, tz) - testMap.TileCenterHeightCm(tx + 1, tz)) <= TilePathfinder.WalkerMaxStepCm;
+                            Assert.Equal(expectedOpen, ab);
+                            Assert.Equal(ab, ba);
+                            if (expectedOpen) sawOpenNonCliff++; else sawBlockedNonCliff++;
+                        }
+                        if (tz + 1 < testMap.Rows && !testMap.IsCliff(tx, tz + 1))
+                        {
+                            bool ab = TilePathfinder.TerrainLineClear(testMap, TileCentre(tx), TileCentre(tz), TileCentre(tx), TileCentre(tz + 1));
+                            bool ba = TilePathfinder.TerrainLineClear(testMap, TileCentre(tx), TileCentre(tz + 1), TileCentre(tx), TileCentre(tz));
+                            bool expectedOpen = Math.Abs(testMap.TileCenterHeightCm(tx, tz) - testMap.TileCenterHeightCm(tx, tz + 1)) <= TilePathfinder.WalkerMaxStepCm;
+                            Assert.Equal(expectedOpen, ab);
+                            Assert.Equal(ab, ba);
+                            if (expectedOpen) sawOpenNonCliff++; else sawBlockedNonCliff++;
+                        }
                     }
-                    if (tz + 1 < 8 && !randMap.IsCliff(tx, tz + 1))
-                    {
-                        bool ab = TilePathfinder.TerrainLineClear(randMap, TileCentre(tx), TileCentre(tz), TileCentre(tx), TileCentre(tz + 1));
-                        bool ba = TilePathfinder.TerrainLineClear(randMap, TileCentre(tx), TileCentre(tz + 1), TileCentre(tx), TileCentre(tz));
-                        bool expectedOpen = Math.Abs(randMap.TileCenterHeightCm(tx, tz) - randMap.TileCenterHeightCm(tx, tz + 1)) <= TilePathfinder.WalkerMaxStepCm;
-                        Assert.Equal(expectedOpen, ab);
-                        Assert.Equal(ab, ba);
-                    }
-                }
+            }
+            Assert.True(sawOpenNonCliff > 0 && sawBlockedNonCliff > 0);
         }
 
         [Fact]
@@ -245,7 +304,7 @@ namespace PerformativeMail.Sim.Tests
             var corners = new short[(cols + 1) * (rows + 1)];
             // Raising a single corner (5, 4) to 141 cm makes the 4 adjacent tiles (4,3), (5,3), (4,4), (5,4)
             // cliffs (TileMaxSlopeCm = 141 > 140), while their tile-centre height is DivRH(141, 4) = 35 cm
-            // so every surrounding edge has |Δh| = 35 <= 60 cm. This isolates the cliff-tile rule itself!
+            // so every surrounding edge has |Δh| = 35 <= 140 cm. This isolates the cliff-tile rule itself!
             SetCorner(corners, cols, 5, 4, (short)(IslandTerrain.CliffSlopeCm + 1));
             map.SetCornerHeightsCm(corners);
 
@@ -269,11 +328,22 @@ namespace PerformativeMail.Sim.Tests
             Assert.Single(path);
             Assert.Equal((TileCentre(4) + 0.2f, TileCentre(3) - 0.1f), path[0]);
 
-            // 4. Starting on a cliff tile can step off across a <= 60 cm edge onto non-cliff open ground, never re-entering a cliff.
+            // 4. Starting on a cliff tile can step off across a <= 140 cm edge onto non-cliff open ground, never re-entering a cliff.
             Assert.True(TilePathfinder.Find(map, TileCentre(4), TileCentre(3), TileCentre(2), TileCentre(3), path));
             AssertPathObeysTerrainRules(map, TileCentre(4), TileCentre(3), path);
             // But cannot step from one cliff tile to another cliff tile as goal.
             Assert.False(TilePathfinder.Find(map, TileCentre(4), TileCentre(3), TileCentre(5), TileCentre(3), path));
+
+            // 5. Starting on a cliff tile CANNOT step off onto a non-cliff neighbour across a > 140 cm edge.
+            var dropMap = MakeSyntheticMap(cols, rows);
+            var dropCorners = new short[(cols + 1) * (rows + 1)];
+            SetCorner(dropCorners, cols, 5, 4, 600); // cliff tile (4,3) has centerH = 150 cm; non-cliff neighbours (3,3) & (4,2) have 0 cm.
+            dropMap.SetCornerHeightsCm(dropCorners);
+            Assert.True(dropMap.IsCliff(4, 3));
+            Assert.False(dropMap.IsCliff(3, 3) || dropMap.IsCliff(4, 2));
+            Assert.Equal(150, Math.Abs(dropMap.TileCenterHeightCm(4, 3) - dropMap.TileCenterHeightCm(3, 3)));
+            Assert.False(TilePathfinder.Find(dropMap, TileCentre(4), TileCentre(3), TileCentre(3), TileCentre(3), path));
+            Assert.False(TilePathfinder.Find(dropMap, TileCentre(4), TileCentre(3), TileCentre(2), TileCentre(3), path));
         }
 
         [Fact]
@@ -284,14 +354,14 @@ namespace PerformativeMail.Sim.Tests
             var corners = new short[(cols + 1) * (rows + 1)];
 
             // East half (cx >= 7) sits on a +200 cm plateau, creating a steep scarp along column x = 6 (200 cm cliff).
-            // Except at row z = 1..2 (corners cz = 1..2), build a gentle 4-tile ramp (50 cm/tile across cx = 5..8 -> 0, 50, 100, 150, 200).
+            // Except at row z = 0..1 (corners cz = 0..2), build a smooth 2-tile 100 cm/tile ramp across cx = 5..7 (0, 100, 200).
             for (int cz = 0; cz <= rows; cz++)
                 for (int cx = 0; cx <= cols; cx++)
                 {
                     if (cz <= 2)
                     {
-                        int step = Math.Clamp(cx - 4, 0, 4);
-                        SetCorner(corners, cols, cx, cz, (short)(step * 50));
+                        int step = Math.Clamp(cx - 5, 0, 2);
+                        SetCorner(corners, cols, cx, cz, (short)(step * 100));
                     }
                     else
                     {
@@ -300,9 +370,9 @@ namespace PerformativeMail.Sim.Tests
                 }
             map.SetCornerHeightsCm(corners);
 
-            // Confirm direct crossing at z = 7 is a cliff, while z = 1 has a gentle 50 cm/tile ramp.
+            // Confirm direct crossing at z = 7 is a cliff, while z = 1 has a smooth 100 cm/tile ramp (~26.6°, walkable).
             Assert.True(map.IsCliff(6, 7));
-            Assert.False(map.IsCliff(5, 1) || map.IsCliff(6, 1) || map.IsCliff(7, 1) || map.IsCliff(8, 1));
+            Assert.False(map.IsCliff(5, 1) || map.IsCliff(6, 1) || map.IsCliff(7, 1));
 
             var path = new List<(float X, float Z)>();
             var expected = new List<(float X, float Z)>();
@@ -319,7 +389,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(expected, path);
 
             // Diagonal corner-cutting test: raise only tile (3, 3)'s far corners so (3,3) and (4,4) are flat at 0
-            // while (4,3) is a cliff (or has >60 cm step) — direct diagonal (3,3)->(4,4) must be blocked.
+            // while (4,3) is a cliff (or has >140 cm step) — direct diagonal (3,3)->(4,4) must be blocked.
             var diagMap = MakeSyntheticMap(6, 6);
             var diagCorners = new short[7 * 7];
             // Put a 150 cm spike at corner (5, 3): tiles (4,2),(5,2),(4,3),(5,3) become cliffs; (3,3),(3,4),(4,4) stay 0 cm.
@@ -332,6 +402,23 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(2, path.Count);
             Assert.Equal((TileCentre(3), TileCentre(4)), path[0]);
             AssertPathObeysTerrainRules(diagMap, TileCentre(3), TileCentre(3), path);
+
+            // Pure >140 cm edge diagonal corner-cutting test (no cliff tiles anywhere in the 2x2):
+            // (3,3)->(4,3) has |Δh| == 141 > 140 while (3,3)->(3,4)->(4,4) stays <= 140 cm.
+            var stepDiagMap = MakeSyntheticMap(6, 6);
+            var stepDiagCorners = MakeNonCliffStepWallX(6, 6, wallCol: 4);
+            for (int cx = 0; cx <= 6; cx++)
+            {
+                short h = cx <= 3 ? (short)0 : (short)70;
+                for (int cz = 5; cz <= 6; cz++) SetCorner(stepDiagCorners, 6, cx, cz, h);
+            }
+            stepDiagMap.SetCornerHeightsCm(stepDiagCorners);
+            Assert.False(stepDiagMap.IsCliff(3, 3) || stepDiagMap.IsCliff(4, 3) || stepDiagMap.IsCliff(3, 4) || stepDiagMap.IsCliff(4, 4));
+            Assert.Equal(141, Math.Abs(stepDiagMap.TileCenterHeightCm(3, 3) - stepDiagMap.TileCenterHeightCm(4, 3)));
+            Assert.True(TilePathfinder.Find(stepDiagMap, TileCentre(3), TileCentre(3), TileCentre(4), TileCentre(4), path));
+            Assert.Equal(2, path.Count);
+            Assert.Equal((TileCentre(3), TileCentre(4)), path[0]);
+            AssertPathObeysTerrainRules(stepDiagMap, TileCentre(3), TileCentre(3), path);
         }
 
         [Fact]
@@ -415,14 +502,12 @@ namespace PerformativeMail.Sim.Tests
             long after = GC.GetAllocatedBytesForCurrentThread();
             Assert.Equal(0L, after - before);
 
-            // 4. Mutate relief via SetCornerHeightsCm to carve a 4-step 60 cm ramp up the west side of the plateau (rows cz = 12..14).
+            // 4. Mutate relief via SetCornerHeightsCm to carve a 2-step 120 cm/tile ramp up the west side of the plateau (rows cz = 12..14).
             // The SAME scratch must immediately invalidate its PathCache and Components cache!
             var ramped = (short[])corners.Clone();
             for (int cz = 12; cz <= 14; cz++)
             {
-                SetCorner(ramped, cols, 12, cz, 60);
-                SetCorner(ramped, cols, 13, cz, 120);
-                SetCorner(ramped, cols, 14, cz, 180);
+                SetCorner(ramped, cols, 14, cz, 120);
                 SetCorner(ramped, cols, 15, cz, 240);
             }
             map.SetCornerHeightsCm(ramped);
@@ -490,14 +575,19 @@ namespace PerformativeMail.Sim.Tests
             Assert.False(TilePathfinder.TerrainLineClear(map, -1f, 1f, TileCentre(2), TileCentre(2)));
             Assert.False(TilePathfinder.TerrainLineClear(map, float.NaN, 1f, TileCentre(2), TileCentre(2)));
 
-            // Build a 61 cm step at column x = 5 (no cliffs, just >60 cm edge between x=4 and x=5).
-            var stepCorners = new short[(cols + 1) * (rows + 1)];
-            for (int cz = 0; cz <= rows; cz++)
-                for (int cx = 5; cx <= cols; cx++)
-                    SetCorner(stepCorners, cols, cx, cz, (short)(cx == 5 ? 61 : 122));
-            map.SetCornerHeightsCm(stepCorners);
+            // Smooth walkable slopes up to 140 cm/tile stay clear in both directions.
+            foreach (int slopeCm in new[] { 100, TilePathfinder.WalkerMaxStepCm })
+            {
+                map.SetCornerHeightsCm(MakeUniformSlopeX(cols, rows, slopeCm));
+                Assert.False(map.HasTerrainBlocks);
+                Assert.True(TilePathfinder.TerrainLineClear(map, TileCentre(1), TileCentre(4), TileCentre(10), TileCentre(4)));
+                Assert.True(TilePathfinder.TerrainLineClear(map, TileCentre(10), TileCentre(4), TileCentre(1), TileCentre(4)));
+            }
+
+            // Build a non-cliff 141 cm step at column x = 5 (zero cliffs, pure >140 cm edge between x=4 and x=5).
+            map.SetCornerHeightsCm(MakeNonCliffStepWallX(cols, rows, wallCol: 5));
             Assert.False(map.IsCliff(4, 4) || map.IsCliff(5, 4));
-            Assert.Equal(61, Math.Abs(map.TileCenterHeightCm(4, 4) - map.TileCenterHeightCm(5, 4)));
+            Assert.Equal(141, Math.Abs(map.TileCenterHeightCm(4, 4) - map.TileCenterHeightCm(5, 4)));
 
             // Orthogonal crossing blocked in both directions, including short 0.4 m segment straddling x = 10.0 m boundary!
             Assert.False(TilePathfinder.TerrainLineClear(map, TileCentre(3), TileCentre(4), TileCentre(7), TileCentre(4)));
@@ -669,24 +759,26 @@ namespace PerformativeMail.Sim.Tests
                 Assert.Equal(expected, actual);
             }
 
-            // A synthetic map with gentle relief (<= 60 cm steps, 0 cliffs) also takes the fast path (no terrain mask allocated)
-            // and yields bit-identical paths to its flat twin.
+            // Synthetic maps with smooth walkable relief (<= 140 cm steps, 0 cliffs) also take the fast path (no terrain mask allocated)
+            // and yield bit-identical paths to their flat twin.
             var synthFlat = MakeSyntheticMap(16, 12);
             var synthGentle = MakeSyntheticMap(16, 12);
-            synthGentle.SetCornerHeightsCm(MakeUniformSlopeX(16, 12, 45));
-            Assert.NotNull(synthGentle.Relief);
-            Assert.False(synthGentle.HasTerrainBlocks);
-
             var pFlat = new List<(float X, float Z)>();
             var pGentle = new List<(float X, float Z)>();
-            for (int i = 0; i < 10; i++)
+            foreach (int slopeCm in new[] { 100, TilePathfinder.WalkerMaxStepCm })
             {
-                float fx = TileCentre(1), fz = TileCentre(1 + i);
-                float tx = TileCentre(14), tz = TileCentre(11 - i);
-                Assert.Equal(
-                    TilePathfinder.Find(synthFlat, fx, fz, tx, tz, pFlat, scratch),
-                    TilePathfinder.Find(synthGentle, fx, fz, tx, tz, pGentle, scratch));
-                Assert.Equal(pFlat, pGentle);
+                synthGentle.SetCornerHeightsCm(MakeUniformSlopeX(16, 12, slopeCm));
+                Assert.NotNull(synthGentle.Relief);
+                Assert.False(synthGentle.HasTerrainBlocks);
+                for (int i = 0; i < 10; i++)
+                {
+                    float fx = TileCentre(1), fz = TileCentre(1 + i);
+                    float tx = TileCentre(14), tz = TileCentre(11 - i);
+                    Assert.Equal(
+                        TilePathfinder.Find(synthFlat, fx, fz, tx, tz, pFlat, scratch),
+                        TilePathfinder.Find(synthGentle, fx, fz, tx, tz, pGentle, scratch));
+                    Assert.Equal(pFlat, pGentle);
+                }
             }
 
             // Clearing relief back to all zeros clears Relief and HasTerrainBlocks.

@@ -713,7 +713,7 @@ namespace PerformativeMail.Sim.World
         /// Precomputes the symmetric 1-tile padded terrain edge/cliff mask from <see cref="Relief"/>:
         /// sets <see cref="TilePathfinder.TerrainCliff"/> on cliff tiles (<see cref="IsCliff"/>) and
         /// symmetrically blocks any orthogonal edge whose tile-centre height difference exceeds
-        /// <see cref="TilePathfinder.WalkerMaxStepCm"/> (60 cm). Keeps <see cref="_paddedTerrainMask"/>
+        /// <see cref="TilePathfinder.WalkerMaxStepCm"/> (140 cm, 35° over 2 m). Keeps <see cref="_paddedTerrainMask"/>
         /// empty and <see cref="_hasTerrainBlocks"/> false when flat or when no tile/edge is blocked.
         /// </summary>
         private void RebuildTerrainMask()

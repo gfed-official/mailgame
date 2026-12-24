@@ -20,7 +20,7 @@ namespace PerformativeMail.Sim.Tests
         /// <summary>
         /// Straightforward reference implementation of TilePathfinder.Find BFS
         /// (exact neighbour order, tie-breaking, corner rule, start/goal special cases,
-        /// and V-09 cliff/60 cm step rules queried directly from WorldMap without using PaddedTerrainMask).
+        /// and V-09 cliff/140 cm step rules queried directly from WorldMap without using PaddedTerrainMask).
         /// </summary>
         private static bool ReferenceFind(WorldMap map, float fromX, float fromZ, float toX, float toZ, List<(float X, float Z)> path,
             ConstructField? constructs = null, bool carrier = false, bool jumper = false, bool ignoreBuilt = false)
