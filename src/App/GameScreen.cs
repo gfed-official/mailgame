@@ -78,7 +78,10 @@ namespace PerformativeMail.App
             _session.Client.EventReceived += OnClientEvent;
             _session.Client.WorldDrawn = () => _framesDrawn >= DrawnFrames;
             _session.ContentReloaded += OnContentReloaded;
+            if (_session.Settings != null) _session.Settings.Changed += OnSettingsChanged;
         }
+
+        private static void OnSettingsChanged(GameSettings settings) => WorldView.ApplySettings(settings);
 
         private void OnClientEvent(SimEvent ev)
         {
@@ -128,6 +131,7 @@ namespace PerformativeMail.App
             bool humanInput = _humanInput;
             var client = session.Client;
 
+            if (session.Settings != null) WorldView.ApplySettings(session.Settings.Settings);
             World = new WorldView { Name = "World" };
             World.Build(client.World!.Map, client.World.Nodes);
             AddChild(World);
@@ -412,6 +416,7 @@ namespace PerformativeMail.App
             if (_session != null) _session.Client.EventReceived -= OnClientEvent;
             if (_session != null) _session.Client.WorldDrawn = null;
             if (_session != null) _session.ContentReloaded -= OnContentReloaded;
+            if (_session?.Settings != null) _session.Settings.Changed -= OnSettingsChanged;
             if (_input != null && _session != null) _session.InputSource = null;
         }
     }

@@ -211,5 +211,301 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(0, GameSettings.NextFpsCap(45));
             Assert.Equal("30", GameSettings.FpsCapLabel(30));
         }
-}
+
+        [Fact]
+        public void GraphicsDefaults_AreHighPresetWithAgX()
+        {
+            var settings = GameSettings.Defaults();
+            var g = settings.Graphics;
+            Assert.Equal(GraphicsPreset.High, g.Preset);
+            Assert.True(g.SunShadows);
+            Assert.True(g.SkyAmbient);
+            Assert.True(g.WaterReflections);
+            Assert.True(g.TownPbrTextures);
+            Assert.True(g.Ssao);
+            Assert.True(g.Glow);
+            Assert.Equal(TonemapChoice.AgX, g.Tonemap);
+            Assert.True(g.Ssr);
+            Assert.True(g.Ssil);
+            Assert.False(g.VolumetricFog);
+        }
+
+        [Fact]
+        public void GraphicsPresets_ApplyCanonicalValues_AndCycleCleanly()
+        {
+            var g = GraphicsSettings.Defaults();
+
+            g.ApplyPreset(GraphicsPreset.Low);
+            Assert.Equal(GraphicsPreset.Low, g.Preset);
+            Assert.False(g.SunShadows);
+            Assert.False(g.SkyAmbient);
+            Assert.False(g.WaterReflections);
+            Assert.False(g.TownPbrTextures);
+            Assert.False(g.Ssao);
+            Assert.False(g.Glow);
+            Assert.Equal(TonemapChoice.AgX, g.Tonemap);
+            Assert.False(g.Ssr);
+            Assert.False(g.Ssil);
+            Assert.False(g.VolumetricFog);
+
+            g.ApplyPreset(GraphicsPreset.Medium);
+            Assert.Equal(GraphicsPreset.Medium, g.Preset);
+            Assert.True(g.SunShadows);
+            Assert.True(g.SkyAmbient);
+            Assert.True(g.WaterReflections);
+            Assert.True(g.TownPbrTextures);
+            Assert.True(g.Ssao);
+            Assert.True(g.Glow);
+            Assert.Equal(TonemapChoice.AgX, g.Tonemap);
+            Assert.False(g.Ssr);
+            Assert.False(g.Ssil);
+            Assert.False(g.VolumetricFog);
+
+            g.ApplyPreset(GraphicsPreset.High);
+            Assert.Equal(GraphicsPreset.High, g.Preset);
+            Assert.True(g.SunShadows);
+            Assert.True(g.SkyAmbient);
+            Assert.True(g.WaterReflections);
+            Assert.True(g.TownPbrTextures);
+            Assert.True(g.Ssao);
+            Assert.True(g.Glow);
+            Assert.Equal(TonemapChoice.AgX, g.Tonemap);
+            Assert.True(g.Ssr);
+            Assert.True(g.Ssil);
+            Assert.False(g.VolumetricFog);
+
+            g.ApplyPreset(GraphicsPreset.Ultra);
+            Assert.Equal(GraphicsPreset.Ultra, g.Preset);
+            Assert.True(g.SunShadows);
+            Assert.True(g.SkyAmbient);
+            Assert.True(g.WaterReflections);
+            Assert.True(g.TownPbrTextures);
+            Assert.True(g.Ssao);
+            Assert.True(g.Glow);
+            Assert.Equal(TonemapChoice.AgX, g.Tonemap);
+            Assert.True(g.Ssr);
+            Assert.True(g.Ssil);
+            Assert.True(g.VolumetricFog);
+
+            Assert.Equal(new[] { GraphicsPreset.Low, GraphicsPreset.Medium, GraphicsPreset.High, GraphicsPreset.Ultra }, GraphicsSettings.PresetChoices);
+            Assert.Equal(GraphicsPreset.Medium, GraphicsSettings.NextPreset(GraphicsPreset.Low, 1));
+            Assert.Equal(GraphicsPreset.High, GraphicsSettings.NextPreset(GraphicsPreset.Medium, 1));
+            Assert.Equal(GraphicsPreset.Ultra, GraphicsSettings.NextPreset(GraphicsPreset.High, 1));
+            Assert.Equal(GraphicsPreset.Low, GraphicsSettings.NextPreset(GraphicsPreset.Ultra, 1));
+            Assert.Equal(GraphicsPreset.Ultra, GraphicsSettings.NextPreset(GraphicsPreset.Low, -1));
+            Assert.Equal(GraphicsPreset.High, GraphicsSettings.NextPreset(GraphicsPreset.Custom, 1));
+            Assert.Equal(GraphicsPreset.Medium, GraphicsSettings.NextPreset(GraphicsPreset.Custom, -1));
+
+            Assert.Equal(TonemapChoice.Filmic, GraphicsSettings.NextTonemap(TonemapChoice.AgX, 1));
+            Assert.Equal(TonemapChoice.AgX, GraphicsSettings.NextTonemap(TonemapChoice.Filmic, 1));
+            Assert.Equal("AgX", GraphicsSettings.TonemapLabel(TonemapChoice.AgX));
+            Assert.Equal("Filmic", GraphicsSettings.TonemapLabel(TonemapChoice.Filmic));
+        }
+
+        [Fact]
+        public void GraphicsToggleChanges_SwitchToCustomOrMatchCanonicalPreset()
+        {
+            // Every core toggle or tonemap divergence from High produces Custom, and restoring matches High again.
+            Action<GraphicsSettings>[] divergeHigh =
+            {
+                g => g.SunShadows = false,
+                g => g.SkyAmbient = false,
+                g => g.WaterReflections = false,
+                g => g.TownPbrTextures = false,
+                g => g.Ssao = false,
+                g => g.Glow = false,
+                g => g.Ssr = false,
+                g => g.Ssil = false,
+                g => g.Tonemap = TonemapChoice.Filmic,
+            };
+
+            foreach (var mutate in divergeHigh)
+            {
+                var g = GraphicsSettings.ForPreset(GraphicsPreset.High);
+                mutate(g);
+                Assert.Equal(GraphicsPreset.Custom, g.Preset);
+            }
+
+            // Enabling VolumetricFog from High matches Ultra; disabling it returns to High.
+            var high = GraphicsSettings.ForPreset(GraphicsPreset.High);
+            high.VolumetricFog = true;
+            Assert.Equal(GraphicsPreset.Ultra, high.Preset);
+            high.VolumetricFog = false;
+            Assert.Equal(GraphicsPreset.High, high.Preset);
+
+            // Disabling both SSR and SSIL from High matches Medium.
+            high.Ssr = false;
+            Assert.Equal(GraphicsPreset.Custom, high.Preset);
+            high.Ssil = false;
+            Assert.Equal(GraphicsPreset.Medium, high.Preset);
+
+            // Toggling one option off and back on from High restores High.
+            var roundtrip = GraphicsSettings.ForPreset(GraphicsPreset.High);
+            roundtrip.TownPbrTextures = false;
+            Assert.Equal(GraphicsPreset.Custom, roundtrip.Preset);
+            roundtrip.TownPbrTextures = true;
+            Assert.Equal(GraphicsPreset.High, roundtrip.Preset);
+        }
+
+        [Fact]
+        public void ResolveEffective_ClampsCompatibilityAndForceLowWithoutMutatingSavedSettings()
+        {
+            var settings = GameSettings.Defaults();
+            settings.Graphics.ApplyPreset(GraphicsPreset.Ultra);
+
+            // Forward+ without --low: all Ultra effects active.
+            var fpUltra = settings.ResolveEffective(isForwardPlus: true, forceLow: false);
+            Assert.Equal(GraphicsPreset.Ultra, fpUltra.QualityTier);
+            Assert.True(fpUltra.IsForwardPlus);
+            Assert.False(fpUltra.ForceLow);
+            Assert.False(fpUltra.IsLow);
+            Assert.True(fpUltra.SunShadows);
+            Assert.True(fpUltra.SkyAmbient);
+            Assert.True(fpUltra.WaterReflections);
+            Assert.True(fpUltra.TownPbrTextures);
+            Assert.True(fpUltra.Ssao);
+            Assert.True(fpUltra.Glow);
+            Assert.Equal(TonemapChoice.AgX, fpUltra.Tonemap);
+            Assert.True(fpUltra.Ssr);
+            Assert.True(fpUltra.Ssil);
+            Assert.True(fpUltra.VolumetricFog);
+            Assert.True(fpUltra.Msaa);
+
+            // Compatibility: strictly clamps SSR, SSIL, and VolumetricFog off while preserving core toggles & saved prefs.
+            var compat = settings.ResolveEffective(isForwardPlus: false, forceLow: false);
+            Assert.False(compat.IsForwardPlus);
+            Assert.False(compat.ForceLow);
+            Assert.True(compat.SunShadows);
+            Assert.True(compat.SkyAmbient);
+            Assert.True(compat.WaterReflections);
+            Assert.True(compat.TownPbrTextures);
+            Assert.True(compat.Ssao);
+            Assert.True(compat.Glow);
+            Assert.Equal(TonemapChoice.AgX, compat.Tonemap);
+            Assert.False(compat.Ssr);
+            Assert.False(compat.Ssil);
+            Assert.False(compat.VolumetricFog);
+            Assert.True(compat.Msaa);
+
+            // --low (forceLow): forces every effect off and QualityTier to Low without mutating saved Ultra settings.
+            var forcedLow = settings.ResolveEffective(isForwardPlus: true, forceLow: true);
+            Assert.Equal(GraphicsPreset.Low, forcedLow.QualityTier);
+            Assert.True(forcedLow.ForceLow);
+            Assert.True(forcedLow.IsLow);
+            Assert.False(forcedLow.SunShadows);
+            Assert.False(forcedLow.SkyAmbient);
+            Assert.False(forcedLow.WaterReflections);
+            Assert.False(forcedLow.TownPbrTextures);
+            Assert.False(forcedLow.Ssao);
+            Assert.False(forcedLow.Glow);
+            Assert.False(forcedLow.Ssr);
+            Assert.False(forcedLow.Ssil);
+            Assert.False(forcedLow.VolumetricFog);
+            Assert.False(forcedLow.Msaa);
+
+            // Saved preferences remain completely untouched (still Ultra).
+            Assert.Equal(GraphicsPreset.Ultra, settings.Graphics.Preset);
+            Assert.True(settings.Graphics.Ssr);
+            Assert.True(settings.Graphics.Ssil);
+            Assert.True(settings.Graphics.VolumetricFog);
+
+            // Custom quality tier resolution (High vs Ultra vs Medium vs Low).
+            var customHigh = GraphicsSettings.ForPreset(GraphicsPreset.High);
+            customHigh.Glow = false;
+            Assert.Equal(GraphicsPreset.Custom, customHigh.Preset);
+            var effCustomHigh = customHigh.ResolveEffective(isForwardPlus: true, forceLow: false);
+            Assert.Equal(GraphicsPreset.High, effCustomHigh.QualityTier);
+            Assert.True(effCustomHigh.Ssr);
+            Assert.False(effCustomHigh.Glow);
+
+            var customLowFilmic = GraphicsSettings.ForPreset(GraphicsPreset.Low);
+            customLowFilmic.Tonemap = TonemapChoice.Filmic;
+            Assert.Equal(GraphicsPreset.Custom, customLowFilmic.Preset);
+            var effCustomLow = customLowFilmic.ResolveEffective(isForwardPlus: true, forceLow: false);
+            Assert.Equal(GraphicsPreset.Low, effCustomLow.QualityTier);
+            Assert.False(effCustomLow.Msaa);
+            Assert.Equal(TonemapChoice.Filmic, effCustomLow.Tonemap);
+        }
+
+        [Fact]
+        public void GraphicsSettings_JsonRoundTrip_LegacyV1Compatibility_AndResetDefaults()
+        {
+            // Legacy v1 settings.json without a "graphics" block loads High preset + AgX cleanly.
+            const string legacyV1 = "{ \"version\": 1, \"mouseSensitivity\": 1.5, \"invertY\": true, \"masterVolume\": 0.7, \"fullscreen\": false, \"fpsCap\": 60 }";
+            var fromLegacy = GameSettings.FromJson(legacyV1);
+            Assert.Equal(1.5f, fromLegacy.MouseSensitivity, 3);
+            Assert.Equal(60, fromLegacy.FpsCap);
+            Assert.Equal(GraphicsPreset.High, fromLegacy.Graphics.Preset);
+            Assert.Equal(TonemapChoice.AgX, fromLegacy.Graphics.Tonemap);
+            Assert.True(fromLegacy.Graphics.SunShadows);
+            Assert.True(fromLegacy.Graphics.Ssr);
+            Assert.True(fromLegacy.Graphics.Ssil);
+            Assert.False(fromLegacy.Graphics.VolumetricFog);
+
+            // Partial graphics block inherits declared preset defaults, and invalid values fall back cleanly.
+            var fromPartialLow = GameSettings.FromJson("{ \"graphics\": { \"preset\": \"Low\" } }");
+            Assert.Equal(GraphicsPreset.Low, fromPartialLow.Graphics.Preset);
+            Assert.False(fromPartialLow.Graphics.SunShadows);
+            Assert.False(fromPartialLow.Graphics.TownPbrTextures);
+
+            var fromPartialCustom = GameSettings.FromJson("{ \"graphics\": { \"preset\": \"High\", \"sunShadows\": false, \"tonemap\": \"Filmic\" } }");
+            Assert.Equal(GraphicsPreset.Custom, fromPartialCustom.Graphics.Preset);
+            Assert.False(fromPartialCustom.Graphics.SunShadows);
+            Assert.True(fromPartialCustom.Graphics.Ssr);
+            Assert.Equal(TonemapChoice.Filmic, fromPartialCustom.Graphics.Tonemap);
+
+            var fromBadGfx = GameSettings.FromJson("{ \"graphics\": \"invalid\" }");
+            Assert.Equal(GraphicsPreset.High, fromBadGfx.Graphics.Preset);
+            var fromUnknownEnums = GameSettings.FromJson("{ \"graphics\": { \"preset\": \"MegaUltra99\", \"tonemap\": \"99\" } }");
+            Assert.Equal(GraphicsPreset.High, fromUnknownEnums.Graphics.Preset);
+            Assert.Equal(TonemapChoice.AgX, fromUnknownEnums.Graphics.Tonemap);
+
+            // File round-trip + ResetDefaults restores High preset and AgX.
+            string dir = Path.Combine(Path.GetTempPath(), "pm-gfx-settings-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                string path = Path.Combine(dir, "settings.json");
+                var store = new FileSettingsStore(path);
+                var tracker = new SettingsTracker(SettingsTracker.LoadOrDefault(store, out _), store);
+                tracker.Update(s =>
+                {
+                    s.Graphics.ApplyPreset(GraphicsPreset.Medium);
+                    s.Graphics.WaterReflections = false;
+                    s.Graphics.Tonemap = TonemapChoice.Filmic;
+                    s.Graphics.VolumetricFog = true;
+                });
+
+                var reloaded = SettingsTracker.LoadOrDefault(new FileSettingsStore(path), out string? problem);
+                Assert.Null(problem);
+                Assert.Equal(GraphicsPreset.Custom, reloaded.Graphics.Preset);
+                Assert.True(reloaded.Graphics.SunShadows);
+                Assert.False(reloaded.Graphics.WaterReflections);
+                Assert.Equal(TonemapChoice.Filmic, reloaded.Graphics.Tonemap);
+                Assert.False(reloaded.Graphics.Ssr);
+                Assert.True(reloaded.Graphics.VolumetricFog);
+
+                // Clone does not alias GraphicsSettings.
+                var cloned = reloaded.Clone();
+                cloned.Graphics.ApplyPreset(GraphicsPreset.Low);
+                Assert.Equal(GraphicsPreset.Custom, reloaded.Graphics.Preset);
+                Assert.True(reloaded.Graphics.SunShadows);
+
+                tracker.ResetDefaults();
+                var afterReset = SettingsTracker.LoadOrDefault(new FileSettingsStore(path), out problem);
+                Assert.Null(problem);
+                Assert.Equal(GraphicsPreset.High, afterReset.Graphics.Preset);
+                Assert.Equal(TonemapChoice.AgX, afterReset.Graphics.Tonemap);
+                Assert.True(afterReset.Graphics.SunShadows);
+                Assert.True(afterReset.Graphics.WaterReflections);
+                Assert.True(afterReset.Graphics.Ssr);
+                Assert.True(afterReset.Graphics.Ssil);
+                Assert.False(afterReset.Graphics.VolumetricFog);
+            }
+            finally
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+    }
 }
