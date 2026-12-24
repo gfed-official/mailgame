@@ -356,37 +356,38 @@ namespace PerformativeMail.Client
             Rotation = rotation;
         }
 
-        /// <summary>Height of the placement aim plane: lifts to the builder's feet when standing on a raised belt with a belt-family recipe.</summary>
-        private static float AimPlaneY(ClientWorld world, RecipeDef? recipe)
+        /// <summary>
+        /// Minimum aim surface height: <see cref="float.NegativeInfinity"/> when aiming at terrain directly,
+        /// or the builder's feet Y when standing ≥ 1 m above ground with a belt-family recipe (raised belts).
+        /// </summary>
+        private static float RaisedAimY(ClientWorld world, RecipeDef? recipe)
         {
+            if (recipe == null || !recipe.Building.Carries) return float.NegativeInfinity;
             float ground = world.Map.HeightAt(world.Local.X, world.Local.Z);
-            if (recipe == null || !recipe.Building.Carries) return ground;
-            return world.Local.Y - ground >= 1.0f ? world.Local.Y : ground;
+            return world.Local.Y - ground >= 1.0f ? world.Local.Y : float.NegativeInfinity;
         }
 
-        /// <summary>The tile of the aim plane the view ray comes down on, whatever stands on it.</summary>
+        /// <summary>The tile of the terrain (or raised-belt plane) the view ray meets, whatever stands on it.</summary>
         private void AimGround(ClientWorld world, ref BuildGhost ghost)
         {
             var ray = ViewRay.FromPlayer(world.Local, _client.Input.YawRadians, _client.Input.PitchRadians);
-            float planeY = AimPlaneY(world, ghost.Recipe);
-            float plane = ray.DirY < -1e-3f ? (ray.Y - planeY) / -ray.DirY : float.MaxValue;
+            float minSurfaceY = RaisedAimY(world, ghost.Recipe);
             ghost.Target = null;
             ghost.Aim = BuildAim.None;
-            if (plane > MaxAim * 1.5f) return;
-            ghost.Aim = BuildAim.Place;
-            ghost.Tx = (int)MathF.Floor((ray.X + ray.DirX * plane) / SimConstants.TileSize);
-            ghost.Tz = (int)MathF.Floor((ray.Z + ray.DirZ * plane) / SimConstants.TileSize);
-            if (!world.Map.InBounds(ghost.Tx, ghost.Tz)) ghost.Aim = BuildAim.None;
+            if (!TerrainAim.TryHit(world.Map, in ray, MaxAim * 1.5f, out _, out float hitX, out _, out float hitZ, minSurfaceY)) return;
+            ghost.Tx = (int)MathF.Floor(hitX / SimConstants.TileSize);
+            ghost.Tz = (int)MathF.Floor(hitZ / SimConstants.TileSize);
+            if (world.Map.InBounds(ghost.Tx, ghost.Tz)) ghost.Aim = BuildAim.Place;
         }
 
-        /// <summary>The construct the view ray meets first, else the tile of the aim plane it comes down on.</summary>
+        /// <summary>The construct the view ray meets first, else the tile of the terrain (or raised-belt plane) it hits.</summary>
         private void Aim(ClientWorld world, ref BuildGhost ghost)
         {
             var ray = ViewRay.FromPlayer(world.Local, _client.Input.YawRadians, _client.Input.PitchRadians);
             bool beltRecipe = ghost.Recipe?.Building.Carries == true;
-            float planeY = AimPlaneY(world, ghost.Recipe);
-            float plane = ray.DirY < -1e-3f ? (ray.Y - planeY) / -ray.DirY : float.MaxValue;
-            float bestNonBelt = MathF.Min(plane, MaxAim);
+            float minSurfaceY = RaisedAimY(world, ghost.Recipe);
+            bool hasTerrain = TerrainAim.TryHit(world.Map, in ray, MaxAim, out float terrainDist, out float hitX, out _, out float hitZ, minSurfaceY);
+            float bestNonBelt = hasTerrain ? terrainDist : MaxAim;
             float bestAny = bestNonBelt;
             Construct? nonBeltTarget = null;
             Construct? anyTarget = null;
@@ -410,10 +411,10 @@ namespace PerformativeMail.Client
             // With a belt-family recipe selected, let the ghost pass through belt-family constructs to reach an
             // empty tile past a ramp's high end or along a raised belt line; looking at an occupied belt tile or
             // up at a raised belt deck still targets that construct for RMB removal and Q pipette (design choice 230).
-            if (beltRecipe && nonBeltTarget == null && plane <= MaxAim)
+            if (beltRecipe && nonBeltTarget == null && hasTerrain)
             {
-                int tx = (int)MathF.Floor((ray.X + ray.DirX * plane) / SimConstants.TileSize);
-                int tz = (int)MathF.Floor((ray.Z + ray.DirZ * plane) / SimConstants.TileSize);
+                int tx = (int)MathF.Floor(hitX / SimConstants.TileSize);
+                int tz = (int)MathF.Floor(hitZ / SimConstants.TileSize);
                 if (world.Map.InBounds(tx, tz) && !world.Constructs.Taken(tx, tz))
                 {
                     ghost.Aim = BuildAim.Place;
@@ -429,11 +430,10 @@ namespace PerformativeMail.Client
                 ghost.Target = anyTarget;
                 return;
             }
-            if (plane > MaxAim) return;
-            ghost.Aim = BuildAim.Place;
-            ghost.Tx = (int)MathF.Floor((ray.X + ray.DirX * plane) / SimConstants.TileSize);
-            ghost.Tz = (int)MathF.Floor((ray.Z + ray.DirZ * plane) / SimConstants.TileSize);
-            if (!world.Map.InBounds(ghost.Tx, ghost.Tz)) ghost.Aim = BuildAim.None;
+            if (!hasTerrain) return;
+            ghost.Tx = (int)MathF.Floor(hitX / SimConstants.TileSize);
+            ghost.Tz = (int)MathF.Floor(hitZ / SimConstants.TileSize);
+            if (world.Map.InBounds(ghost.Tx, ghost.Tz)) ghost.Aim = BuildAim.Place;
         }
     }
 }

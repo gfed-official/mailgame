@@ -223,7 +223,7 @@ namespace PerformativeMail.Sim.Tests
             var map = world.Map;
             var (tx, tz) = Enumerable.Range(0, map.Rows).SelectMany(z => Enumerable.Range(256, map.Cols - 256).Select(x => (x, z)))
                 .First(t => BuildRules.CheckPlacement(map, world.Constructs, wall, t.x, t.z, 0) == OpResult.Ok);
-            SimDriver.Teleport(host, BuildRules.TileCentre(tx - 2), BuildRules.TileCentre(tz));
+            SimDriver.Teleport(map, host, BuildRules.TileCentre(tx - 2), BuildRules.TileCentre(tz));
             SimDriver.StepTicks(world, 12);
             world.Events.Clear();
             world.Submit(host.Id, SimRequest.PlaceConstruct(0, wall.Index, tx, tz, 0));
@@ -237,7 +237,7 @@ namespace PerformativeMail.Sim.Tests
             bool Open(int x, int z) => BuildRules.CheckPlacement(map, world.Constructs, wall, x, z, 0) == OpResult.Ok;
             var (lx, lz) = Enumerable.Range(0, map.Rows).SelectMany(z => Enumerable.Range(256, map.Cols - 257).Select(x => (x, z)))
                 .First(t => Open(t.x, t.z) && Open(t.x + 1, t.z));
-            SimDriver.Teleport(host, BuildRules.TileCentre(lx - 2), BuildRules.TileCentre(lz));
+            SimDriver.Teleport(map, host, BuildRules.TileCentre(lx - 2), BuildRules.TileCentre(lz));
             SimDriver.StepTicks(world, 12);
             Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.PlaceLine(0, wall.Index, lx, lz, lx + 1, lz, 0)));
             Assert.Equal(wall, world.Constructs.At(lx, lz)?.Def);

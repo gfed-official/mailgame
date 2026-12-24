@@ -62,6 +62,9 @@ namespace PerformativeMail.Net.Tests
             {
                 truth.Move.X = BuildRules.TileCentre(x + 1);
                 truth.Move.Z = BuildRules.TileCentre(z - 1);
+                truth.Move.Y = sim.Map.HeightAt(truth.Move.X, truth.Move.Z);
+                truth.Move.VelY = 0f;
+                truth.Move.Grounded = true;
                 Run(10);
                 Assert.NotEqual(0u, client.PlaceConstruct(def.Recipe, x, z, rotation));
                 Run(10);
@@ -88,6 +91,9 @@ namespace PerformativeMail.Net.Tests
                 Assert.True(sim.Give(boat.Cargo, ItemStack.OfMail(new MailItem { Id = 996001 + i, Kind = content.MailKind("letter").Index, Address = house.Address, Value = 10, SpawnShift = 4, DeadlineShift = 6 })));
             truth.Move.X = home.CentreX;
             truth.Move.Z = home.CentreZ - 2f;
+            truth.Move.Y = sim.Map.HeightAt(truth.Move.X, truth.Move.Z);
+            truth.Move.VelY = 0f;
+            truth.Move.Grounded = true;
             Run(10);
 
             // The console: the far dock and the far town's district are stops; the line counts the dock and the other port.
