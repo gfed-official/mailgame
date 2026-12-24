@@ -2,16 +2,29 @@ using System;
 using System.Collections.Generic;
 using Godot;
 using PerformativeMail.Sim.Content;
+using PerformativeMail.Sim.Core;
 using PerformativeMail.Sim.World;
 
 namespace PerformativeMail.Client.Presentation
 {
     /// <summary>
-    /// Draws the map's props (<see cref="Scenery"/>): round clumped trees, bright bushes, boulders,
+    /// Draws the map's props (<see cref="Scenery"/>): 5-species realistic trees (oak, maple, birch,
+    /// pine, spruce, and fruiting orchard apples), woodland ferns and flowering/berry shrubs, boulders,
     /// red street lamps with glowing lanterns, benches, white picket fences and flowers.
     /// </summary>
     public static class SceneryView
     {
+        // GFX-004c: 5-species realistic foliage pack (plus fruiting orchard apple variants).
+        private const string BirchView = "prop.birch_01";
+        private const string MapleView = "prop.maple_01";
+        private const string PineView = "prop.pine_01";
+        private const string SpruceView = "prop.spruce_01";
+        private static readonly string[] AppleViews = { "prop.apple_01", "prop.apple_02" };
+        private static readonly string[] OakViews = { "prop.oak_01", "prop.oak_02" };
+        private static readonly string[] FernViews = { "prop.fern_01", "prop.fern_02" };
+        private static readonly string[] ShrubViews = { "prop.shrub_01", "prop.shrub_02" };
+
+        // Legacy fallback views kept intact if any new asset is unavailable.
         private static readonly string[] TreeViews = { "prop.tree_01", "prop.tree_02", "prop.tree_03" };
         private static readonly string[] BushViews = { "prop.bush_01", "prop.bush_02", "prop.bush_03" };
         private static readonly string[] BoulderViews = { "prop.boulder_01", "prop.boulder_02" };
@@ -20,6 +33,8 @@ namespace PerformativeMail.Client.Presentation
         private const string BenchView = "prop.bench";
         private const string LampPostView = "prop.lamp_post";
         private const float LampPostLanternHeight = 3.28f;
+        private const float DefaultFoliageNormalStrength = 0.45f;
+        private const float DefaultFoliageAlphaScissor = 0.38f;
 
         private static readonly Color[] Leaves = { new Color("1f4f1c"), new Color("2a5c1e"), new Color("1c4a26") };
         private static readonly Color[] LeafTips = { new Color("5f9a30"), new Color("78a636"), new Color("4f8f3a") };
@@ -47,7 +62,8 @@ namespace PerformativeMail.Client.Presentation
             }
         }
 
-        private static readonly Dictionary<string, FoliageSpec> FoliageSpecs = new Dictionary<string, FoliageSpec>(StringComparer.Ordinal)
+        // Legacy fallback texture specs for GFX-004b views (only used if an embedded AlbedoTexture is null).
+        private static readonly Dictionary<string, FoliageSpec> LegacyFoliageSpecs = new Dictionary<string, FoliageSpec>(StringComparer.Ordinal)
         {
             ["prop.tree_01"] = new FoliageSpec(false, new Color(0.95f, 1.00f, 0.92f)), // rich oak green
             ["prop.tree_02"] = new FoliageSpec(false, new Color(1.06f, 1.03f, 0.86f)), // slightly warmer sunlit maple green
@@ -56,15 +72,15 @@ namespace PerformativeMail.Client.Presentation
             ["prop.bush_02"] = new FoliageSpec(false, new Color(1.02f, 1.00f, 0.86f)),
         };
 
-        // Cached duplicate meshes with foliage surface material overridden once (zero per-frame allocation,
-        // never mutates shared imported Mesh resources, leaves BarkOak/BarkPine PBR surfaces untouched).
+        // Cached duplicate meshes with foliage surface materials overridden once (zero per-frame allocation,
+        // never mutates shared imported Mesh resources, leaves Bark_* and Fruit_* PBR surfaces untouched).
         private static readonly Dictionary<string, (Mesh Source, Mesh Wrapped)> FoliageMeshes =
             new Dictionary<string, (Mesh Source, Mesh Wrapped)>(StringComparer.Ordinal);
 
         private static Texture2D? _deciduousAlbedo, _deciduousNormal, _pineAlbedo, _pineNormal;
         private static bool _foliageTexturesLoaded;
 
-        // Constant res:// paths so Godot's export dependency scan detects all four foliage cluster textures.
+        // Constant res:// paths so Godot's export dependency scan detects all four legacy foliage cluster textures.
         private static void EnsureFoliageTexturesLoaded()
         {
             if (_foliageTexturesLoaded) return;
@@ -75,21 +91,24 @@ namespace PerformativeMail.Client.Presentation
             _pineNormal = ResourceLoader.Load<Texture2D>("res://assets/textures/foliage/pine_cluster_normal.png");
         }
 
+        private static bool IsNonFoliageSurfaceName(string? name) =>
+            !string.IsNullOrEmpty(name)
+            && (name.StartsWith("Bark", StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith("Fruit", StringComparison.OrdinalIgnoreCase));
+
         private static bool IsFoliageSurface(Mesh mesh, int surface)
         {
             Material? mat = mesh.SurfaceGetMaterial(surface);
             string? matName = mat?.ResourceName;
-            if (string.Equals(matName, "FoliageDeciduous", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(matName, "FoliagePine", StringComparison.OrdinalIgnoreCase))
-                return true;
+            string? surfName = mesh is ArrayMesh arrayMesh ? arrayMesh.SurfaceGetName(surface) : null;
 
-            if (mesh is ArrayMesh arrayMesh)
-            {
-                string surfName = arrayMesh.SurfaceGetName(surface);
-                if (string.Equals(surfName, "FoliageDeciduous", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(surfName, "FoliagePine", StringComparison.OrdinalIgnoreCase))
-                    return true;
-            }
+            // Bark_* and Fruit_* surfaces must always stay untouched opaque PBR.
+            if (IsNonFoliageSurfaceName(matName) || IsNonFoliageSurfaceName(surfName))
+                return false;
+
+            if ((!string.IsNullOrEmpty(matName) && matName.StartsWith("Foliage", StringComparison.OrdinalIgnoreCase))
+                || (!string.IsNullOrEmpty(surfName) && surfName.StartsWith("Foliage", StringComparison.OrdinalIgnoreCase)))
+                return true;
 
             if (mat is BaseMaterial3D baseMat && baseMat.Transparency != BaseMaterial3D.TransparencyEnum.Disabled)
                 return true;
@@ -101,7 +120,6 @@ namespace PerformativeMail.Client.Presentation
         {
             Mesh? source = AssetLibrary.Default.TryGetMesh(viewId);
             if (source == null) return null;
-            if (!FoliageSpecs.TryGetValue(viewId, out var spec)) return source;
 
             if (FoliageMeshes.TryGetValue(viewId, out var cached)
                 && ReferenceEquals(cached.Source, source)
@@ -110,19 +128,56 @@ namespace PerformativeMail.Client.Presentation
                 return cached.Wrapped;
             }
 
-            EnsureFoliageTexturesLoaded();
-            Texture2D? albedo = spec.IsPine ? _pineAlbedo : _deciduousAlbedo;
-            Texture2D? normal = spec.IsPine ? _pineNormal : _deciduousNormal;
-            if (albedo == null) return source;
+            int surfaces = source.GetSurfaceCount();
+            bool anyFoliage = false;
+            for (int s = 0; s < surfaces; s++)
+            {
+                if (IsFoliageSurface(source, s))
+                {
+                    anyFoliage = true;
+                    break;
+                }
+            }
+            if (!anyFoliage)
+            {
+                FoliageMeshes[viewId] = (source, source);
+                return source;
+            }
 
             if (source.Duplicate(false) is not Mesh wrapped) return source;
 
-            ShaderMaterial foliageMat = Shaders.Foliage(albedo, normal, spec.Tint, spec.NormalStrength);
-            int surfaces = wrapped.GetSurfaceCount();
+            bool hasLegacySpec = LegacyFoliageSpecs.TryGetValue(viewId, out var legacySpec);
             bool replaced = false;
             for (int s = 0; s < surfaces; s++)
             {
                 if (!IsFoliageSurface(wrapped, s)) continue;
+
+                BaseMaterial3D? baseMat = wrapped.SurfaceGetMaterial(s) as BaseMaterial3D;
+                Texture2D? albedo = baseMat?.AlbedoTexture;
+                Texture2D? normal = baseMat?.NormalTexture;
+                Color tint = baseMat != null
+                    ? new Color(baseMat.AlbedoColor.R, baseMat.AlbedoColor.G, baseMat.AlbedoColor.B)
+                    : Colors.White;
+                float normalStrength = DefaultFoliageNormalStrength;
+                float alphaScissor = baseMat != null && baseMat.Transparency == BaseMaterial3D.TransparencyEnum.AlphaScissor
+                    ? Mathf.Clamp(baseMat.AlphaScissorThreshold, 0.05f, 0.95f)
+                    : DefaultFoliageAlphaScissor;
+
+                // Only fall back to legacy external foliage PNGs when AlbedoTexture is null on legacy prop.tree_01..03 / prop.bush_01..02.
+                if (albedo == null && hasLegacySpec)
+                {
+                    EnsureFoliageTexturesLoaded();
+                    albedo = legacySpec.IsPine ? _pineAlbedo : _deciduousAlbedo;
+                    normal ??= legacySpec.IsPine ? _pineNormal : _deciduousNormal;
+                }
+                if (hasLegacySpec)
+                {
+                    tint *= legacySpec.Tint;
+                    normalStrength = legacySpec.NormalStrength;
+                }
+                if (albedo == null) continue;
+
+                ShaderMaterial foliageMat = Shaders.Foliage(albedo, normal, tint, normalStrength, alphaScissor);
                 wrapped.SurfaceSetMaterial(s, foliageMat);
                 replaced = true;
             }
@@ -130,11 +185,133 @@ namespace PerformativeMail.Client.Presentation
             if (!replaced)
             {
                 wrapped.Dispose();
+                FoliageMeshes[viewId] = (source, source);
                 return source;
             }
 
             FoliageMeshes[viewId] = (source, wrapped);
             return wrapped;
+        }
+
+        /// <summary>Deterministic 32-bit hash of world position, variant, map seed key, and salt (never System.Random).</summary>
+        private static uint HashChoice(Vector3 at, int variant, ulong seedKey, uint salt)
+        {
+            uint hx = unchecked((uint)Mathf.RoundToInt(at.X * 50f));
+            uint hz = unchecked((uint)Mathf.RoundToInt(at.Z * 50f));
+            uint hv = unchecked((uint)variant);
+            uint hs = unchecked((uint)(seedKey ^ (seedKey >> 32)));
+            uint h = hx * 0x9E3779B1u ^ hz * 0x85EBCA77u ^ hv * 0xC2B2AE3Du ^ hs * 0x27D4EB2Fu ^ salt;
+            h ^= h >> 16;
+            h *= 0x7FEB352Du;
+            h ^= h >> 15;
+            h *= 0x846CA68Bu;
+            h ^= h >> 16;
+            return h;
+        }
+
+        private static void ResolvePropContext(WorldMap map, Vector3 at, out Biome biome, out bool nearTown)
+        {
+            const float tile = SimConstants.TileSize;
+            int tx = Mathf.FloorToInt(at.X / tile);
+            int tz = Mathf.FloorToInt(at.Z / tile);
+            biome = map.BiomeAt(tx, tz);
+            nearTown = IsNearTown(map, tx, tz);
+        }
+
+        private static bool IsNearTown(WorldMap map, int tx, int tz)
+        {
+            const int radius = 7;
+            int x0 = Mathf.Max(0, tx - radius);
+            int x1 = Mathf.Min(map.Cols - 1, tx + radius);
+            int z0 = Mathf.Max(0, tz - radius);
+            int z1 = Mathf.Min(map.Rows - 1, tz + radius);
+            for (int z = z0; z <= z1; z++)
+            {
+                for (int x = x0; x <= x1; x++)
+                {
+                    TileType t = map.GetTile(x, z);
+                    if (t is TileType.Street or TileType.Building or TileType.Lot or TileType.Yard)
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        private static string SelectTreeView(Vector3 at, int variant, Biome biome, bool nearTown, ulong seedKey)
+        {
+            int roll = (int)(HashChoice(at, variant, seedKey, 0x54524545u) % 100u);
+            if (biome == Biome.Rocky)
+            {
+                if (roll < 42) return PineView;
+                if (roll < 76) return SpruceView;
+                if (roll < 90) return OakViews[1]; // coastal oak
+                return BirchView;
+            }
+            if (biome == Biome.Forest)
+            {
+                if (roll < 20) return OakViews[0];
+                if (roll < 35) return OakViews[1];
+                if (roll < 53) return MapleView;
+                if (roll < 68) return BirchView;
+                if (roll < 85) return PineView;
+                return SpruceView;
+            }
+            if (biome == Biome.Beach)
+            {
+                if (roll < 45) return PineView;
+                if (roll < 75) return OakViews[1];
+                return BirchView;
+            }
+            if (nearTown)
+            {
+                // Orchards and town edges prominently feature fruiting apple trees alongside birch, maple, and oak.
+                if (roll < 20) return AppleViews[0];
+                if (roll < 38) return AppleViews[1];
+                if (roll < 56) return BirchView;
+                if (roll < 74) return MapleView;
+                if (roll < 88) return OakViews[0];
+                return OakViews[1];
+            }
+            // Open island grassland meadows: deciduous oak, maple, birch, with scattered orchard apples and pines.
+            if (roll < 22) return OakViews[0];
+            if (roll < 38) return OakViews[1];
+            if (roll < 56) return MapleView;
+            if (roll < 74) return BirchView;
+            if (roll < 84) return AppleViews[0];
+            if (roll < 92) return AppleViews[1];
+            return PineView;
+        }
+
+        private static string SelectBushView(Vector3 at, int variant, Biome biome, bool nearTown, ulong seedKey, bool preferBerryShrub)
+        {
+            if (preferBerryShrub) return ShrubViews[0];
+
+            int roll = (int)(HashChoice(at, variant, seedKey, 0x42555348u) % 100u);
+            if (biome == Biome.Forest)
+            {
+                if (roll < 36) return FernViews[0];
+                if (roll < 64) return FernViews[1];
+                if (roll < 88) return ShrubViews[0];
+                return ShrubViews[1];
+            }
+            if (biome == Biome.Rocky)
+            {
+                if (roll < 38) return FernViews[1];
+                if (roll < 62) return FernViews[0];
+                if (roll < 86) return ShrubViews[0];
+                return ShrubViews[1];
+            }
+            if (nearTown)
+            {
+                if (roll < 36) return ShrubViews[1]; // flowering boxwood
+                if (roll < 62) return ShrubViews[0]; // woodland berry shrub
+                if (roll < 82) return FernViews[0];
+                return FernViews[1];
+            }
+            if (roll < 30) return ShrubViews[1];
+            if (roll < 56) return ShrubViews[0];
+            if (roll < 78) return FernViews[0];
+            return FernViews[1];
         }
 
         /// <param name="nodes">The props that are resource nodes are not drawn here: they change (<see cref="NodesView"/>).</param>
@@ -144,14 +321,25 @@ namespace PerformativeMail.Client.Presentation
             var lamps = new List<Vector3>();
             for (int i = 0; i < map.Props.Count; i++)
             {
-                if (nodes != null && nodes.Def(i) != null) continue;
                 var prop = map.Props[i];
                 float ground = map.HeightAt(prop.X, prop.Z);
                 var at = new Vector3(prop.X, ground, prop.Z);
+
+                // Subtle deterministic understory fern clusters tucked near forest tree bases (purely visual MultiMesh entries).
+                if (prop.Kind == PropKind.Tree && !WorldView.Cheap)
+                    AddMapUnderstoryFerns(batch, map, at, prop.Scale, prop.Variant);
+
+                if (nodes != null && nodes.Def(i) != null) continue;
                 switch (prop.Kind)
                 {
-                    case PropKind.Tree: Tree(batch, at, prop.Yaw, prop.Scale, prop.Variant); break;
-                    case PropKind.Bush: Bush(batch, at, prop.Yaw, prop.Scale, prop.Variant); break;
+                    case PropKind.Tree:
+                        ResolvePropContext(map, at, out var treeBiome, out bool treeNearTown);
+                        Tree(batch, at, prop.Yaw, prop.Scale, prop.Variant, treeBiome, treeNearTown, map.SceneryKey);
+                        break;
+                    case PropKind.Bush:
+                        ResolvePropContext(map, at, out var bushBiome, out bool bushNearTown);
+                        Bush(batch, at, prop.Yaw, prop.Scale, prop.Variant, bushBiome, bushNearTown, map.SceneryKey);
+                        break;
                     case PropKind.Boulder: Boulder(batch, at, prop.Yaw, prop.Scale, prop.Variant); break;
                     case PropKind.Lamp: lamps.Add(Lamp(batch, at, prop.Yaw)); break;
                     case PropKind.Bench: Bench(batch, new Vector3((prop.X + prop.X2) * 0.5f, ground, (prop.Z + prop.Z2) * 0.5f), prop.Yaw); break;
@@ -164,13 +352,95 @@ namespace PerformativeMail.Client.Presentation
             return lamps;
         }
 
-        public static void Tree(MeshBatch batch, Vector3 at, float yaw, float scale, int variant)
+        private static void AddMapUnderstoryFerns(MeshBatch batch, WorldMap map, Vector3 treeAt, float treeScale, int variant)
+        {
+            const float tile = SimConstants.TileSize;
+            int tx = Mathf.FloorToInt(treeAt.X / tile);
+            int tz = Mathf.FloorToInt(treeAt.Z / tile);
+            Biome biome = map.BiomeAt(tx, tz);
+            bool isForest = biome == Biome.Forest;
+            if (!isForest && map.Terrain != null) return;
+
+            uint h0 = HashChoice(treeAt, variant, map.SceneryKey, 0x4645524Eu);
+            int chance = isForest ? 80 : 40;
+            if ((int)(h0 % 100u) >= chance) return;
+
+            int count = isForest ? 1 + (int)((h0 >> 8) % 3u) : 1 + (int)((h0 >> 8) % 2u);
+            float baseAngle = ((h0 >> 16) & 0xFFFFu) / 65535f * Mathf.Tau;
+            float clampedScale = Mathf.Clamp(treeScale, 0.8f, 1.35f);
+
+            for (int k = 0; k < count; k++)
+            {
+                uint hk = HashChoice(treeAt, variant * 13 + k, map.SceneryKey, 0x554E4452u + (uint)k * 31u);
+                float angle = baseAngle + k * 2.15f + ((((hk & 0xFFu) / 255f) - 0.5f) * 0.7f);
+                float radius = (0.58f + (((hk >> 8) & 0xFFu) / 255f) * 0.72f) * clampedScale;
+                float fx = treeAt.X + Mathf.Cos(angle) * radius;
+                float fz = treeAt.Z + Mathf.Sin(angle) * radius;
+                int ftx = Mathf.FloorToInt(fx / tile);
+                int ftz = Mathf.FloorToInt(fz / tile);
+                if (!map.InBounds(ftx, ftz) || map.GetTile(ftx, ftz) != TileType.Grass || map.IsSeep(ftx, ftz))
+                    continue;
+
+                string fernView = ((hk >> 16) % 100u) < 60u ? FernViews[0] : FernViews[1];
+                if (TryGetFoliageMesh(fernView) is not Mesh fernMesh) continue;
+
+                float fernScale = 0.62f + (((hk >> 24) & 0xFFu) / 255f) * 0.40f;
+                float fernYaw = (((hk >> 4) & 0xFFFu) / 4095f) * Mathf.Tau;
+                var fernAt = new Vector3(fx, map.HeightAt(fx, fz), fz);
+                var fernBasis = new Basis(Vector3.Up, fernYaw).Scaled(Vector3.One * fernScale);
+                batch.Add(fernMesh, null, new Transform3D(fernBasis, fernAt));
+            }
+        }
+
+        /// <summary>
+        /// Places subtle deterministic understory fern clusters tucked near an outer-island forest tree base.
+        /// Skipped automatically when <see cref="WorldView.Cheap"/> is active.
+        /// </summary>
+        public static void UnderstoryFerns(MeshBatch batch, Vector3 treeAt, float treeScale, int variant, ulong seedKey, Func<float, float, float> heightAt)
+        {
+            if (WorldView.Cheap) return;
+            uint h0 = HashChoice(treeAt, variant, seedKey, 0x4946524Eu);
+            if ((int)(h0 % 100u) >= 50) return;
+
+            int count = 1 + (int)((h0 >> 8) % 2u);
+            float baseAngle = ((h0 >> 16) & 0xFFFFu) / 65535f * Mathf.Tau;
+            float clampedScale = Mathf.Clamp(treeScale, 0.85f, 1.45f);
+
+            for (int k = 0; k < count; k++)
+            {
+                uint hk = HashChoice(treeAt, variant * 17 + k, seedKey, 0x49554E44u + (uint)k * 29u);
+                float angle = baseAngle + k * 2.35f + ((((hk & 0xFFu) / 255f) - 0.5f) * 0.65f);
+                float radius = (0.65f + (((hk >> 8) & 0xFFu) / 255f) * 0.85f) * clampedScale;
+                float fx = treeAt.X + Mathf.Cos(angle) * radius;
+                float fz = treeAt.Z + Mathf.Sin(angle) * radius;
+
+                string fernView = ((hk >> 16) % 100u) < 58u ? FernViews[0] : FernViews[1];
+                if (TryGetFoliageMesh(fernView) is not Mesh fernMesh) continue;
+
+                float fernScale = 0.68f + (((hk >> 24) & 0xFFu) / 255f) * 0.45f;
+                float fernYaw = (((hk >> 4) & 0xFFFu) / 4095f) * Mathf.Tau;
+                var fernAt = new Vector3(fx, heightAt(fx, fz), fz);
+                var fernBasis = new Basis(Vector3.Up, fernYaw).Scaled(Vector3.One * fernScale);
+                batch.Add(fernMesh, null, new Transform3D(fernBasis, fernAt));
+            }
+        }
+
+        public static void Tree(MeshBatch batch, Vector3 at, float yaw, float scale, int variant) =>
+            Tree(batch, at, yaw, scale, variant, Biome.Forest, nearTown: false, seedKey: 0UL);
+
+        public static void Tree(MeshBatch batch, Vector3 at, float yaw, float scale, int variant, Biome biome, bool nearTown, ulong seedKey = 0UL)
         {
             int idx = ((variant % TreeViews.Length) + TreeViews.Length) % TreeViews.Length;
             var basis = new Basis(Vector3.Up, yaw).Scaled(Vector3.One * scale);
-            if (TryGetFoliageMesh(TreeViews[idx]) is Mesh mesh)
+            string selectedView = SelectTreeView(at, variant, biome, nearTown, seedKey);
+            if (TryGetFoliageMesh(selectedView) is Mesh speciesMesh)
             {
-                batch.Add(mesh, null, new Transform3D(basis, at));
+                batch.Add(speciesMesh, null, new Transform3D(basis, at));
+                return;
+            }
+            if (TryGetFoliageMesh(TreeViews[idx]) is Mesh legacyMesh)
+            {
+                batch.Add(legacyMesh, null, new Transform3D(basis, at));
                 return;
             }
             float trunk = idx == 2 ? 1.8f : 2.9f;
@@ -178,17 +448,30 @@ namespace PerformativeMail.Client.Presentation
             batch.Add(MeshKit.Clump($"crown{idx}", Crowns[idx], 0.16f, 2.1f, idx + 1), Shaders.Foliage(Leaves[idx], LeafTips[idx], 2.2f, 3.2f), new Transform3D(basis, at));
         }
 
-        public static void Bush(MeshBatch batch, Vector3 at, float yaw, float scale, int variant)
+        public static void Bush(MeshBatch batch, Vector3 at, float yaw, float scale, int variant) =>
+            PlaceBush(batch, at, yaw, scale, variant, Biome.Grassland, nearTown: false, seedKey: 0UL, preferBerryShrub: false);
+
+        public static void Bush(MeshBatch batch, Vector3 at, float yaw, float scale, int variant, Biome biome, bool nearTown, ulong seedKey = 0UL) =>
+            PlaceBush(batch, at, yaw, scale, variant, biome, nearTown, seedKey, preferBerryShrub: false);
+
+        private static string? PlaceBush(MeshBatch batch, Vector3 at, float yaw, float scale, int variant, Biome biome, bool nearTown, ulong seedKey, bool preferBerryShrub)
         {
             int idx = ((variant % BushViews.Length) + BushViews.Length) % BushViews.Length;
             var basis = new Basis(Vector3.Up, yaw).Scaled(Vector3.One * scale);
-            if (TryGetFoliageMesh(BushViews[idx]) is Mesh mesh)
+            string selectedView = SelectBushView(at, variant, biome, nearTown, seedKey, preferBerryShrub);
+            if (TryGetFoliageMesh(selectedView) is Mesh speciesMesh)
             {
-                batch.Add(mesh, null, new Transform3D(basis, at));
-                return;
+                batch.Add(speciesMesh, null, new Transform3D(basis, at));
+                return selectedView;
+            }
+            if (TryGetFoliageMesh(BushViews[idx]) is Mesh legacyMesh)
+            {
+                batch.Add(legacyMesh, null, new Transform3D(basis, at));
+                return BushViews[idx];
             }
             batch.Add(MeshKit.Blob(0.62f, 0.16f, 2.4f, 11 + idx, new Vector3(1f, 0.82f, 1f)), Shaders.Foliage(new Color("2c6420"), new Color("7fae38"), -0.5f, 1f),
                 new Transform3D(basis, at + new Vector3(0f, 0.4f * scale, 0f)));
+            return null;
         }
 
         public static void Boulder(MeshBatch batch, Vector3 at, float yaw, float scale, int variant)
@@ -248,7 +531,12 @@ namespace PerformativeMail.Client.Presentation
             switch (prop.Kind)
             {
                 case PropKind.Tree:
-                    if (!depleted) { Tree(batch, at, prop.Yaw, prop.Scale, prop.Variant); break; }
+                    if (!depleted)
+                    {
+                        ResolvePropContext(map, at, out var treeBiome, out bool treeNearTown);
+                        Tree(batch, at, prop.Yaw, prop.Scale, prop.Variant, treeBiome, treeNearTown, map.SceneryKey);
+                        break;
+                    }
                     if (AssetLibrary.Default.TryGetMesh(TreeStumpView) is Mesh stump)
                     {
                         batch.Add(stump, null, new Transform3D(basis, at));
@@ -266,17 +554,24 @@ namespace PerformativeMail.Client.Presentation
                             new Transform3D(basis.Scaled(new Vector3(0.6f, 0.5f, 0.6f)), at + new Vector3(0f, 0.2f * prop.Scale, 0f)));
                         break;
                     }
-                    Bush(batch, at, prop.Yaw, prop.Scale, prop.Variant);
-                    if (def.Resource != "berries") break;
-                    int bushIdx = ((prop.Variant % BushViews.Length) + BushViews.Length) % BushViews.Length;
-                    bool hasBushMesh = AssetLibrary.Default.TryGetMesh(BushViews[bushIdx]) != null;
+                    ResolvePropContext(map, at, out var bushBiome, out bool bushNearTown);
+                    bool isBerryNode = def.Resource == "berries";
+                    string? placedBush = PlaceBush(batch, at, prop.Yaw, prop.Scale, prop.Variant, bushBiome, bushNearTown, map.SceneryKey, preferBerryShrub: isBerryNode);
+                    if (!isBerryNode) break;
+                    bool hasShrubMesh = placedBush != null && !placedBush.StartsWith("prop.fern", StringComparison.Ordinal) && placedBush != "prop.bush_03";
+                    bool hasFernMesh = placedBush != null && !hasShrubMesh;
                     for (int i = 0; i < 9; i++)
                     {
                         // Round the upper half of the bush, a golden angle apart.
                         float a = i * 2.39996f, up = 0.25f + 0.7f * ((i * 5) % 9) / 9f, flat = Mathf.Sqrt(1f - up * up);
-                        if (hasBushMesh)
+                        if (hasShrubMesh)
                         {
-                            // Variant 2 is the coastal fern (bush_03, ~0.62 m tall): nestle berries among the fronds so none float.
+                            // Nestle harvestable berries around the outer leafy crown of the woodland berry shrub.
+                            var on = new Vector3(Mathf.Cos(a) * flat * 0.48f, 0.24f + up * 0.50f, Mathf.Sin(a) * flat * 0.48f);
+                            batch.Add(MeshKit.Sphere(0.048f, 8), MeshKit.Mat(new Color("d0243c"), MeshKit.Glossy), new Transform3D(basis, at + basis * on));
+                        }
+                        else if (hasFernMesh)
+                        {
                             var on = new Vector3(Mathf.Cos(a) * flat * 0.40f, 0.12f + up * 0.24f, Mathf.Sin(a) * flat * 0.40f);
                             batch.Add(MeshKit.Sphere(0.048f, 8), MeshKit.Mat(new Color("d0243c"), MeshKit.Glossy), new Transform3D(basis, at + basis * on));
                         }

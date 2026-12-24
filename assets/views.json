@@ -25,7 +25,19 @@
     "weapon.repair_hammer": 1100,
     "weapon.axe": 800,
     "weapon.pickaxe": 900,
-    "weapon.shovel": 900
+    "weapon.shovel": 900,
+    "prop.birch_01": 7000,
+    "prop.maple_01": 7000,
+    "prop.apple_01": 6500,
+    "prop.apple_02": 6500,
+    "prop.oak_01": 8000,
+    "prop.oak_02": 7500,
+    "prop.pine_01": 9000,
+    "prop.spruce_01": 8000,
+    "prop.fern_01": 1800,
+    "prop.fern_02": 1600,
+    "prop.shrub_01": 3600,
+    "prop.shrub_02": 3600
   },
   "views": {
     "prop.tree_01": "res://assets/models/props/tree_01.glb",
@@ -51,7 +63,19 @@
     "weapon.repair_hammer": "res://assets/models/weapons/repair_hammer.glb",
     "weapon.axe": "res://assets/models/weapons/axe.glb",
     "weapon.pickaxe": "res://assets/models/weapons/pickaxe.glb",
-    "weapon.shovel": "res://assets/models/weapons/shovel.glb"
+    "weapon.shovel": "res://assets/models/weapons/shovel.glb",
+    "prop.birch_01": "res://assets/models/props/birch_01.glb",
+    "prop.maple_01": "res://assets/models/props/maple_01.glb",
+    "prop.apple_01": "res://assets/models/props/apple_01.glb",
+    "prop.apple_02": "res://assets/models/props/apple_02.glb",
+    "prop.oak_01": "res://assets/models/props/oak_01.glb",
+    "prop.oak_02": "res://assets/models/props/oak_02.glb",
+    "prop.pine_01": "res://assets/models/props/pine_01.glb",
+    "prop.spruce_01": "res://assets/models/props/spruce_01.glb",
+    "prop.fern_01": "res://assets/models/props/fern_01.glb",
+    "prop.fern_02": "res://assets/models/props/fern_02.glb",
+    "prop.shrub_01": "res://assets/models/props/shrub_01.glb",
+    "prop.shrub_02": "res://assets/models/props/shrub_02.glb"
   },
   "textures": {}
 }

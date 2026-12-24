@@ -172,8 +172,12 @@ namespace PerformativeMail.Client.Presentation
         }
 
         /// <summary>
-        /// Extracts and caches the primary <see cref="Mesh"/> from the imported model for <paramref name="viewId"/>,
+        /// Extracts and caches the <see cref="Mesh"/> from the imported model for <paramref name="viewId"/>,
         /// or returns <c>null</c> when unmapped, missing, or the scene contains no <see cref="MeshInstance3D"/>.
+        /// When the scene contains a single <see cref="MeshInstance3D"/>, returns its mesh directly; when it
+        /// contains multiple <see cref="MeshInstance3D"/> nodes (e.g. separate bark, foliage, and fruit meshes),
+        /// merges all surfaces into a single cached <see cref="ArrayMesh"/> preserving materials, surface names,
+        /// primitive types, and transforms relative to the scene root.
         /// Never throws; subsequent calls return the cached mesh with zero allocations.
         /// </summary>
         public Mesh? TryGetMesh(string viewId)
@@ -195,7 +199,7 @@ namespace PerformativeMail.Client.Presentation
                     return null;
                 }
                 RecordAndCheckTriangleBudget(viewId, instance);
-                Mesh? mesh = FindFirstMesh(instance);
+                Mesh? mesh = ExtractOrMergeMeshes(instance);
                 if (mesh == null)
                     WarnOnce($"[assets] view '{viewId}' has no MeshInstance3D with a Mesh; falling back.");
                 _meshCache[viewId] = mesh;
@@ -447,19 +451,142 @@ namespace PerformativeMail.Client.Presentation
             return triangles;
         }
 
-        private static Mesh? FindFirstMesh(Node root)
+        private static Mesh? ExtractOrMergeMeshes(Node root)
         {
-            var stack = new Stack<Node>();
-            stack.Push(root);
-            while (stack.Count > 0)
+            var collected = new List<(MeshInstance3D Instance, Transform3D Transform)>();
+            CollectMeshInstances(root, Transform3D.Identity, isRoot: true, collected);
+            if (collected.Count == 0) return null;
+            if (collected.Count == 1) return collected[0].Instance.Mesh;
+
+            var merged = new ArrayMesh();
+            for (int m = 0; m < collected.Count; m++)
             {
-                Node current = stack.Pop();
-                if (current is MeshInstance3D meshInstance && meshInstance.Mesh != null)
-                    return meshInstance.Mesh;
-                for (int i = current.GetChildCount() - 1; i >= 0; i--)
-                    stack.Push(current.GetChild(i));
+                var (meshInstance, transform) = collected[m];
+                Mesh? src = meshInstance.Mesh;
+                if (src == null) continue;
+
+                bool applyTransform = !transform.IsEqualApprox(Transform3D.Identity);
+                float det = applyTransform ? transform.Basis.Determinant() : 1f;
+                Basis normalBasis = applyTransform
+                    ? (Mathf.Abs(det) > 1e-8f ? transform.Basis.Inverse().Transposed() : transform.Basis.Orthonormalized())
+                    : Basis.Identity;
+
+                int surfaceCount = src.GetSurfaceCount();
+                for (int s = 0; s < surfaceCount; s++)
+                {
+                    using Godot.Collections.Array arrays = src.SurfaceGetArrays(s);
+                    if (arrays == null || arrays.Count <= (int)Mesh.ArrayType.Vertex) continue;
+                    Variant vertsVar = arrays[(int)Mesh.ArrayType.Vertex];
+                    if (vertsVar.VariantType != Variant.Type.PackedVector3Array) continue;
+                    Vector3[] verts = vertsVar.AsVector3Array();
+                    if (verts.Length == 0) continue;
+
+                    Mesh.PrimitiveType primitive = src is ArrayMesh srcArrayMesh
+                        ? srcArrayMesh.SurfaceGetPrimitiveType(s)
+                        : Mesh.PrimitiveType.Triangles;
+
+                    if (applyTransform)
+                    {
+                        for (int i = 0; i < verts.Length; i++)
+                            verts[i] = transform * verts[i];
+                        arrays[(int)Mesh.ArrayType.Vertex] = verts;
+
+                        if (arrays.Count > (int)Mesh.ArrayType.Normal)
+                        {
+                            Variant normalsVar = arrays[(int)Mesh.ArrayType.Normal];
+                            if (normalsVar.VariantType == Variant.Type.PackedVector3Array)
+                            {
+                                Vector3[] normals = normalsVar.AsVector3Array();
+                                for (int i = 0; i < normals.Length; i++)
+                                {
+                                    Vector3 n = normalBasis * normals[i];
+                                    if (n.LengthSquared() > 1e-12f) normals[i] = n.Normalized();
+                                }
+                                arrays[(int)Mesh.ArrayType.Normal] = normals;
+                            }
+                        }
+
+                        if (arrays.Count > (int)Mesh.ArrayType.Tangent)
+                        {
+                            Variant tangentsVar = arrays[(int)Mesh.ArrayType.Tangent];
+                            if (tangentsVar.VariantType == Variant.Type.PackedFloat32Array)
+                            {
+                                float[] tangents = tangentsVar.AsFloat32Array();
+                                for (int i = 0; i + 3 < tangents.Length; i += 4)
+                                {
+                                    Vector3 t = transform.Basis * new Vector3(tangents[i], tangents[i + 1], tangents[i + 2]);
+                                    if (t.LengthSquared() > 1e-12f) t = t.Normalized();
+                                    tangents[i] = t.X;
+                                    tangents[i + 1] = t.Y;
+                                    tangents[i + 2] = t.Z;
+                                    if (det < 0f) tangents[i + 3] = -tangents[i + 3];
+                                }
+                                arrays[(int)Mesh.ArrayType.Tangent] = tangents;
+                            }
+                        }
+
+                        if (det < 0f && primitive == Mesh.PrimitiveType.Triangles)
+                        {
+                            bool flipped = false;
+                            if (arrays.Count > (int)Mesh.ArrayType.Index)
+                            {
+                                Variant indicesVar = arrays[(int)Mesh.ArrayType.Index];
+                                if (indicesVar.VariantType == Variant.Type.PackedInt32Array)
+                                {
+                                    int[] indices = indicesVar.AsInt32Array();
+                                    for (int i = 0; i + 2 < indices.Length; i += 3)
+                                        (indices[i + 1], indices[i + 2]) = (indices[i + 2], indices[i + 1]);
+                                    arrays[(int)Mesh.ArrayType.Index] = indices;
+                                    flipped = true;
+                                }
+                            }
+                            if (!flipped && verts.Length >= 3)
+                            {
+                                int triVerts = (verts.Length / 3) * 3;
+                                var indices = new int[triVerts];
+                                for (int i = 0; i < triVerts; i += 3)
+                                {
+                                    indices[i] = i;
+                                    indices[i + 1] = i + 2;
+                                    indices[i + 2] = i + 1;
+                                }
+                                arrays[(int)Mesh.ArrayType.Index] = indices;
+                            }
+                        }
+                    }
+
+                    Material? material = meshInstance.GetActiveMaterial(s) ?? src.SurfaceGetMaterial(s);
+                    string surfaceName = src is ArrayMesh namedSrc ? namedSrc.SurfaceGetName(s) : string.Empty;
+                    if (string.IsNullOrEmpty(surfaceName))
+                        surfaceName = !string.IsNullOrEmpty(material?.ResourceName) ? material.ResourceName : meshInstance.Name.ToString();
+
+                    int dstSurface = merged.GetSurfaceCount();
+                    merged.AddSurfaceFromArrays(primitive, arrays);
+                    if (material != null)
+                        merged.SurfaceSetMaterial(dstSurface, material);
+                    if (!string.IsNullOrEmpty(surfaceName))
+                        merged.SurfaceSetName(dstSurface, surfaceName);
+                }
             }
-            return null;
+
+            if (merged.GetSurfaceCount() == 0)
+            {
+                merged.Dispose();
+                return null;
+            }
+            return merged;
+        }
+
+        private static void CollectMeshInstances(Node node, Transform3D relativeToRoot, bool isRoot, List<(MeshInstance3D Instance, Transform3D Transform)> result)
+        {
+            Transform3D current = !isRoot && node is Node3D node3D
+                ? relativeToRoot * node3D.Transform
+                : relativeToRoot;
+            if (node is MeshInstance3D meshInstance && meshInstance.Mesh != null)
+                result.Add((meshInstance, current));
+            int childCount = node.GetChildCount();
+            for (int i = 0; i < childCount; i++)
+                CollectMeshInstances(node.GetChild(i), current, isRoot: false, result);
         }
 
         private static void WarnOnce(string message)
