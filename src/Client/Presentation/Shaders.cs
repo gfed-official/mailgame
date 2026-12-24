@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Godot;
 
@@ -56,6 +57,7 @@ vec3 encode_world_normal(vec3 n_w, vec3 n_g, out vec3 t_g, out vec3 b_g) {
 
         private const string GroundCode = @"
 shader_type spatial;
+uniform float pbr_enabled = 1.0;
 uniform sampler2D ground_map : filter_linear, repeat_disable;
 uniform vec2 map_origin = vec2(0.0, 0.0);
 uniform vec2 map_size = vec2(92.0, 52.0);
@@ -121,6 +123,52 @@ void fragment() {
     float shore = smoothstep(0.35, 0.65, ma.a + (n - 0.5) * 0.35);
     float steep = 1.0 - smoothstep(0.62, 0.80, ng.y + (n - 0.5) * 0.15);
 
+    if (pbr_enabled < 0.5) {
+        vec3 base_col = mix(
+            vec3(0.24, 0.42, 0.16) * mix(0.90, 1.08, macro),
+            vec3(0.28, 0.52, 0.20) * mix(0.92, 1.06, macro),
+            lawn_mask);
+        float base_r = 0.90;
+        float base_s = 0.22;
+        if (yard_mask > 0.005) {
+            base_col = mix(base_col, vec3(0.56, 0.55, 0.58) * mix(0.94, 1.06, mid_var), yard_mask);
+            base_r = mix(base_r, 0.72, yard_mask);
+            base_s = mix(base_s, 0.35, yard_mask);
+        }
+        if (path_mask > 0.005) {
+            base_col = mix(base_col, vec3(0.54, 0.43, 0.31) * mix(0.92, 1.08, n), path_mask);
+            base_r = mix(base_r, 0.90, path_mask);
+            base_s = mix(base_s, 0.24, path_mask);
+        }
+        if (core_raw > 0.005) {
+            float c_m = smoothstep(0.20, 0.65, core_raw);
+            base_col = mix(base_col, vec3(0.49, 0.47, 0.46) * mix(0.92, 1.08, mid_var), c_m);
+            base_r = mix(base_r, 0.74, c_m);
+            base_s = mix(base_s, 0.36, c_m);
+        }
+        if (has_biomes) {
+            vec4 bm = texture(biome_map, (wp.xz - biome_origin) / biome_size);
+            float wild_f = 1.0 - step(0.0, wp.x) * step(wp.x, town_size.x) * step(0.0, wp.z) * step(wp.z, town_size.y);
+            float f_m = smoothstep(0.3, 0.7, bm.g + (n - 0.5) * 0.3) * 0.72 * wild_f;
+            base_col = mix(base_col, forest_floor * (0.85 + 0.3 * n), f_m);
+            float r_m = smoothstep(0.35, 0.75, bm.b + (n - 0.5) * 0.3) * 0.8 * wild_f;
+            base_col = mix(base_col, rock * (0.85 + 0.3 * n), r_m);
+            shore = max(shore, smoothstep(0.3, 0.7, bm.r + (n - 0.5) * 0.3) * wild_f);
+        }
+        float beach_f = max(1.0 - smoothstep(sea_level - 0.1, sea_level + 1.3, wp.y), shore) * (1.0 - path_mask);
+        if (beach_f > 0.005) {
+            base_col = mix(base_col, mix(sand, beach_sand, shore) * (0.92 + 0.16 * n), beach_f);
+            base_r = mix(base_r, 0.92, beach_f);
+        }
+        if (steep > 0.005) {
+            base_col = mix(base_col, rock * (0.85 + 0.3 * n), steep);
+            base_r = mix(base_r, 0.92, steep);
+        }
+        float wet_f = (1.0 - smoothstep(sea_level - 0.05, sea_level + 0.55, wp.y)) * beach_f;
+        ALBEDO = base_col * mix(1.0, 0.72, wet_f);
+        ROUGHNESS = mix(base_r, 0.30, wet_f);
+        SPECULAR = mix(base_s, 0.45, wet_f);
+    } else {
     // 1. Grass / town lawn: dual-rotated leafy_grass with subtle macro variation to avoid tiling.
     vec3 g_alb = vec3(0.2);
     vec3 col = vec3(0.2);
@@ -267,11 +315,13 @@ void fragment() {
     TANGENT = normalize((VIEW_MATRIX * vec4(tg, 0.0)).xyz);
     BINORMAL = normalize((VIEW_MATRIX * vec4(bg, 0.0)).xyz);
     NORMAL_MAP_DEPTH = 1.15;
+    }
 }
 ";
 
         private const string ClapboardCode = @"
 shader_type spatial;
+uniform float pbr_enabled = 1.0;
 uniform vec3 colour : source_color = vec3(0.8, 0.3, 0.35);
 uniform vec3 walls_mean : source_color = vec3(0.704, 0.652, 0.617);
 uniform vec3 trim_mean : source_color = vec3(0.376, 0.295, 0.225);
@@ -299,6 +349,13 @@ void vertex() {
     house_off = vec2(hash21(floor(origin * 0.5)), hash21(floor(origin * 0.5) + 19.3));
 }
 void fragment() {
+    if (pbr_enabled < 0.5) {
+        float c_lum = dot(colour, vec3(0.2126, 0.7152, 0.0722));
+        float bright_pull = mix(0.95, 0.84, smoothstep(0.60, 0.90, c_lum));
+        ALBEDO = colour * bright_pull;
+        ROUGHNESS = 0.80;
+        SPECULAR = 0.28;
+    } else {
     vec3 n_obj = normalize(on);
     // Phase-align white_planks_clean (21 vertical planks, first seam at u=0.002) rotated 90 deg with
     // weathered_brown_planks (13 horizontal planks, first seam at v=0.039) at the exact same board height.
@@ -360,11 +417,13 @@ void fragment() {
     BINORMAL = normalize((VIEW_MATRIX * vec4(b_w, 0.0)).xyz);
     NORMAL_MAP = vec3(nm.xy * 0.5 + 0.5, 1.0);
     NORMAL_MAP_DEPTH = 1.0;
+    }
 }
 ";
 
         private const string ShingleCode = @"
 shader_type spatial;
+uniform float pbr_enabled = 1.0;
 uniform vec3 colour : source_color = vec3(0.2, 0.19, 0.27);
 uniform vec3 roofs_mean : source_color = vec3(0.565, 0.525, 0.460);
 uniform float tile = 5.6;
@@ -394,6 +453,11 @@ void vertex() {
     roof_off = vec2(hash21(floor(origin * 0.5) + 3.1), hash21(floor(origin * 0.5) + 27.7));
 }
 void fragment() {
+    if (pbr_enabled < 0.5) {
+        ALBEDO = colour;
+        ROUGHNESS = 0.76;
+        SPECULAR = 0.32;
+    } else {
     vec3 n_obj = normalize(on);
     vec3 t_obj;
     vec2 uv;
@@ -445,12 +509,15 @@ void fragment() {
     BINORMAL = normalize((VIEW_MATRIX * vec4(b_w, 0.0)).xyz);
     NORMAL_MAP = vec3(nm.xy * 0.5 + 0.5, 1.0);
     NORMAL_MAP_DEPTH = 1.0;
+    }
 }
 ";
 
         private const string TriplanarPbrCode = @"
 shader_type spatial;
+uniform float pbr_enabled = 1.0;
 uniform vec3 tint : source_color = vec3(1.0, 1.0, 1.0);
+uniform vec3 fallback_albedo : source_color = vec3(1.0, 1.0, 1.0);
 uniform float tile = 2.0;
 uniform bool vertical_grain = false;
 uniform bool along_z = false;
@@ -481,6 +548,11 @@ void vertex() {
     inst_off = vec2(hash21(o.xz * 0.73 + o.y * 1.13), hash21(o.zx * 0.91 + 17.3));
 }
 void fragment() {
+    if (pbr_enabled < 0.5) {
+        ALBEDO = tint * fallback_albedo;
+        ROUGHNESS = mix(rough_min, rough_max, 0.55);
+        SPECULAR = spec_val;
+    } else {
     vec3 n_o = normalize(on);
     vec3 w = pow(abs(n_o), vec3(12.0));
     w = vec3(w.x > 0.04 ? w.x : 0.0, w.y > 0.04 ? w.y : 0.0, w.z > 0.04 ? w.z : 0.0);
@@ -558,6 +630,7 @@ void fragment() {
     TANGENT = normalize((VIEW_MATRIX * vec4(tg, 0.0)).xyz);
     BINORMAL = normalize((VIEW_MATRIX * vec4(bg, 0.0)).xyz);
     NORMAL_MAP_DEPTH = 1.0;
+    }
 }
 ";
 
@@ -590,6 +663,7 @@ void fragment() {
 shader_type spatial;
 uniform vec3 deep : source_color = vec3(0.015, 0.065, 0.155);
 uniform vec3 shallow : source_color = vec3(0.045, 0.175, 0.285);
+uniform float water_reflections = 1.0;
 varying vec3 wp;
 " + Noise + @"
 vec3 vnoise_d(vec2 p) {
@@ -607,6 +681,12 @@ vec3 vnoise_d(vec2 p) {
 }
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
+    if (water_reflections < 0.5) {
+        ALBEDO = mix(deep, shallow, 0.42);
+        METALLIC = 0.0;
+        SPECULAR = 0.05;
+        ROUGHNESS = 0.85;
+    } else {
     float dist = length(INV_VIEW_MATRIX[3].xyz - wp);
     // Distance attenuation keeps basin ripples crisp while preventing horizon shimmer.
     float fade_fine = 1.0 - smoothstep(30.0, 130.0, dist);
@@ -637,6 +717,7 @@ void fragment() {
     SPECULAR = 0.5;
     float chop = abs(w2.x - 0.5) * 2.0 * fade_mid + (1.0 - fade_fine) * 0.40;
     ROUGHNESS = clamp(0.025 + 0.03 * chop + 0.025 * (1.0 - fade_mid), 0.02, 0.09);
+    }
 }
 ";
 
@@ -760,6 +841,62 @@ void fragment() {
 
         private static readonly Dictionary<string, Shader> Compiled = new Dictionary<string, Shader>();
         private static readonly Dictionary<string, ShaderMaterial> Materials = new Dictionary<string, ShaderMaterial>();
+        private static readonly List<WeakReference<ShaderMaterial>> TownPbrMaterials = new List<WeakReference<ShaderMaterial>>();
+        private static readonly List<WeakReference<ShaderMaterial>> WaterMaterials = new List<WeakReference<ShaderMaterial>>();
+        private static bool _pbrTexturesEnabled = true;
+        private static bool _waterReflectionsEnabled = true;
+
+        /// <summary>Updates all live town PBR and water materials immediately without rebuilding the world.</summary>
+        public static void ApplyGraphics(bool pbrTextures, bool waterReflections)
+        {
+            _pbrTexturesEnabled = pbrTextures;
+            _waterReflectionsEnabled = waterReflections;
+            ApplyUniform(TownPbrMaterials, "pbr_enabled", pbrTextures ? 1.0f : 0.0f);
+            ApplyUniform(WaterMaterials, "water_reflections", waterReflections ? 1.0f : 0.0f);
+        }
+
+        private static ShaderMaterial TrackPbr(ShaderMaterial material)
+        {
+            material.SetShaderParameter("pbr_enabled", _pbrTexturesEnabled ? 1.0f : 0.0f);
+            PruneAndAdd(TownPbrMaterials, material);
+            return material;
+        }
+
+        private static ShaderMaterial TrackWater(ShaderMaterial material)
+        {
+            material.SetShaderParameter("water_reflections", _waterReflectionsEnabled ? 1.0f : 0.0f);
+            PruneAndAdd(WaterMaterials, material);
+            return material;
+        }
+
+        private static void PruneAndAdd(List<WeakReference<ShaderMaterial>> list, ShaderMaterial material)
+        {
+            int write = 0;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i].TryGetTarget(out var existing) && GodotObject.IsInstanceValid(existing))
+                {
+                    if (ReferenceEquals(existing, material)) return;
+                    list[write++] = list[i];
+                }
+            }
+            if (write < list.Count) list.RemoveRange(write, list.Count - write);
+            list.Add(new WeakReference<ShaderMaterial>(material));
+        }
+
+        private static void ApplyUniform(List<WeakReference<ShaderMaterial>> list, string param, float value)
+        {
+            int write = 0;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i].TryGetTarget(out var material) && GodotObject.IsInstanceValid(material))
+                {
+                    material.SetShaderParameter(param, value);
+                    list[write++] = list[i];
+                }
+            }
+            if (write < list.Count) list.RemoveRange(write, list.Count - write);
+        }
 
         private sealed class PbrSet
         {
@@ -877,7 +1014,7 @@ void fragment() {
             SetTex(material, "path_normal", paths.Normal);
             SetTex(material, "path_roughness", paths.Roughness);
             SetTex(material, "path_ao", paths.Ao);
-            return material;
+            return TrackPbr(material);
         }
 
         public static ShaderMaterial Clapboard(Color colour)
@@ -890,7 +1027,7 @@ void fragment() {
             var trim = TrimSet();
             SetTex(material, "grain_albedo", trim.Albedo);
             SetTex(material, "grain_normal", trim.Normal);
-            return Materials[key] = material;
+            return Materials[key] = TrackPbr(material);
         }
 
         public static ShaderMaterial Shingles(Color colour)
@@ -900,7 +1037,7 @@ void fragment() {
             var material = new ShaderMaterial { Shader = Get("shingles", ShingleCode) };
             material.SetShaderParameter("colour", colour);
             BindSet(material, RoofsSet());
-            return Materials[key] = material;
+            return Materials[key] = TrackPbr(material);
         }
 
         /// <summary>Weathered brown timber planks for trim, beams, posts, railings, fences, benches, counters, palisade and towers.</summary>
@@ -911,6 +1048,7 @@ void fragment() {
             if (Materials.TryGetValue(key, out var cached)) return cached;
             var material = new ShaderMaterial { Shader = Get("triplanar_pbr", TriplanarPbrCode) };
             material.SetShaderParameter("tint", c);
+            material.SetShaderParameter("fallback_albedo", new Color(0.38f, 0.30f, 0.23f));
             material.SetShaderParameter("tile", tile);
             material.SetShaderParameter("vertical_grain", vertical);
             material.SetShaderParameter("along_z", false);
@@ -920,7 +1058,7 @@ void fragment() {
             material.SetShaderParameter("normal_depth", 0.85f);
             material.SetShaderParameter("ao_affect", 0.50f);
             BindSet(material, TrimSet());
-            return Materials[key] = material;
+            return Materials[key] = TrackPbr(material);
         }
 
         /// <summary>Painted timber trim (weathered wood grain tinted cleanly by a paint colour, e.g. Post Office red trim or painted doors).</summary>
@@ -930,6 +1068,7 @@ void fragment() {
             if (Materials.TryGetValue(key, out var cached)) return cached;
             var material = new ShaderMaterial { Shader = Get("triplanar_pbr", TriplanarPbrCode) };
             material.SetShaderParameter("tint", colour);
+            material.SetShaderParameter("fallback_albedo", Colors.White);
             material.SetShaderParameter("tile", tile);
             material.SetShaderParameter("vertical_grain", vertical);
             material.SetShaderParameter("along_z", false);
@@ -943,7 +1082,7 @@ void fragment() {
             material.SetShaderParameter("normal_depth", 0.95f);
             material.SetShaderParameter("ao_affect", 0.60f);
             BindSet(material, TrimSet());
-            return Materials[key] = material;
+            return Materials[key] = TrackPbr(material);
         }
 
         /// <summary>Weathered dock deck planks for harbour docks, jetties, Business Dock deck, piers, pontoons, and house porch decks.</summary>
@@ -954,6 +1093,7 @@ void fragment() {
             if (Materials.TryGetValue(key, out var cached)) return cached;
             var material = new ShaderMaterial { Shader = Get("triplanar_pbr", TriplanarPbrCode) };
             material.SetShaderParameter("tint", c);
+            material.SetShaderParameter("fallback_albedo", new Color(0.42f, 0.34f, 0.27f));
             material.SetShaderParameter("tile", tile);
             material.SetShaderParameter("vertical_grain", vertical);
             material.SetShaderParameter("along_z", alongZ);
@@ -965,7 +1105,7 @@ void fragment() {
             material.SetShaderParameter("normal_depth", 1.00f);
             material.SetShaderParameter("ao_affect", 0.55f);
             BindSet(material, DocksSet());
-            return Materials[key] = material;
+            return Materials[key] = TrackPbr(material);
         }
 
         /// <summary>Photoreal stone masonry (from the cobblestone PBR set) for foundations, harbour quay walls, and chimneys.</summary>
@@ -976,6 +1116,7 @@ void fragment() {
             if (Materials.TryGetValue(key, out var cached)) return cached;
             var material = new ShaderMaterial { Shader = Get("triplanar_pbr", TriplanarPbrCode) };
             material.SetShaderParameter("tint", c);
+            material.SetShaderParameter("fallback_albedo", new Color(0.50f, 0.49f, 0.48f));
             material.SetShaderParameter("tile", tile);
             material.SetShaderParameter("desaturate", desaturate);
             material.SetShaderParameter("rough_min", wet ? 0.28f : 0.68f);
@@ -984,7 +1125,7 @@ void fragment() {
             material.SetShaderParameter("normal_depth", 0.95f);
             material.SetShaderParameter("ao_affect", 0.55f);
             BindSet(material, PathsSet());
-            return Materials[key] = material;
+            return Materials[key] = TrackPbr(material);
         }
 
         /// <param name="bottom">Mesh-space height where the plant's green starts.</param>
@@ -1001,7 +1142,11 @@ void fragment() {
             return Materials[key] = material;
         }
 
-        public static ShaderMaterial Water() => new ShaderMaterial { Shader = Get("water", WaterCode) };
+        public static ShaderMaterial Water()
+        {
+            if (Materials.TryGetValue("water", out var cached)) return cached;
+            return Materials["water"] = TrackWater(new ShaderMaterial { Shader = Get("water", WaterCode) });
+        }
 
         public static ShaderMaterial Sky() => new ShaderMaterial { Shader = Get("sky", SkyCode) };
     }
