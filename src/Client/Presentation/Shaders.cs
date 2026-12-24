@@ -659,6 +659,47 @@ void fragment() {
 }
 ";
 
+        private const string FoliageCardCode = @"
+shader_type spatial;
+render_mode cull_disabled, depth_draw_opaque, alpha_to_coverage;
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_disable;
+uniform vec3 tint : source_color = vec3(1.0, 1.0, 1.0);
+uniform float normal_strength = 0.45;
+varying vec2 inst_var;
+" + Noise + @"
+void vertex() {
+    vec2 cell = floor(MODEL_MATRIX[3].xz * 2.0 + 0.5);
+    inst_var = vec2(hash21(cell + vec2(11.7, 37.3)), hash21(cell + vec2(53.1, 19.9)));
+}
+void fragment() {
+    vec4 tex = texture(albedo_tex, UV);
+    ALPHA = tex.a;
+    ALPHA_SCISSOR_THRESHOLD = 0.38;
+
+    // Un-flip Godot's automatic backface normal flip BEFORE applying normal map so
+    // Blender-transferred outward spherical/lobe normals shade both sides of every leaf card
+    // as one cohesive sunlit crown volume.
+    if (!FRONT_FACING) {
+        NORMAL = -NORMAL;
+    }
+    if (normal_strength > 0.001) {
+        NORMAL_MAP = texture(normal_tex, UV).rgb;
+        NORMAL_MAP_DEPTH = normal_strength;
+    } else {
+        NORMAL_MAP_DEPTH = 0.0;
+    }
+
+    // Subtle per-instance world-position hue & value variation so neighbouring trees/bushes vary naturally.
+    vec3 inst_tint = mix(vec3(0.93, 0.98, 0.96), vec3(1.07, 1.02, 0.91), inst_var.x) * mix(0.94, 1.06, inst_var.y);
+    ALBEDO = tex.rgb * tint * inst_tint;
+    ROUGHNESS = 0.76;
+    SPECULAR = 0.14;
+    METALLIC = 0.0;
+    BACKLIGHT = ALBEDO * 0.32;
+}
+";
+
         private const string WaterCode = @"
 shader_type spatial;
 uniform vec3 deep : source_color = vec3(0.015, 0.065, 0.155);
@@ -1139,6 +1180,26 @@ void fragment() {
             material.SetShaderParameter("tip", tip);
             material.SetShaderParameter("base", bottom);
             material.SetShaderParameter("height", height);
+            return Materials[key] = material;
+        }
+
+        /// <summary>
+        /// Alpha-tested foliage branch-cluster shader for rebuilt trees and shrubs: un-flips backface
+        /// normals before applying the normal map so spherical/lobe split normals shade both sides as
+        /// one cohesive crown volume, with subtle per-instance variation and matte leaf translucency.
+        /// </summary>
+        public static ShaderMaterial Foliage(Texture2D albedo, Texture2D? normal, Color tint, float normalStrength = 0.45f)
+        {
+            float strength = normal != null ? normalStrength : 0f;
+            string albedoKey = albedo != null ? albedo.GetInstanceId().ToString() : "null";
+            string normalKey = normal != null ? normal.GetInstanceId().ToString() : "null";
+            string key = $"foliage_card/{albedoKey}/{normalKey}/{tint.R:0.###},{tint.G:0.###},{tint.B:0.###}/{strength:0.###}";
+            if (Materials.TryGetValue(key, out var cached) && GodotObject.IsInstanceValid(cached)) return cached;
+            var material = new ShaderMaterial { Shader = Get("foliage_card", FoliageCardCode) };
+            SetTex(material, "albedo_tex", albedo);
+            SetTex(material, "normal_tex", normal);
+            material.SetShaderParameter("tint", tint);
+            material.SetShaderParameter("normal_strength", strength);
             return Materials[key] = material;
         }
 
