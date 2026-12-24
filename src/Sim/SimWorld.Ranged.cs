@@ -49,7 +49,7 @@ namespace PerformativeMail.Sim
                 }
                 if (target == EnemyTarget.PostOffice)
                 {
-                    postOffice = PostOfficeStands && PostOfficeDistance(e.X, e.Z, out _, out _) <= (e.GoalPostOffice ? leash : e.Def.AggroRange);
+                    postOffice = PostOfficeStands && PostOfficeDistance3D(e.X, e.Z, out _, out _) <= (e.GoalPostOffice ? leash : e.Def.AggroRange);
                     if (postOffice) return;
                     continue;
                 }
@@ -63,7 +63,7 @@ namespace PerformativeMail.Sim
                         float cdx = c.CentreX - e.X, cdz = c.CentreZ - e.Z, reach = best + c.Def.Radius + SimConstants.TileSize * 0.5f + 0.01f;
                         if (cdx * cdx + cdz * cdz > reach * reach) continue;
                     }
-                    float d = Constructs.Distance(c, e.X, e.Z, out _, out _) - c.Def.Radius;
+                    float d = ConstructSurfaceDistance(c, e.X, e.Z, out _, out _);
                     if (c == going && d <= leash) { best = d; built = c; continue; }
                     if (d > best || (built == going && built != null)) continue;
                     best = d;
@@ -132,17 +132,18 @@ namespace PerformativeMail.Sim
         {
             if (target == null && built == null)
             {
-                dist = PostOfficeDistance(e.X, e.Z, out gx, out gz);
+                dist = PostOfficeDistance3D(e.X, e.Z, out gx, out gz);
                 return;
             }
             if (target != null)
             {
                 gx = target.Move.X; gz = target.Move.Z;
                 float dx = gx - e.X, dz = gz - e.Z;
-                dist = MathF.Sqrt(dx * dx + dz * dz);
+                float dy = Map.Relief != null ? target.Move.Y - Map.HeightAt(e.X, e.Z) : 0f;
+                dist = MathF.Sqrt(dx * dx + dy * dy + dz * dz);
                 return;
             }
-            dist = Constructs.Distance(built!, e.X, e.Z, out gx, out gz) - built!.Def.Radius;
+            dist = ConstructSurfaceDistance(built!, e.X, e.Z, out gx, out gz);
         }
 
         /// <summary>One tick of a ranged raider that is not winding up or fleeing.</summary>
@@ -197,8 +198,10 @@ namespace PerformativeMail.Sim
                 float c = MathF.Cos(turn), s = MathF.Sin(turn);
                 float ax = dx * c - dz * s, az = dx * s + dz * c;
                 float ahead = e.Radius + step + 0.2f;
-                int tx = (int)MathF.Floor((e.X + ax * ahead) / tile), tz = (int)MathF.Floor((e.Z + az * ahead) / tile);
+                float nx = e.X + ax * ahead, nz = e.Z + az * ahead;
+                int tx = (int)MathF.Floor(nx / tile), tz = (int)MathF.Floor(nz / tile);
                 if (!Map.InBounds(tx, tz) || Constructs.NavBlocked(tx, tz) || Constructs.Blocks(tx, tz)) continue;
+                if (Map.Relief != null && (Map.IsCliff(tx, tz) || (Map.HasTerrainBlocks && !TilePathfinder.TerrainLineClear(Map, e.X, e.Z, nx, nz)))) continue;
                 e.X += ax * step;
                 e.Z += az * step;
                 break;
@@ -223,7 +226,14 @@ namespace PerformativeMail.Sim
                 if (built == null) return;
                 float d = Constructs.Distance(built, e.X, e.Z, out float nx, out float nz);
                 float maxRange = e.Def.AttackRange + e.Radius + built.Def.Radius + ConstructWindupSlack;
-                if (d > maxRange) return;
+                if (Map.Relief == null)
+                {
+                    if (d > maxRange) return;
+                }
+                else
+                {
+                    if (ConstructSurfaceDistance(built, e.X, e.Z, out _, out _) > e.Def.AttackRange + e.Radius + ConstructWindupSlack) return;
+                }
                 Face(e, nx, nz);
                 LaunchArrow(e, nx - e.X, nz - e.Z, d, maxRange, strikeTx, strikeTz, aimedAtConstruct: true);
                 return;
@@ -231,11 +241,13 @@ namespace PerformativeMail.Sim
             var target = GetPlayer(e.Target);
             if (target == null || target.Dead) return;
             float dx = target.Move.X - e.X, dz = target.Move.Z - e.Z;
-            float dist = MathF.Sqrt(dx * dx + dz * dz);
+            float horizSq = dx * dx + dz * dz;
+            float dy = Map.Relief != null ? target.Move.Y - Map.HeightAt(e.X, e.Z) : 0f;
+            float dist = MathF.Sqrt(horizSq + dy * dy);
             float reach = e.Def.AttackRange + e.Radius;
             if (dist > reach) return;
             Face(e, target.Move.X, target.Move.Z);
-            LaunchArrow(e, dx, dz, dist, reach, -1, 0, aimedAtConstruct: false);
+            LaunchArrow(e, dx, dz, MathF.Sqrt(horizSq), reach, -1, 0, aimedAtConstruct: false);
         }
 
         private void LaunchArrow(Enemy e, float dx, float dz, float targetDist, float maxRange, int targetTx, int targetTz, bool aimedAtConstruct)

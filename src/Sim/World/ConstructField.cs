@@ -681,6 +681,8 @@ namespace PerformativeMail.Sim.World
             float span = reach + 0.5f;
             int minTx = (int)MathF.Floor((x - span) / tile), maxTx = (int)MathF.Floor((x + span) / tile);
             int minTz = (int)MathF.Floor((z - span) / tile), maxTz = (int)MathF.Floor((z + span) / tile);
+            bool relief = _map.Relief != null;
+            float feetY = relief ? _map.HeightAt(x, z) : 0f;
             Construct? best = null;
             float bestDist = float.MaxValue;
             for (int tz = minTz; tz <= maxTz; tz++)
@@ -691,6 +693,14 @@ namespace PerformativeMail.Sim.World
                     if (c == null || !c.Def.Solid || (jumper && c.Def.Joins)) continue;
                     float line = Distance(c, x, z, out float nearX, out float nearZ);
                     float dist = line - c.Def.Radius;
+                    if (relief)
+                    {
+                        float baseY = ConstructHeight.ConstructBaseY(_map, c);
+                        if (feetY >= baseY + c.Def.Height) continue;
+                        float h = MathF.Max(0f, dist);
+                        float dy = baseY - feetY;
+                        dist = MathF.Sqrt(h * h + dy * dy);
+                    }
                     if (dist > reach || dist >= bestDist) continue;
                     if ((nearX - x) * dirX + (nearZ - z) * dirZ < 0.5f * line) continue;
                     best = c;
