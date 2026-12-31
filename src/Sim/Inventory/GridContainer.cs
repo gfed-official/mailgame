@@ -61,7 +61,7 @@ namespace PerformativeMail.Sim.Inventory
 
         /// <summary>
         /// What a stack of mail that stacks at all (letters, postcards) may hold here, as a multiple of its kind's
-        /// (doc 10 §4.3 Bulk Mailer: +10% per stack, 10 stacks = ×2). The world sets it on every grid alike, the server's and the mirrors.
+        /// (doc 10 §4.3 Bulk Mailer: +25% per stack, 4 stacks = ×2). The world sets it on every grid alike, the server's and the mirrors.
         /// </summary>
         public float MailStackMult { get; set; } = 1f;
 

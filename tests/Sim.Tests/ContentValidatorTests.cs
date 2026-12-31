@@ -206,20 +206,20 @@ namespace PerformativeMail.Sim.Tests
         public void BadEnemyPerkDropAndPerkDropBalanceKeysAreProblems()
         {
             string enemies = File.ReadAllText(Content("enemies/enemies.json"));
-            Assert.Contains("\"perkDrop\": { \"chance\": 0.02, \"rarityWeights\": [80, 18, 2] }", enemies);
-            Assert.Contains("\"perkDrop\": { \"chance\": 0.05, \"rarityWeights\": [70, 25, 5] }", enemies);
-            Assert.Contains("\"perkDrop\": { \"chance\": 0.25, \"rarityWeights\": [35, 45, 20] }", enemies);
+            Assert.Contains("\"perkDrop\": { \"chance\": 0.012, \"rarityWeights\": [80, 18, 2] }", enemies);
+            Assert.Contains("\"perkDrop\": { \"chance\": 0.03, \"rarityWeights\": [70, 25, 5] }", enemies);
+            Assert.Contains("\"perkDrop\": { \"chance\": 0.15, \"rarityWeights\": [35, 45, 20] }", enemies);
             File.WriteAllText(Content("enemies/enemies.json"), enemies
-                .Replace(",\n    \"perkDrop\": { \"chance\": 0.02, \"rarityWeights\": [80, 18, 2] }", "")
-                .Replace("\"perkDrop\": { \"chance\": 0.05, \"rarityWeights\": [70, 25, 5] }", "\"perkDrop\": { \"chance\": 1.5, \"rarityWeights\": [70, 25, 5] }")
-                .Replace("\"perkDrop\": { \"chance\": 0.25, \"rarityWeights\": [35, 45, 20] }", "\"perkDrop\": { \"chance\": 0.25, \"rarityWeights\": [0, 0, 0] }"));
+                .Replace(",\n    \"perkDrop\": { \"chance\": 0.012, \"rarityWeights\": [80, 18, 2] }", "")
+                .Replace("\"perkDrop\": { \"chance\": 0.03, \"rarityWeights\": [70, 25, 5] }", "\"perkDrop\": { \"chance\": 1.5, \"rarityWeights\": [70, 25, 5] }")
+                .Replace("\"perkDrop\": { \"chance\": 0.15, \"rarityWeights\": [35, 45, 20] }", "\"perkDrop\": { \"chance\": 0.25, \"rarityWeights\": [0, 0, 0] }"));
 
             string balance = File.ReadAllText(Content("balance.json"));
             File.WriteAllText(Content("balance.json"), balance
                 .Replace("\"perkDropDespawnSeconds\": 300", "\"perkDropDespawnSeconds\": 0")
                 .Replace("\"mailWarnSeconds\": 60", "\"mailWarnSeconds\": 0")
                 .Replace("\"perkPityStartKills\": 6", "\"perkPityStartKills\": 0")
-                .Replace("\"perkPityStepChance\": 0.10", "\"perkPityStepChance\": 1.5")
+                .Replace("\"perkPityStepChance\": 0,", "\"perkPityStepChance\": 1.5,")
                 .Replace("\"perkFirstRaidWaveGuaranteedPerPlayer\": 1", "\"perkFirstRaidWaveGuaranteedPerPlayer\": -1")
                 .Replace("\"megaPerkRarityBonus\": [0, 15, 25]", "\"megaPerkRarityBonus\": [0, -5, 25]")
                 .Replace("\"perkLuckBonus\": 0.25", "\"perkLuckBonus\": -0.1"));

@@ -4967,6 +4967,17 @@ Added 10 new 100-stack perks to `content/perks/perks.json` (total `29 → 39`: `
 - [x] **Tests & goldens**: **1,003** `Sim.Tests` passed (**+9** new in `tests/Sim.Tests/NewPerksTests.cs`, plus `WeaponsTests.EveryContentWeaponWithFfaDamage_HasEffectiveKoTimeAtLeastThePackageCannons` extended to max-stacked perk combinations) and **474** `Net.Tests` passed (**+2** new in `tests/Net.Tests/NewPerksFlowTests.cs`), covering stacking math at 1/10/100 stacks, monotonicity & bounds up to 500 stacks, explicit `Stats.IsTeam`, live sim integration for weapon and non-weapon perks, team perk fan-out & stacking, live FFA duel KO-time proofs (all 5 weapons + wall-bounce Boomerang + legacy Hammer cap + unclamped co-op), 0 B/tick steady-state allocation, Perk codex entries (`39/39`), and end-to-end Perk choice sync. Deliberately updated pool-dependent expectations in `PerkTests.cs` (`29 → 39` perks, `9 → 15` personal, `19 → 29` stackables), `PerkChoiceTests.cs` (`ToggleOffParity` digest `0x19b2257e` → `0xdbe490d1`, `TeamPerks` `6 → 7`, `HostPerks` `3 → 2`; rank-1 Rare & Uncommon lists), and `PerkChoiceFlowTests.cs` (Bob's Rare offers `["postal_sprint"]` → `["postal_sprint", "piercing_postage"]`).
 - [x] **Docs & perk table**: updated `design/drive/10-content-tables.md` (§4, §4.1–§4.4, §4.6), `design/drive/01-run-structure.md` (§2.5, §4.1–§4.2), `design/drive/05-combat.md` (§8.1), design choice **#248**, and wrote the before/after perk table to `/workspace/repos/logs/new-perks/perk-table.md`.
 - [ ] **Known limits**: legacy Hammer keeps its pre-existing `2.1 s` base FFA KO time (capped at `<= 25` dmg in FFA so perks never accelerate it); `PerkDef.Prerequisites` has no `weaponAny` field, so personal weapon perks can appear before a player buys a specific weapon (all four also work cleanly with Slingshot or the first weapon bought, except `Scatter Shot` which applies to spread weapons like Bulk Mailer).
+### 42. Fewer, stronger perks (balance experiments, 2026-12-31)
+
+About 40% of the perk drops, each worth 2.5× as much, and the player picks. From simulated runs of the options (findings linked in `design/drive/SOURCE.md`).
+
+- [x] **Drops (`content/enemies/enemies.json`, `content/balance.json`)**: every enemy's perk chance × 0.6 (raider 5% → 3%, giant 25% → 15%, tank 50% → 30%), `megaPerkChanceBonus` 0.35 → 0.15, `perkPityStepChance` 0.10 → 0 (the pity code stays for content that sets a step). One guaranteed drop per player in the first raid wave is unchanged.
+- [x] **Strength (`content/perks/perks.json`)**: every 100-stack perk is 2.5× stronger per stack (4 stacks now give what 10 gave) with the same caps, except Hot Barrels, which already carries turret builds.
+- [x] **Unlocks**: `union_muscle`, `militia_drill` and `hot_barrels` from Rank 1, so a new player can find fighting perks. The profile's "defense" pool is therefore open from Rank 1 and Rank 8's Results card no longer announces it.
+- [x] **Perk choice ON by default** for hosted games (`Boot` → `GameSession`) and the dedicated server; the host still turns it off with `[L]`. `SimSettings.PerkChoice` stays false, and bots, the smoke and `--playtest-perks` keep concrete drops.
+- [x] **Protocol unchanged**; content hash `a25eccb5` → `0704bb6f`.
+- [x] **Tests**: the numbers pinned to the old perks were updated; the pity test runs on content with a step set.
+
 ## How to build and check
 
 See "Commands" at the bottom (filled in as the tooling lands).

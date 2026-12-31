@@ -168,18 +168,18 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void ToggleOffParity_SeededRunMatchesPreChangeGoldenDigestAndEvents()
         {
-            // Golden updated for V-02 organic Small Island relief (seed 11 MapHash & layout).
+            // Golden updated for V-02 organic Small Island relief (seed 11 MapHash & layout) and the rarer perk drops of 2026-12-31.
             var defaultOff = RunSeededParityScenario(explicitPerkChoice: null);
             var explicitOff = RunSeededParityScenario(explicitPerkChoice: false);
 
             Assert.Equal(defaultOff, explicitOff);
-            Assert.Equal(0xbab2a027u, defaultOff.Digest);
+            Assert.Equal(0x071f0b0eu, defaultOff.Digest);
             Assert.Equal(25205u, defaultOff.Tick);
-            Assert.Equal(9, defaultOff.Drops);
-            Assert.Equal(9, defaultOff.Picks);
+            Assert.Equal(4, defaultOff.Drops);
+            Assert.Equal(4, defaultOff.Picks);
             Assert.Equal(0, defaultOff.Refuses);
             Assert.Equal(52, defaultOff.MailEv);
-            Assert.Equal(7, defaultOff.TeamPerks);
+            Assert.Equal(2, defaultOff.TeamPerks);
             Assert.Equal(2, defaultOff.HostPerks);
         }
 
@@ -276,14 +276,14 @@ namespace PerformativeMail.Sim.Tests
             var host = world.Players[0];
             var list = new List<PerkDef>();
 
-            // Rank 1 Rare: postal_sprint (personal), priority_post (team), second_district (team), piercing_postage (personal).
-            // postmasters_eye (rank 5 + bp_sorting), insured / militia_drill / hazard_pay (rank 8) must NOT appear.
+            // Rank 1 Rare: postal_sprint (personal), priority_post (team), second_district (team), piercing_postage (personal), militia_drill (team).
+            // postmasters_eye (rank 5 + bp_sorting), insured / hazard_pay (rank 8) must NOT appear.
             world.FillEligibleChoicePerks(host, PerkRarity.Rare, list);
             Assert.All(list, p => Assert.Equal(PerkRarity.Rare, p.Rarity));
-            Assert.Equal(new[] { "postal_sprint", "priority_post", "second_district", "piercing_postage" }, list.Select(p => p.Id));
+            Assert.Equal(new[] { "postal_sprint", "priority_post", "second_district", "piercing_postage", "militia_drill" }, list.Select(p => p.Id));
 
             // Rank 1 Uncommon without a bike: bike_courier (requires vehicleAny: bike) must NOT appear,
-            // nor rank 5+ team perks (express_lane, presort, express_fleet, union_muscle, hot_barrels).
+            // nor rank 5+ team perks (express_lane, presort, express_fleet); hot_barrels waits for its blueprint.
             world.FillEligibleChoicePerks(host, PerkRarity.Uncommon, list);
             Assert.All(list, p => Assert.Equal(PerkRarity.Uncommon, p.Rarity));
             Assert.DoesNotContain(list, p => p.Id == "bike_courier");
@@ -297,7 +297,7 @@ namespace PerformativeMail.Sim.Tests
             // Take unique team perk priority_post -> removed from Rare list.
             Assert.Equal(OpResult.Ok, world.GrantPerk(host, Db.Perk("priority_post")));
             world.FillEligibleChoicePerks(host, PerkRarity.Rare, list);
-            Assert.Equal(new[] { "postal_sprint", "second_district", "piercing_postage" }, list.Select(p => p.Id));
+            Assert.Equal(new[] { "postal_sprint", "second_district", "piercing_postage", "militia_drill" }, list.Select(p => p.Id));
 
             // Max stacks of long_legs (100) -> removed from Common list while big_pockets remains.
             for (int i = 0; i < 100; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(host, Db.Perk("long_legs")));
@@ -317,9 +317,9 @@ namespace PerformativeMail.Sim.Tests
             Assert.Contains(list, p => p.Id == "big_pockets");
             Assert.Contains(list, p => p.Id == "stamp_collector");
 
-            // Unowned Rare personal perk (postal_sprint) is blocked by the 5-distinct cap, while stackable team perk second_district stays.
+            // Unowned Rare personal perk (postal_sprint) is blocked by the 5-distinct cap, while stackable team perks second_district and militia_drill stay.
             world.FillEligibleChoicePerks(host, PerkRarity.Rare, list);
-            Assert.Equal(new[] { "second_district" }, list.Select(p => p.Id));
+            Assert.Equal(new[] { "second_district", "militia_drill" }, list.Select(p => p.Id));
 
             // Rank 8 host unlocks rank 5 & 8 perks (insured, greased_inserters, early_warning, etc.),
             // while bp_sorting perks still wait for the Sorting Blueprint.
@@ -533,11 +533,12 @@ namespace PerformativeMail.Sim.Tests
             var ada = world.Players[0];
             var bob = world.Players[1];
 
-            // Cap Ada (5 distinct personal perks), take rule team perk priority_post, and max second_district (100/100) -> Ada has 0 eligible Rare perks!
+            // Cap Ada (5 distinct personal perks), take rule team perk priority_post, and max second_district and militia_drill (100/100) -> Ada has 0 eligible Rare perks!
             foreach (string id in new[] { "long_legs", "big_pockets", "quick_hands", "strong_back", "bunny_hop" })
                 Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk(id)));
             Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("priority_post")));
-            for (int i = 0; i < 100; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("second_district")));
+            foreach (string id in new[] { "second_district", "militia_drill" })
+                for (int i = 0; i < 100; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk(id)));
 
             SimDriver.Teleport(ada, 26f, 28f);
             SimDriver.Teleport(bob, 6f, 28f);

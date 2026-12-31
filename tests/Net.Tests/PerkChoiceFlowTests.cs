@@ -348,7 +348,8 @@ namespace PerformativeMail.Net.Tests
             foreach (string id in new[] { "long_legs", "big_pockets", "quick_hands", "strong_back", "bunny_hop" })
                 server.World.GrantPerk(sAda, Shared.Content.Perk(id));
             server.World.GrantPerk(sAda, Shared.Content.Perk("priority_post"));
-            for (int i = 0; i < 100; i++) server.World.GrantPerk(sAda, Shared.Content.Perk("second_district"));
+            foreach (string id in new[] { "second_district", "militia_drill" })
+                for (int i = 0; i < 100; i++) server.World.GrantPerk(sAda, Shared.Content.Perk(id));
 
             sAda.Move.X = 10f; sAda.Move.Z = 28f;
             sBob.Move.X = 10f; sBob.Move.Z = 28f;

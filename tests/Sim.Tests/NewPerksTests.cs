@@ -209,11 +209,11 @@ namespace PerformativeMail.Sim.Tests
         // --- 2. Stacking math (1 / 10 / 100 stacks) & monotonicity to 500 stacks ---------------
 
         [Fact]
-        public void NewPerks_StackingMathAtOneTenAndHundredStacks_MatchesDocumentedCurves()
+        public void NewPerks_StackingMathAtOneFourAndHundredStacks_MatchesDocumentedCurves()
         {
             // WeaponFireRate, AmmoEfficiency, HealthRegen, RepairSpeed, ComplaintDecay, LootCoins:
-            // +5%/stack -> 1.05 at 1, 1.50 at 10 (knee), 3.1071 at 100 (< 4.00 asymptote).
-            var fivePct = new (string Id, Stat Stat)[]
+            // +12.5%/stack -> 1.125 at 1, 1.50 at 4 (knee), 3.5690 at 100 (< 4.00 asymptote).
+            var perStack = new (string Id, Stat Stat)[]
             {
                 ("quick_draw", Stat.WeaponFireRate),
                 ("thrifty_stamps", Stat.AmmoEfficiency),
@@ -222,44 +222,44 @@ namespace PerformativeMail.Sim.Tests
                 ("good_pr", Stat.ComplaintDecay),
                 ("hazard_pay", Stat.LootCoins),
             };
-            foreach (var (id, stat) in fivePct)
+            foreach (var (id, stat) in perStack)
             {
                 var perk = Db.Perk(id);
-                Assert.Equal(1.050f, ApplyN(perk, stat, 1f, 1), 4);
-                Assert.Equal(1.500f, ApplyN(perk, stat, 1f, 10), 4);
-                Assert.Equal(3.1071f, ApplyN(perk, stat, 1f, 100), 3);
+                Assert.Equal(1.125f, ApplyN(perk, stat, 1f, 1), 4);
+                Assert.Equal(1.500f, ApplyN(perk, stat, 1f, 4), 4);
+                Assert.Equal(3.5690f, ApplyN(perk, stat, 1f, 100), 3);
             }
 
-            // Hard-clamped integer weapon stats: +0.1/stack -> 0.1 (floor 0) at 1, 1.0 (+1) at 10, 5.0 (+5) at 50..100.
+            // Hard-clamped integer weapon stats: +0.25/stack -> 0.25 (floor 0) at 1, 1.0 (+1) at 4, 5.0 (+5) at 20..100.
             foreach (var (id, stat) in new[] { ("scatter_shot", Stat.SpreadPellets), ("piercing_postage", Stat.WeaponPierce) })
             {
                 var perk = Db.Perk(id);
-                Assert.Equal(0.1f, ApplyN(perk, stat, 0f, 1), 4);
+                Assert.Equal(0.25f, ApplyN(perk, stat, 0f, 1), 4);
                 Assert.Equal(0, StatCurves.FloorInt(ApplyN(perk, stat, 0f, 1)));
-                Assert.Equal(1.0f, ApplyN(perk, stat, 0f, 10), 4);
-                Assert.Equal(1, StatCurves.FloorInt(ApplyN(perk, stat, 0f, 10)));
-                Assert.Equal(5.0f, ApplyN(perk, stat, 0f, 50), 4);
+                Assert.Equal(1.0f, ApplyN(perk, stat, 0f, 4), 4);
+                Assert.Equal(1, StatCurves.FloorInt(ApplyN(perk, stat, 0f, 4)));
+                Assert.Equal(5.0f, ApplyN(perk, stat, 0f, 20), 4);
                 Assert.Equal(5.0f, ApplyN(perk, stat, 0f, 100), 4);
                 Assert.Equal(5, StatCurves.FloorInt(ApplyN(perk, stat, 0f, 100)));
             }
 
-            // Express Fleet: VehicleRoadSpeed & BoatSpeed +3%/stack -> 1.03 at 1, 1.30 at 10, 1.7219 at 100 (< 1.80).
+            // Express Fleet: VehicleRoadSpeed & BoatSpeed +7.5%/stack -> 1.075 at 1, 1.30 at 4, 1.7675 at 100 (< 1.80).
             var fleet = Db.Perk("express_fleet");
             foreach (var stat in new[] { Stat.VehicleRoadSpeed, Stat.BoatSpeed })
             {
-                Assert.Equal(1.030f, ApplyN(fleet, stat, 1f, 1), 4);
-                Assert.Equal(1.300f, ApplyN(fleet, stat, 1f, 10), 4);
-                Assert.Equal(1.7219f, ApplyN(fleet, stat, 1f, 100), 3);
+                Assert.Equal(1.075f, ApplyN(fleet, stat, 1f, 1), 4);
+                Assert.Equal(1.300f, ApplyN(fleet, stat, 1f, 4), 4);
+                Assert.Equal(1.7675f, ApplyN(fleet, stat, 1f, 100), 3);
             }
 
-            // Militia Drill: MeleeDamage +3%/stack & WeaponFireRate +3%/stack.
+            // Militia Drill: MeleeDamage +7.5%/stack & WeaponFireRate +7.5%/stack.
             var drill = Db.Perk("militia_drill");
-            Assert.Equal(1.030f, ApplyN(drill, Stat.MeleeDamage, 1f, 1), 4);
-            Assert.Equal(1.300f, ApplyN(drill, Stat.MeleeDamage, 1f, 10), 4);
-            Assert.Equal(2.9583f, ApplyN(drill, Stat.MeleeDamage, 1f, 100), 3);
-            Assert.Equal(1.030f, ApplyN(drill, Stat.WeaponFireRate, 1f, 1), 4);
-            Assert.Equal(1.300f, ApplyN(drill, Stat.WeaponFireRate, 1f, 10), 4);
-            Assert.Equal(2.7500f, ApplyN(drill, Stat.WeaponFireRate, 1f, 100), 3);
+            Assert.Equal(1.075f, ApplyN(drill, Stat.MeleeDamage, 1f, 1), 4);
+            Assert.Equal(1.300f, ApplyN(drill, Stat.MeleeDamage, 1f, 4), 4);
+            Assert.Equal(3.8333f, ApplyN(drill, Stat.MeleeDamage, 1f, 100), 3);
+            Assert.Equal(1.075f, ApplyN(drill, Stat.WeaponFireRate, 1f, 1), 4);
+            Assert.Equal(1.300f, ApplyN(drill, Stat.WeaponFireRate, 1f, 4), 4);
+            Assert.Equal(3.3421f, ApplyN(drill, Stat.WeaponFireRate, 1f, 100), 3);
 
             // Combined team + personal weapon stacking stays strictly under the shared curve ceilings.
             var team = new StatSheet();
@@ -270,27 +270,27 @@ namespace PerformativeMail.Sim.Tests
                 team.Apply(Db.Perk("union_muscle"));
                 personal.Apply(Db.Perk("quick_draw"));
             }
-            Assert.Equal(3.8864f, team.Resolve(Stat.MeleeDamage, 1f, personal), 3);
-            Assert.Equal(3.3750f, team.Resolve(Stat.WeaponFireRate, 1f, personal), 3);
+            Assert.Equal(4.4674f, team.Resolve(Stat.MeleeDamage, 1f, personal), 3);
+            Assert.Equal(3.7159f, team.Resolve(Stat.WeaponFireRate, 1f, personal), 3);
 
             // Existing downward stamp/event modifiers on newly curved stats stay exact at 0 perk stacks
             // and combine multiplicatively with the new upward perks.
             var audit = new StatSheet();
             audit.Apply(Db.Stamp("postal_audit").Modifiers);
             Assert.Equal(0.500f, audit.Resolve(Stat.ComplaintDecay, 1f), 4);
-            for (int i = 0; i < 10; i++) audit.Apply(Db.Perk("good_pr"));
+            for (int i = 0; i < 4; i++) audit.Apply(Db.Perk("good_pr"));
             Assert.Equal(0.750f, audit.Resolve(Stat.ComplaintDecay, 1f), 4);
 
             var noRoads = new StatSheet();
             noRoads.Apply(Db.Stamp("no_roads").Modifiers);
             Assert.Equal(0.600f, noRoads.Resolve(Stat.VehicleRoadSpeed, 1f), 4);
-            for (int i = 0; i < 10; i++) noRoads.Apply(fleet);
+            for (int i = 0; i < 4; i++) noRoads.Apply(fleet);
             Assert.Equal(0.780f, noRoads.Resolve(Stat.VehicleRoadSpeed, 1f), 4);
 
             var seaFog = new StatSheet();
             seaFog.Apply(Db.RunEvent("fog").Modifiers);
             Assert.Equal(0.700f, seaFog.Resolve(Stat.BoatSpeed, 1f), 4);
-            for (int i = 0; i < 10; i++) seaFog.Apply(fleet);
+            for (int i = 0; i < 4; i++) seaFog.Apply(fleet);
             Assert.Equal(0.910f, seaFog.Resolve(Stat.BoatSpeed, 1f), 4);
         }
 
@@ -358,7 +358,7 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void WeaponPerks_IntegrateThroughRealSim_CooldownAmmoPelletsAndPierce()
         {
-            // 1. Quick Draw shortens Stamp Shooter cooldown in exact ticks: 6 -> 4 (10 stk) -> 2 (100 stk).
+            // 1. Quick Draw shortens Stamp Shooter cooldown in exact ticks: 6 -> 4 (4 stk) -> 2 (100 stk).
             {
                 var world = NewDeliveryWorld(seed: 101);
                 var ada = world.Players[0];
@@ -371,35 +371,35 @@ namespace PerformativeMail.Sim.Tests
                 Assert.Single(Hold(world, ada, West, 1).OfType<WeaponFiredEvent>());
                 Assert.Equal(world.Tick + 6u - 1u, ada.WeaponReadyTicks[idx] - 1u); // ready at fireTick + 6
 
-                // Grant 10 stacks Quick Draw -> 1.5x fire rate -> cooldown 0.2 / 1.5 = 0.133 s = 4 ticks.
+                // Grant 4 stacks Quick Draw -> 1.5x fire rate -> cooldown 0.2 / 1.5 = 0.133 s = 4 ticks.
                 SimDriver.StepTicks(world, 10);
-                for (int i = 0; i < 10; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("quick_draw")));
+                for (int i = 0; i < 4; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("quick_draw")));
                 Assert.Single(Hold(world, ada, West, 1).OfType<WeaponFiredEvent>());
                 Assert.Empty(Hold(world, ada, West, 3).OfType<WeaponFiredEvent>());
                 Assert.Single(Hold(world, ada, West, 1).OfType<WeaponFiredEvent>());
 
-                // Grant remaining 90 stacks (100 total -> 3.107x) -> cooldown 2 ticks (1 silent tick, fires on 2nd).
+                // Grant the remaining stacks (100 total -> 3.569x) -> cooldown 2 ticks (1 silent tick, fires on 2nd).
                 SimDriver.StepTicks(world, 10);
-                for (int i = 10; i < 100; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("quick_draw")));
+                for (int i = 4; i < 100; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("quick_draw")));
                 Assert.Single(Hold(world, ada, West, 1).OfType<WeaponFiredEvent>());
                 Assert.Empty(Hold(world, ada, West, 1).OfType<WeaponFiredEvent>());
                 Assert.Single(Hold(world, ada, West, 1).OfType<WeaponFiredEvent>());
             }
 
-            // 2. Thrifty Stamps increases shots per Stone on Stamp Shooter (10 -> 15 at 10 stk -> 31 at 100 stk)
-            //    and Bulk Mailer (2 -> 3 at 10 stk -> 6 at 100 stk).
+            // 2. Thrifty Stamps increases shots per Stone on Stamp Shooter (10 -> 15 at 4 stk -> 35 at 100 stk)
+            //    and Bulk Mailer (2 -> 3 at 4 stk -> 7 at 100 stk).
             {
                 var world = NewDeliveryWorld(seed: 102);
                 var ada = world.Players[0];
                 SimDriver.Teleport(ada, 30f, 28f);
                 Equip(world, ada, "stamp_shooter", stones: 3);
 
-                for (int i = 0; i < 10; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("thrifty_stamps")));
+                for (int i = 0; i < 4; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("thrifty_stamps")));
                 var ev10 = Assert.Single(Hold(world, ada, West, 1).OfType<WeaponFiredEvent>());
                 Assert.Equal((byte)14, ev10.Loaded); // 15 loaded - 1 fired = 14 left
 
-                // Drain remaining 14 shots, grant to 100 stacks, fire to trigger fresh reload of 31 shots!
-                for (int i = 10; i < 100; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("thrifty_stamps")));
+                // Drain remaining 14 shots, grant to 100 stacks, fire to trigger fresh reload of 35 shots!
+                for (int i = 4; i < 100; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("thrifty_stamps")));
                 for (int s = 0; s < 14; s++)
                 {
                     SimDriver.StepTicks(world, 6);
@@ -407,42 +407,42 @@ namespace PerformativeMail.Sim.Tests
                 }
                 SimDriver.StepTicks(world, 6);
                 var ev100 = Assert.Single(Hold(world, ada, West, 1).OfType<WeaponFiredEvent>());
-                Assert.Equal((byte)30, ev100.Loaded); // 31 loaded - 1 fired = 30 left
+                Assert.Equal((byte)34, ev100.Loaded); // 35 loaded - 1 fired = 34 left
 
-                // Bulk Mailer at 100 stacks: 2 * 3.107 = 6 volleys per Stone -> 5 left after 1st volley.
+                // Bulk Mailer at 100 stacks: 2 * 3.569 = 7 volleys per Stone -> 6 left after 1st volley.
                 Equip(world, ada, "bulk_mailer", stones: 1);
                 SimDriver.StepTicks(world, 40);
                 var bulkEv = Assert.Single(Hold(world, ada, West, 1).OfType<WeaponFiredEvent>());
-                Assert.Equal((byte)5, bulkEv.Loaded);
+                Assert.Equal((byte)6, bulkEv.Loaded);
             }
 
-            // 3. Scatter Shot adds +1 pellet every 10 stacks on Bulk Mailer, capped at +5 (10 total rays).
+            // 3. Scatter Shot adds +1 pellet every 4 stacks on Bulk Mailer, capped at +5 (10 total rays).
             {
                 var world = NewDeliveryWorld(seed: 103);
                 var ada = world.Players[0];
                 SimDriver.Teleport(ada, 30f, 28f);
                 Equip(world, ada, "bulk_mailer", stones: 10);
 
-                // 9 stacks -> still 5 pellets.
-                for (int i = 0; i < 9; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("scatter_shot")));
+                // 3 stacks -> still 5 pellets.
+                for (int i = 0; i < 3; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("scatter_shot")));
                 Assert.Equal(5, Assert.Single(Hold(world, ada, West, 1).OfType<WeaponFiredEvent>()).Rays.Count);
 
-                // 10th stack -> 6 pellets.
+                // 4th stack -> 6 pellets.
                 SimDriver.StepTicks(world, 40);
                 Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("scatter_shot")));
                 Assert.Equal(6, Assert.Single(Hold(world, ada, West, 1).OfType<WeaponFiredEvent>()).Rays.Count);
 
-                // 50 stacks -> 10 pellets (5 base + 5 cap); 100 stacks -> still capped at 10 pellets.
+                // 20 stacks -> 10 pellets (5 base + 5 cap); 100 stacks -> still capped at 10 pellets.
                 SimDriver.StepTicks(world, 40);
-                for (int i = 10; i < 50; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("scatter_shot")));
+                for (int i = 4; i < 20; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("scatter_shot")));
                 Assert.Equal(10, Assert.Single(Hold(world, ada, West, 1).OfType<WeaponFiredEvent>()).Rays.Count);
 
                 SimDriver.StepTicks(world, 40);
-                for (int i = 50; i < 100; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("scatter_shot")));
+                for (int i = 20; i < 100; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("scatter_shot")));
                 Assert.Equal(10, Assert.Single(Hold(world, ada, West, 1).OfType<WeaponFiredEvent>()).Rays.Count);
             }
 
-            // 4. Piercing Postage hits +1 extra target every 10 stacks on Stamp Shooter, capped at +5 (6 targets total).
+            // 4. Piercing Postage hits +1 extra target every 4 stacks on Stamp Shooter, capped at +5 (6 targets total).
             {
                 var world = NewDeliveryWorld(seed: 104);
                 var ada = world.Players[0];
@@ -462,15 +462,15 @@ namespace PerformativeMail.Sim.Tests
                 Assert.Equal((byte)1, Assert.Single(Hold(world, ada, West, 1).OfType<WeaponFiredEvent>()).Hits);
                 Assert.True(line[0].Hp < line[0].Def.Hp && line[1].Hp == line[1].Def.Hp);
 
-                // 10 stacks -> hits 2 targets (front two).
+                // 4 stacks -> hits 2 targets (front two).
                 SimDriver.StepTicks(world, 10);
-                for (int i = 0; i < 10; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("piercing_postage")));
+                for (int i = 0; i < 4; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("piercing_postage")));
                 Assert.Equal((byte)2, Assert.Single(Hold(world, ada, West, 1).OfType<WeaponFiredEvent>()).Hits);
                 Assert.True(line[1].Hp < line[1].Def.Hp && line[2].Hp == line[2].Def.Hp);
 
                 // 100 stacks -> capped at +5 pierce = 6 targets hit; 7th enemy remains untouched!
                 SimDriver.StepTicks(world, 10);
-                for (int i = 10; i < 100; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("piercing_postage")));
+                for (int i = 4; i < 100; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("piercing_postage")));
                 Assert.Equal((byte)6, Assert.Single(Hold(world, ada, West, 1).OfType<WeaponFiredEvent>()).Hits);
                 for (int k = 0; k < 6; k++) Assert.True(line[k].Hp < line[k].Def.Hp, $"target {k} should be pierced");
                 Assert.Equal(line[6].Def.Hp, line[6].Hp); // 7th target beyond +5 pierce cap stays unhurt
@@ -490,10 +490,10 @@ namespace PerformativeMail.Sim.Tests
                 plain.MaxHp = coffee.MaxHp = 100f;
                 plain.Hp = coffee.Hp = 40f;
                 plain.LastDamageTick = coffee.LastDamageTick = world.Tick;
-                for (int i = 0; i < 10; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(coffee, Db.Perk("coffee_break")));
+                for (int i = 0; i < 4; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(coffee, Db.Perk("coffee_break")));
 
                 // Step past 5 s delay (150 ticks) + 10 s of regen (300 ticks, noting tick LastDamageTick + 150
-                // is inclusive -> 301 regen ticks total; base 2 HP/s vs 10 stacks Coffee Break 3 HP/s).
+                // is inclusive -> 301 regen ticks total; base 2 HP/s vs 4 stacks Coffee Break 3 HP/s).
                 SimDriver.StepTicks(world, 15 * Tps - 1);
                 Assert.Equal(60f, plain.Hp, 2);
                 Assert.Equal(70f, coffee.Hp, 2);
@@ -517,11 +517,11 @@ namespace PerformativeMail.Sim.Tests
                 }
 
                 var baseRep = RunRepair(0);
-                var tenRep = RunRepair(10);
+                var fourRep = RunRepair(4);
                 Assert.InRange(baseRep.HpGained, 90, 100);   // 50 HP/s * 2 s = 100 HP
-                Assert.InRange(tenRep.HpGained, 140, 150);   // 75 HP/s * 2 s = 150 HP
-                Assert.True(tenRep.HpGained > baseRep.HpGained);
-                Assert.Equal(1, tenRep.LogsLeft); // Still only 1 Log spent for 150 HP (< 0.75 Logs per full 300 HP bar)
+                Assert.InRange(fourRep.HpGained, 140, 150);   // 75 HP/s * 2 s = 150 HP
+                Assert.True(fourRep.HpGained > baseRep.HpGained);
+                Assert.Equal(1, fourRep.LogsLeft); // Still only 1 Log spent for 150 HP (< 0.75 Logs per full 300 HP bar)
             }
 
             // 3. Good PR speeds complaint meter decay for the whole team.
@@ -536,11 +536,11 @@ namespace PerformativeMail.Sim.Tests
                 }
 
                 int plain = Decayed(0);
-                int ten = Decayed(10);
+                int four = Decayed(4);
                 int hundred = Decayed(100);
                 Assert.Equal(6, plain);          // 0.1/s * 60 s = 6
-                Assert.Equal(9, ten);            // 1.5x -> 9
-                Assert.True(hundred >= 18 && hundred < 24, $"100-stack decay over 60 s should be ~18-19 (< 24), got {hundred}");
+                Assert.Equal(9, four);           // 1.5x -> 9
+                Assert.True(hundred >= 21 && hundred < 24, $"100-stack decay over 60 s should be ~21 (< 24), got {hundred}");
             }
 
             // 4. Express Fleet boosts road vehicle speed and boat speed across the team.
@@ -549,7 +549,7 @@ namespace PerformativeMail.Sim.Tests
                 var ada = world.Players[0];
                 Assert.Equal(1f, world.TeamStatOf(Stat.VehicleRoadSpeed, 1f), 4);
                 Assert.Equal(1f, world.TeamStatOf(Stat.BoatSpeed, 1f), 4);
-                for (int i = 0; i < 10; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("express_fleet")));
+                for (int i = 0; i < 4; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("express_fleet")));
                 Assert.Equal(1.3f, world.TeamStatOf(Stat.VehicleRoadSpeed, 1f), 4);
                 Assert.Equal(1.3f, world.TeamStatOf(Stat.BoatSpeed, 1f), 4);
 
@@ -582,11 +582,11 @@ namespace PerformativeMail.Sim.Tests
                 }
 
                 int baseCoins = DropCoins(0);
-                int tenCoins = DropCoins(10);
+                int fourCoins = DropCoins(4);
                 int hundredCoins = DropCoins(100);
                 Assert.InRange(baseCoins, 30, 50);
-                Assert.Equal((int)MathF.Round(baseCoins * 1.5f), tenCoins);
-                Assert.Equal((int)MathF.Round(baseCoins * 3.1071429f), hundredCoins);
+                Assert.Equal((int)MathF.Round(baseCoins * 1.5f), fourCoins);
+                Assert.Equal((int)MathF.Round(baseCoins * 3.5689655f), hundredCoins);
             }
         }
 
@@ -600,10 +600,10 @@ namespace PerformativeMail.Sim.Tests
             var bob = world.Players[1];
             var drill = Db.Perk("militia_drill");
 
-            // Ada and Bob each contribute 5 stacks -> 10 team stacks (+30% MeleeDamage, +30% WeaponFireRate).
-            for (int i = 0; i < 5; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, drill));
-            for (int i = 0; i < 5; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(bob, drill));
-            Assert.Equal(10, world.TeamStacks(drill));
+            // Ada and Bob each contribute 2 stacks -> 4 team stacks (+30% MeleeDamage, +30% WeaponFireRate).
+            for (int i = 0; i < 2; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, drill));
+            for (int i = 0; i < 2; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(bob, drill));
+            Assert.Equal(4, world.TeamStacks(drill));
 
             // Late-joining carrier also receives the team bonus!
             var cara = world.AddPlayer("Cara")!;
@@ -625,8 +625,8 @@ namespace PerformativeMail.Sim.Tests
                 world.DamageEnemy(g, 99999f, null);
             }
 
-            // Personal Quick Draw (10 stacks = +50%) stacks on top of Militia Drill (10 stacks = +30%) for Ada only!
-            for (int i = 0; i < 10; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("quick_draw")));
+            // Personal Quick Draw (4 stacks = +50%) stacks on top of Militia Drill (4 stacks = +30%) for Ada only!
+            for (int i = 0; i < 4; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk("quick_draw")));
             // Combined raw x = 0.80 > knee 0.50 -> SoftCapUp(0.80, 0.50, 3.00) = 1.7679x -> Letter Opener cd = 5 ticks.
             SimDriver.StepTicks(world, 10);
             Hold(world, ada, West, 1);
@@ -802,10 +802,10 @@ namespace PerformativeMail.Sim.Tests
 
             r1.FillEligibleChoicePerks(r1.Players[0], PerkRarity.Rare, list);
             Assert.Contains(list, p => p.Id == "piercing_postage");
-            Assert.DoesNotContain(list, p => p.Id == "militia_drill"); // rank 8
+            Assert.Contains(list, p => p.Id == "militia_drill");       // a fighting perk: open from Rank 1
             Assert.DoesNotContain(list, p => p.Id == "hazard_pay");    // rank 8
 
-            // Rank 8 with a vehicle (Land kit gives Bike): express_fleet, militia_drill, hazard_pay all eligible!
+            // Rank 8 with a vehicle (Land kit gives Bike): express_fleet and hazard_pay join them!
             var r8 = NewDeliveryWorld(seed: 142, perkChoice: true, hostRank: 8, startingKits: true);
             r8.FillEligibleChoicePerks(r8.Players[0], PerkRarity.Uncommon, list);
             Assert.Contains(list, p => p.Id == "express_fleet");

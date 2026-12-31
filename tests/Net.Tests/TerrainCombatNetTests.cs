@@ -117,7 +117,7 @@ namespace PerformativeMail.Net.Tests
         public void ServerAndClient_OnReliefMap_AgreeOnHillOcclusionTurretLOSAndDropY_WithUnchangedProtocol()
         {
             Assert.Equal("m5.13", Protocol.Version);
-            Assert.Equal(0xa25eccb5u, Shared.Content.ContentHash);
+            Assert.Equal(0x0704bb6fu, Shared.Content.ContentHash);
 
             var hub = new LoopbackHub();
             var content = Shared.Content;

@@ -310,7 +310,7 @@ namespace PerformativeMail.Sim.Tests
             // MeleeDamage perk scales Letter Opener damage just like the hammer.
             SimDriver.StepTicks(world, (int)cdTicks);
             var muscle = Db.Perk("union_muscle");
-            for (int s = 0; s < 10; s++) host.Stats.Apply(muscle); // 10 stacks = 1.5x MeleeDamage
+            for (int s = 0; s < 4; s++) host.Stats.Apply(muscle); // 4 stacks = 1.5x MeleeDamage
             var perkTarget = world.SpawnEnemy(Db.Enemy("barbarian"), 28.5f, 28f)!;
             perkTarget.Speed = perkTarget.BaseSpeed = 0f;
             Hold(world, host, West, 1);

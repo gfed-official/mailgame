@@ -396,11 +396,16 @@ namespace PerformativeMail.App
             StartHostedSession(listen, quickStart: (_quick && !_smoke) || _debugWorld || _perkDropShot || _beltStreetShot || _buildMenuShot || _windupShot || _windupTwo == "host" || _beltRampShot || _constructPadShot || _v08Shots || _vehicleSlopeShots || _v12Shots, fromMenu: false);
         }
 
+        /// <summary>A person plays: no smoke, bot or screenshot driver holds the controls.</summary>
+        private bool HumanInput => !_smoke && !_bot && !_beltShots && _lookDev == null && !_menuShots && !_perkDropShot && !_perkChoiceShot && !_perkChoiceGuest && !_beltStreetShot && !_beltStreetGuest && !_buildMenuShot && !_pickupTest && !_pickupObserver && !_windupShot && _windupTwo == null && !_beltRampShot && !_constructPadShot && !_v08Shots && !_vehicleSlopeShots && !_v12Shots && !_watchShot && !_watchGuest && !_truckPayShot && !_truckPayGuest && !_ffaShot && !_ffaGuest && !_weaponsShot && !_weaponsGuest;
+
         private void StartHostedSession(int listenPort, bool quickStart, bool fromMenu)
         {
             var session = CreateSession();
             session.StartHost(_content, _seed, _profile, _profileStore, quickStart: quickStart, listenPort: listenPort, mapId: _mapId,
-                forcedEvent: _forcedEvent, forcedPerks: _forcedPerks, factory: _factory, raidersAlive: _raidersAlive);
+                forcedEvent: _forcedEvent, forcedPerks: _forcedPerks, factory: _factory, raidersAlive: _raidersAlive,
+                // On for people; the drivers walk over their drops and pick nothing, and --playtest-perks names its perks.
+                perkChoice: HumanInput && _forcedPerks == null);
             AttachSession(session, fromMenu);
         }
 
@@ -466,7 +471,7 @@ namespace PerformativeMail.App
                 GD.Print($"[boot] joined as {session.Client.World!.LocalId} on {session.Client.World.Map.Name}");
                 if (fromMenu) HideMainMenu();
                 var screen = new GameScreen { Name = "Screen" };
-                screen.Setup(session, humanInput: !_smoke && !_bot && !_beltShots && _lookDev == null && !_menuShots && !_perkDropShot && !_perkChoiceShot && !_perkChoiceGuest && !_beltStreetShot && !_beltStreetGuest && !_buildMenuShot && !_pickupTest && !_pickupObserver && !_windupShot && _windupTwo == null && !_beltRampShot && !_constructPadShot && !_v08Shots && !_vehicleSlopeShots && !_v12Shots && !_watchShot && !_watchGuest && !_truckPayShot && !_truckPayGuest && !_ffaShot && !_ffaGuest && !_weaponsShot && !_weaponsGuest);
+                screen.Setup(session, humanInput: HumanInput);
                 screen.LeaveRequested += OnSessionLeaveRequested;
                 _screen = screen;
                 AddChild(screen);

@@ -141,10 +141,10 @@ namespace PerformativeMail.Sim.Tests
             var (bpX, bpY) = (bpEntry.X, bpEntry.Y);
 
             var bigPockets = Db.Perk("big_pockets");
-            for (int i = 0; i < 10; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, bigPockets));
+            for (int i = 0; i < 4; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, bigPockets));
             Assert.Equal((3, 2, 5), (ada.Inventory.Rows, ada.Backpack.Rows, ada.Inventory.Rows + ada.Backpack.Rows));
 
-            for (int i = 0; i < 10; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, bigPockets));
+            for (int i = 0; i < 4; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, bigPockets));
             Assert.Equal((4, 2, 6), (ada.Inventory.Rows, ada.Backpack.Rows, ada.Inventory.Rows + ada.Backpack.Rows));
 
             // Existing entries never shifted across the divider or changed coordinates.
@@ -264,7 +264,7 @@ namespace PerformativeMail.Sim.Tests
             world.Step();
             Assert.True(world.EquipBackpack(ada));
             var bigPockets = Db.Perk("big_pockets");
-            for (int i = 0; i < 20; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, bigPockets));
+            for (int i = 0; i < 8; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(ada, bigPockets));
             Assert.Equal((4, 2), (ada.Inventory.Rows, ada.Backpack.Rows));
 
             var home = world.Map.Destinations[0];
