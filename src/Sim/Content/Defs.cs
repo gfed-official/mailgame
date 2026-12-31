@@ -888,6 +888,38 @@ namespace PerformativeMail.Sim.Content
         public float Hp { get; init; }
         /// <summary>Whom it calls at 2/3 and at 1/3 of its health.</summary>
         public IReadOnlyList<EnemyDef> Helpers { get; init; } = Array.Empty<EnemyDef>();
+        /// <summary>Its health against a carrier on their own.</summary>
+        public float HpSolo { get; init; }
+        public float HpFor(int players) => players <= 1 ? HpSolo : Hp;
+        /// <summary>The attack only it has; null: it fights like its kind.</summary>
+        public BossAttackDef? Attack { get; init; }
+    }
+
+    public enum BossAttackKind : byte
+    {
+        /// <summary>A ring out from where it stands: hurts everybody on the ground within reach, and what is built there.</summary>
+        Shockwave = 0,
+        /// <summary>A run straight ahead that hurts whoever is in its lane and ends at what does not give way.</summary>
+        Charge = 1,
+    }
+
+    /// <summary>A boss's own attack (doc 05 §3.5): shown on the ground for its windup, then a rest in which it does nothing.</summary>
+    public sealed class BossAttackDef
+    {
+        public BossAttackKind Kind { get; init; }
+        /// <summary>It begins with somebody or something to hit this near, m.</summary>
+        public float Range { get; init; }
+        /// <summary>The ring's radius, or how far it runs, m.</summary>
+        public float Reach { get; init; }
+        /// <summary>Charge: m/s.</summary>
+        public float Speed { get; init; }
+        public double EverySeconds { get; init; }
+        public double WindupSeconds { get; init; }
+        public double RestSeconds { get; init; }
+        /// <summary>What hits it while it rests hurts this many times as much.</summary>
+        public float RestDamageMult { get; init; } = 1;
+        public float Damage { get; init; }
+        public float StructureDamage { get; init; }
     }
 
     /// <summary>

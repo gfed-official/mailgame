@@ -1,6 +1,7 @@
 using System;
 using PerformativeMail.Sim.Combat;
 using PerformativeMail.Sim.Content;
+using PerformativeMail.Sim.Core;
 using PerformativeMail.Sim.Inventory;
 using PerformativeMail.Sim.Players;
 using PerformativeMail.Sim.Run;
@@ -35,7 +36,8 @@ namespace PerformativeMail.Sim
             var boss = SpawnEnemy(def.Enemy, edge.X, edge.Z, mega: true, always: true)!;
             boss.Edge = edge.Index;
             boss.Boss = def;
-            boss.MaxHp = boss.Hp = def.Hp;
+            boss.MaxHp = boss.Hp = def.HpFor(Run.PlayerCount);
+            if (def.Attack != null) boss.BossAttackTick = Tick + SimConstants.SecondsToTicks(def.Attack.EverySeconds);
             _boss = boss;
             Run.Exit = ExitState.Fight;
             AddBossEvent(boss, BossStage.Arrived);

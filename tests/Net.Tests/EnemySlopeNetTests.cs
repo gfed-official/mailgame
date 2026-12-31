@@ -121,8 +121,8 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void ReplicatedEnemies_OnReliefMap_KeepMatchingXZAndDerivedY_WithUnchangedProtocol()
         {
-            Assert.Equal("m5.14", Protocol.Version);
-            Assert.Equal(0xeb6253eeu, Shared.Content.ContentHash);
+            Assert.Equal("m5.15", Protocol.Version);
+            Assert.Equal(0x5b4c6e7eu, Shared.Content.ContentHash);
 
             var hub = new LoopbackHub();
             var server = new ServerRuntime(

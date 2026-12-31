@@ -1862,6 +1862,34 @@ namespace PerformativeMail.Sim.Content
             "ffaPickupCount", "ffaPickupRespawnSeconds", "ffaPickupAmmo", "ffaStartAmmo",
         };
 
+        private static BossAttackDef? ReadBossAttack(JsonCtx ctx, JsonElement el, string where)
+        {
+            if (el.ValueKind != JsonValueKind.Object) { ctx.Error($"{where} must be an object"); return null; }
+            string kind = J.Str(ctx, el, "kind");
+            if (kind != "shockwave" && kind != "charge") { ctx.Error($"{where}: unknown kind '{kind}'"); return null; }
+            bool charge = kind == "charge";
+            var def = new BossAttackDef
+            {
+                Kind = charge ? BossAttackKind.Charge : BossAttackKind.Shockwave,
+                Range = (float)J.Num(ctx, el, "range"),
+                Reach = (float)J.Num(ctx, el, "reach"),
+                Speed = charge ? (float)J.Num(ctx, el, "speed") : 0f,
+                EverySeconds = J.Num(ctx, el, "everySeconds"),
+                WindupSeconds = J.Num(ctx, el, "windupSeconds"),
+                RestSeconds = J.Num(ctx, el, "restSeconds"),
+                RestDamageMult = (float)J.Num(ctx, el, "restDamageMult", 1),
+                Damage = (float)J.Num(ctx, el, "damage"),
+                StructureDamage = (float)J.Num(ctx, el, "structureDamage"),
+            };
+            if (def.Range <= 0 || def.Reach <= 0 || (charge && def.Speed <= 0)) ctx.Error($"{where}: range, reach and speed must be positive");
+            // The windup travels as a byte of ticks.
+            if (def.WindupSeconds <= 0 || def.WindupSeconds > 8) ctx.Error($"{where}: windupSeconds must be in (0, 8]");
+            if (def.RestSeconds < 0 || def.EverySeconds < def.WindupSeconds) ctx.Error($"{where}: restSeconds must not be negative, everySeconds not below windupSeconds");
+            if (def.RestDamageMult <= 0) ctx.Error($"{where}: restDamageMult must be positive");
+            if (def.Damage < 0 || def.StructureDamage < 0) ctx.Error($"{where}: damage must not be negative");
+            return def;
+        }
+
         /// <summary>waves.json "exits" (doc 08 §2.11); without it a run has none.</summary>
         private static ExitDef ReadExits(JsonCtx ctx, JsonElement root, ContentDb db)
         {
@@ -1885,7 +1913,10 @@ namespace PerformativeMail.Sim.Content
                     var helpers = new List<EnemyDef>();
                     foreach (string id in J.StrArray(ctx, b, "helpers", optional: true))
                         if (Named(id, $"exits.bosses '{name}' helpers") is { } helper) helpers.Add(helper);
-                    if (enemy != null) bosses.Add(new BossDef { Name = name, Enemy = enemy, Hp = (float)hp, Helpers = helpers });
+                    double hpSolo = J.Num(ctx, b, "hpSolo", hp);
+                    if (hpSolo <= 0) ctx.Error($"exits.bosses '{name}': hpSolo must be positive");
+                    var attack = b.TryGetProperty("attack", out var a) ? ReadBossAttack(ctx, a, $"exits.bosses '{name}' attack") : null;
+                    if (enemy != null) bosses.Add(new BossDef { Name = name, Enemy = enemy, Hp = (float)hp, HpSolo = (float)hpSolo, Helpers = helpers, Attack = attack });
                 }
             var def = new ExitDef
             {

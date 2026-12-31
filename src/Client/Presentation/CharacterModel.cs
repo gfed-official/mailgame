@@ -179,6 +179,14 @@ namespace PerformativeMail.Client.Presentation
                             attackLean = Mathf.Lerp(0.12f, -0.15f, s);
                         }
                         break;
+                    case EnemyWindupKind.Charge:
+                    {
+                        // The ram comes up before it as it digs in, then it leans into the run.
+                        float r = Mathf.Ease(Mathf.Min(1f, windupProgress / 0.3f), 0.5f);
+                        struck = r * 0.55f + 0.05f * Mathf.Sin(windupProgress * 60f);
+                        attackLean = windupProgress < 0.8f ? r * 0.16f : Mathf.Lerp(0.16f, -0.32f, (windupProgress - 0.8f) / 0.2f);
+                        break;
+                    }
                     default:
                         // Melee and Heavy: quick lift, readable cocked hold, explosive snap landing at 1.0.
                         if (windupProgress < 0.35f)
@@ -205,14 +213,14 @@ namespace PerformativeMail.Client.Presentation
             else if (sinceStrikeSeconds >= 0f && sinceStrikeSeconds < TelegraphRecoverSeconds)
             {
                 striking = true;
-                float impactArm = kind == EnemyWindupKind.Ranged ? 1.05f : kind == EnemyWindupKind.Bomb ? 0.6f : 0.9f;
+                float impactArm = kind == EnemyWindupKind.Charge ? 0.55f : kind == EnemyWindupKind.Ranged ? 1.05f : kind == EnemyWindupKind.Bomb ? 0.6f : 0.9f;
                 float impactLean = kind == EnemyWindupKind.Ranged ? -0.1f : kind == EnemyWindupKind.Bomb ? -0.15f : -0.28f;
                 float t = Mathf.Clamp((sinceStrikeSeconds - 0.06f) / (TelegraphRecoverSeconds - 0.06f), 0f, 1f);
                 struck = Mathf.Lerp(impactArm, arm, t);
                 attackLean = Mathf.Lerp(impactLean, 0f, t);
             }
 
-            bool twoHanded = BothArms || kind == EnemyWindupKind.Fuse;
+            bool twoHanded = BothArms || kind is EnemyWindupKind.Fuse or EnemyWindupKind.Charge;
             ArmR.Rotation = new Vector3(striking ? struck : arm, 0f, 0f);
             ArmL.Rotation = new Vector3(striking && twoHanded ? struck : -arm, 0f, 0f);
 
@@ -301,6 +309,80 @@ namespace PerformativeMail.Client.Presentation
             "tank" => Tank(mega),
             _ => Raider(mega),
         };
+
+        private static readonly Color TollYellow = new Color("f2b71f");
+        private static readonly Color TollBlack = new Color("1d1d22");
+        private static readonly Color TollRed = new Color("d2322d");
+        private static readonly Color TollWhite = new Color("f4efe4");
+
+        /// <summary>An exit boss (doc 05 §3.5): its kind, dressed for the toll road.</summary>
+        public static CharacterModel Boss(string enemyId) => enemyId switch
+        {
+            "giant" => TollGiant(),
+            "tank" => TollTank(),
+            _ => Enemy(enemyId, mega: true),
+        };
+
+        /// <summary>The Toll Giant: a mossy collector in a peaked cap and hi-vis sash, a toll barrier for a club, sacks of coin at its belt.</summary>
+        private static CharacterModel TollGiant()
+        {
+            var m = Giant(mega: true, new Color("5c7350"));
+            m.Name = "TollGiant";
+            var navy = MeshKit.Mat(Navy, MeshKit.Matte);
+            var brass = MeshKit.Mat(new Color("e0b04a"), MeshKit.Brass);
+            var yellow = MeshKit.Mat(TollYellow, MeshKit.PaintedMetal);
+            // The cap between the horns: band, crown, peak, badge.
+            m.Part(m.Trunk, MeshKit.Cylinder(0.2f, 0.21f, 0.09f, 18), MeshKit.Mat(TollBlack, MeshKit.Satin), new Vector3(0f, 1.83f, -0.09f));
+            m.Part(m.Trunk, MeshKit.Cylinder(0.22f, 0.3f, 0.1f, 18), navy, new Vector3(0f, 1.92f, -0.09f));
+            m.Part(m.Trunk, MeshKit.RoundedBox(new Vector3(0.32f, 0.025f, 0.18f), 0.012f), MeshKit.Mat(TollBlack, MeshKit.Glossy), new Vector3(0f, 1.8f, -0.33f), new Vector3(12f, 0f, 0f));
+            m.Part(m.Trunk, MeshKit.Sphere(0.05f, 12), brass, new Vector3(0f, 1.92f, -0.36f), scale: new Vector3(1f, 1f, 0.5f));
+            // Its sash, and a great coin on a chain.
+            m.Part(m.Trunk, MeshKit.Torus(0.5f, 0.57f), yellow, new Vector3(0f, 1.14f, 0f), new Vector3(0f, 0f, 42f), scale: new Vector3(1.05f, 2.2f, 0.95f));
+            m.Part(m.Trunk, MeshKit.Cylinder(0.15f, 0.15f, 0.04f, 20), brass, new Vector3(0f, 1.28f, -0.5f), new Vector3(80f, 0f, 0f));
+            // The takings.
+            var sack = MeshKit.Mat(new Color("b08a55"), MeshKit.Matte);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                m.Part(m.Trunk, MeshKit.Sphere(0.18f, 14), sack, new Vector3(side * 0.42f, 0.66f, -0.18f), scale: new Vector3(1f, 1.1f, 0.9f));
+                m.Part(m.Trunk, MeshKit.Cylinder(0.05f, 0.09f, 0.1f, 10), sack, new Vector3(side * 0.42f, 0.88f, -0.18f));
+                m.Part(m.Trunk, MeshKit.Torus(0.05f, 0.075f), brass, new Vector3(side * 0.42f, 0.84f, -0.18f));
+            }
+            // The barrier it tore off its post: red and white, with a lamp at the end.
+            const int stripes = 7;
+            for (int k = 0; k < stripes; k++)
+                m.Part(m.Hand, MeshKit.RoundedBox(new Vector3(0.15f, 0.2f, 0.25f), 0.03f), MeshKit.Mat(k % 2 == 0 ? TollRed : TollWhite, MeshKit.PaintedMetal), new Vector3(0f, 0f, 0.2f - k * 0.24f));
+            m.Part(m.Hand, MeshKit.RoundedBox(new Vector3(0.24f, 0.3f, 0.26f), 0.04f), MeshKit.Mat(Iron, MeshKit.Iron), new Vector3(0f, 0f, 0.42f));
+            m.Part(m.Hand, MeshKit.Sphere(0.09f, 12), MeshKit.Glow(new Color("ff4a2a"), 3f), new Vector3(0f, 0.12f, -1.3f));
+            return m;
+        }
+
+        /// <summary>The Toll Tank: road-works yellow plate, a striped ram on its shield arm, a lit toll booth on its back.</summary>
+        private static CharacterModel TollTank()
+        {
+            var m = Tank(mega: true, new Color("d9a428"), new Color("33363d"), Navy);
+            m.Name = "TollTank";
+            var black = MeshKit.Mat(TollBlack, MeshKit.PaintedMetal);
+            var yellow = MeshKit.Mat(TollYellow, MeshKit.PaintedMetal);
+            var iron = MeshKit.Mat(Iron, MeshKit.Iron);
+            // The ram over the shield: a plate in slanted stripes with a steel edge to dig in.
+            m.Part(m.ArmL, MeshKit.RoundedBox(new Vector3(1.0f, 1.0f, 0.06f), 0.02f), yellow, new Vector3(0.3f, -0.35f, -0.46f));
+            for (int k = -1; k <= 1; k++)
+                m.Part(m.ArmL, MeshKit.RoundedBox(new Vector3(0.15f, 1.12f, 0.03f), 0.01f), black, new Vector3(0.3f + k * 0.31f, -0.35f, -0.49f), new Vector3(0f, 0f, 24f));
+            m.Part(m.ArmL, MeshKit.RoundedBox(new Vector3(1.12f, 0.12f, 0.16f), 0.03f), iron, new Vector3(0.3f, -0.88f, -0.5f));
+            m.Part(m.ArmL, MeshKit.RoundedBox(new Vector3(1.12f, 0.1f, 0.12f), 0.03f), iron, new Vector3(0.3f, 0.18f, -0.48f));
+            // The booth: walls, a lit window on three sides, a striped roof and the lamp on it.
+            var wall = MeshKit.Mat(TollWhite, MeshKit.PaintedMetal);
+            var light = MeshKit.Glow(new Color("ffd98a"), 1.6f);
+            m.Part(m.Trunk, MeshKit.RoundedBox(new Vector3(0.66f, 0.5f, 0.46f), 0.03f), wall, new Vector3(0f, 1.28f, 0.58f));
+            m.Part(m.Trunk, MeshKit.RoundedBox(new Vector3(0.6f, 0.34f, 0.4f), 0.02f), light, new Vector3(0f, 1.68f, 0.58f));
+            for (int x = -1; x <= 1; x += 2)
+                for (int z = -1; z <= 1; z += 2)
+                    m.Part(m.Trunk, MeshKit.RoundedBox(new Vector3(0.06f, 0.4f, 0.06f), 0.01f), wall, new Vector3(x * 0.3f, 1.68f, 0.58f + z * 0.2f));
+            for (int k = 0; k < 5; k++)
+                m.Part(m.Trunk, MeshKit.RoundedBox(new Vector3(0.17f, 0.1f, 0.6f), 0.02f), k % 2 == 0 ? MeshKit.Mat(TollRed, MeshKit.PaintedMetal) : wall, new Vector3((k - 2) * 0.165f, 1.92f, 0.58f));
+            m.Part(m.Trunk, MeshKit.Sphere(0.09f, 12), MeshKit.Glow(new Color("ff7a1f"), 4f), new Vector3(0f, 2.02f, 0.58f));
+            return m;
+        }
 
         /// <summary>The helmeted dark-red raider of the video, club in hand.</summary>
         public static CharacterModel Raider(bool mega)
@@ -517,13 +599,13 @@ namespace PerformativeMail.Client.Presentation
         /// a tower shield bolted to its left arm held before it to shove with, a spiked mace in the
         /// right; it is drawn twice a carrier's size.
         /// </summary>
-        public static CharacterModel Tank(bool mega)
+        public static CharacterModel Tank(bool mega, Color? plates = null, Color? irons = null, Color? tabard = null)
         {
             var m = new CharacterModel { Name = "Tank", Height = 1.95f, RaisedArm = 2.4f };
-            var plate = MeshKit.Mat(new Color("8d949d"), MeshKit.Steel);
-            var dark = MeshKit.Mat(new Color("4b5058"), MeshKit.Iron);
+            var plate = plates is { } paint ? MeshKit.Mat(paint, MeshKit.PaintedMetal) : MeshKit.Mat(new Color("8d949d"), MeshKit.Steel);
+            var dark = MeshKit.Mat(irons ?? new Color("4b5058"), MeshKit.Iron);
             var rivet = MeshKit.Mat(new Color("a7adb5"), MeshKit.Silver);
-            var cloth = MeshKit.Mat(RaiderRed, MeshKit.Matte);
+            var cloth = MeshKit.Mat(tabard ?? RaiderRed, MeshKit.Matte);
             Humanoid(m, plate, plate, dark, dark, MeshKit.Mat(new Color("2a1f1c"), MeshKit.Matte), shoulder: 0.42f, torsoRadius: 0.36f, limb: 0.13f);
             // A red tabard over the plate, a heavy belt, round pauldrons with rivets.
             m.Part(m.Trunk, MeshKit.RoundedBox(new Vector3(0.42f, 0.62f, 0.06f), 0.03f), cloth, new Vector3(0f, 1.0f, -0.36f));
@@ -592,12 +674,13 @@ namespace PerformativeMail.Client.Presentation
         }
 
         /// <summary>The horned giant of the night raid: a heavy trunk on short legs, long arms, fists.</summary>
-        public static CharacterModel Giant(bool mega)
+        public static CharacterModel Giant(bool mega, Color? skin = null)
         {
             var m = new CharacterModel { Name = "Giant", Height = 1.95f, RaisedArm = 2.7f, BothArms = true };
-            var hide = MeshKit.Mat(GiantHide, MeshKit.MatteRough);
-            var dark = MeshKit.Mat(GiantHide.Darkened(0.35f), MeshKit.MatteRough);
-            var belly = MeshKit.Mat(GiantHide.Lightened(0.18f), MeshKit.MatteRough);
+            var colour = skin ?? GiantHide;
+            var hide = MeshKit.Mat(colour, MeshKit.MatteRough);
+            var dark = MeshKit.Mat(colour.Darkened(0.35f), MeshKit.MatteRough);
+            var belly = MeshKit.Mat(colour.Lightened(0.18f), MeshKit.MatteRough);
             m.Part(m.Trunk, MeshKit.Blob(0.47f, 0.07f, 2f, 11, new Vector3(1.1f, 1.05f, 0.9f), 9), hide, new Vector3(0f, 1.12f, 0f));
             m.Part(m.Trunk, MeshKit.Sphere(0.36f), belly, new Vector3(0f, 0.98f, -0.16f), scale: new Vector3(1f, 1f, 0.7f));
             m.Part(m.Trunk, MeshKit.Sphere(0.21f), hide, new Vector3(0f, 1.66f, -0.1f));

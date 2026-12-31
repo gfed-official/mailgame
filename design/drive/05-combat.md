@@ -145,17 +145,23 @@ When the shift clock ends, all enemies enter Flee: they run to their spawn edge 
 
 **Exit bosses** come with the first pulse of an exit shift's own raid (chapter 01 §2.6):
 
-| Exit shift | Boss (placeholder names) | Body | HP |  
-| :-: | :-: | :-: | :-: |  
-| 10 | Toll Giant | Mega Horned Giant | 6,000 |  
-| 15, 20, 25, … | Toll Tank | Mega Iron Tank | 8,000 |
+| Exit shift | Boss (placeholder names) | Body | HP | HP solo |  
+| :-: | :-: | :-: | :-: | :-: |  
+| 10 | Toll Giant | Mega Horned Giant in a collector's cap, a toll barrier for a club | 5,500 | 5,000 |  
+| 15, 20, 25, … | Toll Tank | Mega Iron Tank in yellow plate, a striped ram, a toll booth on its back | 8,000 | 6,000 |
 
-- The HP is the same for any team size and does not grow.
+- The HP is the same for any team of two or more, lower for one carrier alone (`hpSolo`), and does not grow.
+- **Each has one attack of its own** besides its kind's, every 9 s when a carrier (else a turret) is near, shown on the ground while it winds up (data: `attack` in waves.json):
+  - *Toll Giant, shockwave*: a 7 m ring after 1.2 s; 35 damage to everybody standing in it and 40 to what is built there. Run out of it or jump as it lands.
+  - *Toll Tank, charge*: a 13 m lane after 1.1 s, then it runs it at 14 m/s; 50 damage to each carrier in the lane, 150 to a construct. The lane does not follow a carrier who steps aside. What survives the hit (a stone wall), a house or water ends the run.
+  - After either it rests 2.5 s, coins circling over it, and takes 1.5× damage.
 - Below 2/3 of its health it calls 4 Swarmlings, below 1/3 it calls 4 Raiders and moves 1.5× as fast (8 at each call for teams of 4+).
 - The team has the 90 s raid window. A boss still standing at the end flees with the raid.
 - The HUD shows its name and health with marks at 1/3 and 2/3. Prep of an exit shift announces it in the feed.
 
-Measured with bots in the game itself (48 runs an arm; one turret a shift, two for 4 players; Rank 1): the first boss falls in 58% of solo runs and 81% of 4-player runs, the second in 31% and 46%, the third in 0% and 10%. Bots that always take turret perks beat the first two in 100% / 88% solo and 79% / 100% with 4 players (24 runs).
+Measured before the bosses had their own attacks and solo health, with bots in the game itself (48 runs an arm; one turret a shift, two for 4 players; Rank 1): the first boss falls in 58% of solo runs and 81% of 4-player runs, the second in 31% and 46%, the third in 0% and 10%. Bots that always take turret perks beat the first two in 100% / 88% solo and 79% / 100% with 4 players (24 runs).
+
+With both (same bots, first two exits): solo, the first boss falls in 80 to 87% of 60 runs and the second in 62 to 65%; with 4 players 60 to 75% and 48 to 55% of 40. The range is a bot that dodges against one that does not.
 
 ## 4. Defenses
 

@@ -4988,7 +4988,15 @@ A way to win an endless run: beat a boss at shift 10, 15, 20, … and vote to ca
 - [x] **Client**: `BossBar`, boss banner and feed lines, the vote on the Payday card for host and guests (`[1]` / `[2]`), "YOU MADE IT OUT" Results.
 - [x] **Screens**: `--exit-shot --solo --shots=DIR` (`src/App/ExitShotDriver.cs`) plays an exit shift through to the Results and saves five pictures.
 - [x] **Tests**: `tests/Sim.Tests/ExitTests.cs`, `tests/Net.Tests/ExitFlowTests.cs`.
-- [ ] **Known limits**: the bosses are Mega versions of the Giant and the Tank under placeholder names, without models, music or slam effects of their own. Bots do not vote, so a bot run keeps playing.
+- [ ] **Known limits**: the bosses are Mega versions of the Giant and the Tank under placeholder names, without music of their own (looks and attacks: section 44). Bots do not vote, so a bot run keeps playing.
+
+### 44. The bosses' own attacks and looks (2026-12-31)
+
+- [x] **Sim (`src/Sim/SimWorld.Bosses.cs`, `attack` and `hpSolo` in `waves.json`)**: the Toll Giant's shockwave ring, the Toll Tank's charge down a lane, a rest after either in which the boss takes 1.5× damage; less health against one carrier (doc 05 §3.5 has the numbers and the bot win rates).
+- [x] **Wire (`m5.15`)**: `EnemyWindupKind` + Shockwave, Charge; content hash `eb6253ee` → `5b4c6e7e`. `BossEvent` is unchanged.
+- [x] **Client**: `Characters.Boss` (the collector with its barrier, the yellow tank with its booth), the shock ring, the charge lane, coins circling a resting boss.
+- [x] **Film**: `--boss=giant|tank` (`src/App/BossDriver.cs`) sets up the fight with a bot; `--boss-play` hands it to a person, `--boss-frames=A-B --shots=DIR` saves frames.
+- [x] **Tests**: `tests/Sim.Tests/BossAttackTests.cs`.
 
 ## How to build and check
 

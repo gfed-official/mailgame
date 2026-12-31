@@ -797,7 +797,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void PickBeltItemAndAddressFilterConfigure_RoundTripOnM58Protocol()
         {
-            Assert.Equal("m5.14", Protocol.Version);
+            Assert.Equal("m5.15", Protocol.Version);
 
             var pick = SimRequest.PickBeltItem(77, 14, 22);
             var w = new NetWriter();
@@ -816,7 +816,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void GlobalCodec_RoundTripsEveryRunModeAndPlaytestBit_OnM510Protocol()
         {
-            Assert.Equal("m5.14", Protocol.Version);
+            Assert.Equal("m5.15", Protocol.Version);
 
             foreach (RunMode mode in Enum.GetValues<RunMode>())
             {
@@ -859,7 +859,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void FfaScoringMessages_RoundTripOnM511Protocol()
         {
-            Assert.Equal("m5.14", Protocol.Version);
+            Assert.Equal("m5.15", Protocol.Version);
 
             var victim = new EntityId(EntityClass.Player, 2);
             var killer = new EntityId(EntityClass.Player, 1);

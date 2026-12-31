@@ -97,9 +97,11 @@ namespace PerformativeMail.Sim.Tests
         }
 
         [Theory]
-        [InlineData(10, 1, "giant", 6000f)]
+        [InlineData(10, 1, "giant", 5000f)]
+        [InlineData(10, 2, "giant", 5500f)]
+        [InlineData(15, 1, "tank", 6000f)]
         [InlineData(15, 4, "tank", 8000f)]
-        public void Boss_ComesWithTheFirstPulse_AtItsOwnHealthForAnyTeam(int shift, int players, string kind, float hp)
+        public void Boss_ComesWithTheFirstPulse_AtItsOwnHealth_LessForOneCarrier(int shift, int players, string kind, float hp)
         {
             var world = InDelivery(shift, players);
             var boss = MeetBoss(world);

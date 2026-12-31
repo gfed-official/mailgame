@@ -210,6 +210,10 @@ namespace PerformativeMail.Sim
         Fuse = 3,
         /// <summary>Airborne bomb prep (Bomb Balloon): drops bomb on StrikeTick.</summary>
         Bomb = 4,
+        /// <summary>The Toll Giant's ring: everybody on the ground within Reach on StrikeTick.</summary>
+        Shockwave = 5,
+        /// <summary>The Toll Tank's run: from StrikeTick, Reach metres the way it faces.</summary>
+        Charge = 6,
     }
 
     /// <summary>

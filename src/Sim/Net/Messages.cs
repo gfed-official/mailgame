@@ -37,6 +37,7 @@ namespace PerformativeMail.Sim.Net
         /// changes the protocol hash and makes old builds fail the connect check (doc 06 §2).
         /// </summary>
         private const string Schema =
+            "m5.15;Exit boss attacks;EnemyWindupKinds:+shockwave,+charge;" +
             "m5.14;Exit bosses;Kinds:+voteExit;Global:+u8 exit,u16 boss,u8 votesLeave,u8 votesStay;Ev:+boss;Boss:u32 enemy,u8 stage,u8 shift,f32 x,f32 z;BossStages:arrived,calledHelp,raging,felled,gotAway;" +
             "m5.13;New weapons;Ev:+weaponFired,+boomerang;WeaponRay:f32 tx,f32 tz,u8 hit;WeaponFired:u32 player,u16 item,f32 fx,f32 fz,u16 yaw,u8 loaded,u8 hits,u8 n,{ray};Boomerang:u32 id,u32 owner,u16 item,u8 stage,f32 x,f32 z,u16 yaw,u8 hit;BoomerangStages:thrown,return,hit,gone;" +
             "m5.12;Perk choice;Global:+perkChoice bit 64;Kinds:+setPerkChoice,+choosePerk;PerkDropped:+u8 rarity (perk=255 choice);Ev:+perkChoiceOffer;PerkChoiceOffer:u32 id,u8 rarity,u8 n,{u8 perk};" +

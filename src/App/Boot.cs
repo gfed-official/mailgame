@@ -62,8 +62,9 @@ namespace PerformativeMail.App
         private string? _shots, _join, _lookDev, _lookDevViews, _perfCapture, _forcedEvent;
         private string[]? _forcedPerks;
         private bool _smoke, _quick, _debugWorld, _solo, _bot, _low, _forceTips, _boatRoute, _menuShots, _beltShots, _perkDropShot, _perkChoiceShot, _perkChoiceGuest, _beltStreetShot, _beltStreetGuest, _buildMenuShot, _pickupTest, _pickupObserver, _windupShot, _exitShot, _beltRampShot, _constructPadShot, _v08Shots, _vehicleSlopeShots, _v12Shots, _watchShot, _watchGuest, _truckPayShot, _truckPayGuest, _nolimitsShot, _nolimitsGuest, _parcelShot, _parcelGuest, _ffaShot, _ffaGuest, _weaponsShot, _weaponsGuest;
-        private bool _fpsCapShot, _fpsCapCheck, _perkCodexShot;
-        private string? _windupTwo;
+        private bool _bossPlay, _fpsCapShot, _fpsCapCheck, _perkCodexShot;
+        private string? _windupTwo, _boss, _bossWide;
+        private int _bossFrom, _bossTo = int.MaxValue, _bossEvery = 1;
         private int? _port;
         private int _waitPlayers = 1, _startShift, _startWallet, _raidersAlive;
         private double _quitAfter, _netLatency, _netJitter, _netLoss, _perfSeconds = 60;
@@ -130,6 +131,19 @@ namespace PerformativeMail.App
                 else if (arg == "--pickup-test") _pickupTest = true;
                 else if (arg == "--pickup-observer") _pickupObserver = true;
                 else if (arg == "--windup-shot") _windupShot = true;
+                // Prototype of the exit bosses, played by a bot; --shots=DIR saves the frames of --boss-frames=FROM-TO.
+                else if (Opt(arg, "--boss=", out string bossKind) && (bossKind == "giant" || bossKind == "tank"))
+                {
+                    _boss = bossKind;
+                    _solo = _quick = true;
+                    _playtest |= PlaytestFlags.NoQuota | PlaytestFlags.RaidNow | PlaytestFlags.Packages;
+                    if (_startShift == 0) _startShift = bossKind == "giant" ? 10 : 15;
+                }
+                else if (Opt(arg, "--boss-frames=", out string bf) && bf.Split('-') is { Length: 2 } ft && int.TryParse(ft[0], out _bossFrom) && int.TryParse(ft[1], out _bossTo)) { }
+                else if (IntOpt(arg, "--boss-every=", out int be, 1)) _bossEvery = be;
+                // Fought by the person at the keyboard instead of the bot.
+                else if (arg == "--boss-play") _bossPlay = true;
+                else if (Opt(arg, "--boss-wide=", out string bw)) _bossWide = bw;
                 else if (arg == "--exit-shot")
                 {
                     _exitShot = true;
@@ -253,7 +267,7 @@ namespace PerformativeMail.App
 
             // The smoke, bots, and shot runs never touch the player's own profile: they keep one in memory unless told a file.
             _profileStore = profilePath != null ? new FileProfileStore(profilePath)
-                : _smoke || _bot || _menuShots || _perkDropShot || _perkChoiceShot || _perkChoiceGuest || _beltStreetShot || _beltStreetGuest || _buildMenuShot || _pickupTest || _pickupObserver || _windupShot || _exitShot || _windupTwo != null || _beltRampShot || _constructPadShot || _v08Shots || _vehicleSlopeShots || _v12Shots || _watchShot || _watchGuest || _truckPayShot || _truckPayGuest || _nolimitsShot || _nolimitsGuest || _ffaShot || _ffaGuest || _weaponsShot || _weaponsGuest ? new MemoryProfileStore()
+                : _smoke || _bot || _boss != null || _menuShots || _perkDropShot || _perkChoiceShot || _perkChoiceGuest || _beltStreetShot || _beltStreetGuest || _buildMenuShot || _pickupTest || _pickupObserver || _windupShot || _exitShot || _windupTwo != null || _beltRampShot || _constructPadShot || _v08Shots || _vehicleSlopeShots || _v12Shots || _watchShot || _watchGuest || _truckPayShot || _truckPayGuest || _nolimitsShot || _nolimitsGuest || _ffaShot || _ffaGuest || _weaponsShot || _weaponsGuest ? new MemoryProfileStore()
                 : new FileProfileStore(ProjectSettings.GlobalizePath("user://profile.json"));
             _profile = ProfileTracker.LoadOrCreate(_profileStore, DefaultName, out string? problem);
             if (problem != null) GD.PrintErr($"[profile] could not read the profile ({problem}); it was set aside and a new one started");
@@ -269,7 +283,7 @@ namespace PerformativeMail.App
 
             // Client settings (user://settings.json); automated runs keep settings in memory unless --settings is given.
             ISettingsStore settingsStore = settingsPath != null ? new FileSettingsStore(settingsPath)
-                : _smoke || _bot || isHeadless || _lookDev != null || _perfCapture != null || _menuShots || _perkDropShot || _perkChoiceShot || _perkChoiceGuest || _beltStreetShot || _beltStreetGuest || _buildMenuShot || _windupShot || _exitShot || _windupTwo != null || _beltRampShot || _constructPadShot || _v08Shots || _vehicleSlopeShots || _v12Shots || _watchShot || _watchGuest || _truckPayShot || _truckPayGuest || _nolimitsShot || _nolimitsGuest || _parcelShot || _parcelGuest || _ffaShot || _ffaGuest || _weaponsShot || _weaponsGuest ? new MemorySettingsStore()
+                : _smoke || _bot || _boss != null || isHeadless || _lookDev != null || _perfCapture != null || _menuShots || _perkDropShot || _perkChoiceShot || _perkChoiceGuest || _beltStreetShot || _beltStreetGuest || _buildMenuShot || _windupShot || _exitShot || _windupTwo != null || _beltRampShot || _constructPadShot || _v08Shots || _vehicleSlopeShots || _v12Shots || _watchShot || _watchGuest || _truckPayShot || _truckPayGuest || _nolimitsShot || _nolimitsGuest || _parcelShot || _parcelGuest || _ffaShot || _ffaGuest || _weaponsShot || _weaponsGuest ? new MemorySettingsStore()
                 : new FileSettingsStore(ProjectSettings.GlobalizePath("user://settings.json"));
             var loadedSettings = SettingsTracker.LoadOrDefault(settingsStore, out string? settingsProblem);
             if (settingsProblem != null) GD.PrintErr($"[settings] could not read settings ({settingsProblem}); using defaults");
@@ -403,7 +417,7 @@ namespace PerformativeMail.App
         }
 
         /// <summary>A person plays: no smoke, bot or screenshot driver holds the controls.</summary>
-        private bool HumanInput => !_smoke && !_bot && !_beltShots && _lookDev == null && !_menuShots && !_perkDropShot && !_perkChoiceShot && !_perkChoiceGuest && !_beltStreetShot && !_beltStreetGuest && !_buildMenuShot && !_pickupTest && !_pickupObserver && !_windupShot && !_exitShot && _windupTwo == null && !_beltRampShot && !_constructPadShot && !_v08Shots && !_vehicleSlopeShots && !_v12Shots && !_watchShot && !_watchGuest && !_truckPayShot && !_truckPayGuest && !_ffaShot && !_ffaGuest && !_weaponsShot && !_weaponsGuest;
+        private bool HumanInput => !_smoke && !_bot && (_boss == null || _bossPlay) && !_beltShots && _lookDev == null && !_menuShots && !_perkDropShot && !_perkChoiceShot && !_perkChoiceGuest && !_beltStreetShot && !_beltStreetGuest && !_buildMenuShot && !_pickupTest && !_pickupObserver && !_windupShot && !_exitShot && _windupTwo == null && !_beltRampShot && !_constructPadShot && !_v08Shots && !_vehicleSlopeShots && !_v12Shots && !_watchShot && !_watchGuest && !_truckPayShot && !_truckPayGuest && !_ffaShot && !_ffaGuest && !_weaponsShot && !_weaponsGuest;
 
         private void StartHostedSession(int listenPort, bool quickStart, bool fromMenu)
         {
@@ -550,6 +564,18 @@ namespace PerformativeMail.App
                     var shot = new ExitShotDriver { Name = "ExitShot", ShotDir = _shots };
                     shot.Setup(session, screen);
                     AddChild(shot);
+                    return;
+                }
+                if (_boss != null)
+                {
+                    var boss = new BossDriver { Name = "Boss", Kind = _boss, Play = _bossPlay, Dir = _shots, From = _bossFrom, To = _bossTo, Every = _bossEvery };
+                    foreach (string part in (_bossWide ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        string[] at = part.Split('-');
+                        boss.Wide.Add((int.Parse(at[0], CultureInfo.InvariantCulture), int.Parse(at[1], CultureInfo.InvariantCulture)));
+                    }
+                    boss.Setup(session, screen);
+                    AddChild(boss);
                     return;
                 }
                 if (_windupShot)

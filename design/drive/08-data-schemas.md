@@ -277,7 +277,8 @@ Balloon targetPriority is `["turret", "depot", "vehicle_depot", "sorter"]`. Gian
   "exits": {  
     "firstShift": 10, "everyShifts": 5, "voteSeconds": 30, "xp": [1000, 2500, 5000],  
     "helpers": 4, "helpersBigTeam": 8, "bigTeamPlayers": 4, "rageSpeedMult": 1.5,  
-    "bosses": [ { "name": "Toll Giant", "enemy": "giant", "hp": 6000, "helpers": ["swarmling", "barbarian"] } ]  
+    "bosses": [ { "name": "Toll Giant", "enemy": "giant", "hp": 5500, "hpSolo": 5000, "helpers": ["swarmling", "barbarian"],  
+      "attack": { "kind": "shockwave", "range": 5.5, "reach": 7, "everySeconds": 9, "windupSeconds": 1.2, "restSeconds": 2.5, "restDamageMult": 1.5, "damage": 35, "structureDamage": 40 } } ]  
   },  
   "maxAlive": 48,  
   "weightsByShift": {  

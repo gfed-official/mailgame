@@ -94,6 +94,14 @@ namespace PerformativeMail.Sim.Combat
         public Content.BossDef? Boss;
         /// <summary>Boss: how often it has called for help.</summary>
         public int BossCalls;
+        /// <summary>Boss: not before this tick does its own attack come again, and until this one it rests.</summary>
+        public uint BossAttackTick, BossRestTick;
+        /// <summary>Boss: the windup under way is its own attack's.</summary>
+        public bool BossStrike;
+        /// <summary>Boss: ticks its charge has left to run; whom it hit already.</summary>
+        public int ChargeTicks;
+        public readonly List<EntityId> ChargeHit = new List<EntityId>();
+        internal float ChargeX, ChargeZ;
 
         /// <summary>
         /// Doc 06 §4.3's rewind buffer: where it stood at the end of each of the last ticks (250 ms

@@ -692,6 +692,7 @@ namespace PerformativeMail.Sim
         public void DamageEnemy(Enemy e, float damage, Player? attacker)
         {
             if (e.Hp <= 0f) return;
+            if (Tick < e.BossRestTick && e.Boss?.Attack is { } own) damage *= own.RestDamageMult;
             float dealt = MathF.Min(damage, e.Hp);
             e.Hp -= damage;
             if (attacker != null)
@@ -764,6 +765,7 @@ namespace PerformativeMail.Sim
                             break;
                         }
                         e.State = EnemyState.Chase;
+                        if (e.BossStrike) { BossStrikes(e); break; }
                         if (e.Def.Suicide) { GoOff(e); break; }
                         if (e.Def.Ranged) { Loose(e); break; }
                         if (e.Def.Airborne) { DropBomb(e); break; }
@@ -822,6 +824,7 @@ namespace PerformativeMail.Sim
                         break;
                     }
                     default:
+                        if (e.Boss?.Attack is { } own && StepBossAttack(e, own, dt)) break;
                         if (e.Def.Airborne) StepAirborne(e, dt);
                         else if (e.Def.PushesConstructs) StepPusher(e, dt);
                         else if (e.Def.Ranged) StepRanged(e, dt);
