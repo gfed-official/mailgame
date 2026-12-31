@@ -28,7 +28,7 @@ namespace PerformativeMail.App
     /// with --quit-after=SECONDS it ends with a verdict), --smoke, and with a window --shots=DIR to make
     /// the smoke save screenshots, --low (no lamp lights, shadows, bloom or anti-aliasing), --lookdev=DIR
     /// (pictures of the world from a tour of viewpoints, then quit; --lookdev-views=name:ex,ey,ez:tx,ty,tz[:night];…
-    /// for views of one's own).
+    /// for views of one's own), --art=storybook|carved|inked (carriers, raiders and archers in a prototype look; see design/art-styles.md).
     /// For live checks, on a host and on a --join guest alike, and all off unless given:
     /// --playtest-no-timer (the shift clock stands while this player is in the game; the host's
     /// "go" key ends the shift), --playtest-mailbox (this player starts, and starts every shift,
@@ -199,6 +199,7 @@ namespace PerformativeMail.App
                 else if (DoubleOpt(arg, "--net-loss=", out double loss, 0)) _netLoss = Math.Min(loss, 100);
                 else if (Opt(arg, "--shots=", out string sh)) _shots = sh;
                 else if (Opt(arg, "--lookdev=", out string ld)) _lookDev = ld;
+                else if (Opt(arg, "--art=", out string art) && Enum.TryParse<Client.Presentation.ArtStyle>(art, true, out var artStyle)) Client.Presentation.ArtStyles.Current = artStyle;
                 // M5 story 3c: the client's frame times in a bot-played finale (design choice 195).
                 else if (Opt(arg, "--perf-capture=", out string pc)) _perfCapture = pc;
                 else if (arg == "--no-belt-lod") Client.Presentation.BeltItemsView.LodEnabled = false;

@@ -35,6 +35,9 @@ namespace PerformativeMail.Client.Presentation
         /// <summary>The right arm is held out level (a carrier with the cannon out).</summary>
         public bool Aiming;
 
+        /// <summary>Height the trunk leans about; 0 is the ground, a body with a skirt leans at its hips so the legs stay under it.</summary>
+        public float LeanAt;
+
         private const float AimedArm = 1.35f;
 
         private readonly List<MeshInstance3D> _meshes = new List<MeshInstance3D>();
@@ -109,7 +112,7 @@ namespace PerformativeMail.Client.Presentation
             float fall = Mathf.Ease(_down, 0.5f);
             float lean = _amplitude * -0.12f + _raise * 0.18f + (_strike >= 0f && _strike < StrikeSeconds ? -0.25f : 0f);
             Trunk.Rotation = new Vector3(Mathf.Lerp(lean, Mathf.Pi * 0.5f, fall), 0f, 0f);
-            Trunk.Position = new Vector3(0f, Mathf.Abs(Mathf.Sin(_stride)) * 0.05f * _amplitude + fall * 0.22f, fall * 0.5f);
+            Trunk.Position = new Vector3(0f, Mathf.Abs(Mathf.Sin(_stride)) * 0.05f * _amplitude + fall * 0.22f, fall * 0.5f - LeanAt * Mathf.Sin(lean) * (1f - fall));
             LegL.Visible = LegR.Visible = _down < 0.5f;
 
             if (_flashLeft > 0f || _flash != null) ApplyFlash(delta, 0f);
@@ -219,7 +222,7 @@ namespace PerformativeMail.Client.Presentation
             _down = Mathf.MoveToward(_down, 0f, delta * 3.5f);
             float lean = _amplitude * -0.12f + attackLean;
             Trunk.Rotation = new Vector3(lean, 0f, 0f);
-            Trunk.Position = new Vector3(0f, Mathf.Abs(Mathf.Sin(_stride)) * 0.05f * _amplitude, 0f);
+            Trunk.Position = new Vector3(0f, Mathf.Abs(Mathf.Sin(_stride)) * 0.05f * _amplitude, -LeanAt * Mathf.Sin(lean));
             LegL.Visible = LegR.Visible = true;
 
             if (_flashLeft > 0f || fuseGlow > 0.01f || _flash != null) ApplyFlash(delta, fuseGlow);
@@ -267,6 +270,7 @@ namespace PerformativeMail.Client.Presentation
         /// <param name="capColour">The cap's (doc 10 §8 cosmetics); null for a shade darker than the uniform.</param>
         public static CharacterModel Carrier(Color colour, Color? capColour = null)
         {
+            if (ArtStyles.Body("carrier", colour, capColour) is CharacterModel styled) return styled;
             var m = new CharacterModel { Name = "Carrier", Height = 1.86f };
             var jacket = MeshKit.Mat(colour, MeshKit.Matte);
             var trousers = MeshKit.Mat(Navy, MeshKit.Matte);
@@ -290,7 +294,7 @@ namespace PerformativeMail.Client.Presentation
         }
 
         /// <summary>The enemy the content calls <paramref name="id"/>; an unknown one is drawn as a raider.</summary>
-        public static CharacterModel Enemy(string id, bool mega) => id switch
+        public static CharacterModel Enemy(string id, bool mega) => ArtStyles.Body(id, Colors.White) ?? id switch
         {
             "swarmling" => Swarmling(mega),
             "giant" => Giant(mega),
