@@ -98,9 +98,9 @@ namespace PerformativeMail.Sim.Tests
 
         [Theory]
         [InlineData(0, 9u)]
-        [InlineData(10, 3u)]
+        [InlineData(4, 3u)]
         [InlineData(100, 2u)]
-        public void ServerMinDeliverInterval_AtZeroTenAndHundredStacks_MatchesExpectedAndRespectsHonestClientBound(
+        public void ServerMinDeliverInterval_AtZeroFourAndHundredStacks_MatchesExpectedAndRespectsHonestClientBound(
             int quickHandsStacks, uint expectedTicks)
         {
             uint observed = MeasureServerMinDeliverIntervalTicks(Db, quickHandsStacks, seed: 510u + (uint)quickHandsStacks);
@@ -134,9 +134,9 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void StatCurves_MinDeliverIntervalTicks_MatchesQuickHandsCurveAndShortHoldEdgeCases()
         {
-            // 0, 10, and 100 stacks of Quick Hands over the default 0.4 s base hold.
+            // 0, 4, and 100 stacks of Quick Hands over the default 0.4 s base hold.
             Assert.Equal(9u, StatCurves.MinDeliverIntervalTicks(EffectiveMinInsertHold(Db, 0)));
-            Assert.Equal(3u, StatCurves.MinDeliverIntervalTicks(EffectiveMinInsertHold(Db, 10)));
+            Assert.Equal(3u, StatCurves.MinDeliverIntervalTicks(EffectiveMinInsertHold(Db, 4)));
             Assert.Equal(2u, StatCurves.MinDeliverIntervalTicks(EffectiveMinInsertHold(Db, 100)));
 
             // Across 0..500 Quick Hands stacks: monotonically non-increasing, always >= 2 ticks and <= floor(hold * TickRate).

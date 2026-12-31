@@ -93,7 +93,7 @@ namespace PerformativeMail.Net.Tests
             Pump(6, server, ada, bob);
             Assert.Equal(10, ada.WeaponShots(stamp));
 
-            // 1. Common choice drop: Ada chooses Quick Draw -> client & server WeaponFireRate == 1.05x.
+            // 1. Common choice drop: Ada chooses Quick Draw -> client & server WeaponFireRate == 1.125x.
             var quickDraw = content.Perk("quick_draw");
             server.World.SpawnPerkChoiceDrop(PerkRarity.Common, 26f, 28f);
             Pump(20, server, ada, bob);
@@ -101,12 +101,12 @@ namespace PerformativeMail.Net.Tests
             Assert.Contains(quickDraw, ada.World.ActivePerkChoice!.Options);
             Assert.NotEqual(0u, ada.ConfirmPerkChoice(quickDraw));
             Pump(6, server, ada, bob);
-            Assert.Equal(1.05f, ada.World.LocalStat(Stat.WeaponFireRate, 1f), 4);
+            Assert.Equal(1.125f, ada.World.LocalStat(Stat.WeaponFireRate, 1f), 4);
             Assert.Equal("Ada picked up Common: Quick Draw", bobToast.Headline);
 
-            // 2. Grant 10 stacks of Thrifty Stamps to Ada -> client WeaponShots updates immediately from 10 to 15!
+            // 2. Grant 4 stacks of Thrifty Stamps to Ada -> client WeaponShots updates immediately from 10 to 15!
             var thrifty = content.Perk("thrifty_stamps");
-            for (int i = 0; i < 10; i++) Assert.Equal(OpResult.Ok, server.World.GrantPerk(sAda, thrifty));
+            for (int i = 0; i < 4; i++) Assert.Equal(OpResult.Ok, server.World.GrantPerk(sAda, thrifty));
             Pump(6, server, ada, bob);
             Assert.Equal(1.5f, ada.World.LocalStat(Stat.AmmoEfficiency, 1f), 4);
             Assert.Equal(15, ada.WeaponShots(stamp));
@@ -120,7 +120,7 @@ namespace PerformativeMail.Net.Tests
             Assert.NotEqual(0u, ada.ConfirmPerkChoice(drill));
             Pump(6, server, ada, bob);
 
-            for (int i = 1; i < 10; i++) Assert.Equal(OpResult.Ok, server.World.GrantPerk(sBob, drill));
+            for (int i = 1; i < 4; i++) Assert.Equal(OpResult.Ok, server.World.GrantPerk(sBob, drill));
             Pump(8, server, ada, bob);
 
             var cara = new ClientRuntime(content, hub.CreateClient(), "Cara", rank: 20);
@@ -128,13 +128,13 @@ namespace PerformativeMail.Net.Tests
 
             foreach (var w in new[] { ada.World, bob.World!, cara.World! })
             {
-                Assert.Equal(10, drill.StacksIn(w.TeamPerks));
+                Assert.Equal(4, drill.StacksIn(w.TeamPerks));
                 Assert.Equal(1.30f, w.LocalStat(Stat.MeleeDamage, 1f), 4);
-                Assert.Contains("Militia Drill x10", HudText.Perks(w));
+                Assert.Contains("Militia Drill x4", HudText.Perks(w));
             }
-            // Ada has Militia Drill (10 stk = +30%) + Quick Draw (1 stk = +5%) = 1.35x WeaponFireRate;
+            // Ada has Militia Drill (4 stk = +30%) + Quick Draw (1 stk = +12.5%) = 1.425x WeaponFireRate;
             // Bob and Cara have Militia Drill alone = 1.30x WeaponFireRate.
-            Assert.Equal(1.35f, ada.World.LocalStat(Stat.WeaponFireRate, 1f), 4);
+            Assert.Equal(1.425f, ada.World.LocalStat(Stat.WeaponFireRate, 1f), 4);
             Assert.Equal(1.30f, bob.World!.LocalStat(Stat.WeaponFireRate, 1f), 4);
             Assert.Equal(1.30f, cara.World!.LocalStat(Stat.WeaponFireRate, 1f), 4);
             Assert.Equal(0, ada.BadPackets + bob.BadPackets + cara.BadPackets + ada.ContainerDesyncs + bob.ContainerDesyncs + cara.ContainerDesyncs);

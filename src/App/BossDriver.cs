@@ -6,6 +6,7 @@ using PerformativeMail.Client;
 using PerformativeMail.Client.Presentation;
 using PerformativeMail.Sim;
 using PerformativeMail.Sim.Combat;
+using PerformativeMail.Sim.Content;
 using PerformativeMail.Sim.Core;
 using PerformativeMail.Sim.Inventory;
 using PerformativeMail.Sim.Players;
@@ -15,10 +16,9 @@ using PerformativeMail.Sim.World;
 namespace PerformativeMail.App
 {
     /// <summary>
-    /// Prototype of the exit bosses (<c>--boss=giant|tank</c>), host only. The boss joins the first wave of
-    /// the shift's raid, calls helpers at 2/3 and 1/3 health and speeds up at 1/3; it has the numbers of the
-    /// balance experiments. A bot plays the carrier, one sim tick a frame, so a movie written at 30 fps is
-    /// in real time.
+    /// Plays and films an exit boss of the game (<c>--boss=giant|tank</c>), host only: the shift and its raid
+    /// are set up with the turrets a solo carrier has by then, and a bot plays the carrier, one sim tick a
+    /// frame, so a movie written at 30 fps is in real time.
     /// </summary>
     public partial class BossDriver : Node
     {
@@ -28,7 +28,6 @@ namespace PerformativeMail.App
         /// <summary>A person plays (<c>--boss-play</c>): real time, their own controls, and the game stays open afterwards.</summary>
         public bool Play;
         private uint _startTick;
-        private bool _named;
         public int From, To = int.MaxValue, Every = 1;
         /// <summary>Frames seen from the street instead of the carrier's eyes.</summary>
         public readonly List<(int From, int To)> Wide = new List<(int, int)>();
@@ -36,43 +35,22 @@ namespace PerformativeMail.App
         private float _wideX, _wideZ, _lastX, _lastZ, _angle;
 
         private const int RaidTicks = 30 * 95, IntroTicks = 30 * 5, OutroTicks = 30 * 5;
-        private const int Helpers = 4;
 
         private GameSession _session = null!;
         private GameScreen _screen = null!;
         private Enemy? _boss;
-        private int _frame, _phase, _bossAt = -1, _doneAt = -1, _downs, _shown;
+        private int _frame, _bossAt = -1, _doneAt = -1, _downs, _shown;
+        private string _foe = "";
         private bool _built, _won, _wasDead;
-        private float _shake, _bossX, _bossZ;
-        private double _barHp = 1;
-        private readonly Random _rng = new Random(7);
-        private readonly List<(uint Tick, float X, float Z, float Reach)> _slams = new List<(uint, float, float, float)>();
-        private readonly List<(MeshInstance3D Node, StandardMaterial3D Mat, Vector3 Vel, float Age, float Life, float Size, bool Ring)> _dust = new List<(MeshInstance3D, StandardMaterial3D, Vector3, float, float, float, bool)>();
-        private Control _bar = null!, _title = null!;
-        private ColorRect _fill = null!, _lag = null!;
-        private Label _titleText = null!, _titleSub = null!;
+        private float _bossX, _bossZ;
 
-        private bool Tank => Kind == "tank";
-        private string BossName => Tank ? "TOLL TANK" : "TOLL GIANT";
-        private float BossHp => Tank ? 8000f : 6000f;
-        private const float BarWidth = 560f;
 
         public void Setup(GameSession session, GameScreen screen)
         {
             _session = session;
             _screen = screen;
             if (!Play) _session.FixedTicksPerFrame = 1;
-            session.Client.EventReceived += OnEvent;
             if (!string.IsNullOrEmpty(Dir)) DirAccess.MakeDirRecursiveAbsolute(Dir);
-            BuildUi();
-        }
-
-        public override void _ExitTree() { if (_session?.Client != null) _session.Client.EventReceived -= OnEvent; }
-
-        private void OnEvent(SimEvent ev)
-        {
-            if (_boss != null && ev is EnemyWindupEvent w && w.Enemy == _boss.Id && w.Kind == EnemyWindupKind.Heavy)
-                _slams.Add((w.StrikeTick, w.X, w.Z, w.Reach));
         }
 
         public override void _Process(double delta)
@@ -93,10 +71,9 @@ namespace PerformativeMail.App
             if (me.Dead != _wasDead) GD.Print($"[boss] {(me.Dead ? "down" : "up")} at frame {_frame}");
             if (me.Dead && !_wasDead) _downs++;
             _wasDead = me.Dead;
-            StepBoss(server);
+            StepBoss(server, me);
             if (!Play) Drive(server, world, me);
             StepEffects(world, dt);
-            StepUi(_frame - before);
             Film();
             if (_frame % 150 == 0 && _frame != before) GD.Print(Line(server, me));
             if (_doneAt >= 0 && _frame > _doneAt + OutroTicks) Quit(_won ? "WON" : "LOST");
@@ -112,10 +89,7 @@ namespace PerformativeMail.App
             SetProcess(false);
             if (Play)
             {
-                _bar.Visible = _title.Visible = false;
                 _screen.Camera.FreeLook = false;
-                _screen.Camera.HOffset = _screen.Camera.VOffset = 0f;
-                _screen.Hud.Visible = true;
                 return;
             }
             GetTree().Quit(0);
@@ -141,18 +115,16 @@ namespace PerformativeMail.App
             GD.Print($"[boss] shift {server.Run.Shift}, {have} turrets");
         }
 
-        private void StepBoss(SimWorld server)
+        private uint _windup;
+
+        private void StepBoss(SimWorld server, Player me)
         {
             if (_boss == null)
             {
-                if (_bossAt >= 0 || server.Enemies.Count == 0) return;
-                var at = server.Enemies[0];
-                _boss = server.SpawnEnemy(_session.Content.Enemy(Kind), at.X, at.Z, mega: true);
+                _boss = server.Boss;
                 if (_boss == null) return;
-                _boss.MaxHp = _boss.Hp = BossHp;
                 _bossAt = _frame;
-                _screen.Enemies.SteadyId = (ushort)_boss.Id.Counter;
-                GD.Print($"[boss] {BossName} at {at.X:0},{at.Z:0}, frame {_frame}, speed {_boss.Speed}, damage {_boss.Damage}");
+                GD.Print($"[boss] {_boss.Boss!.Name} with {_boss.Hp} at {_boss.X:0},{_boss.Z:0}, frame {_frame}");
                 return;
             }
             if (_doneAt >= 0) return;
@@ -163,17 +135,7 @@ namespace PerformativeMail.App
                 _doneAt = _frame;
                 return;
             }
-            float share = _boss.Hp / _boss.MaxHp;
-            if (_phase < 2 && share < (_phase == 0 ? 2f / 3f : 1f / 3f))
-            {
-                _phase++;
-                var def = _session.Content.Enemy(_phase == 1 ? "swarmling" : "barbarian");
-                for (int i = 0; i < Helpers; i++) server.SpawnEnemy(def, _boss.X + (i % 3 - 1) * 1.5f, _boss.Z + (i / 3 - 1) * 1.5f);
-                if (_phase == 2) _boss.BaseSpeed = _boss.Speed *= 1.5f;
-                Banner(_phase == 1 ? "IT CALLS FOR HELP" : "IT'S ANGRY", _phase == 1 ? "Swarmlings join the fight" : "Faster, with Raiders at its side", 75);
-                _shake = MathF.Max(_shake, 0.12f);
-                GD.Print($"[boss] phase {_phase} at frame {_frame}");
-            }
+            if (_boss.State == EnemyState.Windup && _boss.StateEndTick != _windup) { _windup = _boss.StateEndTick; if (_boss.BossStrike) GD.Print($"[boss] own attack at frame {_frame}, me {me.Hp:0}"); }
         }
 
         // --- the carrier ------------------------------------------------------------------------
@@ -212,7 +174,21 @@ namespace PerformativeMail.App
 
             float mx = 0f, mz = 0f;
             bool sprint = false;
-            if (_boss != null && _boss.State == EnemyState.Windup && _boss.StateEndTick < server.Tick + 9 && bossD < _boss.Def.AttackRange + _boss.Radius + 1.0f)
+            float left = _boss == null ? 0f : (float)_boss.StateEndTick - server.Tick;
+            var own = _boss != null && _boss.BossStrike && _boss.State == EnemyState.Windup ? _boss.Boss!.Attack : null;
+            if (own != null && own.Kind == BossAttackKind.Shockwave && left < 26 && bossD < own.Reach + 1f)
+            {
+                // Out of the ring, or over the wave if it is too wide.
+                mx = (x - _boss!.X) / MathF.Max(bossD, 0.1f); mz = (z - _boss.Z) / MathF.Max(bossD, 0.1f); sprint = true;
+                if (left < 7) input.Buttons |= InputButtons.Jump;
+            }
+            else if (own != null && own.Kind == BossAttackKind.Charge && left < 24 && bossD < own.Reach + 1f)
+            {
+                float fx = -MathF.Sin(_boss!.Yaw), fz = -MathF.Cos(_boss.Yaw), side = (x - _boss.X) * -fz + (z - _boss.Z) * fx;
+                float way = side >= 0f ? 1f : -1f;
+                if (MathF.Abs(side) < 3.2f) { mx = -fz * way; mz = fx * way; sprint = true; }
+            }
+            else if (_boss != null && _boss.State == EnemyState.Windup && _boss.StateEndTick < server.Tick + 9 && bossD < _boss.Def.AttackRange + _boss.Radius + 1.0f)
             {
                 // The ring is up: out of it.
                 mx = (x - _boss.X) / MathF.Max(bossD, 0.1f); mz = (z - _boss.Z) / MathF.Max(bossD, 0.1f); sprint = true;
@@ -248,32 +224,6 @@ namespace PerformativeMail.App
 
         private void StepEffects(ClientWorld world, float dt)
         {
-            for (int i = _slams.Count - 1; i >= 0; i--)
-            {
-                var s = _slams[i];
-                if (world.ServerTick < s.Tick) continue;
-                _slams.RemoveAt(i);
-                Slam(new Vector3(s.X, world.Map.HeightAt(s.X, s.Z), s.Z), s.Reach);
-                float d = new Vector2(s.X - world.Local.X, s.Z - world.Local.Z).Length();
-                _shake = MathF.Max(_shake, 0.16f * Mathf.Clamp(1.4f - d / 16f, 0f, 1f));
-            }
-            for (int i = _dust.Count - 1; i >= 0; i--)
-            {
-                var p = _dust[i];
-                p.Age += dt;
-                float t = p.Age / p.Life;
-                if (t >= 1f) { p.Node.QueueFree(); _dust.RemoveAt(i); continue; }
-                p.Node.Position += p.Vel * dt;
-                p.Vel *= 0.92f;
-                float size = p.Ring ? Mathf.Lerp(0.4f, p.Size, 1f - (1f - t) * (1f - t)) : p.Size * (0.5f + t);
-                p.Node.Scale = p.Ring ? new Vector3(size, 1f, size) : Vector3.One * size;
-                p.Mat.AlbedoColor = new Color(p.Mat.AlbedoColor, (p.Ring ? 0.8f : 0.55f) * (1f - t));
-                _dust[i] = p;
-            }
-            _shake *= 0.86f;
-            _screen.Camera.HOffset = _shake * ((float)_rng.NextDouble() * 2f - 1f);
-            _screen.Camera.VOffset = _shake * ((float)_rng.NextDouble() * 2f - 1f);
-
             // The boss's entrance is seen from the street, then the carrier's own eyes take over.
             int since = _bossAt < 0 ? -1 : _frame - _bossAt;
             bool intro = since >= 0 && since < IntroTicks && _boss != null;
@@ -282,7 +232,6 @@ namespace PerformativeMail.App
                 float t = since / (float)IntroTicks, g = world.Map.HeightAt(_bossX, _bossZ);
                 if (since == 0) { _bossX = _boss!.X; _bossZ = _boss.Z; }
                 _screen.Camera.LookFrom(new Vector3(_bossX - 9f + 2.5f * t, g + 1.1f + 0.5f * t, _bossZ + 2.6f - 1.5f * t), new Vector3(_bossX, g + 2.7f, _bossZ));
-                if (since >= 10 && !_named) { _named = true; Banner(BossName, "Beat it before the raid ends to open the exit", IntroTicks - 20); }
             }
             bool wide = !intro && Wide.Any(w => _frame >= w.From && _frame < w.To);
             _standIn ??= MakeStandIn();
@@ -297,18 +246,18 @@ namespace PerformativeMail.App
                 // Follows the middle of the two slowly, from the east so the Post Office is behind them.
                 bool cut = Wide.Any(w => w.From == _frame);
                 float mx = _bossX * 0.65f + feet.X * 0.35f, mz = _bossZ * 0.65f + feet.Z * 0.35f;
-                if (cut) { _wideX = mx; _wideZ = mz; _angle = ClearAngle(world.Map, mx, mz); }
+                if (cut) { _wideX = mx; _wideZ = mz; _angle = ClearAngle(world.Map, mx, mz, Kind == "tank"); }
                 _wideX += (mx - _wideX) * 0.05f; _wideZ += (mz - _wideZ) * 0.05f;
                 _screen.Camera.LookFrom(new Vector3(_wideX + 11f * MathF.Cos(_angle), world.Map.HeightAt(_wideX, _wideZ) + 4.4f, _wideZ + 11f * MathF.Sin(_angle)), new Vector3(_wideX, world.Map.HeightAt(_wideX, _wideZ) + 1.7f, _wideZ));
             }
             else if (!intro && _screen.Camera.FreeLook) _screen.Camera.FreeLook = false;
-            _screen.Hud.Visible = !intro && !wide;
         }
 
         /// <summary>The bearing nearest east with no building between the camera and the fight.</summary>
-        private static float ClearAngle(WorldMap map, float x, float z)
+        private static float ClearAngle(WorldMap map, float x, float z, bool front)
         {
-            foreach (float a in new[] { 0f, 0.3f, -0.3f, 0.6f, -0.6f, 0.9f, -0.9f, 1.3f, -1.3f, 1.8f, -1.8f, 2.4f, -2.4f, 3.1f })
+            // The Tank from the front: its ram, and the lane it is about to run.
+            foreach (float a in new[] { front ? 2.7f : 0f, front ? -2.7f : 0f, front ? 2.2f : 0f, front ? -2.2f : 0f, 0.3f, -0.3f, 0.6f, -0.6f, 0.9f, -0.9f, 1.3f, -1.3f, 1.8f, -1.8f, 2.4f, -2.4f, 3.1f })
             {
                 bool clear = true;
                 for (float d = 2f; d <= 13f && clear; d += 1f)
@@ -323,88 +272,6 @@ namespace PerformativeMail.App
             var model = Characters.Carrier(Palette.PlayerColour(0));
             _screen.AddChild(model);
             return model;
-        }
-
-        private void Slam(Vector3 at, float reach)
-        {
-            Add(MeshKit.Torus(0.9f, 1f), new Color(1f, 0.78f, 0.45f), at + new Vector3(0f, 0.12f, 0f), Vector3.Zero, 0.45f, reach * 1.25f, true);
-            for (int i = 0; i < 18; i++)
-            {
-                float a = i * Mathf.Tau / 18f;
-                var dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
-                Add(new SphereMesh { Radius = 0.5f, Height = 1f, RadialSegments = 10, Rings = 5 }, new Color(0.72f, 0.62f, 0.5f), at + dir * reach * 0.6f + new Vector3(0f, 0.2f, 0f),
-                    dir * (3.5f + 2f * (float)_rng.NextDouble()) + new Vector3(0f, 1.2f + 1.5f * (float)_rng.NextDouble(), 0f), 0.6f + 0.4f * (float)_rng.NextDouble(), 0.6f, false);
-            }
-        }
-
-        private void Add(Mesh mesh, Color colour, Vector3 at, Vector3 velocity, float life, float size, bool ring)
-        {
-            var mat = new StandardMaterial3D { AlbedoColor = colour, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = ring ? BaseMaterial3D.ShadingModeEnum.Unshaded : BaseMaterial3D.ShadingModeEnum.PerPixel };
-            var node = new MeshInstance3D { Mesh = mesh, MaterialOverride = mat, Position = at, Scale = Vector3.One * 0.3f, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-            _screen.AddChild(node);
-            _dust.Add((node, mat, velocity, 0f, life, size, ring));
-        }
-
-        private void BuildUi()
-        {
-            var layer = new CanvasLayer { Name = "BossUi", Layer = 3 };
-            AddChild(layer);
-            Label Text(Control parent, int size, float y, Color colour)
-            {
-                var l = new Label { HorizontalAlignment = HorizontalAlignment.Center, Position = new Vector2(-500f, y), Size = new Vector2(1000f, size + 12f) };
-                l.AddThemeFontSizeOverride("font_size", size);
-                l.AddThemeColorOverride("font_color", colour);
-                l.AddThemeColorOverride("font_outline_color", new Color(0.08f, 0.04f, 0.06f));
-                l.AddThemeConstantOverride("outline_size", 10);
-                parent.AddChild(l);
-                return l;
-            }
-            _bar = new Control { AnchorLeft = 0.5f, AnchorRight = 0.5f, OffsetTop = 122f, Visible = false };
-            layer.AddChild(_bar);
-            Text(_bar, 20, 0f, new Color(1f, 0.93f, 0.82f)).Text = BossName;
-            ColorRect Rect(float grow, Color c)
-            {
-                var r = new ColorRect { Color = c, Position = new Vector2(-BarWidth / 2f - grow, 32f - grow), Size = new Vector2(BarWidth + 2f * grow, 16f + 2f * grow) };
-                _bar.AddChild(r);
-                return r;
-            }
-            Rect(3f, new Color(0.08f, 0.04f, 0.06f, 0.9f));
-            _lag = Rect(0f, new Color(1f, 0.85f, 0.55f));
-            _fill = Rect(0f, new Color(0.85f, 0.16f, 0.14f));
-            foreach (float at in new[] { 1f / 3f, 2f / 3f })
-                _bar.AddChild(new ColorRect { Color = new Color(0.08f, 0.04f, 0.06f), Position = new Vector2(-BarWidth / 2f + BarWidth * at - 1f, 32f), Size = new Vector2(2f, 16f) });
-            _title = new Control { AnchorLeft = 0.5f, AnchorRight = 0.5f, AnchorTop = 0.7f, AnchorBottom = 0.7f, Visible = false };
-            layer.AddChild(_title);
-            _titleText = Text(_title, 58, 0f, new Color(1f, 0.82f, 0.36f));
-            _titleSub = Text(_title, 24, 76f, new Color(1f, 0.95f, 0.88f));
-        }
-
-        private int _bannerLeft;
-        private bool _told;
-        private string _foe = "";
-
-        private void Banner(string title, string sub, int ticks)
-        {
-            _titleText.Text = title;
-            _titleSub.Text = sub;
-            _bannerLeft = ticks;
-        }
-
-        private void StepUi(int ticks)
-        {
-            if (_doneAt >= 0 && !_told)
-            {
-                _told = true;
-                Banner(_won ? "EXIT OPEN" : "THE EXIT STAYS SHUT", _won ? $"{BossName} beaten in {(_doneAt - _bossAt) / 30f:0} seconds" : $"{BossName} got away. Next boss in 5 shifts", OutroTicks);
-            }
-            _title.Visible = _bannerLeft > 0;
-            _bannerLeft -= ticks;
-            _title.Modulate = new Color(1f, 1f, 1f, Mathf.Clamp(_bannerLeft / 10f, 0f, 1f));
-            double share = _boss == null ? 1.0 : Math.Max(0.0, _boss.Hp / _boss.MaxHp);
-            _barHp += (share - _barHp) * 0.08;
-            _fill.Size = new Vector2(BarWidth * (float)share, 16f);
-            _lag.Size = new Vector2(BarWidth * (float)Math.Max(share, _barHp), 16f);
-            _bar.Visible = _bossAt >= 0 && _frame - _bossAt >= IntroTicks && (_doneAt < 0 || _frame < _doneAt + 45);
         }
 
         private void Film()

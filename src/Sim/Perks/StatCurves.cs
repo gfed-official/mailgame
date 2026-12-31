@@ -8,7 +8,7 @@ namespace PerformativeMail.Sim.Perks
     /// <see cref="StatSheet.Resolve(Stat, float)"/> so both server simulation and client prediction
     /// compute identical bounded values with zero heap allocations.
     ///
-    /// Three curve families keep 1..10 stacks exact (matching pre-ML-51 1-stack strength at 10 stacks)
+    /// Three curve families keep the first stacks exact (up to the old full 1-stack strength, reached at 4 stacks; 10 for Hot Barrels)
     /// while smoothly preventing runaway scaling up to 100 stacks:
     /// <list type="bullet">
     /// <item><description><b>C¹ upward soft-cap</b> (<see cref="SoftCapUp"/>): exact <c>1 + x</c> up to <c>knee</c>,

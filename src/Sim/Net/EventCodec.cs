@@ -89,6 +89,7 @@ namespace PerformativeMail.Sim.Net
         PerkChoiceOffer = 80,
         WeaponFired = 81,
         Boomerang = 82,
+        Boss = 83,
     }
 
     /// <summary>
@@ -180,6 +181,7 @@ namespace PerformativeMail.Sim.Net
             EventType.PerkChoiceOffer => new PerkChoiceOfferEvent(),
             EventType.WeaponFired => new WeaponFiredEvent(),
             EventType.Boomerang => new BoomerangEvent(),
+            EventType.Boss => new BossEvent(),
             _ => null,
         };
 

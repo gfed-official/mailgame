@@ -72,6 +72,7 @@ namespace PerformativeMail.Server.Dedicated
                 Seed = options.Seed, QuickStart = options.Quick, MapId = options.MapId, StartingKits = true, Generating = true, RunEvents = true,
                 ForcedEvent = options.ForcedEvent, ForcedPerks = options.ForcedPerks, MaxPlayers = options.MaxPlayers,
                 Factory = options.Factory, RaidersAlive = options.RaidersAlive,
+                PerkChoice = options.ForcedPerks == null, // as in a hosted game; --playtest-perks names its perks
             }, transport);
             Server.Log = Log;
             _phase = Server.World.Run.Phase;

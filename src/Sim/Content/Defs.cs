@@ -880,9 +880,93 @@ namespace PerformativeMail.Sim.Content
         };
     }
 
+    /// <summary>An exit's boss (doc 05 §3.5): a Mega of <see cref="Enemy"/> with its own name and health.</summary>
+    public sealed class BossDef
+    {
+        public string Name { get; init; } = "";
+        public EnemyDef Enemy { get; init; } = null!;
+        public float Hp { get; init; }
+        /// <summary>Whom it calls at 2/3 and at 1/3 of its health.</summary>
+        public IReadOnlyList<EnemyDef> Helpers { get; init; } = Array.Empty<EnemyDef>();
+        /// <summary>Its health against a carrier on their own.</summary>
+        public float HpSolo { get; init; }
+        public float HpFor(int players) => players <= 1 ? HpSolo : Hp;
+        /// <summary>The attack only it has; null: it fights like its kind.</summary>
+        public BossAttackDef? Attack { get; init; }
+    }
+
+    public enum BossAttackKind : byte
+    {
+        /// <summary>A ring out from where it stands: hurts everybody on the ground within reach, and what is built there.</summary>
+        Shockwave = 0,
+        /// <summary>A run straight ahead that hurts whoever is in its lane and ends at what does not give way.</summary>
+        Charge = 1,
+    }
+
+    /// <summary>A boss's own attack (doc 05 §3.5): shown on the ground for its windup, then a rest in which it does nothing.</summary>
+    public sealed class BossAttackDef
+    {
+        public BossAttackKind Kind { get; init; }
+        /// <summary>It begins with somebody or something to hit this near, m.</summary>
+        public float Range { get; init; }
+        /// <summary>The ring's radius, or how far it runs, m.</summary>
+        public float Reach { get; init; }
+        /// <summary>Charge: m/s.</summary>
+        public float Speed { get; init; }
+        public double EverySeconds { get; init; }
+        public double WindupSeconds { get; init; }
+        public double RestSeconds { get; init; }
+        /// <summary>What hits it while it rests hurts this many times as much.</summary>
+        public float RestDamageMult { get; init; } = 1;
+        public float Damage { get; init; }
+        public float StructureDamage { get; init; }
+    }
+
+    /// <summary>
+    /// The exits of an endless run (doc 01 §2.6): every few shifts a boss comes with the raid, and a team that fells it
+    /// may leave with a win. FirstShift 0: none.
+    /// </summary>
+    public sealed class ExitDef
+    {
+        public int FirstShift { get; init; }
+        public int EveryShifts { get; init; } = 1;
+        /// <summary>How long Payday lasts while the team votes.</summary>
+        public double VoteSeconds { get; init; }
+        /// <summary>Extra Postal Rank XP for leaving at the 1st, 2nd, … exit; the last holds for those after it.</summary>
+        public IReadOnlyList<int> Xp { get; init; } = Array.Empty<int>();
+        public int HelpersPerCall { get; init; }
+        public int HelpersPerCallBigTeam { get; init; }
+        public int BigTeamPlayers { get; init; }
+        /// <summary>Its speed from 1/3 of its health on.</summary>
+        public float RageSpeedMult { get; init; } = 1;
+        /// <summary>The boss of the 1st, 2nd, … exit; the last holds for those after it.</summary>
+        public IReadOnlyList<BossDef> Bosses { get; init; } = Array.Empty<BossDef>();
+
+        /// <summary>Which exit the shift is, 1-based; 0: none.</summary>
+        public int Number(int shift) =>
+            FirstShift <= 0 || shift < FirstShift || (shift - FirstShift) % EveryShifts != 0 ? 0 : (shift - FirstShift) / EveryShifts + 1;
+
+        public BossDef? BossOf(int shift)
+        {
+            int n = Number(shift);
+            return n == 0 || Bosses.Count == 0 ? null : Bosses[Math.Min(n, Bosses.Count) - 1];
+        }
+
+        public int XpOf(int shift)
+        {
+            int n = Number(shift);
+            return n == 0 || Xp.Count == 0 ? 0 : Xp[Math.Min(n, Xp.Count) - 1];
+        }
+    }
+
     /// <summary>Raid schedule and budget (doc 08 §2.11, doc 05 §3).</summary>
     public sealed class WaveDef
     {
+        /// <summary>Every enemy's health grows by this per shift, compounding, after <see cref="HpGrowthAfterShift"/> (1150 = +15%).</summary>
+        public int HpGrowthPermille { get; init; } = 1000;
+        public int HpGrowthAfterShift { get; init; }
+        public ExitDef Exits { get; init; } = new ExitDef();
+
         /// <summary>
         /// The radius of an enemy's body in the sim: a Mega is drawn larger, but its body stays
         /// within what the props are indexed for. Server and client test a build tile against it.

@@ -102,6 +102,17 @@ namespace PerformativeMail.Sim.Run
             return b;
         }
 
+        /// <summary>
+        /// What an enemy's health is multiplied by on shift N: 1 up to <see cref="WaveDef.HpGrowthAfterShift"/>, then
+        /// compounding by <c>hpGrowthPermille</c>. The factor stops at 1000, far beyond any run.
+        /// </summary>
+        public static float EnemyHpMult(WaveDef waves, int shift)
+        {
+            double mult = 1.0;
+            for (int s = waves.HpGrowthAfterShift + 1; s <= shift && mult < 1000.0; s++) mult *= waves.HpGrowthPermille / 1000.0;
+            return (float)Math.Min(mult, 1000.0);
+        }
+
         /// <summary>Pre-stamp mega spawn probability for shift N, capped at <see cref="WaveDef.MegaChanceMax"/>.</summary>
         public static double MegaChance(WaveDef waves, int shift)
         {

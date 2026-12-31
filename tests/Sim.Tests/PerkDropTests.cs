@@ -114,18 +114,18 @@ namespace PerformativeMail.Sim.Tests
             var tank = SampleEnemyDrops("tank", mega: false, N, seed: 101);
             var megaGiant = SampleEnemyDrops("giant", mega: true, N, seed: 101);
 
-            // Tougher enemies drop strictly more often than weaker ones (2% < 5% < 25% < 50%, Mega Giant 60%).
+            // Tougher enemies drop strictly more often than weaker ones (1.2% < 3% < 15% < 30%, Mega Giant 30%).
             Assert.True(swarm.Drops < raider.Drops, $"swarmling {swarm.Drops} should drop less than raider {raider.Drops}");
             Assert.True(raider.Drops < giant.Drops, $"raider {raider.Drops} should drop less than giant {giant.Drops}");
             Assert.True(giant.Drops < tank.Drops, $"giant {giant.Drops} should drop less than tank {tank.Drops}");
             Assert.True(giant.Drops < megaGiant.Drops, $"giant {giant.Drops} should drop less than mega giant {megaGiant.Drops}");
 
             // Observed drop rates are well within expected statistical envelopes for N = 1000.
-            Assert.InRange(swarm.Drops, 8, 40);          // expected 20 (2%)
-            Assert.InRange(raider.Drops, 30, 75);        // expected 50 (5%)
-            Assert.InRange(giant.Drops, 200, 300);       // expected 250 (25%)
-            Assert.InRange(tank.Drops, 440, 560);        // expected 500 (50%)
-            Assert.InRange(megaGiant.Drops, 540, 660);   // expected 600 (25% + 35%)
+            Assert.InRange(swarm.Drops, 3, 25);          // expected 12 (1.2%)
+            Assert.InRange(raider.Drops, 15, 50);        // expected 30 (3%)
+            Assert.InRange(giant.Drops, 110, 190);       // expected 150 (15%)
+            Assert.InRange(tank.Drops, 245, 355);        // expected 300 (30%)
+            Assert.InRange(megaGiant.Drops, 245, 355);   // expected 300 (15% + 15%)
 
             // Tougher enemies yield a higher Rare share than weaker enemies (tank 35% > giant 20% > raider 5%).
             double raiderRare = raider.Rare / (double)raider.Drops;
@@ -135,11 +135,11 @@ namespace PerformativeMail.Sim.Tests
                 $"expected rare shares tank ({tankRare:0.00}) > giant ({giantRare:0.00}) > raider ({raiderRare:0.00})");
 
             // Exact deterministic counts for fixed seed 101 (proves integer RNG stability on the "perks" stream).
-            Assert.Equal((20, 16, 2, 2), swarm);
-            Assert.Equal((55, 41, 9, 5), raider);
-            Assert.Equal((272, 109, 97, 66), giant);
-            Assert.Equal((511, 104, 221, 186), tank);
-            Assert.Equal((606, 158, 239, 209), megaGiant);
+            Assert.Equal((10, 9, 1, 0), swarm);
+            Assert.Equal((31, 24, 4, 3), raider);
+            Assert.Equal((161, 64, 60, 37), giant);
+            Assert.Equal((326, 68, 146, 112), tank);
+            Assert.Equal((326, 81, 149, 96), megaGiant);
         }
 
         [Fact]
@@ -188,16 +188,19 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void PityCounter_RaisesChanceAfterDryStreak_GuaranteesDrop_AndResetsOnDrop()
         {
-            // Give swarmling 0% base chance by reading a world with a custom balance:
-            // perkPityStartKills = 6, perkPityStepChance = 0.10 -> dry kills 0..5 = base (2%),
-            // dry kill 6 = +10% (12%), ..., dry kill 15 = +100% (guaranteed!).
-            var world = NewDeliveryWorld(seed: 55, raids: false);
+            // The shipped content has no pity step (perkPityStepChance 0); the mechanism is tested with one switched on:
+            // perkPityStartKills = 6, perkPityStepChance = 0.10 -> dry kills 0..5 = base (1.2%),
+            // dry kill 6 = +10% (11.2%), ..., dry kill 15 = +100% (guaranteed!).
+            static string StepOn(string b) => b.Replace("\"perkPityStepChance\": 0,", "\"perkPityStepChance\": 0.10,");
+            var pity = ContentDb.Load(SourceWithBalanceAndPerks(StepOn));
+            Assert.Equal(0.0, Db.Balance.GetDouble("perkPityStepChance"));
+            var world = NewDeliveryWorld(seed: 55, raids: false, content: pity);
             var host = world.Players[0];
             SimDriver.Teleport(host, 6f, 28f);
-            var swarmling = Db.Enemy("swarmling"); // base 20 permille
+            var swarmling = pity.Enemy("swarmling"); // base 12 permille
 
             Assert.Equal(0, world.PerkDryKills);
-            Assert.Equal(20, world.PerkDropChancePermille(swarmling, mega: false));
+            Assert.Equal(12, world.PerkDropChancePermille(swarmling, mega: false));
 
             // Kill swarmlings until a drop occurs: must happen within 16 kills (6 base + 10 pity steps to 100%).
             int killsBeforeDrop = 0;
@@ -208,7 +211,7 @@ namespace PerformativeMail.Sim.Tests
                 int chance = world.PerkDropChancePermille(swarmling, mega: false);
                 if (world.PerkDryKills >= 6)
                 {
-                    int expected = Math.Min(1000, 20 + (world.PerkDryKills - 6 + 1) * 100);
+                    int expected = Math.Min(1000, 12 + (world.PerkDryKills - 6 + 1) * 100);
                     Assert.Equal(expected, chance);
                     sawElevatedChance = true;
                 }
@@ -224,16 +227,16 @@ namespace PerformativeMail.Sim.Tests
             Assert.InRange(killsBeforeDrop, 1, 16);
             // Pity resets to 0 immediately upon drop.
             Assert.Equal(0, world.PerkDryKills);
-            Assert.Equal(20, world.PerkDropChancePermille(swarmling, mega: false));
+            Assert.Equal(12, world.PerkDropChancePermille(swarmling, mega: false));
 
             // Now force a guaranteed dry streak with a 0% chance swarmling to verify pity reaches 100% at kill 16.
             var zeroContent = ContentDb.Load(SourceWithBalanceAndPerks(
                 editBalance: null,
                 perksJson: null));
             // Use custom enemies.json with 0% swarmling chance via MemoryContentSource.
-            var src = SourceWithBalanceAndPerks();
+            var src = SourceWithBalanceAndPerks(StepOn);
             src.Files["enemies/enemies.json"] = src.Files["enemies/enemies.json"].Replace(
-                "\"perkDrop\": { \"chance\": 0.02, \"rarityWeights\": [80, 18, 2] }",
+                "\"perkDrop\": { \"chance\": 0.012, \"rarityWeights\": [80, 18, 2] }",
                 "\"perkDrop\": { \"chance\": 0.0, \"rarityWeights\": [80, 18, 2] }");
             var zeroDb = ContentDb.Load(src);
             var w2 = NewDeliveryWorld(seed: 99, raids: false, content: zeroDb);
@@ -530,7 +533,7 @@ namespace PerformativeMail.Sim.Tests
 
             SimDriver.Teleport(ada, 10f, 28f);
             SimDriver.Teleport(bob, 10f, 28f);
-            var teamPerk = Db.Perk("union_rep"); // Quota -1% per stack, team scope, maxStacks 100
+            var teamPerk = Db.Perk("union_rep"); // Quota -2.5% per stack, team scope, maxStacks 100
             var drop = world.SpawnPerkDrop(teamPerk, 24f, 28f);
             SimDriver.StepTicks(world, 20);
 
@@ -543,7 +546,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.Single(world.TeamPerks);
             Assert.Equal(teamPerk, world.TeamPerks[0]);
             Assert.Equal(5, SimWorld.DistinctPersonalPerks(ada)); // Does not consume a personal perk slot.
-            Assert.Equal(0.99f, world.TeamStatOf(Stat.Quota, 1f), 4);
+            Assert.Equal(0.975f, world.TeamStatOf(Stat.Quota, 1f), 4);
             // Stackable team perk CAN be taken again by Bob (up to maxStacks 100), whereas rule team perk is once per run.
             Assert.Equal(OpResult.Ok, world.CanTake(bob, teamPerk));
             Assert.Equal(drop.Id, Assert.Single(world.Events.OfType<PerkPickedEvent>()).DropId);
@@ -702,12 +705,12 @@ namespace PerformativeMail.Sim.Tests
             Assert.False(r3.PerkLuckActive);
             Assert.True(r4.PerkLuckActive);
 
-            var giant = Db.Enemy("giant"); // 250 permille -> +25% relative = 312 permille
-            var tank = Db.Enemy("tank");   // 500 permille -> +25% relative = 625 permille
-            Assert.Equal(250, r1.PerkDropChancePermille(giant, mega: false));
-            Assert.Equal(312, r4.PerkDropChancePermille(giant, mega: false));
-            Assert.Equal(500, r1.PerkDropChancePermille(tank, mega: false));
-            Assert.Equal(625, r4.PerkDropChancePermille(tank, mega: false));
+            var giant = Db.Enemy("giant"); // 150 permille -> +25% relative = 187 permille
+            var tank = Db.Enemy("tank");   // 300 permille -> +25% relative = 375 permille
+            Assert.Equal(150, r1.PerkDropChancePermille(giant, mega: false));
+            Assert.Equal(187, r4.PerkDropChancePermille(giant, mega: false));
+            Assert.Equal(300, r1.PerkDropChancePermille(tank, mega: false));
+            Assert.Equal(375, r4.PerkDropChancePermille(tank, mega: false));
 
             // Over 1000 seeded kills, Rank 4 host gets strictly more drops than Rank 1 host.
             var dropsRank1 = SampleEnemyDrops("giant", mega: false, 1000, seed: 303, hostRank: 1);

@@ -84,6 +84,7 @@ namespace PerformativeMail.Sim
                 case RequestKind.RestartRun: return RestartRunOp(player);
                 case RequestKind.SetPerkChoice: return SetPerkChoiceOp(player, r);
                 case RequestKind.ChoosePerk: return ChoosePerkOp(player, r);
+                case RequestKind.VoteExit: return VoteExitOp(player, r);
                 default: return OpResult.BadRequest;
             }
         }

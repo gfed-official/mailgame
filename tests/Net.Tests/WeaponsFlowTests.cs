@@ -32,7 +32,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void WeaponFiredAndBoomerangEvents_RoundTripOnM513Protocol()
         {
-            Assert.Equal("m5.13", Protocol.Version);
+            Assert.Equal("m5.15", Protocol.Version);
             var player = new EntityId(EntityClass.Player, 2);
 
             var melee = new WeaponFiredEvent

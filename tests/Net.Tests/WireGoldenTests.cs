@@ -166,6 +166,8 @@ namespace PerformativeMail.Net.Tests
         // PerkChoice (42 B unchanged) and every other event/message is byte-for-byte unchanged.
         // m5.13 (ML-52 part 1): added WeaponFiredEvent (38 B with 2 rays) and BoomerangEvent (23 B);
         // every other event and message is byte-for-byte unchanged.
+        // m5.14 (exit bosses): added BossEvent (15 B); Global gained u8 exit, u16 boss and two u8 vote counts at its end
+        // (42 -> 47 B), and with it Welcome (514 -> 519 B); every other event and message is byte-for-byte unchanged.
         private static readonly string[] Golden =
         {
             "AttackEvent=17:89262512",
@@ -180,6 +182,7 @@ namespace PerformativeMail.Net.Tests
             "BeltStateEvent=43:c071a840",
             "BlastEvent=10:e8e70893",
             "BoomerangEvent=23:a1d8ce7d",
+            "BossEvent=15:24a5d29c",
             "ConstructConfiguredEvent=14:2b48469a",
             "ConstructDamagedEvent=7:c0ecfcc9",
             "ConstructPlacedEvent=17:7730a4bd",
@@ -249,12 +252,12 @@ namespace PerformativeMail.Net.Tests
             "VehiclesClearedEvent=1:72d84ddf",
             "WeaponFiredEvent=38:a70898ba",
             "WorldChangedEvent=26:0a3701d8",
-            "Global=42:8ec43d7e",
+            "Global=47:7d07e7b2",
             "Hello=24:a4df17c2",
             "Inputs=30:57c86d0a",
             "Reject=2:d3e50810",
             "Request=28:95a5f099",
-            "Welcome=514:4403d02e",
+            "Welcome=519:e5a315ca",
         };
 
         [Fact]

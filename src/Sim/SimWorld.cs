@@ -95,6 +95,10 @@ namespace PerformativeMail.Sim
         public bool SuddenDeath;
         /// <summary>ML-50 part 1: Perk choice mode is enabled for the Lobby / run.</summary>
         public bool PerkChoice;
+        /// <summary>This shift's exit (doc 01 §2.6), its boss as the snapshot names enemies (0: not on the field), and the votes so far.</summary>
+        public ExitState Exit;
+        public ushort Boss;
+        public byte VotesLeave, VotesStay;
     }
 
     /// <summary>
@@ -356,6 +360,10 @@ namespace PerformativeMail.Sim
             DailyDay = Run.DailyDay,
             SuddenDeath = Run.SuddenDeath,
             PerkChoice = Run.PerkChoice,
+            Exit = Run.Exit,
+            Boss = _boss != null ? (ushort)_boss.Id.Counter : (ushort)0,
+            VotesLeave = CountVotes(ExitVote.Leave),
+            VotesStay = CountVotes(ExitVote.Stay),
         };
 
         // --- tick -----------------------------------------------------------------------------

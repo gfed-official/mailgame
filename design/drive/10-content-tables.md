@@ -175,40 +175,40 @@ Rotating specials: 2 slots per shift rolled from shop RNG among items tagged `sp
 
 ## 4. Perks (pool of 39; ML-51 100-stack rebalance + ML-52 part 2)
 
-Rarity: C common, U uncommon, R rare. Scope: T team, P personal. Every stackable numeric perk (29 total: 12 personal, 17 team) has `maxStacks = 100` with ~1/10 of its single-stack effect so **10 stacks match full single-stack strength**; rule-changing and on/off unlock perks (10 total: 3 personal, 7 team) stay at `maxStacks = 1` with their full effect. Across rarities: 17 Common, 14 Uncommon, 8 Rare (15 personal, 24 team). The Main Menu's Perk codex (chapter 09 §2.14) mirrors this pool directly from `content/perks/perks.json`.
+Rarity: C common, U uncommon, R rare. Scope: T team, P personal. Every stackable numeric perk (29 total: 12 personal, 17 team) has `maxStacks = 100` with 1/4 of its old single-stack effect so **4 stacks match full single-stack strength** (Hot Barrels keeps 1/10, so 10 stacks; 2026-12-31); rule-changing and on/off unlock perks (10 total: 3 personal, 7 team) stay at `maxStacks = 1` with their full effect. Across rarities: 17 Common, 14 Uncommon, 8 Rare (15 personal, 24 team). The Main Menu's Perk codex (chapter 09 §2.14) mirrors this pool directly from `content/perks/perks.json`.
 
 ### 4.1 Carrier (personal)
 
 | id | Name | Rarity | Per-stack effect | Max stacks | Notes |
 | :-: | :-: | :-: | :-: | :-: | :-: |
-| long_legs | Long Legs | C | +1.2% move speed | 100 | 10 stacks = +12%; DR cap 2.50× |
-| big_pockets | Big Pockets | C | +0.1 inventory row (+1 row every 10 stacks) | 100 | Hard cap +4 extra rows (6×8) |
-| quick_hands | Quick Hands | C | Mailbox insert hold −5% | 100 | 10 stacks = −50%; DR floor 0.30× |
-| strong_back | Strong Back | C | Weight speed penalty −5% | 100 | 10 stacks = −50%; DR floor 0.15× |
-| quick_draw | Quick Draw | C | Weapon fire rate +5% | 100 | 10 stacks = 1.50×; DR cap 4.00×; cooldown ≥ 1 tick |
-| thrifty_stamps | Thrifty Stamps | C | Weapon shots per ammo +5% | 100 | 10 stacks = 1.50×; DR cap 4.00× (`ShotsPerAmmo` 1..255) |
-| coffee_break | Coffee Break | C | Health regeneration +5% | 100 | 10 stacks = 1.50× (3 HP/s); DR cap 4.00× (< 8 HP/s) |
+| long_legs | Long Legs | C | +3% move speed | 100 | 4 stacks = +12%; DR cap 2.50× |
+| big_pockets | Big Pockets | C | +0.25 inventory row (+1 row every 4 stacks) | 100 | Hard cap +4 extra rows (6×8) |
+| quick_hands | Quick Hands | C | Mailbox insert hold −12.5% | 100 | 4 stacks = −50%; DR floor 0.30× |
+| strong_back | Strong Back | C | Weight speed penalty −12.5% | 100 | 4 stacks = −50%; DR floor 0.15× |
+| quick_draw | Quick Draw | C | Weapon fire rate +12.5% | 100 | 4 stacks = 1.50×; DR cap 4.00×; cooldown ≥ 1 tick |
+| thrifty_stamps | Thrifty Stamps | C | Weapon shots per ammo +12.5% | 100 | 4 stacks = 1.50×; DR cap 4.00× (`ShotsPerAmmo` 1..255) |
+| coffee_break | Coffee Break | C | Health regeneration +12.5% | 100 | 4 stacks = 1.50× (3 HP/s); DR cap 4.00× (< 8 HP/s) |
 | bunny_hop | Bunny Hop | U | Double jump: press jump again in the air | 1 | On/off unlock |
-| bike_courier | Bike Courier | U | Bike +4% speed, +0.1 bike cargo row | 100 | Prereq: bike exists; DR cap 2.50× / +4 rows |
+| bike_courier | Bike Courier | U | Bike +10% speed, +0.25 bike cargo row | 100 | Prereq: bike exists; DR cap 2.50× / +4 rows |
 | second_wind | Second Wind | U | Respawn in 3 s and keep hotbar on death | 1 | On/off death rule |
 | local_knowledge | Local Knowledge | U | Mail in hand shows a compass arrow to its mailbox | 1 | Rule flag |
-| scatter_shot | Scatter Shot | U | +0.1 spread pellet (+1 pellet every 10 stacks) | 100 | Hard cap +5 extra pellets (10 total on Bulk Mailer) |
-| field_mechanic | Field Mechanic | U | Repair Hammer mends +5% faster | 100 | 10 stacks = 1.50× (75 HP/s); DR cap 4.00× (< 200 HP/s) |
-| postal_sprint | Postal Sprint | R | Correct delivery grants +3% speed for +0.4 s | 100 | 10 stacks = +30% / 4 s; DR caps +90% / 12 s |
-| piercing_postage | Piercing Postage | R | +0.1 ranged pierce (+1 extra target every 10 stacks) | 100 | Hard cap +5 extra pierced targets |
+| scatter_shot | Scatter Shot | U | +0.25 spread pellet (+1 pellet every 4 stacks) | 100 | Hard cap +5 extra pellets (10 total on Bulk Mailer) |
+| field_mechanic | Field Mechanic | U | Repair Hammer mends +12.5% faster | 100 | 4 stacks = 1.50× (75 HP/s); DR cap 4.00× (< 200 HP/s) |
+| postal_sprint | Postal Sprint | R | Correct delivery grants +7.5% speed for +1 s | 100 | 4 stacks = +30% / 4 s; DR caps +90% / 12 s |
+| piercing_postage | Piercing Postage | R | +0.25 ranged pierce (+1 extra target every 4 stacks) | 100 | Hard cap +5 extra pierced targets |
 
 ### 4.2 Facility (team)
 
 | id | Name | Rarity | Per-stack effect | Max stacks | Notes |
 | :-: | :-: | :-: | :-: | :-: | :-: |
-| express_lane | Express Lane | U | Belt speed +5% | 100 | Rank 5; 10 stacks = +50%; DR cap 4.00× |
-| express_fleet | Express Fleet | U | Road vehicle speed +3% and boat speed +3% | 100 | Rank 5, prereq: any vehicle exists; 10 stacks = +30%; DR cap 1.80× |
-| greased_inserters | Greased Inserters | C | Inserter rate +10% | 100 | Rank 5; 10 stacks = ×2; DR cap 5.00× |
-| bulk_depot | Bulk Depot | C | Depot and chest grids +5% rows | 100 | Rank 5; 10 stacks = +50%; DR cap 2.00× |
+| express_lane | Express Lane | U | Belt speed +12.5% | 100 | Rank 5; 4 stacks = +50%; DR cap 4.00× |
+| express_fleet | Express Fleet | U | Road vehicle speed +7.5% and boat speed +7.5% | 100 | Rank 5, prereq: any vehicle exists; 4 stacks = +30%; DR cap 1.80× |
+| greased_inserters | Greased Inserters | C | Inserter rate +25% | 100 | Rank 5; 4 stacks = ×2; DR cap 5.00× |
+| bulk_depot | Bulk Depot | C | Depot and chest grids +12.5% rows | 100 | Rank 5; 4 stacks = +50%; DR cap 2.00× |
 | extra_labels | Extra Labels | C | Sorter filter slots per output 1 → 3 | 1 | Rank 5, prereq: bp_sorting; unlock |
 | presort | Presort | U | PO Intake outfeed groups mail by street | 1 | Rank 5; rule flag |
 | shared_build | Shared Build | C | Build from PO Depot materials anywhere on the map | 1 | Rank 5; rule flag |
-| postmasters_eye | Postmaster's Eye | R | All 3 sorter filter slots; sorter throughput +10% | 100 | Rank 5, prereq: bp_sorting; 10 stacks = ×2; DR cap 5.00× |
+| postmasters_eye | Postmaster's Eye | R | All 3 sorter filter slots; sorter throughput +25% | 100 | Rank 5, prereq: bp_sorting; 4 stacks = ×2; DR cap 5.00× |
 
 Power-related perks (Copper Wire, Overclock, Pneumatic Post, Conveyor Grease) are not in Arcade v1.
 
@@ -216,27 +216,27 @@ Power-related perks (Copper Wire, Overclock, Pneumatic Post, Conveyor Grease) ar
 
 | id | Name | Rarity | Per-stack effect | Max stacks | Notes |
 | :-: | :-: | :-: | :-: | :-: | :-: |
-| union_rep | Union Rep | U | Quota −1% | 100 | 10 stacks = −10%; DR floor 0.50× |
-| stamp_collector | Stamp Collector | C | Letter and postcard value +2.5% | 100 | 10 stacks = +25%; DR cap 4.00× |
-| fragile_handling | Fragile Handling | C | Misdelivery penalty −5% and complaint −5% | 100 | 10 stacks = −50%; DR floor 0.15× |
-| good_pr | Good PR | C | Complaint meter decays +5% faster | 100 | 10 stacks = 1.50×; DR cap 4.00× |
-| bulk_mailer | Bulk Mailer | U | Letter and postcard stack size +10% | 100 | 10 stacks = ×2 (40/80); DR cap 5.00× |
+| union_rep | Union Rep | U | Quota −2.5% | 100 | 4 stacks = −10%; DR floor 0.50× |
+| stamp_collector | Stamp Collector | C | Letter and postcard value +6.25% | 100 | 4 stacks = +25%; DR cap 4.00× |
+| fragile_handling | Fragile Handling | C | Misdelivery penalty −12.5% and complaint −12.5% | 100 | 4 stacks = −50%; DR floor 0.15× |
+| good_pr | Good PR | C | Complaint meter decays +12.5% faster | 100 | 4 stacks = 1.50×; DR cap 4.00× |
+| bulk_mailer | Bulk Mailer | U | Letter and postcard stack size +25% | 100 | 4 stacks = ×2 (40/80); DR cap 5.00× |
 | forecast_desk | Forecast Desk | C | Free Extended Forecast every shift | 1 | Rule flag |
 | grace_period | Grace Period | U | Mail one shift late pays 100% | 1 | On/off deadline rule (clamped [0, 1]) |
 | priority_post | Priority Post | R | 10% of mail spawns as Priority: ×3 value for 60 s | 1 | Rule flag |
-| second_district | Zoning Board | R | +0.1 district shift early (+1 per 10); spawn value +1.5% | 100 | Hard cap +4 shifts; DR cap 2.50× spawn value |
+| second_district | Zoning Board | R | +0.25 district shift early (+1 per 4); spawn value +3.75% | 100 | Hard cap +4 shifts; DR cap 2.50× spawn value |
 
 ### 4.4 Defense (team)
 
 | id | Name | Rarity | Per-stack effect | Max stacks | Notes |
 | :-: | :-: | :-: | :-: | :-: | :-: |
-| early_warning | Early Warning | C | Raid warning +2 s | 100 | Rank 8; 10 stacks = +20 s; DR cap +45 s (60 s total) |
-| union_muscle | Union Muscle | U | Hammer damage +5% and knockback +10% | 100 | Rank 8; 10 stacks = +50% / ×2; DR caps 5.00× / 3.50× |
-| reinforced | Reinforced | C | All construct HP +4% | 100 | Rank 8; 10 stacks = +40%; DR cap 5.00× |
-| hot_barrels | Hot Barrels | U | Turret damage +5% | 100 | Rank 8, prereq: bp_turret; 10 stacks = +50%; DR cap 5.00× |
+| early_warning | Early Warning | C | Raid warning +5 s | 100 | Rank 8; 4 stacks = +20 s; DR cap +45 s (60 s total) |
+| union_muscle | Union Muscle | U | Hammer damage +12.5% and knockback +25% | 100 | 4 stacks = +50% / ×2; DR caps 5.00× / 3.50× |
+| reinforced | Reinforced | C | All construct HP +10% | 100 | Rank 8; 4 stacks = +40%; DR cap 5.00× |
+| hot_barrels | Hot Barrels | U | Turret damage +5% | 100 | Prereq: bp_turret; 10 stacks = +50%; DR cap 5.00× |
 | insured | Insured | R | Destroyed constructs rebuild free at next Prep | 1 | Rank 8; rule flag |
-| militia_drill | Militia Drill | R | All carriers gain +3% melee damage and +3% weapon fire rate | 100 | Rank 8; 10 stacks = +30% / +30%; DR caps 5.00× / 4.00× |
-| hazard_pay | Hazard Pay | R | Raiders drop +5% more coins | 100 | Rank 8; 10 stacks = 1.50×; DR cap 4.00× |
+| militia_drill | Militia Drill | R | All carriers gain +7.5% melee damage and +7.5% weapon fire rate | 100 | 4 stacks = +30% / +30%; DR caps 5.00× / 4.00× |
+| hazard_pay | Hazard Pay | R | Raiders drop +12.5% more coins | 100 | Rank 8; 4 stacks = 1.50×; DR cap 4.00× |
 
 ### 4.5 Perk drop table (content/enemies/enemies.json & content/balance.json)
 
@@ -244,70 +244,70 @@ Perks drop from defeated enemies as glowing world pickups (replacing the end-of-
 
 | Enemy | Base chance | Rarity weights (C / U / R) | Notes |
 | :-: | :-: | :-: | :-: |
-| swarmling | 2% | 80 / 18 / 2 | |
-| wall_breaker | 3% | 75 / 22 / 3 | Killed only (0% on self-destruct) |
-| barbarian | 5% | 70 / 25 / 5 | |
-| archer | 6% | 65 / 28 / 7 | |
-| hog_rider | 10% | 55 / 35 / 10 | |
-| balloon | 12% | 50 / 38 / 12 | |
-| giant | 25% | 35 / 45 / 20 | |
-| tank | 50% | 20 / 45 / 35 | |
+| swarmling | 1.2% | 80 / 18 / 2 | |
+| wall_breaker | 1.8% | 75 / 22 / 3 | Killed only (0% on self-destruct) |
+| barbarian | 3% | 70 / 25 / 5 | |
+| archer | 3.6% | 65 / 28 / 7 | |
+| hog_rider | 6% | 55 / 35 / 10 | |
+| balloon | 7.2% | 50 / 38 / 12 | |
+| giant | 15% | 35 / 45 / 20 | |
+| tank | 30% | 20 / 45 / 35 | |
 
-Modifiers (`balance.json`): Mega enemies +35% additive chance (capped at 100%) and [+0, +15, +25] rarity weights; Rare weight +5 per shift beyond shift 1; Postal Rank 4 Lucky Drops ×1.25 base chance; first raid wave (pulse 1) marks the N highest-cost enemies as guaranteed drops (`N = present players × perkFirstRaidWaveGuaranteedPerPlayer`, default 1/player, carrying any remainder to subsequent pulses of that raid if pulse 1 spawns fewer than N enemies); **dry-kill pity** +10% per dry kill after 6 dry kills (100% by dry kill 15, resetting to 0 on drop — retained as drop-frequency protection even though the 100-stack pool practically never exhausts); 300 s despawn (persists through Payday, cleared at next Prep).
+Modifiers (`balance.json`): Mega enemies +15% additive chance (capped at 100%) and [+0, +15, +25] rarity weights; Rare weight +5 per shift beyond shift 1; Postal Rank 4 Lucky Drops ×1.25 base chance; first raid wave (pulse 1) marks the N highest-cost enemies as guaranteed drops (`N = present players × perkFirstRaidWaveGuaranteedPerPlayer`, default 1/player, carrying any remainder to subsequent pulses of that raid if pulse 1 spawns fewer than N enemies); **dry-kill pity** is off (`perkPityStepChance` 0; a step above 0 adds that chance per dry kill after `perkPityStartKills`); 300 s despawn (persists through Payday, cleared at next Prep).
 
 **Team ground-drop exclusion & exhaustion guards (ML-51)**: uncollected team perk drops on the ground are excluded from further rolls only once `heldStacks + groundDrops >= maxStacks` (so `maxStacks = 1` rule team perks still never duplicate on the ground, while `maxStacks = 100` stackable team perks can drop multiple copies until maxed counting ground drops). Empty-pool (`candidates == 0`) and empty-rarity fallbacks remain as zero-allocation safety guards for custom content and tests.
 
-**Perk choice mode** (host Lobby toggle, OFF by default; chapter 01 §2.5): uses this exact drop-chance, rarity-weight, Mega, shift-scaling, Rank-4 Lucky Drops, first-raid-wave guarantee, pity, and 300 s despawn table to roll **only the drop's rarity** among rarities that have at least one perk eligible for a present player (falling back to no drop if every eligible perk is exhausted). Concrete perk selection within that exact rarity is deferred to the picking player's real-time chooser using the §4 pool and rules above (offering perks only while strictly below `maxStacks`, with the 5-personal cap counting distinct personal perks).
+**Perk choice mode** (host Lobby toggle, ON by default; chapter 01 §2.5): uses this exact drop-chance, rarity-weight, Mega, shift-scaling, Rank-4 Lucky Drops, first-raid-wave guarantee, pity, and 300 s despawn table to roll **only the drop's rarity** among rarities that have at least one perk eligible for a present player (falling back to no drop if every eligible perk is exhausted). Concrete perk selection within that exact rarity is deferred to the picking player's real-time chooser using the §4 pool and rules above (offering perks only while strictly below `maxStacks`, with the 5-personal cap counting distinct personal perks).
 
 ### 4.6 Stat curves and clamps (`src/Sim/Perks/StatCurves.cs`)
 
-All high-stack bounds are enforced deterministically in `StatSheet.Resolve` via `StatCurves` (pure float32 math over exact integer-millionth accumulated deltas so 1..10 stacks never drift; 0 B/tick allocated, shared identically by server sim and client prediction).
+All high-stack bounds are enforced deterministically in `StatSheet.Resolve` via `StatCurves` (pure float32 math over exact integer-millionth accumulated deltas so low stacks never drift; 0 B/tick allocated, shared identically by server sim and client prediction).
 
 Three curve primitives:
 - **Upward C¹ soft-cap**: exact `1 + x` for `x ≤ knee`; for `x > knee`, `1 + knee + rem · (1 − 1 / (1 + (x − knee) / rem))` where `rem = maxBonus − knee` (strictly monotonic, strictly `< 1 + maxBonus`).
 - **Downward C¹ soft-cap**: exact `1 − r` for `r ≤ kneeRed`; for `r > kneeRed`, `1 − (kneeRed + rem · (1 − 1 / (1 + (r − kneeRed) / rem)))` where `rem = maxRed − kneeRed` (strictly monotonic decreasing, strictly `> 1 − maxRed`).
 - **Additive C¹ soft-cap**: exact `a` for `a ≤ knee`; for `a > knee`, `knee + rem · (1 − 1 / (1 + (a − knee) / rem))` where `rem = maxAdd − knee` (strictly `< maxAdd`).
 
-| Stat | Perk(s) | Curve / Clamp | 1 stack | 10 stacks | 100 stacks | Hard bound / asymptote |
+| Stat | Perk(s) | Curve / Clamp | 1 stack | 4 stacks (10 for Hot Barrels) | 100 stacks | Hard bound / asymptote |
 | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
-| `PlayerSpeed` | `long_legs` | Upward C¹ soft-cap (`knee 0.25`, `maxBonus 1.50`) | 1.012× | 1.120× | 1.790× | `< 2.50×` (combined w/ `DeliveryBoost` hard-capped `≤ 3.00×`) |
-| `BikeSpeed` | `bike_courier` | Upward C¹ soft-cap (`knee 0.40`, `maxBonus 1.50`) | 1.040× | 1.400× | 2.243× | `< 2.50×` |
-| `BeltSpeed` | `express_lane` | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 3.00`) | 1.050× | 1.500× | 3.107× | `< 4.00×` |
-| `InserterRate` | `greased_inserters` | Upward C¹ soft-cap (`knee 1.00`, `maxBonus 4.00`) | 1.100× | 2.000× | 4.250× | `< 5.00×` |
-| `StorageRows` | `bulk_depot` | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 1.00`) | 1.050× | 1.500× | 1.950× | `< 2.00×` (chest max 8 rows, depot max 20 rows) |
-| `SorterThroughput` | `postmasters_eye` | Upward C¹ soft-cap (`knee 1.00`, `maxBonus 4.00`) | 1.100× | 2.000× | 4.250× | `< 5.00×` |
-| `PaperMailValue` | `stamp_collector` | Upward C¹ soft-cap (`knee 0.25`, `maxBonus 3.00`) | 1.025× | 1.250× | 2.488× | `< 4.00×` |
-| `PaperMailStack` | `bulk_mailer` | Upward C¹ soft-cap (`knee 1.00`, `maxBonus 4.00`) | 1.100× | 2.000× | 4.250× | `< 5.00×` (85 letters / 170 postcards at 100 stacks) |
-| `SpawnValue` | `second_district` | Upward C¹ soft-cap (`knee 0.15`, `maxBonus 1.50`) | 1.015× | 1.150× | 1.825× | `< 2.50×` |
-| `MeleeDamage` | `union_muscle`, `militia_drill` | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 4.00`) | 1.050× *(or 1.030×)* | 1.500× *(or 1.300×)* | 3.469× *(2.958×; 3.886× both)* | `< 5.00×` (FFA clamped; see doc 05 §8.1) |
-| `MeleeKnockback` | `union_muscle` | Upward C¹ soft-cap (`knee 1.00`, `maxBonus 2.50`) | 1.100× | 2.000× | 3.286× | `< 3.50×` |
-| `ConstructHp` | `reinforced` | Upward C¹ soft-cap (`knee 0.40`, `maxBonus 4.00`) | 1.040× | 1.400× | 3.200× | `< 5.00×` (max construct HP 3,840 ≪ `ushort` 65,535) |
+| `PlayerSpeed` | `long_legs` | Upward C¹ soft-cap (`knee 0.25`, `maxBonus 1.50`) | 1.030× | 1.120× | 2.109× | `< 2.50×` (combined w/ `DeliveryBoost` hard-capped `≤ 3.00×`) |
+| `BikeSpeed` | `bike_courier` | Upward C¹ soft-cap (`knee 0.40`, `maxBonus 1.50`) | 1.100× | 1.400× | 2.387× | `< 2.50×` |
+| `BeltSpeed` | `express_lane` | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 3.00`) | 1.125× | 1.500× | 3.569× | `< 4.00×` |
+| `InserterRate` | `greased_inserters` | Upward C¹ soft-cap (`knee 1.00`, `maxBonus 4.00`) | 1.250× | 2.000× | 4.667× | `< 5.00×` |
+| `StorageRows` | `bulk_depot` | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 1.00`) | 1.125× | 1.500× | 1.980× | `< 2.00×` (chest max 8 rows, depot max 20 rows) |
+| `SorterThroughput` | `postmasters_eye` | Upward C¹ soft-cap (`knee 1.00`, `maxBonus 4.00`) | 1.250× | 2.000× | 4.667× | `< 5.00×` |
+| `PaperMailValue` | `stamp_collector` | Upward C¹ soft-cap (`knee 0.25`, `maxBonus 3.00`) | 1.063× | 1.250× | 3.136× | `< 4.00×` |
+| `PaperMailStack` | `bulk_mailer` | Upward C¹ soft-cap (`knee 1.00`, `maxBonus 4.00`) | 1.250× | 2.000× | 4.667× | `< 5.00×` (93 letters / 186 postcards at 100 stacks) |
+| `SpawnValue` | `second_district` | Upward C¹ soft-cap (`knee 0.15`, `maxBonus 1.50`) | 1.038× | 1.150× | 2.132× | `< 2.50×` |
+| `MeleeDamage` | `union_muscle`, `militia_drill` | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 4.00`) | 1.125× *(or 1.075×)* | 1.500× *(or 1.300×)* | 4.210× *(3.833×; 4.467× both)* | `< 5.00×` (FFA clamped; see doc 05 §8.1) |
+| `MeleeKnockback` | `union_muscle` | Upward C¹ soft-cap (`knee 1.00`, `maxBonus 2.50`) | 1.250× | 2.000× | 3.412× | `< 3.50×` |
+| `ConstructHp` | `reinforced` | Upward C¹ soft-cap (`knee 0.40`, `maxBonus 4.00`) | 1.100× | 1.400× | 4.018× | `< 5.00×` (max construct HP 4,822 ≪ `ushort` 65,535) |
 | `TurretDamage` | `hot_barrels` | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 4.00`) | 1.050× | 1.500× | 3.469× | `< 5.00×` |
-| `InsertHold` | `quick_hands` | Downward C¹ soft-cap (`kneeRed 0.50`, `maxRed 0.70`) | 0.950× (0.38 s) | 0.500× (0.20 s) | 0.3085× (0.123 s) | `> 0.30×` (`> 0.12 s`; server min interval floored at `MinDeliverIntervalFloorTicks = 2` ticks, capped by `max(1, floor(hold × 30))` so honest clients are never refused — ML-51b) |
-| `WeightPenalty` | `strong_back` | Downward C¹ soft-cap (`kneeRed 0.50`, `maxRed 0.85`) | 0.950× | 0.500× | 0.1753× | `> 0.15×` (max 85% reduction; never reaches 100%) |
-| `Quota` | `union_rep` | Downward C¹ soft-cap (`kneeRed 0.10`, `maxRed 0.50`) | 0.990× | 0.900× | 0.6231× | `> 0.50×` (max 50% quota reduction) |
-| `MisdeliveryPenalty` | `fragile_handling` | Downward C¹ soft-cap (`kneeRed 0.50`, `maxRed 0.85`) | 0.950× | 0.500× | 0.1753× | `> 0.15×` (max 85% reduction) |
-| `MisdeliveryComplaint` | `fragile_handling` | Downward C¹ soft-cap (`kneeRed 0.50`, `maxRed 0.85`) | 0.950× | 0.500× | 0.1753× | `> 0.15×` (max 85% reduction) |
-| `DeliveryBoost` | `postal_sprint` | Additive C¹ soft-cap (`knee 0.30`, `maxAdd 0.90`) | +0.030 | +0.300 | +0.791 | `< +0.90` (combined speed ≤ 3.00×) |
-| `DeliveryBoostSeconds` | `postal_sprint` | Additive C¹ soft-cap (`knee 4.0`, `maxAdd 12.0`) | +0.40 s | +4.00 s | +10.55 s | `< 12.0 s` |
-| `RaidWarningSeconds` | `early_warning` | Additive C¹ soft-cap (`knee 20.0`, `maxAdd 45.0`) | +2.0 s (17 s) | +20.0 s (35 s) | +41.95 s (56.95 s) | `< +45.0 s` (`< 60.0 s` total w/ 15 s base) |
-| `InventoryRows` | `big_pockets` | Hard clamp `[0, 4]` extra rows (`FloorInt`) | 0.1 (0 rows) | 1.0 (+1 row) | 4.0 (+4 rows) | `[0, 4]` extra rows (6×8 max inventory) |
-| `BikeCargoRows` | `bike_courier` | Hard clamp `[0, 4]` extra rows (`FloorInt`) | 0.1 (0 rows) | 1.0 (+1 row) | 4.0 (+4 rows) | `[0, 4]` extra rows (6×8 max bike cargo) |
-| `DistrictsEarly` | `second_district` | Hard clamp `[0, 4]` shifts (`FloorInt`) | 0.1 (0 shifts) | 1.0 (+1 shift) | 4.0 (+4 shifts) | `[0, 4]` shifts (opens all districts on shift 1) |
+| `InsertHold` | `quick_hands` | Downward C¹ soft-cap (`kneeRed 0.50`, `maxRed 0.70`) | 0.875× (0.35 s) | 0.500× (0.20 s) | 0.3033× (0.121 s) | `> 0.30×` (`> 0.12 s`; server min interval floored at `MinDeliverIntervalFloorTicks = 2` ticks, capped by `max(1, floor(hold × 30))` so honest clients are never refused — ML-51b) |
+| `WeightPenalty` | `strong_back` | Downward C¹ soft-cap (`kneeRed 0.50`, `maxRed 0.85`) | 0.875× | 0.500× | 0.1599× | `> 0.15×` (max 85% reduction; never reaches 100%) |
+| `Quota` | `union_rep` | Downward C¹ soft-cap (`kneeRed 0.10`, `maxRed 0.50`) | 0.975× | 0.900× | 0.5571× | `> 0.50×` (max 50% quota reduction) |
+| `MisdeliveryPenalty` | `fragile_handling` | Downward C¹ soft-cap (`kneeRed 0.50`, `maxRed 0.85`) | 0.875× | 0.500× | 0.1599× | `> 0.15×` (max 85% reduction) |
+| `MisdeliveryComplaint` | `fragile_handling` | Downward C¹ soft-cap (`kneeRed 0.50`, `maxRed 0.85`) | 0.875× | 0.500× | 0.1599× | `> 0.15×` (max 85% reduction) |
+| `DeliveryBoost` | `postal_sprint` | Additive C¹ soft-cap (`knee 0.30`, `maxAdd 0.90`) | +0.075 | +0.300 | +0.854 | `< +0.90` (combined speed ≤ 3.00×) |
+| `DeliveryBoostSeconds` | `postal_sprint` | Additive C¹ soft-cap (`knee 4.0`, `maxAdd 12.0`) | +1.00 s | +4.00 s | +11.38 s | `< 12.0 s` |
+| `RaidWarningSeconds` | `early_warning` | Additive C¹ soft-cap (`knee 20.0`, `maxAdd 45.0`) | +5.0 s (20 s) | +20.0 s (35 s) | +43.76 s (58.76 s) | `< +45.0 s` (`< 60.0 s` total w/ 15 s base) |
+| `InventoryRows` | `big_pockets` | Hard clamp `[0, 4]` extra rows (`FloorInt`) | 0.25 (0 rows) | 1.0 (+1 row) | 4.0 (+4 rows) | `[0, 4]` extra rows (6×8 max inventory) |
+| `BikeCargoRows` | `bike_courier` | Hard clamp `[0, 4]` extra rows (`FloorInt`) | 0.25 (0 rows) | 1.0 (+1 row) | 4.0 (+4 rows) | `[0, 4]` extra rows (6×8 max bike cargo) |
+| `DistrictsEarly` | `second_district` | Hard clamp `[0, 4]` shifts (`FloorInt`) | 0.25 (0 shifts) | 1.0 (+1 shift) | 4.0 (+4 shifts) | `[0, 4]` shifts (opens all districts on shift 1) |
 | `SorterFilterSlots` | `extra_labels`, `postmasters_eye` | Hard clamp `[1, 3]` | 3 | 3 | 3 | `[1, 3]` physical filter slots per output |
 | `AirJumps` | `bunny_hop` | Hard clamp `[0, 1]` | 1 | — (`maxStacks 1`) | — | `[0, 1]` double jump |
 | `LateValueRatio` | `grace_period` | Hard clamp `[0, 1]` | 1.0 | — (`maxStacks 1`) | — | `[0, 1]` (never > 100%) |
 | `RespawnSeconds` | `second_wind` | Hard floor `≥ 1.0 s` | 3.0 s | — (`maxStacks 1`) | — | `≥ 1.0 s` (never heads to 0 s) |
-| `WeaponFireRate` | `quick_draw`, `militia_drill` | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 3.00`) | 1.050× *(or 1.030×)* | 1.500× *(or 1.300×)* | 3.107× *(2.750×; 3.375× both)* | `< 4.00×` (carrier; cooldown ≥ 1 tick; FFA clamped) |
-| `AmmoEfficiency` | `thrifty_stamps` | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 3.00`) | 1.050× | 1.500× | 3.107× | `< 4.00×` (carrier; `ShotsPerAmmo` clamped `1..255`) |
-| `WeaponPierce` | `piercing_postage` | Hard clamp `[0, 5]` extra targets (`FloorInt`) | 0.1 (0) | 1.0 (+1) | 5.0 (+5) | `[0, 5]` extra targets pierced (carrier) |
-| `SpreadPellets` | `scatter_shot` | Hard clamp `[0, 5]` extra pellets (`FloorInt`) | 0.1 (0) | 1.0 (+1) | 5.0 (+5) | `[0, 5]` extra spread pellets (carrier; volley `1..16`; FFA clamped) |
-| `HealthRegen` | `coffee_break` | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 3.00`) | 1.050× (2.10 HP/s) | 1.500× (3.00 HP/s) | 3.107× (6.21 HP/s) | `< 4.00×` (`< 8.0 HP/s` after 5 s delay; carrier) |
-| `RepairSpeed` | `field_mechanic` | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 3.00`) | 1.050× (52.5 HP/s) | 1.500× (75.0 HP/s) | 3.107× (155.4 HP/s) | `< 4.00×` (`< 200 HP/s`; material cost/HP unchanged; carrier) |
-| `ComplaintDecay` | `good_pr` | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 3.00`) | 1.050× | 1.500× | 3.107× | `< 4.00×` (team; Postal Audit `×0.5` preserved multiplicatively) |
-| `VehicleRoadSpeed` | `express_fleet` | Upward C¹ soft-cap (`knee 0.30`, `maxBonus 0.80`) | 1.030× | 1.300× | 1.722× | `< 1.80×` (team; No Roads `×0.6` preserved multiplicatively) |
-| `BoatSpeed` | `express_fleet` | Upward C¹ soft-cap (`knee 0.30`, `maxBonus 0.80`) | 1.030× | 1.300× | 1.722× | `< 1.80×` (team; Sea Fog `×0.7` preserved multiplicatively) |
-| `LootCoins` | `hazard_pay` | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 3.00`) | 1.050× | 1.500× | 3.107× | `< 4.00×` (team; bundle coins clamped `0..65,535`) |
+| `WeaponFireRate` | `quick_draw`, `militia_drill` | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 3.00`) | 1.125× *(or 1.075×)* | 1.500× *(or 1.300×)* | 3.569× *(3.342×; 3.716× both)* | `< 4.00×` (carrier; cooldown ≥ 1 tick; FFA clamped) |
+| `AmmoEfficiency` | `thrifty_stamps` | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 3.00`) | 1.125× | 1.500× | 3.569× | `< 4.00×` (carrier; `ShotsPerAmmo` clamped `1..255`) |
+| `WeaponPierce` | `piercing_postage` | Hard clamp `[0, 5]` extra targets (`FloorInt`) | 0.25 (0) | 1.0 (+1) | 5.0 (+5) | `[0, 5]` extra targets pierced (carrier) |
+| `SpreadPellets` | `scatter_shot` | Hard clamp `[0, 5]` extra pellets (`FloorInt`) | 0.25 (0) | 1.0 (+1) | 5.0 (+5) | `[0, 5]` extra spread pellets (carrier; volley `1..16`; FFA clamped) |
+| `HealthRegen` | `coffee_break` | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 3.00`) | 1.125× (2.25 HP/s) | 1.500× (3.00 HP/s) | 3.569× (7.14 HP/s) | `< 4.00×` (`< 8.0 HP/s` after 5 s delay; carrier) |
+| `RepairSpeed` | `field_mechanic` | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 3.00`) | 1.125× (56.3 HP/s) | 1.500× (75.0 HP/s) | 3.569× (178.4 HP/s) | `< 4.00×` (`< 200 HP/s`; material cost/HP unchanged; carrier) |
+| `ComplaintDecay` | `good_pr` | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 3.00`) | 1.125× | 1.500× | 3.569× | `< 4.00×` (team; Postal Audit `×0.5` preserved multiplicatively) |
+| `VehicleRoadSpeed` | `express_fleet` | Upward C¹ soft-cap (`knee 0.30`, `maxBonus 0.80`) | 1.075× | 1.300× | 1.768× | `< 1.80×` (team; No Roads `×0.6` preserved multiplicatively) |
+| `BoatSpeed` | `express_fleet` | Upward C¹ soft-cap (`knee 0.30`, `maxBonus 0.80`) | 1.075× | 1.300× | 1.768× | `< 1.80×` (team; Sea Fog `×0.7` preserved multiplicatively) |
+| `LootCoins` | `hazard_pay` | Upward C¹ soft-cap (`knee 0.50`, `maxBonus 3.00`) | 1.125× | 1.500× | 3.569× | `< 4.00×` (team; bundle coins clamped `0..65,535`) |
 
 The ML-52 stats (`WeaponFireRate`, `AmmoEfficiency`, `WeaponPierce`, `SpreadPellets`, `HealthRegen`, `RepairSpeed` as carrier/personal stats, and `LootCoins` as a team stat) are appended at the end of `Stat` so existing enum values never shift, and `Stats.IsTeam` checks an explicit set rather than an ordinal range. Team perks such as `union_muscle` and `militia_drill` may modify carrier stats for every carrier, while personal perks remain forbidden from touching team stats.
 

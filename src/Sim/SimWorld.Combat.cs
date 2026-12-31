@@ -634,10 +634,13 @@ namespace PerformativeMail.Sim
         /// Puts an enemy into the world (the raid's pulses; tests and the smoke directly). Null at
         /// the cap on living enemies.
         /// </summary>
-        public Enemy? SpawnEnemy(EnemyDef def, float x, float z, bool mega = false)
+        public Enemy? SpawnEnemy(EnemyDef def, float x, float z, bool mega = false) => SpawnEnemy(def, x, z, mega, always: false);
+
+        /// <param name="always">An exit's boss comes even to a full field.</param>
+        private Enemy? SpawnEnemy(EnemyDef def, float x, float z, bool mega, bool always)
         {
             var waves = Content.Waves;
-            if (_enemies.Count >= (waves.MaxAlive > 0 ? waves.MaxAlive : 255)) return null;
+            if (!always && _enemies.Count >= (waves.MaxAlive > 0 ? waves.MaxAlive : 255)) return null;
             var e = new Enemy
             {
                 Id = _entityIds.Allocate(EntityClass.Enemy),
@@ -645,7 +648,7 @@ namespace PerformativeMail.Sim
                 Mega = mega,
                 X = x, Z = z,
                 Yaw = MathF.PI / 2f,
-                MaxHp = def.Hp * (mega ? waves.MegaHpMult : 1f),
+                MaxHp = def.Hp * (mega ? waves.MegaHpMult : 1f) * ShiftSchedule.EnemyHpMult(waves, Run.Shift),
                 Damage = def.Damage * (mega ? waves.MegaDamageMult : 1f),
                 Speed = def.Speed * (mega ? waves.MegaSpeedMult : 1f),
                 BaseSpeed = def.Speed * (mega ? waves.MegaSpeedMult : 1f),
@@ -689,6 +692,7 @@ namespace PerformativeMail.Sim
         public void DamageEnemy(Enemy e, float damage, Player? attacker)
         {
             if (e.Hp <= 0f) return;
+            if (Tick < e.BossRestTick && e.Boss?.Attack is { } own) damage *= own.RestDamageMult;
             float dealt = MathF.Min(damage, e.Hp);
             e.Hp -= damage;
             if (attacker != null)
@@ -712,6 +716,7 @@ namespace PerformativeMail.Sim
             Events.Add(new EnemyDiedEvent { Enemy = e.Id, Kind = e.Def.Index, Mega = e.Mega, X = e.X, Z = e.Z, Killer = e.LastHitBy });
             DropLoot(e);
             TryDropPerk(e);
+            if (e == _boss) BossFell(e);
             DropCarried(e);
             if (e.Mega) DropLostParcel(e);
         }
@@ -760,6 +765,7 @@ namespace PerformativeMail.Sim
                             break;
                         }
                         e.State = EnemyState.Chase;
+                        if (e.BossStrike) { BossStrikes(e); break; }
                         if (e.Def.Suicide) { GoOff(e); break; }
                         if (e.Def.Ranged) { Loose(e); break; }
                         if (e.Def.Airborne) { DropBomb(e); break; }
@@ -818,6 +824,7 @@ namespace PerformativeMail.Sim
                         break;
                     }
                     default:
+                        if (e.Boss?.Attack is { } own && StepBossAttack(e, own, dt)) break;
                         if (e.Def.Airborne) StepAirborne(e, dt);
                         else if (e.Def.PushesConstructs) StepPusher(e, dt);
                         else if (e.Def.Ranged) StepRanged(e, dt);
@@ -1376,6 +1383,7 @@ namespace PerformativeMail.Sim
 
         private void StepRaid()
         {
+            StepBoss();
             // Doc 01 §6 Double Raids: the first raid's raiders gone, the shift's own raid is scheduled as usual.
             if (_lateRaidDue && Run.Phase == RunPhase.Delivery && (_enemies.Count == 0 || Tick >= _fleeEndTick))
             {
@@ -1414,6 +1422,7 @@ namespace PerformativeMail.Sim
                 interval = Math.Max(1, Math.Min(interval, (_earlyRaidEndTick - _raidStartTick) / (uint)(waves.Pulses + 1)));
             while (_raidPulse < waves.Pulses && Tick >= _raidStartTick + (uint)_raidPulse * interval)
             {
+                if (_raidPulse == 0 && _earlyRaidEndTick == 0) SpawnBoss(waves);
                 SpawnPulse(waves, _raidPulse);
                 _raidPulse++;
             }
@@ -1550,6 +1559,7 @@ namespace PerformativeMail.Sim
             _raidWarnTick = _raidStartTick = 0;
             _raidAtStart = false;
             _raidPerkGuaranteesLeft = 0;
+            BossGotAway();
             _shots.Clear();
             ClearBoomerangs(emitEvents: true);
             _enemyArrows.Clear();
@@ -1577,6 +1587,8 @@ namespace PerformativeMail.Sim
         {
             foreach (var e in _enemies) LoseCarried(e);
             _enemies.Clear();
+            _boss = null;
+            Run.Exit = ExitState.None;
             _shots.Clear();
             ClearBoomerangs(emitEvents: true);
             _enemyArrows.Clear();

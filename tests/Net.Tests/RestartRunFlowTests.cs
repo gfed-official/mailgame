@@ -38,7 +38,7 @@ namespace PerformativeMail.Net.Tests
         public void ProtocolVersion_CarriesRestartRun_AndRestartRunRequestRoundTrips()
         {
             // m5.7 added restartRun; later steps (m5.8 pickBeltItem, m5.9 enemyWindup, m5.10 Ffa, m5.11 Ffa scoring, m5.12 Perk choice, m5.13 New weapons) sit on top of it.
-            Assert.Equal("m5.13", Protocol.Version);
+            Assert.Equal("m5.15", Protocol.Version);
             Assert.Equal(32, (int)RequestKind.RestartRun);
             var req = SimRequest.RestartRun(42);
             Assert.Equal(RequestKind.RestartRun, req.Kind);

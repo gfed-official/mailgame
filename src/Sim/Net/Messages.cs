@@ -37,6 +37,8 @@ namespace PerformativeMail.Sim.Net
         /// changes the protocol hash and makes old builds fail the connect check (doc 06 §2).
         /// </summary>
         private const string Schema =
+            "m5.15;Exit boss attacks;EnemyWindupKinds:+shockwave,+charge;" +
+            "m5.14;Exit bosses;Kinds:+voteExit;Global:+u8 exit,u16 boss,u8 votesLeave,u8 votesStay;Ev:+boss;Boss:u32 enemy,u8 stage,u8 shift,f32 x,f32 z;BossStages:arrived,calledHelp,raging,felled,gotAway;" +
             "m5.13;New weapons;Ev:+weaponFired,+boomerang;WeaponRay:f32 tx,f32 tz,u8 hit;WeaponFired:u32 player,u16 item,f32 fx,f32 fz,u16 yaw,u8 loaded,u8 hits,u8 n,{ray};Boomerang:u32 id,u32 owner,u16 item,u8 stage,f32 x,f32 z,u16 yaw,u8 hit;BoomerangStages:thrown,return,hit,gone;" +
             "m5.12;Perk choice;Global:+perkChoice bit 64;Kinds:+setPerkChoice,+choosePerk;PerkDropped:+u8 rarity (perk=255 choice);Ev:+perkChoiceOffer;PerkChoiceOffer:u32 id,u8 rarity,u8 n,{u8 perk};" +
             "m5.11;FFA scoring;PlayerDied:+u32 killerPlayer;Results:+u32 winner;Global:+suddenDeath bit 32;" +
@@ -390,7 +392,8 @@ namespace PerformativeMail.Sim.Net
             byte bits = (byte)((g.ClockStopped ? 1 : 0) | (g.QuotaWaived ? 2 : 0) | (g.Mode == RunMode.Practice ? 4 : 0) | (g.Mode == RunMode.Daily ? 8 : 0) | (g.Mode == RunMode.Ffa ? 16 : 0) | (g.SuddenDeath ? 32 : 0) | (g.PerkChoice ? 64 : 0));
             io.U8(ref bits);
             if (io.Reading) g = WithPlaytest(g, bits);
-            io.U16(ref g.PostOfficeHp).U8(ref g.Stamps).U16(ref g.Events).U8(ref g.EventStreet).U16(ref g.DailyDay);
+            io.U16(ref g.PostOfficeHp).U8(ref g.Stamps).U16(ref g.Events).U8(ref g.EventStreet).U16(ref g.DailyDay)
+                .E8(ref g.Exit).U16(ref g.Boss).U8(ref g.VotesLeave).U8(ref g.VotesStay);
             return g;
         }
     }

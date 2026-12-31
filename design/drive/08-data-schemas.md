@@ -272,6 +272,14 @@ Balloon targetPriority is `["turret", "depot", "vehicle_depot", "sorter"]`. Gian
   "megaChancePerShift": 0.02,  
   "megaChanceMax": 0.50,  
   "guaranteedMegaFromShift": 5,  
+  "hpGrowthPermille": 1150,  
+  "hpGrowthAfterShift": 10,  
+  "exits": {  
+    "firstShift": 10, "everyShifts": 5, "voteSeconds": 30, "xp": [1000, 2500, 5000],  
+    "helpers": 4, "helpersBigTeam": 8, "bigTeamPlayers": 4, "rageSpeedMult": 1.5,  
+    "bosses": [ { "name": "Toll Giant", "enemy": "giant", "hp": 5500, "hpSolo": 5000, "helpers": ["swarmling", "barbarian"],  
+      "attack": { "kind": "shockwave", "range": 5.5, "reach": 7, "everySeconds": 9, "windupSeconds": 1.2, "restSeconds": 2.5, "restDamageMult": 1.5, "damage": 35, "structureDamage": 40 } } ]  
+  },  
   "maxAlive": 48,  
   "weightsByShift": {  
     "2": { "barbarian": 60, "archer": 30 },  
@@ -313,7 +321,7 @@ Balloon targetPriority is `["turret", "depot", "vehicle_depot", "sorter"]`. Gian
 
 ### 2.14 Balance (content/balance.json)
 
-Flat key/value file for every tunable not owned by another def: baseQuota, baseQuotaGrowthPermille (1160), playerScaleExponent (0.65), spawnOverhead (1.6), prepSeconds, deliverySeconds, paydaySeconds, perkDropDespawnSeconds (300), perkRareWeightPerShift (5), megaPerkChanceBonus (0.35), megaPerkRarityBonus ([0, 15, 25]), perkPityStartKills (6), perkPityStepChance (0.10), perkFirstRaidWaveGuaranteedPerPlayer (1), perkLuckRank (4), perkLuckBonus (0.25), personalPerkCap (5), complaintDecayPerSecond, complaintInspectorThreshold, respawnSeconds, deathBagDespawnSeconds, worldItemDespawnSeconds, interestRadius, playerHp, playerRegen, walkSpeed, sprintSpeed, weightSpeedFloor, npcSpeedRatio (0.6), operatedBeltMult (1.5), salvageRatioDelivery (0.5), rankXpPerRank (500), xpPerShift (100), xpFullShifts (5), xpLateShift (50), xpMilestoneEvery (5), xpMilestoneBonus (50), xpPerDelivery (5), xpDeliveryCap (2000), xpMaxBase (4000), etc. Chapter 11 lists values. There are no power-related balance keys.
+Flat key/value file for every tunable not owned by another def: baseQuota, baseQuotaGrowthPermille (1160), playerScaleExponent (0.65), spawnOverhead (1.6), prepSeconds, deliverySeconds, paydaySeconds, perkDropDespawnSeconds (300), perkRareWeightPerShift (5), megaPerkChanceBonus (0.15), megaPerkRarityBonus ([0, 15, 25]), perkPityStartKills (6), perkPityStepChance (0 = off), perkFirstRaidWaveGuaranteedPerPlayer (1), perkLuckRank (4), perkLuckBonus (0.25), personalPerkCap (5), complaintDecayPerSecond, complaintInspectorThreshold, respawnSeconds, deathBagDespawnSeconds, worldItemDespawnSeconds, interestRadius, playerHp, playerRegen, walkSpeed, sprintSpeed, weightSpeedFloor, npcSpeedRatio (0.6), operatedBeltMult (1.5), salvageRatioDelivery (0.5), rankXpPerRank (500), xpPerShift (100), xpFullShifts (5), xpLateShift (50), xpMilestoneEvery (5), xpMilestoneBonus (50), xpPerDelivery (5), xpDeliveryCap (2000), xpMaxBase (4000), etc. Chapter 11 lists values. There are no power-related balance keys.
 
 ### 2.15 Streets (content/streets.json), Unlocks (content/unlocks.json)
 
@@ -458,7 +466,7 @@ There is no `generatorFuel` field.
 }  
 ```
 
-Schema compatibility: `stats.wins` and `recentRuns[].victory` remain in the JSON schema for backward compatibility with older saves (`victory` is always `false` for endless Arcade runs). When loading a save written before `stats.bestShift` existed, `bestShift` is initialized to the maximum `shiftsCompleted` across `recentRuns` (or 0 if none).
+Schema compatibility: `stats.wins` and `recentRuns[].victory` remain in the JSON schema for backward compatibility with older saves (in Arcade `victory` is true only for a run left by an exit, chapter 01 §2.6). When loading a save written before `stats.bestShift` existed, `bestShift` is initialized to the maximum `shiftsCompleted` across `recentRuns` (or 0 if none).
 
 ### 3.9 JoinState (server → joining client, channel 2, chunked)
 

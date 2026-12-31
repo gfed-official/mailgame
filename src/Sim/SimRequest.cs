@@ -98,6 +98,8 @@ namespace PerformativeMail.Sim
         SetPerkChoice = 34,
         /// <summary>ML-50 part 1: confirm a perk (<see cref="SimRequest.Count"/> = index into ContentDb.Perks) from a Perk choice drop (<see cref="SimRequest.EntryId"/> = drop id).</summary>
         ChoosePerk = 35,
+        /// <summary>Payday at an open exit (doc 01 §2.6): <see cref="SimRequest.Count"/> 1 = leave with the win, 0 = keep playing.</summary>
+        VoteExit = 36,
     }
 
     /// <summary>What a ping says (doc 09 §2.6: a click, or the wheel's "Deliver here", "Build here", "Danger", "Need materials").</summary>
@@ -260,6 +262,9 @@ namespace PerformativeMail.Sim
 
         public static SimRequest SetPerkChoice(uint reqId, bool enabled) =>
             new SimRequest { RequestId = reqId, Kind = RequestKind.SetPerkChoice, Count = (ushort)(enabled ? 1 : 0) };
+
+        public static SimRequest VoteExit(uint reqId, bool leave) =>
+            new SimRequest { RequestId = reqId, Kind = RequestKind.VoteExit, Count = (ushort)(leave ? 1 : 0) };
 
         public static SimRequest ChoosePerk(uint reqId, uint dropId, byte perkIndex) =>
             new SimRequest { RequestId = reqId, Kind = RequestKind.ChoosePerk, EntryId = dropId, Count = perkIndex };

@@ -79,12 +79,20 @@ Nominal pacing: shifts 1–5 take ~25–29 minutes (Prep 60+90×4 = 420 s, Deliv
 - The specific perk is rolled at drop time so all players see the same perk and rarity on the ground. Rolls filter by prerequisites, host rank pool, exclusions, and eligibility (eligible for at least one living, present player; falling back to any present player if all are down; an uncollected team perk drop on the ground is excluded from further drops only once held stacks plus uncollected ground drops would reach that perk's `maxStacks`).
 Both `baseQuota(N)` and `playerScale(n)` are evaluated with deterministic integer arithmetic (half-up rounding; `playerScale` uses a fixed 1..10 millionths lookup table for the baseline 0.65 exponent) so server and clients never drift.
 
-- Pool exhaustion & pity (ML-51 / ML-52 part 2): stackable personal and team perks stack up to `maxStacks = 100` (29 stackable perks, 10 rule/unlock perks at `maxStacks = 1`; 39 perks total), so the default pool practically never exhausts in normal play. Dry-kill drop pity (`perkPityStartKills = 6`, `+10%`/dry kill up to 100% by dry kill 15, resetting to 0 on drop) stays active as drop-frequency bad-luck protection, and the zero-allocation empty-pool / empty-rarity safety guards remain in place for custom content, tests, or extreme late runs (once no eligible perk remains for any present player, kills simply drop no perk).
-- **Perk choice mode (optional host Lobby toggle, OFF by default)**: the lobby host can toggle **Perk choice** (`[L]`, `InputActions.PerkChoice`; replicated via `Global` bit `64` and copied into server-authoritative `RunState.PerkChoice` at run start, preserved across Restart to Lobby / next run). With the toggle OFF, every drop, hash, event, and toast behaves identically to the random-drop flow above. When ON:
+- Pool exhaustion & pity (ML-51 / ML-52 part 2): stackable personal and team perks stack up to `maxStacks = 100` (29 stackable perks, 10 rule/unlock perks at `maxStacks = 1`; 39 perks total), so the default pool practically never exhausts in normal play. Dry-kill drop pity is off (`perkPityStepChance = 0`, 2026-12-31), and the zero-allocation empty-pool / empty-rarity safety guards remain in place for custom content, tests, or extreme late runs (once no eligible perk remains for any present player, kills simply drop no perk).
+- **Perk choice mode (host Lobby toggle, ON by default since 2026-12-31)**: the lobby host can toggle **Perk choice** (`[L]`, `InputActions.PerkChoice`; replicated via `Global` bit `64` and copied into server-authoritative `RunState.PerkChoice` at run start, preserved across Restart to Lobby / next run). With the toggle OFF, every drop, hash, event, and toast behaves identically to the random-drop flow above. When ON:
   - Enemy kills still roll drop chance and rarity on the deterministic `perks` RNG stream using the same enemy/Mega/shift/Rank-4/pity/first-raid-wave rules (dropping nothing if no present player is eligible for any perk of any rarity), but the spawned ground drop carries **only its rarity** (`Common` / `Uncommon` / `Rare`) and never exposes a concrete perk id or name to clients.
   - Walking over a choice drop opens a real-time (non-pausing) chooser overlay for **that player only**, listing every perk of that exact drop's rarity that the player is currently eligible for (reusing `SimWorld.CanTake` + host rank pool + prerequisites). If nothing of that rarity is eligible for that player, no chooser opens — the existing refusal toast is shown and the drop remains on the ground for teammates.
   - Confirming sends a `ChoosePerk` request `(dropId, perkIndex)` to the server, which re-validates that the drop still exists and is a choice drop, the chosen perk matches the drop's rarity, `CanTake`/pool eligibility passes, and the player is alive, in-run, and within pickup range (`LootPickupRange`). Valid confirms grant the perk through the existing give path (same events and toasts) and consume the drop; invalid confirms are rejected with a refusal toast (`OpResult`) and leave the drop untouched. Cancelling leaves the drop on the ground.
   - Races, death, disconnect, and despawn: if two players open a chooser on the same drop, the first valid confirm processed by the server (deterministic tick/request order) wins and consumes the drop; the second confirm is rejected (`UnknownEntry` / drop gone) and the other player's chooser closes. Player death, disconnect, phase exit (`Delivery`/`Payday`), or drop despawn closes the open chooser client-side and rejects any late confirm server-side.
+
+### 2.6 Exits (2026-12-31)
+
+- Every fifth shift from shift 10 on (10, 15, 20, …; `content/waves/waves.json` `exits`) is an exit shift. A boss joins its raid (chapter 05 §3.5).
+- Beat the boss before the raid ends **and** meet the quota: Payday lasts 30 s and the whole team votes on the Payday card, **cash out** `[1]` or **keep playing** `[2]`. Most votes win; a tie, or nobody voting, keeps playing. The vote ends early once everybody here has voted, and the host cannot skip it.
+- Cashing out ends the run as a win: Results ("YOU MADE IT OUT"), then the Lobby. It pays extra Postal Rank XP (§5.1): 1000 at the first exit, 2500 at the second, 5000 from the third on. Only the exit you leave by pays.
+- A boss that outlives the raid flees with it, and the exit stays shut until the next exit shift. A missed quota ends the run even with the boss beaten.
+- Practice and Free-for-All have no exits.
 
 ## 3. Quota and spawn budget
 
@@ -136,7 +144,7 @@ Perks are run-scoped modifiers applied to data-driven stat blocks. They never re
 
 ### 4.2 Rules
 
-- **100-stack rebalance (ML-51)**: every stackable numeric perk — personal and team alike — has `maxStacks = 100` with ~1/10 of its original per-stack strength (so 10 stacks match the original single-stack power). Rule-changing and on/off unlock perks (`bunny_hop`, `second_wind`, `local_knowledge`, `extra_labels`, `presort`, `shared_build`, `forecast_desk`, `grace_period`, `priority_post`, `insured`) stay at `maxStacks = 1` with their full effect.
+- **100-stack rebalance (ML-51)**: every stackable numeric perk — personal and team alike — has `maxStacks = 100` with 1/4 of its original per-stack strength since 2026-12-31 (so 4 stacks match the original single-stack power; Hot Barrels keeps 1/10). Rule-changing and on/off unlock perks (`bunny_hop`, `second_wind`, `local_knowledge`, `extra_labels`, `presort`, `shared_build`, `forecast_desk`, `grace_period`, `priority_post`, `insured`) stay at `maxStacks = 1` with their full effect.
 - **Distinct 5-personal-perk cap**: personal perks go to whoever picks up the drop and stack per player up to `maxStacks`, with a cap of **5 distinct personal perks** per player (`personalPerkCap = 5`, counting distinct perks rather than total stacks). Taking another stack of a personal perk you already hold is allowed even at 5 distinct perks (until that perk hits `maxStacks`); taking a 6th distinct personal perk is refused (`PerkCapped`) and the drop stays on the ground for eligible teammates.
 - **Team stacking**: team perks apply to the whole team and stack up to `maxStacks` (100 for numeric team perks; 1 for rule/unlock team perks). Anyone — including a player at the 5-distinct personal cap — can pick up an eligible team perk drop. Uncollected team drops on the ground are only excluded from further rolls once `held + onGround >= maxStacks`.
 - **Stat curves and clamps**: high-stack stats that would otherwise explode, hit 0, exceed 100%, or overflow container grids are bounded deterministically in `StatCurves` / `StatSheet.Resolve` (C¹ soft-cap diminishing returns above the 10-stack knee, or hard clamps for integer rows/slots/ratios/floors; see chapter 10 §4.6).
@@ -154,7 +162,8 @@ Perks are run-scoped modifiers applied to data-driven stat blocks. They never re
   milestoneXp = 50 × floor(shiftsCompleted / 5)                // +50 every 5 completed shifts (replaces Victory bonus)  
   deliveryXp  = min(2000, 5 × max(1, floor(teamDeliveries / players)))  
   baseXp      = min(4000, shiftXp + milestoneXp + deliveryXp)  
-  totalXp     = round(baseXp × (1 + 0.10 × activeStamps))  
+  exitXp      = 1000 / 2500 / 5000 leaving by the 1st / 2nd / 3rd+ exit (§2.6), else 0; 0 for a playtest run  
+  totalXp     = round((baseXp + exitXp) × (1 + 0.10 × activeStamps))  
   ```  
 - Diminishing shift XP after shift 5, the 5-shift milestone bonus (replacing the old 50 XP Victory bonus), and the delivery/base caps keep progression pacing identical at the shift-5 checkpoint (~2550 XP ≈ 5 ranks) while preventing a single 20-shift endless run from skipping the entire unlock track.  
 - Rank thresholds grow linearly (500 XP per rank, tunable). Ranks unlock content, never stats.
@@ -169,7 +178,7 @@ Perks are run-scoped modifiers applied to data-driven stat blocks. They never re
 | 4 | Lucky Drops (+25% relative perk drop chance for the host's run; replaces the former second Draft reroll) |  
 | 5 | Facility perk pool expansion (sorter perks) |  
 | 6 | Postage Stamps tier 2 |  
-| 8 | Defense perk pool expansion |  
+| 8 | Rest of the Defense perk pool (Early Warning, Reinforced, Insured, Hazard Pay; Union Muscle, Militia Drill and Hot Barrels are open from Rank 1) |  
 | 10 | Pipes starter kit (pipes and one pump pre-unlocked) |  
 | 12 | Postage Stamps tier 3 |  
 | 15+ | Cosmetics (uniforms, truck liveries, mailbox skins) every rank |
@@ -204,12 +213,13 @@ Multipliers are multiplicative. Score is totalEarned × product(stampMultipliers
 | Condition | Result |  
 | :-: | :-: |  
 | Quota missed at any Payday | Run Over |  
+| The team votes to leave at an open exit (§2.6) | Results as a win (`Victory`), plus the exit's XP |  
 | Post Office HP reaches 0 | Run Over (immediate) |  
 | All players disconnect | Run ends without Results; server shuts down after 60 s grace |  
 | Host restarts to lobby (Pause menu) | Run ends cleanly without Results; all connected players return to Lobby keeping world, seed, mode, and Postage Stamps |  
 | Host quits | Run ends for everyone (no host migration in v1). Results shown with "Run abandoned". |
 
-Arcade runs are endless: there is no Victory state or fixed final shift. Practice mode keeps a fixed 2-shift completion ("Practice Done"). Individual player death never ends the run. If every player is dead simultaneously the run continues; respawns proceed as normal.
+Arcade runs are endless: there is no fixed final shift, and the one way to win is to leave by an exit (§2.6). Practice mode keeps a fixed 2-shift completion ("Practice Done"). Individual player death never ends the run. If every player is dead simultaneously the run continues; respawns proceed as normal.
 
 ## 8. Solo and small-group adjustments
 

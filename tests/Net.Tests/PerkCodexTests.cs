@@ -108,7 +108,7 @@ namespace PerformativeMail.Net.Tests
             // Spot-check stackable personal perk (long_legs).
             var longLegs = byId["long_legs"];
             Assert.Equal("Long Legs", longLegs.Name);
-            Assert.Equal("+1.2% move speed per stack.", longLegs.Description);
+            Assert.Equal("+3% move speed per stack.", longLegs.Description);
             Assert.False(longLegs.Team);
             Assert.Equal("Personal", longLegs.Scope);
             Assert.Equal(100, longLegs.MaxStacks);
@@ -118,7 +118,7 @@ namespace PerformativeMail.Net.Tests
             // Spot-check stackable team perk (express_lane) and rule team perk (insured).
             var expressLane = byId["express_lane"];
             Assert.Equal("Express Lane", expressLane.Name);
-            Assert.Equal("Belt speed +5% per stack.", expressLane.Description);
+            Assert.Equal("Belt speed +12.5% per stack.", expressLane.Description);
             Assert.True(expressLane.Team);
             Assert.Equal("Team", expressLane.Scope);
             Assert.Equal(100, expressLane.MaxStacks);

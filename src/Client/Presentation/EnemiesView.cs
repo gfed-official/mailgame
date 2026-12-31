@@ -41,10 +41,14 @@ namespace PerformativeMail.Client.Presentation
             public Node3D? Telegraph;
             public MeshInstance3D? TelegraphRim, TelegraphFill;
             public StandardMaterial3D? TelegraphRimMat, TelegraphFillMat;
+            /// <summary>Drawn as the exit boss it is; the server may name it after it is first seen.</summary>
+            public bool Boss;
+            /// <summary>Boss: the strike its rest was last looked for, and seconds since it came to a stop after that (-1: not yet).</summary>
+            public uint RestStrike;
+            public float Rested = -1f;
+            public Node3D? Dazed;
         }
 
-        /// <summary>An exit boss under many turrets flashes now and then, not all the time.</summary>
-        public ushort SteadyId;
         public int ViewCount => _views.Count;
 
         /// <summary>The name of the model an enemy is drawn as ("Archer"); null for one not drawn.</summary>
@@ -87,6 +91,7 @@ namespace PerformativeMail.Client.Presentation
             if (!(ev is EnemyDiedEvent died) || !_views.Remove((ushort)died.Enemy.Counter, out var view)) return;
             view.Dying = 0f;
             view.Bar.Visible = view.BarWanted = false;
+            if (view.Dazed != null) view.Dazed.Visible = false;
             if (view.Telegraph != null) view.Telegraph.Visible = false;
             view.Model.Flash();
             _dying.Add(view);
@@ -103,7 +108,13 @@ namespace PerformativeMail.Client.Presentation
 
             foreach (var enemy in world.Enemies.Values)
             {
-                if (!_views.TryGetValue(enemy.Id, out var view)) _views[enemy.Id] = view = Create(enemy);
+                bool isBoss = enemy == world.Boss;
+                if (_views.TryGetValue(enemy.Id, out var view) && isBoss && !view.Boss)
+                {
+                    view.Root.QueueFree();
+                    view = null;
+                }
+                if (view == null) _views[enemy.Id] = view = Create(enemy, isBoss);
                 enemy.Interpolate(tick, out float x, out float z, out float yaw);
                 float ground = EnemyGrounding.GroundY(world.Map, x, z);
                 float bob = view.Shadow != null ? EnemyGrounding.AirborneBob(tick, enemy.Id) : 0f;
@@ -121,7 +132,8 @@ namespace PerformativeMail.Client.Presentation
                 view.Root.Position = position;
                 view.Root.Rotation = new Vector3(0f, yaw, 0f);
 
-                if (enemy.HurtTick != view.HurtTick && (enemy.Id != SteadyId || enemy.HurtTick >= view.HurtTick + 24))
+                // An exit boss under many turrets flashes now and then, not all the time.
+                if (enemy.HurtTick != view.HurtTick && (!isBoss || enemy.HurtTick >= view.HurtTick + 24))
                 {
                     view.HurtTick = enemy.HurtTick;
                     view.Model.Flash();
@@ -144,7 +156,8 @@ namespace PerformativeMail.Client.Presentation
                         view.Model.Animate(dt, view.Speed, windup: false, down: false);
                     float tx = enemy.LastTick > windup.StartTick ? enemy.X : windup.X;
                     float tz = enemy.LastTick > windup.StartTick ? enemy.Z : windup.Z;
-                    UpdateTelegraph(view, tx, world.Map.HeightAt(tx, tz), tz, windup, progress, sinceStrike);
+                    if (windup.Kind == EnemyWindupKind.Charge) UpdateLane(view, world, enemy, yaw, tx, tz, windup, progress);
+                    else UpdateTelegraph(view, tx, world.Map.HeightAt(tx, tz), tz, windup, progress, sinceStrike);
                 }
                 else
                 {
@@ -153,6 +166,7 @@ namespace PerformativeMail.Client.Presentation
                     if (view.Telegraph != null) view.Telegraph.Visible = false;
                     view.Model.Animate(dt, view.Speed, enemy.State == EnemyState.Windup, down: false);
                 }
+                if (isBoss) StepRest(view, enemy, world, nowTick, dt);
                 view.State = enemy.State;
                 bool marked = world.Constructs.All.Count > 0 && RaidRules.Revealed(world.Constructs, x, z);
                 view.Mark.Visible = marked;
@@ -222,40 +236,21 @@ namespace PerformativeMail.Client.Presentation
 
         private static void UpdateTelegraph(View view, float worldX, float groundY, float worldZ, in EnemyWindup windup, float progress, float sinceStrike)
         {
-            bool wantsRing = windup.Kind is EnemyWindupKind.Heavy or EnemyWindupKind.Fuse or EnemyWindupKind.Bomb;
-            bool flashImpact = windup.Kind == EnemyWindupKind.Heavy && sinceStrike >= 0f && sinceStrike < 0.08f;
+            bool wantsRing = windup.Kind is EnemyWindupKind.Heavy or EnemyWindupKind.Fuse or EnemyWindupKind.Bomb or EnemyWindupKind.Shockwave;
+            float flash = windup.Kind == EnemyWindupKind.Shockwave ? ShockSeconds : 0.08f;
+            bool flashImpact = windup.Kind is EnemyWindupKind.Heavy or EnemyWindupKind.Shockwave && sinceStrike >= 0f && sinceStrike < flash;
             if (!wantsRing || windup.Reach <= 0.05f || (progress < 0f && !flashImpact))
             {
                 if (view.Telegraph != null) view.Telegraph.Visible = false;
                 return;
             }
-            if (view.Telegraph == null)
-            {
-                view.Telegraph = new Node3D { Name = "Telegraph", TopLevel = true };
-                view.TelegraphRimMat = new StandardMaterial3D
-                {
-                    ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                    Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                    DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
-                };
-                view.TelegraphFillMat = new StandardMaterial3D
-                {
-                    ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                    Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                    DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
-                };
-                view.TelegraphRim = MeshKit.Instance(MeshKit.Torus(0.93f, 1.0f), view.TelegraphRimMat, Vector3.Zero);
-                view.TelegraphRim.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
-                view.TelegraphFill = MeshKit.Instance(MeshKit.Cylinder(1f, 1f, 0.015f, 24), view.TelegraphFillMat, Vector3.Zero);
-                view.TelegraphFill.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
-                view.Telegraph.AddChild(view.TelegraphRim);
-                view.Telegraph.AddChild(view.TelegraphFill);
-                view.Root.AddChild(view.Telegraph);
-            }
-            view.Telegraph.Visible = true;
+            if (view.Telegraph == null) MakeTelegraph(view, lane: false);
+            view.Telegraph!.Visible = true;
             view.Telegraph.Position = new Vector3(worldX, groundY + 0.05f, worldZ);
             float r = windup.Reach;
-            view.TelegraphRim!.Scale = new Vector3(r, 1f, r);
+            // The shockwave's rim runs out from the boss as it strikes.
+            float rim = flashImpact && windup.Kind == EnemyWindupKind.Shockwave ? r * Mathf.Lerp(0.15f, 1f, sinceStrike / flash) : r;
+            view.TelegraphRim!.Scale = new Vector3(rim, flashImpact ? 3f : 1f, rim);
             float p = flashImpact ? 1f : progress;
             float fillR = r * Mathf.Lerp(0.15f, 1f, p);
             view.TelegraphFill!.Scale = new Vector3(fillR, 1f, fillR);
@@ -266,14 +261,99 @@ namespace PerformativeMail.Client.Presentation
                 EnemyWindupKind.Bomb => new Color(1f, 0.62f, 0.18f),
                 _ => new Color(1f, 0.36f, 0.16f),
             };
-            float rimAlpha = flashImpact ? 0.95f * (1f - sinceStrike / 0.08f)
+            float rimAlpha = flashImpact ? 0.95f * (1f - sinceStrike / flash)
                 : windup.Kind == EnemyWindupKind.Bomb ? 0.52f
                 : Mathf.Lerp(0.55f, 0.95f, p);
-            float fillAlpha = flashImpact ? 0.45f * (1f - sinceStrike / 0.08f)
+            float fillAlpha = flashImpact ? 0.45f * (1f - sinceStrike / flash)
                 : windup.Kind == EnemyWindupKind.Bomb ? 0.12f
                 : Mathf.Lerp(0.14f, 0.36f, p);
             view.TelegraphRimMat!.AlbedoColor = new Color(baseCol, rimAlpha);
             view.TelegraphFillMat!.AlbedoColor = new Color(baseCol, fillAlpha);
+        }
+
+        private const float ShockSeconds = 0.35f;
+
+        private static void MakeTelegraph(View view, bool lane)
+        {
+            view.Telegraph = new Node3D { Name = "Telegraph", TopLevel = true };
+            view.TelegraphRimMat = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
+            };
+            view.TelegraphFillMat = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
+            };
+            view.TelegraphRim = MeshKit.Instance(lane ? MeshKit.Box(new Vector3(1f, 0.01f, 1f)) : MeshKit.Torus(0.93f, 1.0f), view.TelegraphRimMat, Vector3.Zero);
+            view.TelegraphRim.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            view.TelegraphFill = MeshKit.Instance(lane ? MeshKit.Box(new Vector3(1f, 0.015f, 1f)) : MeshKit.Cylinder(1f, 1f, 0.015f, 24), view.TelegraphFillMat, Vector3.Zero);
+            view.TelegraphFill.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            view.Telegraph.AddChild(view.TelegraphRim);
+            view.Telegraph.AddChild(view.TelegraphFill);
+            view.Root.AddChild(view.Telegraph);
+        }
+
+        /// <summary>The lane a charge will run, filling away from the boss; it turns with it, so it is where the run goes.</summary>
+        private static void UpdateLane(View view, ClientWorld world, ClientEnemy enemy, float yaw, float x, float z, in EnemyWindup windup, float progress)
+        {
+            if (progress < 0f || windup.Reach <= 0.05f)
+            {
+                if (view.Telegraph != null) view.Telegraph.Visible = false;
+                return;
+            }
+            // A boss has one attack of its own, but its kind's ring may have been made first.
+            if (view.Telegraph != null && view.Telegraph.Name != "Lane") { view.Telegraph.QueueFree(); view.Telegraph = null; }
+            if (view.Telegraph == null) { MakeTelegraph(view, lane: true); view.Telegraph!.Name = "Lane"; }
+            var map = world.Map;
+            float length = windup.Reach;
+            float from = map.HeightAt(x, z), to = map.HeightAt(x - Mathf.Sin(yaw) * length, z - Mathf.Cos(yaw) * length);
+            view.Telegraph.Visible = true;
+            view.Telegraph.Position = new Vector3(x, from + 0.08f, z);
+            view.Telegraph.Rotation = new Vector3(Mathf.Atan2(to - from, length), yaw, 0f);
+            float width = 2f * (world.Content.Waves.BodyRadius(enemy.Def, enemy.Mega) + 0.7f), filled = length * Mathf.Lerp(0.1f, 1f, progress);
+            view.TelegraphRim!.Scale = new Vector3(width, 1f, length);
+            view.TelegraphRim.Position = new Vector3(0f, 0f, -length / 2f);
+            view.TelegraphFill!.Scale = new Vector3(width * 0.86f, 1f, filled);
+            view.TelegraphFill.Position = new Vector3(0f, 0.02f, -filled / 2f);
+            view.TelegraphRimMat!.AlbedoColor = new Color(1f, 0.36f, 0.16f, Mathf.Lerp(0.25f, 0.4f, progress));
+            view.TelegraphFillMat!.AlbedoColor = new Color(1f, 0.3f, 0.12f, Mathf.Lerp(0.25f, 0.5f, progress));
+        }
+
+        /// <summary>Coins circle over a boss that rests after its own attack: hit it now.</summary>
+        private static void StepRest(View view, ClientEnemy enemy, ClientWorld world, double nowTick, float dt)
+        {
+            bool dazed = false;
+            if (world.ShiftBoss?.Attack is { } own && enemy.State != EnemyState.Flee && world.EnemyWindups.TryGetValue(enemy.Id, out var w)
+                && w.Kind is EnemyWindupKind.Shockwave or EnemyWindupKind.Charge && nowTick >= w.StrikeTick)
+            {
+                if (view.RestStrike != w.StrikeTick) { view.RestStrike = w.StrikeTick; view.Rested = -1f; }
+                float since = (float)((nowTick - w.StrikeTick) * SimConstants.TickDt);
+                float run = w.Kind == EnemyWindupKind.Charge ? own.Reach / own.Speed : 0f;
+                if (view.Rested < 0f && (since >= run || (since > 0.4f && view.Speed < 2f))) view.Rested = 0f;
+                else if (view.Rested >= 0f) view.Rested += dt;
+                dazed = view.Rested >= 0f && view.Rested < own.RestSeconds;
+            }
+            if (view.Dazed == null)
+            {
+                if (!dazed) return;
+                view.Dazed = new Node3D { Name = "Dazed", Position = view.Bar.Position + new Vector3(0f, 0.35f, 0f) };
+                for (int i = 0; i < 5; i++)
+                {
+                    float a = i * Mathf.Tau / 5f;
+                    var coin = MeshKit.Instance(MeshKit.Cylinder(0.2f, 0.2f, 0.05f, 16), MeshKit.Glow(new Color("ffcf4a"), 1.6f), new Vector3(Mathf.Cos(a) * 0.95f, 0f, Mathf.Sin(a) * 0.95f), new Vector3(90f, 90f - Mathf.RadToDeg(a), 0f));
+                    coin.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                    view.Dazed.AddChild(coin);
+                }
+                view.Root.AddChild(view.Dazed);
+            }
+            view.Dazed.Visible = dazed;
+            view.Dazed.Rotation += new Vector3(0f, dt * 3.5f, 0f);
+            if (dazed) view.Model.Rotation = new Vector3(-0.1f, 0f, 0.05f * Mathf.Sin(view.Rested * 5f));
+            else view.Model.Rotation = Vector3.Zero;
         }
 
         private static StandardMaterial3D? _markMaterial;
@@ -299,13 +379,14 @@ namespace PerformativeMail.Client.Presentation
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
         };
 
-        private View Create(ClientEnemy enemy)
+        private View Create(ClientEnemy enemy, bool boss)
         {
             float scale = enemy.Def.Scale * (enemy.Mega ? 1.4f : 1f);
             var view = new View
             {
                 Root = new Node3D { Name = $"Enemy{enemy.Id}" },
-                Model = Characters.Enemy(enemy.Def.Id, enemy.Mega),
+                Model = boss ? Characters.Boss(enemy.Def.Id) : Characters.Enemy(enemy.Def.Id, enemy.Mega),
+                Boss = boss,
                 BarMaterial = Shaders.HealthBar(),
                 State = enemy.State,
                 HurtTick = enemy.HurtTick,
