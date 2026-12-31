@@ -152,6 +152,7 @@ When the shift clock ends, all enemies enter Flee: they run to their spawn edge 
 
 - The HP is the same for any team size and does not grow.
 - Below 2/3 of its health it calls 4 Swarmlings, below 1/3 it calls 4 Raiders and moves 1.5× as fast (8 at each call for teams of 4+).
+- It comes in at most 80 m from the Post Office (`bossMaxDistance`), on the way the raid takes. From the edge of a generated island it would walk 140–160 m, most of its raid.
 - The team has the 90 s raid window. A boss still standing at the end flees with the raid.
 - The HUD shows its name and health with marks at 1/3 and 2/3. Prep of an exit shift announces it in the feed.
 

@@ -23,7 +23,7 @@
             "lostParcel": { "kind": "medium", "valueMult": 3, "items": { "iron_ingot": 2 } } },
   "exits": {
     "firstShift": 10, "everyShifts": 5, "voteSeconds": 30, "xp": [1000, 2500, 5000],
-    "helpers": 4, "helpersBigTeam": 8, "bigTeamPlayers": 4, "rageSpeedMult": 1.5,
+    "helpers": 4, "helpersBigTeam": 8, "bigTeamPlayers": 4, "rageSpeedMult": 1.5, "bossMaxDistance": 80,
     "bosses": [
       { "name": "Toll Giant", "enemy": "giant", "hp": 6000, "helpers": ["swarmling", "barbarian"] },
       { "name": "Toll Tank", "enemy": "tank", "hp": 8000, "helpers": ["swarmling", "barbarian"] }

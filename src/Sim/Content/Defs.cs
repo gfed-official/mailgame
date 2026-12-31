@@ -907,6 +907,8 @@ namespace PerformativeMail.Sim.Content
         public int BigTeamPlayers { get; init; }
         /// <summary>Its speed from 1/3 of its health on.</summary>
         public float RageSpeedMult { get; init; } = 1;
+        /// <summary>A boss comes in at most this many metres from the Post Office; 0 = at the raid's edge, however far.</summary>
+        public float BossMaxDistance { get; init; }
         /// <summary>The boss of the 1st, 2nd, … exit; the last holds for those after it.</summary>
         public IReadOnlyList<BossDef> Bosses { get; init; } = Array.Empty<BossDef>();
 
