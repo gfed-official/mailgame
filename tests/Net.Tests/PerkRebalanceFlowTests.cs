@@ -46,8 +46,8 @@ namespace PerformativeMail.Net.Tests
             var unionRep = Shared.Content.Perk("union_rep");
             var bulkMailer = Shared.Content.Perk("bulk_mailer");
 
-            // Grant 10 stacks each of 3 stackable team perks across both players.
-            for (int i = 0; i < 5; i++)
+            // Grant 4 stacks each of 3 stackable team perks across both players.
+            for (int i = 0; i < 2; i++)
             {
                 Assert.Equal(OpResult.Ok, server.World.GrantPerk(sAda, expressLane));
                 Assert.Equal(OpResult.Ok, server.World.GrantPerk(sBob, expressLane));
@@ -58,29 +58,29 @@ namespace PerformativeMail.Net.Tests
             }
             Pump(10, server, ada, bob);
 
-            // Both connected clients see all 30 team stacks and match server stat values exactly.
+            // Both connected clients see all 12 team stacks and match server stat values exactly.
             foreach (var w in new[] { ada.World, bob.World! })
             {
-                Assert.Equal(30, w.TeamPerks.Count);
-                Assert.Equal(10, expressLane.StacksIn(w.TeamPerks));
-                Assert.Equal(10, unionRep.StacksIn(w.TeamPerks));
-                Assert.Equal(10, bulkMailer.StacksIn(w.TeamPerks));
+                Assert.Equal(12, w.TeamPerks.Count);
+                Assert.Equal(4, expressLane.StacksIn(w.TeamPerks));
+                Assert.Equal(4, unionRep.StacksIn(w.TeamPerks));
+                Assert.Equal(4, bulkMailer.StacksIn(w.TeamPerks));
                 Assert.Equal(1.5f, w.LocalStat(Stat.BeltSpeed, 1f), 4);
                 Assert.Equal(0.9f, w.LocalStat(Stat.Quota, 1f), 4);
                 Assert.Equal(2.0f, w.MailStackMult, 4);
-                Assert.Contains("Express Lane x10", HudText.Perks(w));
-                Assert.Contains("Union Rep x10", HudText.Perks(w));
-                Assert.Contains("Bulk Mailer x10", HudText.Perks(w));
+                Assert.Contains("Express Lane x4", HudText.Perks(w));
+                Assert.Contains("Union Rep x4", HudText.Perks(w));
+                Assert.Contains("Bulk Mailer x4", HudText.Perks(w));
             }
-            // Latest pickup toast reflects stack count (Bulk Mailer x10).
-            Assert.Equal("Team perk: Bulk Mailer x10 — Uncommon (Bob)", adaToast.Headline);
-            Assert.Equal("Team perk: Bulk Mailer x10 — Uncommon (Bob)", bobToast.Headline);
+            // Latest pickup toast reflects stack count (Bulk Mailer x4).
+            Assert.Equal("Team perk: Bulk Mailer x4 — Uncommon (Bob)", adaToast.Headline);
+            Assert.Equal("Team perk: Bulk Mailer x4 — Uncommon (Bob)", bobToast.Headline);
 
-            // A 3rd late-joining client receives all 30 team stacks cleanly via WelcomeMsg (m5.12 List16).
+            // A 3rd late-joining client receives all 12 team stacks cleanly via WelcomeMsg (m5.12 List16).
             var cara = new ClientRuntime(Shared.Content, hub.CreateClient(), "Cara");
             Pump(10, server, ada, bob, cara);
-            Assert.Equal(30, cara.World!.TeamPerks.Count);
-            Assert.Equal(10, expressLane.StacksIn(cara.World.TeamPerks));
+            Assert.Equal(12, cara.World!.TeamPerks.Count);
+            Assert.Equal(4, expressLane.StacksIn(cara.World.TeamPerks));
             Assert.Equal(1.5f, cara.World.LocalStat(Stat.BeltSpeed, 1f), 4);
             Assert.Equal(2.0f, cara.World.MailStackMult, 4);
             Assert.Equal(0, ada.BadPackets + bob.BadPackets + cara.BadPackets + ada.ContainerDesyncs + bob.ContainerDesyncs + cara.ContainerDesyncs);
@@ -160,10 +160,10 @@ namespace PerformativeMail.Net.Tests
 
             // Spot-check that both personal and team stackables show 100 max stacks and rebalanced per-stack values.
             var byId = entries.ToDictionary(e => e.Id);
-            Assert.Equal((100, "+1.2% move speed per stack."), (byId["long_legs"].MaxStacks, byId["long_legs"].Description));
-            Assert.Equal((100, "Belt speed +5% per stack."), (byId["express_lane"].MaxStacks, byId["express_lane"].Description));
-            Assert.Equal((100, "Quota -1% per stack."), (byId["union_rep"].MaxStacks, byId["union_rep"].Description));
-            Assert.Equal((100, "Raid warning +2 s per stack."), (byId["early_warning"].MaxStacks, byId["early_warning"].Description));
+            Assert.Equal((100, "+3% move speed per stack."), (byId["long_legs"].MaxStacks, byId["long_legs"].Description));
+            Assert.Equal((100, "Belt speed +12.5% per stack."), (byId["express_lane"].MaxStacks, byId["express_lane"].Description));
+            Assert.Equal((100, "Quota -2.5% per stack."), (byId["union_rep"].MaxStacks, byId["union_rep"].Description));
+            Assert.Equal((100, "Raid warning +5 s per stack."), (byId["early_warning"].MaxStacks, byId["early_warning"].Description));
             Assert.Equal((1, "Destroyed constructs rebuild free at the next Prep."), (byId["insured"].MaxStacks, byId["insured"].Description));
         }
     }

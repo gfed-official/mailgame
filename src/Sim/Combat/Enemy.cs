@@ -90,6 +90,10 @@ namespace PerformativeMail.Sim.Combat
         public uint PushReadyTick;
         /// <summary>Bad-luck protection (doc 05 §2.2): marked on the first raid wave's lead enemy so killing it guarantees a perk drop.</summary>
         public bool GuaranteedPerkDrop;
+        /// <summary>An exit's boss (doc 05 §3.5); null for everybody else.</summary>
+        public Content.BossDef? Boss;
+        /// <summary>Boss: how often it has called for help.</summary>
+        public int BossCalls;
 
         /// <summary>
         /// Doc 06 §4.3's rewind buffer: where it stood at the end of each of the last ticks (250 ms

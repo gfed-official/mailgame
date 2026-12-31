@@ -53,7 +53,7 @@ namespace PerformativeMail.Client
         {
             if (inventoryOrShopOpen || pauseMenuOpen || buildCatalogOpen || perkChooserOpen) return true;
             if (world == null) return false;
-            return world.CanDismissSummary;
+            return world.CanDismissSummary || world.ExitVoteVisible;
         }
 
         /// <summary>

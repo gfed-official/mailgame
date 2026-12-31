@@ -243,7 +243,7 @@ namespace PerformativeMail.Sim.Tests
             world.DamageConstruct(wall, 100);
             Assert.Equal(StoneWall.Hp - 100, wall.Hp);
             world.Events.Clear();
-            for (int i = 0; i < 10; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(host, Db.Perk("reinforced")));
+            for (int i = 0; i < 4; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(host, Db.Perk("reinforced")));
             int max = (int)System.MathF.Round(StoneWall.Hp * 1.4f);
             Assert.Equal(max, wall.MaxHp);
             // What it has grows with it (within integer rounding across 10 incremental rescalings).

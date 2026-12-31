@@ -201,6 +201,9 @@ namespace PerformativeMail.Client
                 case MegaSightedEvent e:
                     Add(HudText.MegaSighted(world, e), bad: true);
                     break;
+                case BossEvent e:
+                    Add(HudText.BossFeed(world, e), bad: e.Stage is not BossStage.Felled, good: e.Stage == BossStage.Felled);
+                    break;
                 case LostParcelEvent e:
                     if (e.Enemy != LostParcelEvent.NoEnemy) Add(HudText.LostParcel(world, e));
                     break;
@@ -413,6 +416,7 @@ namespace PerformativeMail.Client
                     Add(RunModes.IsFfa(world.Global.Mode)
                         ? $"Free-for-All: match starts in {(int)world.Content.Balance.GetDouble("ffaCountdownSeconds")} s"
                         : $"Shift {e.Shift}: get ready — the quota will be about {HudText.Gold(e.Quota)}");
+                    if (HudText.BossAhead(world) is { Length: > 0 } ahead) Add(ahead, bad: true);
                     break;
                 case RunPhase.Delivery:
                     Add(RunModes.IsFfa(world.Global.Mode)
@@ -422,7 +426,7 @@ namespace PerformativeMail.Client
                 case RunPhase.Results:
                     Add(RunModes.IsFfa(world.Global.Mode)
                         ? FfaResultsFeedLine(world)
-                        : e.Outcome == RunOutcome.Victory ? "Practice complete" : "The run is over",
+                        : e.Outcome == RunOutcome.Victory ? world.Global.Mode == RunMode.Practice ? "Practice complete" : "You made it out!" : "The run is over",
                         bad: !RunModes.IsFfa(world.Global.Mode) && e.Outcome != RunOutcome.Victory);
                     break;
             }

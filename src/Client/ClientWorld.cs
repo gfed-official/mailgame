@@ -562,7 +562,24 @@ namespace PerformativeMail.Client
         /// True while a Payday or Results summary card that the local player can dismiss is showing (host only).
         /// Used for cursor/panel capture and Esc / Enter / Space dismiss routing.
         /// </summary>
-        public bool CanDismissSummary => IsHost && SummaryVisible;
+        public bool CanDismissSummary => IsHost && SummaryVisible && !ExitVoteOpen;
+
+        // --- exits (doc 01 §2.6) ----------------------------------------------------------------
+
+        /// <summary>Payday at an open exit: the team votes to leave with the win or keep playing.</summary>
+        public bool ExitVoteOpen =>
+            Global.Phase == RunPhase.Payday && Global.Exit == ExitState.Open && LastSummary is { } s && (s.QuotaMet || QuotaWaived);
+        /// <summary>The vote is on the screen and takes clicks and keys.</summary>
+        public bool ExitVoteVisible => ExitVoteOpen && SummaryVisible;
+        /// <summary>What the local player voted this Payday.</summary>
+        public ExitVote LocalExitVote { get; internal set; }
+        /// <summary>The shift's exit boss, null on a shift without one.</summary>
+        public BossDef? ShiftBoss => RunModes.HasRaids(Global.Mode) ? Content.Waves.Exits.BossOf(Global.Shift) : null;
+        /// <summary>The boss as the snapshots show it; null while it is not on the field.</summary>
+        public ClientEnemy? Boss => Global.Boss != 0 && Enemies.TryGetValue(Global.Boss, out var e) ? e : null;
+        /// <summary>The boss's last news and when it came, for the banner.</summary>
+        public BossEvent? BossNews { get; internal set; }
+        public uint BossNewsTick { get; internal set; }
 
         // --- perks (doc 01 §2.5, §4) ------------------------------------------------------------
 

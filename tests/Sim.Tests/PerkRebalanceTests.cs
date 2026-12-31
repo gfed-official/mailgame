@@ -70,110 +70,110 @@ namespace PerformativeMail.Sim.Tests
         }
 
         [Fact]
-        public void StackingMath_AtOneTenAndHundredStacks_MatchesRepresentativeStatTypes()
+        public void StackingMath_AtOneFourAndHundredStacks_MatchesRepresentativeStatTypes()
         {
-            // 1. Upward multiplicative speed/throughput stats: exact 1/10 at 1 stack, exact old strength at 10, DR-bounded at 100.
-            Assert.Equal(1.012f, ApplyN(Db.Perk("long_legs"), Stat.PlayerSpeed, 1f, 1), 4);
-            Assert.Equal(1.120f, ApplyN(Db.Perk("long_legs"), Stat.PlayerSpeed, 1f, 10), 4);
-            Assert.Equal(1.7898f, ApplyN(Db.Perk("long_legs"), Stat.PlayerSpeed, 1f, 100), 3);
+            // 1. Upward multiplicative speed/throughput stats: a quarter of the old full strength at 1 stack, all of it at 4, DR-bounded at 100.
+            Assert.Equal(1.03f, ApplyN(Db.Perk("long_legs"), Stat.PlayerSpeed, 1f, 1), 4);
+            Assert.Equal(1.12f, ApplyN(Db.Perk("long_legs"), Stat.PlayerSpeed, 1f, 4), 4);
+            Assert.Equal(2.1094f, ApplyN(Db.Perk("long_legs"), Stat.PlayerSpeed, 1f, 100), 3);
 
-            Assert.Equal(1.040f, ApplyN(Db.Perk("bike_courier"), Stat.BikeSpeed, 1f, 1), 4);
-            Assert.Equal(1.400f, ApplyN(Db.Perk("bike_courier"), Stat.BikeSpeed, 1f, 10), 4);
-            Assert.Equal(2.2426f, ApplyN(Db.Perk("bike_courier"), Stat.BikeSpeed, 1f, 100), 3);
+            Assert.Equal(1.1f, ApplyN(Db.Perk("bike_courier"), Stat.BikeSpeed, 1f, 1), 4);
+            Assert.Equal(1.4f, ApplyN(Db.Perk("bike_courier"), Stat.BikeSpeed, 1f, 4), 4);
+            Assert.Equal(2.3869f, ApplyN(Db.Perk("bike_courier"), Stat.BikeSpeed, 1f, 100), 3);
 
-            Assert.Equal(1.050f, ApplyN(Db.Perk("express_lane"), Stat.BeltSpeed, 1f, 1), 4);
-            Assert.Equal(1.500f, ApplyN(Db.Perk("express_lane"), Stat.BeltSpeed, 1f, 10), 4);
-            Assert.Equal(3.1071f, ApplyN(Db.Perk("express_lane"), Stat.BeltSpeed, 1f, 100), 3);
+            Assert.Equal(1.125f, ApplyN(Db.Perk("express_lane"), Stat.BeltSpeed, 1f, 1), 4);
+            Assert.Equal(1.5f, ApplyN(Db.Perk("express_lane"), Stat.BeltSpeed, 1f, 4), 4);
+            Assert.Equal(3.569f, ApplyN(Db.Perk("express_lane"), Stat.BeltSpeed, 1f, 100), 3);
 
-            Assert.Equal(1.100f, ApplyN(Db.Perk("greased_inserters"), Stat.InserterRate, 1f, 1), 4);
-            Assert.Equal(2.000f, ApplyN(Db.Perk("greased_inserters"), Stat.InserterRate, 1f, 10), 4);
-            Assert.Equal(4.2500f, ApplyN(Db.Perk("greased_inserters"), Stat.InserterRate, 1f, 100), 3);
+            Assert.Equal(1.25f, ApplyN(Db.Perk("greased_inserters"), Stat.InserterRate, 1f, 1), 4);
+            Assert.Equal(2.0f, ApplyN(Db.Perk("greased_inserters"), Stat.InserterRate, 1f, 4), 4);
+            Assert.Equal(4.6667f, ApplyN(Db.Perk("greased_inserters"), Stat.InserterRate, 1f, 100), 3);
 
-            Assert.Equal(1.100f, ApplyN(Db.Perk("postmasters_eye"), Stat.SorterThroughput, 1f, 1), 4);
-            Assert.Equal(2.000f, ApplyN(Db.Perk("postmasters_eye"), Stat.SorterThroughput, 1f, 10), 4);
-            Assert.Equal(4.2500f, ApplyN(Db.Perk("postmasters_eye"), Stat.SorterThroughput, 1f, 100), 3);
+            Assert.Equal(1.25f, ApplyN(Db.Perk("postmasters_eye"), Stat.SorterThroughput, 1f, 1), 4);
+            Assert.Equal(2.0f, ApplyN(Db.Perk("postmasters_eye"), Stat.SorterThroughput, 1f, 4), 4);
+            Assert.Equal(4.6667f, ApplyN(Db.Perk("postmasters_eye"), Stat.SorterThroughput, 1f, 100), 3);
 
             // 2. Upward economy / combat / storage multipliers.
-            Assert.Equal(1.025f, ApplyN(Db.Perk("stamp_collector"), Stat.PaperMailValue, 1f, 1), 4);
-            Assert.Equal(1.250f, ApplyN(Db.Perk("stamp_collector"), Stat.PaperMailValue, 1f, 10), 4);
-            Assert.Equal(2.4875f, ApplyN(Db.Perk("stamp_collector"), Stat.PaperMailValue, 1f, 100), 3);
+            Assert.Equal(1.0625f, ApplyN(Db.Perk("stamp_collector"), Stat.PaperMailValue, 1f, 1), 4);
+            Assert.Equal(1.25f, ApplyN(Db.Perk("stamp_collector"), Stat.PaperMailValue, 1f, 4), 4);
+            Assert.Equal(3.1357f, ApplyN(Db.Perk("stamp_collector"), Stat.PaperMailValue, 1f, 100), 3);
 
-            Assert.Equal(1.050f, ApplyN(Db.Perk("bulk_depot"), Stat.StorageRows, 1f, 1), 4);
-            Assert.Equal(1.500f, ApplyN(Db.Perk("bulk_depot"), Stat.StorageRows, 1f, 10), 4);
-            Assert.Equal(1.9500f, ApplyN(Db.Perk("bulk_depot"), Stat.StorageRows, 1f, 100), 3);
+            Assert.Equal(1.125f, ApplyN(Db.Perk("bulk_depot"), Stat.StorageRows, 1f, 1), 4);
+            Assert.Equal(1.5f, ApplyN(Db.Perk("bulk_depot"), Stat.StorageRows, 1f, 4), 4);
+            Assert.Equal(1.98f, ApplyN(Db.Perk("bulk_depot"), Stat.StorageRows, 1f, 100), 3);
 
-            Assert.Equal(1.100f, ApplyN(Db.Perk("bulk_mailer"), Stat.PaperMailStack, 1f, 1), 4);
-            Assert.Equal(2.000f, ApplyN(Db.Perk("bulk_mailer"), Stat.PaperMailStack, 1f, 10), 4);
-            Assert.Equal(4.2500f, ApplyN(Db.Perk("bulk_mailer"), Stat.PaperMailStack, 1f, 100), 3);
+            Assert.Equal(1.25f, ApplyN(Db.Perk("bulk_mailer"), Stat.PaperMailStack, 1f, 1), 4);
+            Assert.Equal(2.0f, ApplyN(Db.Perk("bulk_mailer"), Stat.PaperMailStack, 1f, 4), 4);
+            Assert.Equal(4.6667f, ApplyN(Db.Perk("bulk_mailer"), Stat.PaperMailStack, 1f, 100), 3);
 
-            Assert.Equal(1.015f, ApplyN(Db.Perk("second_district"), Stat.SpawnValue, 1f, 1), 4);
-            Assert.Equal(1.150f, ApplyN(Db.Perk("second_district"), Stat.SpawnValue, 1f, 10), 4);
-            Assert.Equal(1.8250f, ApplyN(Db.Perk("second_district"), Stat.SpawnValue, 1f, 100), 3);
+            Assert.Equal(1.0375f, ApplyN(Db.Perk("second_district"), Stat.SpawnValue, 1f, 1), 4);
+            Assert.Equal(1.15f, ApplyN(Db.Perk("second_district"), Stat.SpawnValue, 1f, 4), 4);
+            Assert.Equal(2.1318f, ApplyN(Db.Perk("second_district"), Stat.SpawnValue, 1f, 100), 3);
 
-            Assert.Equal(1.050f, ApplyN(Db.Perk("union_muscle"), Stat.MeleeDamage, 1f, 1), 4);
-            Assert.Equal(1.500f, ApplyN(Db.Perk("union_muscle"), Stat.MeleeDamage, 1f, 10), 4);
-            Assert.Equal(3.4688f, ApplyN(Db.Perk("union_muscle"), Stat.MeleeDamage, 1f, 100), 3);
+            Assert.Equal(1.125f, ApplyN(Db.Perk("union_muscle"), Stat.MeleeDamage, 1f, 1), 4);
+            Assert.Equal(1.5f, ApplyN(Db.Perk("union_muscle"), Stat.MeleeDamage, 1f, 4), 4);
+            Assert.Equal(4.2097f, ApplyN(Db.Perk("union_muscle"), Stat.MeleeDamage, 1f, 100), 3);
 
-            Assert.Equal(1.100f, ApplyN(Db.Perk("union_muscle"), Stat.MeleeKnockback, 1f, 1), 4);
-            Assert.Equal(2.000f, ApplyN(Db.Perk("union_muscle"), Stat.MeleeKnockback, 1f, 10), 4);
-            Assert.Equal(3.2857f, ApplyN(Db.Perk("union_muscle"), Stat.MeleeKnockback, 1f, 100), 3);
+            Assert.Equal(1.25f, ApplyN(Db.Perk("union_muscle"), Stat.MeleeKnockback, 1f, 1), 4);
+            Assert.Equal(2.0f, ApplyN(Db.Perk("union_muscle"), Stat.MeleeKnockback, 1f, 4), 4);
+            Assert.Equal(3.4118f, ApplyN(Db.Perk("union_muscle"), Stat.MeleeKnockback, 1f, 100), 3);
 
-            Assert.Equal(1.040f, ApplyN(Db.Perk("reinforced"), Stat.ConstructHp, 1f, 1), 4);
-            Assert.Equal(1.400f, ApplyN(Db.Perk("reinforced"), Stat.ConstructHp, 1f, 10), 4);
-            Assert.Equal(3.2000f, ApplyN(Db.Perk("reinforced"), Stat.ConstructHp, 1f, 100), 3);
+            Assert.Equal(1.1f, ApplyN(Db.Perk("reinforced"), Stat.ConstructHp, 1f, 1), 4);
+            Assert.Equal(1.4f, ApplyN(Db.Perk("reinforced"), Stat.ConstructHp, 1f, 4), 4);
+            Assert.Equal(4.0182f, ApplyN(Db.Perk("reinforced"), Stat.ConstructHp, 1f, 100), 3);
 
-            Assert.Equal(1.050f, ApplyN(Db.Perk("hot_barrels"), Stat.TurretDamage, 1f, 1), 4);
-            Assert.Equal(1.500f, ApplyN(Db.Perk("hot_barrels"), Stat.TurretDamage, 1f, 10), 4);
+            Assert.Equal(1.05f, ApplyN(Db.Perk("hot_barrels"), Stat.TurretDamage, 1f, 1), 4);
+            Assert.Equal(1.5f, ApplyN(Db.Perk("hot_barrels"), Stat.TurretDamage, 1f, 10), 4);
             Assert.Equal(3.4688f, ApplyN(Db.Perk("hot_barrels"), Stat.TurretDamage, 1f, 100), 3);
 
             // 3. Downward reduction multipliers (never approach 0 / 100% reduction).
-            Assert.Equal(0.950f, ApplyN(Db.Perk("quick_hands"), Stat.InsertHold, 1f, 1), 4);
-            Assert.Equal(0.500f, ApplyN(Db.Perk("quick_hands"), Stat.InsertHold, 1f, 10), 4);
-            Assert.Equal(0.30851f, ApplyN(Db.Perk("quick_hands"), Stat.InsertHold, 1f, 100), 4);
+            Assert.Equal(0.875f, ApplyN(Db.Perk("quick_hands"), Stat.InsertHold, 1f, 1), 4);
+            Assert.Equal(0.5f, ApplyN(Db.Perk("quick_hands"), Stat.InsertHold, 1f, 4), 4);
+            Assert.Equal(0.3033f, ApplyN(Db.Perk("quick_hands"), Stat.InsertHold, 1f, 100), 4);
 
-            Assert.Equal(0.950f, ApplyN(Db.Perk("strong_back"), Stat.WeightPenalty, 1f, 1), 4);
-            Assert.Equal(0.500f, ApplyN(Db.Perk("strong_back"), Stat.WeightPenalty, 1f, 10), 4);
-            Assert.Equal(0.1753f, ApplyN(Db.Perk("strong_back"), Stat.WeightPenalty, 1f, 100), 3);
+            Assert.Equal(0.875f, ApplyN(Db.Perk("strong_back"), Stat.WeightPenalty, 1f, 1), 4);
+            Assert.Equal(0.5f, ApplyN(Db.Perk("strong_back"), Stat.WeightPenalty, 1f, 4), 4);
+            Assert.Equal(0.1599f, ApplyN(Db.Perk("strong_back"), Stat.WeightPenalty, 1f, 100), 3);
 
-            Assert.Equal(0.990f, ApplyN(Db.Perk("union_rep"), Stat.Quota, 1f, 1), 4);
-            Assert.Equal(0.900f, ApplyN(Db.Perk("union_rep"), Stat.Quota, 1f, 10), 4);
-            Assert.Equal(0.6231f, ApplyN(Db.Perk("union_rep"), Stat.Quota, 1f, 100), 3);
+            Assert.Equal(0.975f, ApplyN(Db.Perk("union_rep"), Stat.Quota, 1f, 1), 4);
+            Assert.Equal(0.9f, ApplyN(Db.Perk("union_rep"), Stat.Quota, 1f, 4), 4);
+            Assert.Equal(0.5571f, ApplyN(Db.Perk("union_rep"), Stat.Quota, 1f, 100), 3);
 
-            Assert.Equal(0.950f, ApplyN(Db.Perk("fragile_handling"), Stat.MisdeliveryPenalty, 1f, 1), 4);
-            Assert.Equal(0.500f, ApplyN(Db.Perk("fragile_handling"), Stat.MisdeliveryPenalty, 1f, 10), 4);
-            Assert.Equal(0.1753f, ApplyN(Db.Perk("fragile_handling"), Stat.MisdeliveryPenalty, 1f, 100), 3);
+            Assert.Equal(0.875f, ApplyN(Db.Perk("fragile_handling"), Stat.MisdeliveryPenalty, 1f, 1), 4);
+            Assert.Equal(0.5f, ApplyN(Db.Perk("fragile_handling"), Stat.MisdeliveryPenalty, 1f, 4), 4);
+            Assert.Equal(0.1599f, ApplyN(Db.Perk("fragile_handling"), Stat.MisdeliveryPenalty, 1f, 100), 3);
 
-            Assert.Equal(0.950f, ApplyN(Db.Perk("fragile_handling"), Stat.MisdeliveryComplaint, 1f, 1), 4);
-            Assert.Equal(0.500f, ApplyN(Db.Perk("fragile_handling"), Stat.MisdeliveryComplaint, 1f, 10), 4);
-            Assert.Equal(0.1753f, ApplyN(Db.Perk("fragile_handling"), Stat.MisdeliveryComplaint, 1f, 100), 3);
+            Assert.Equal(0.875f, ApplyN(Db.Perk("fragile_handling"), Stat.MisdeliveryComplaint, 1f, 1), 4);
+            Assert.Equal(0.5f, ApplyN(Db.Perk("fragile_handling"), Stat.MisdeliveryComplaint, 1f, 4), 4);
+            Assert.Equal(0.1599f, ApplyN(Db.Perk("fragile_handling"), Stat.MisdeliveryComplaint, 1f, 100), 3);
 
             // 4. Additive diminishing-returns stats.
-            Assert.Equal(0.030f, ApplyN(Db.Perk("postal_sprint"), Stat.DeliveryBoost, 0f, 1), 4);
-            Assert.Equal(0.300f, ApplyN(Db.Perk("postal_sprint"), Stat.DeliveryBoost, 0f, 10), 4);
-            Assert.Equal(0.7909f, ApplyN(Db.Perk("postal_sprint"), Stat.DeliveryBoost, 0f, 100), 3);
+            Assert.Equal(0.075f, ApplyN(Db.Perk("postal_sprint"), Stat.DeliveryBoost, 0f, 1), 4);
+            Assert.Equal(0.3f, ApplyN(Db.Perk("postal_sprint"), Stat.DeliveryBoost, 0f, 4), 4);
+            Assert.Equal(0.8538f, ApplyN(Db.Perk("postal_sprint"), Stat.DeliveryBoost, 0f, 100), 3);
 
-            Assert.Equal(0.400f, ApplyN(Db.Perk("postal_sprint"), Stat.DeliveryBoostSeconds, 0f, 1), 4);
-            Assert.Equal(4.000f, ApplyN(Db.Perk("postal_sprint"), Stat.DeliveryBoostSeconds, 0f, 10), 4);
-            Assert.Equal(10.5455f, ApplyN(Db.Perk("postal_sprint"), Stat.DeliveryBoostSeconds, 0f, 100), 3);
+            Assert.Equal(1.0f, ApplyN(Db.Perk("postal_sprint"), Stat.DeliveryBoostSeconds, 0f, 1), 4);
+            Assert.Equal(4.0f, ApplyN(Db.Perk("postal_sprint"), Stat.DeliveryBoostSeconds, 0f, 4), 4);
+            Assert.Equal(11.3846f, ApplyN(Db.Perk("postal_sprint"), Stat.DeliveryBoostSeconds, 0f, 100), 3);
 
-            Assert.Equal(17.0f, ApplyN(Db.Perk("early_warning"), Stat.RaidWarningSeconds, 15f, 1), 4);
-            Assert.Equal(35.0f, ApplyN(Db.Perk("early_warning"), Stat.RaidWarningSeconds, 15f, 10), 4);
-            Assert.Equal(56.9512f, ApplyN(Db.Perk("early_warning"), Stat.RaidWarningSeconds, 15f, 100), 3);
+            Assert.Equal(20.0f, ApplyN(Db.Perk("early_warning"), Stat.RaidWarningSeconds, 15f, 1), 4);
+            Assert.Equal(35.0f, ApplyN(Db.Perk("early_warning"), Stat.RaidWarningSeconds, 15f, 4), 4);
+            Assert.Equal(58.7624f, ApplyN(Db.Perk("early_warning"), Stat.RaidWarningSeconds, 15f, 100), 3);
 
             // 5. Hard-clamped integer row/shift/slot stats.
-            Assert.Equal(0.1f, ApplyN(Db.Perk("big_pockets"), Stat.InventoryRows, 0f, 1), 4);
-            Assert.Equal(1.0f, ApplyN(Db.Perk("big_pockets"), Stat.InventoryRows, 0f, 10), 4);
+            Assert.Equal(0.25f, ApplyN(Db.Perk("big_pockets"), Stat.InventoryRows, 0f, 1), 4);
+            Assert.Equal(1.0f, ApplyN(Db.Perk("big_pockets"), Stat.InventoryRows, 0f, 4), 4);
             Assert.Equal(4.0f, ApplyN(Db.Perk("big_pockets"), Stat.InventoryRows, 0f, 100), 4);
             Assert.Equal(0, StatCurves.FloorInt(ApplyN(Db.Perk("big_pockets"), Stat.InventoryRows, 0f, 1)));
-            Assert.Equal(1, StatCurves.FloorInt(ApplyN(Db.Perk("big_pockets"), Stat.InventoryRows, 0f, 10)));
+            Assert.Equal(1, StatCurves.FloorInt(ApplyN(Db.Perk("big_pockets"), Stat.InventoryRows, 0f, 4)));
             Assert.Equal(4, StatCurves.FloorInt(ApplyN(Db.Perk("big_pockets"), Stat.InventoryRows, 0f, 100)));
 
-            Assert.Equal(0.1f, ApplyN(Db.Perk("bike_courier"), Stat.BikeCargoRows, 0f, 1), 4);
-            Assert.Equal(1.0f, ApplyN(Db.Perk("bike_courier"), Stat.BikeCargoRows, 0f, 10), 4);
+            Assert.Equal(0.25f, ApplyN(Db.Perk("bike_courier"), Stat.BikeCargoRows, 0f, 1), 4);
+            Assert.Equal(1.0f, ApplyN(Db.Perk("bike_courier"), Stat.BikeCargoRows, 0f, 4), 4);
             Assert.Equal(4.0f, ApplyN(Db.Perk("bike_courier"), Stat.BikeCargoRows, 0f, 100), 4);
 
-            Assert.Equal(0.1f, ApplyN(Db.Perk("second_district"), Stat.DistrictsEarly, 0f, 1), 4);
-            Assert.Equal(1.0f, ApplyN(Db.Perk("second_district"), Stat.DistrictsEarly, 0f, 10), 4);
+            Assert.Equal(0.25f, ApplyN(Db.Perk("second_district"), Stat.DistrictsEarly, 0f, 1), 4);
+            Assert.Equal(1.0f, ApplyN(Db.Perk("second_district"), Stat.DistrictsEarly, 0f, 4), 4);
             Assert.Equal(4.0f, ApplyN(Db.Perk("second_district"), Stat.DistrictsEarly, 0f, 100), 4);
 
             Assert.Equal(3.0f, ApplyN(Db.Perk("postmasters_eye"), Stat.SorterFilterSlots, 1f, 1), 4);
@@ -523,8 +523,10 @@ namespace PerformativeMail.Sim.Tests
             var src = SourceWithCustomPerks(File.ReadAllText(Path.Combine(
                 DirectoryContentSource.FindContentRoot(AppContext.BaseDirectory)!, "perks", "perks.json")));
             src.Files["enemies/enemies.json"] = src.Files["enemies/enemies.json"].Replace(
-                "\"perkDrop\": { \"chance\": 0.02, \"rarityWeights\": [80, 18, 2] }",
+                "\"perkDrop\": { \"chance\": 0.012, \"rarityWeights\": [80, 18, 2] }",
                 "\"perkDrop\": { \"chance\": 0.0, \"rarityWeights\": [80, 18, 2] }");
+            // The shipped step is 0 (no bad-luck help); the mechanism still works for content that sets one.
+            src.Files["balance.json"] = src.Files["balance.json"].Replace("\"perkPityStepChance\": 0,", "\"perkPityStepChance\": 0.10,");
             var zeroSwarmDb = ContentDb.Load(src);
 
             foreach (bool choiceMode in new[] { false, true })

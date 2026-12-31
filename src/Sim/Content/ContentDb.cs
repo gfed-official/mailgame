@@ -918,8 +918,12 @@ namespace PerformativeMail.Sim.Content
                     }
                     else ctx.Error("missing 'mega' object");
 
+                    var exits = ReadExits(ctx, root, db);
                     var def = new WaveDef
                     {
+                        HpGrowthPermille = J.Int(ctx, root, "hpGrowthPermille", 1000),
+                        HpGrowthAfterShift = J.Int(ctx, root, "hpGrowthAfterShift", 0),
+                        Exits = exits,
                         BaseBudget = J.NumArray(ctx, root, "baseBudget"),
                         BudgetGrowthPermille = J.Int(ctx, root, "budgetGrowthPermille", 1000),
                         BudgetCap = J.Int(ctx, root, "budgetCap", 10000),
@@ -946,6 +950,8 @@ namespace PerformativeMail.Sim.Content
                         LeadsByShift = leadsByShift,
                     };
                     if (def.BudgetGrowthPermille < 1000) ctx.Error("budgetGrowthPermille must be >= 1000");
+                    if (def.HpGrowthPermille < 1000 || def.HpGrowthPermille > 2000) ctx.Error("hpGrowthPermille must be in 1000..2000");
+                    if (def.HpGrowthAfterShift < 0) ctx.Error("hpGrowthAfterShift must be >= 0");
                     if (def.BudgetCap < 0) ctx.Error("budgetCap must be >= 0");
                     if (def.MegaChanceMax < 0 || def.MegaChanceMax > 1) ctx.Error("megaChanceMax must be in 0..1");
                     if (def.GuaranteedMegaFromShift < 0) ctx.Error("guaranteedMegaFromShift must be >= 0");
@@ -1855,6 +1861,52 @@ namespace PerformativeMail.Sim.Content
             "ffaRespawnSeconds", "ffaProtectionSeconds",
             "ffaPickupCount", "ffaPickupRespawnSeconds", "ffaPickupAmmo", "ffaStartAmmo",
         };
+
+        /// <summary>waves.json "exits" (doc 08 §2.11); without it a run has none.</summary>
+        private static ExitDef ReadExits(JsonCtx ctx, JsonElement root, ContentDb db)
+        {
+            if (!root.TryGetProperty("exits", out var el)) return new ExitDef();
+            if (el.ValueKind != JsonValueKind.Object) { ctx.Error("'exits' must be an object"); return new ExitDef(); }
+            EnemyDef? Named(string id, string where)
+            {
+                foreach (var e in db.Enemies) if (e.Id == id) return e;
+                ctx.Error($"{where}: unknown enemy '{id}'");
+                return null;
+            }
+            var bosses = new List<BossDef>();
+            if (el.TryGetProperty("bosses", out var list) && list.ValueKind == JsonValueKind.Array)
+                foreach (var b in list.EnumerateArray())
+                {
+                    if (b.ValueKind != JsonValueKind.Object) { ctx.Error("exits.bosses: each must be an object"); continue; }
+                    string name = J.Str(ctx, b, "name");
+                    var enemy = Named(J.Str(ctx, b, "enemy"), $"exits.bosses '{name}'");
+                    double hp = J.Num(ctx, b, "hp");
+                    if (hp <= 0) ctx.Error($"exits.bosses '{name}': hp must be positive");
+                    var helpers = new List<EnemyDef>();
+                    foreach (string id in J.StrArray(ctx, b, "helpers", optional: true))
+                        if (Named(id, $"exits.bosses '{name}' helpers") is { } helper) helpers.Add(helper);
+                    if (enemy != null) bosses.Add(new BossDef { Name = name, Enemy = enemy, Hp = (float)hp, Helpers = helpers });
+                }
+            var def = new ExitDef
+            {
+                FirstShift = J.Int(ctx, el, "firstShift"),
+                EveryShifts = J.Int(ctx, el, "everyShifts"),
+                VoteSeconds = J.Num(ctx, el, "voteSeconds"),
+                Xp = J.IntArray(ctx, el, "xp"),
+                HelpersPerCall = J.Int(ctx, el, "helpers"),
+                HelpersPerCallBigTeam = J.Int(ctx, el, "helpersBigTeam"),
+                BigTeamPlayers = J.Int(ctx, el, "bigTeamPlayers"),
+                RageSpeedMult = (float)J.Num(ctx, el, "rageSpeedMult", 1),
+                Bosses = bosses,
+            };
+            if (def.FirstShift < 1 || def.EveryShifts < 1) ctx.Error("exits: firstShift and everyShifts must be >= 1");
+            if (def.VoteSeconds <= 0) ctx.Error("exits.voteSeconds must be > 0");
+            if (bosses.Count == 0) ctx.Error("exits.bosses must name at least one boss");
+            foreach (int xp in def.Xp) if (xp < 0) ctx.Error("exits.xp must not be negative");
+            if (def.HelpersPerCall < 0 || def.HelpersPerCallBigTeam < 0) ctx.Error("exits: helpers must not be negative");
+            if (def.RageSpeedMult <= 0) ctx.Error("exits.rageSpeedMult must be positive");
+            return def;
+        }
 
         private static IEnumerable<JsonElement> ReadArray(JsonCtx ctx, string? text)
         {

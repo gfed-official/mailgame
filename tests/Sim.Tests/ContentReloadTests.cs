@@ -96,7 +96,7 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(Reload(db, out string problems), problems);
             Assert.Equal(hash, db.ContentHash);
             Assert.Same(perk, db.Perk("long_legs"));
-            Assert.Equal(1.012f, perk.Modifiers[0].Value, 4);
+            Assert.Equal(1.03f, perk.Modifiers[0].Value, 4);
         }
 
         [Theory]
@@ -126,12 +126,12 @@ namespace PerformativeMail.Sim.Tests
             var host = world.AddPlayer("host")!;
             Assert.Equal(OpResult.Ok, world.GrantPerk(host, db.Perk("long_legs")));
             float before = Walk(world, host);
-            Assert.Equal(5f * 1.012f, before, 1);
+            Assert.Equal(5f * 1.03f, before, 1);
             host.Hp = 50f;
 
             Edit("balance.json", "\"walkSpeed\": 5.0", "\"walkSpeed\": 6.0");
             Edit("balance.json", "\"playerHp\": 100", "\"playerHp\": 200");
-            Edit("perks/perks.json", "\"value\": 1.012", "\"value\": 1.2");
+            Edit("perks/perks.json", "\"value\": 1.03 } ],\n    \"maxStacks\": 100, \"tags\": [\"movement\"]", "\"value\": 1.2 } ],\n    \"maxStacks\": 100, \"tags\": [\"movement\"]");
             Assert.True(Reload(db, out string problems), problems);
             world.ContentReloaded();
 

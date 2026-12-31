@@ -94,7 +94,8 @@ namespace PerformativeMail.Client
                 case RunPhase.Generating: return "GENERATING";
                 case RunPhase.Results:
                     if (RunModes.IsFfa(g.Mode)) return "RESULTS   MATCH OVER";
-                    return g.Outcome == RunOutcome.Victory && g.Mode == RunMode.Practice ? "RESULTS   PRACTICE DONE" : "RESULTS   RUN OVER";
+                    return g.Outcome == RunOutcome.Victory && g.Mode == RunMode.Practice ? "RESULTS   PRACTICE DONE"
+                        : g.Outcome == RunOutcome.Victory ? "RESULTS   MADE IT OUT" : "RESULTS   RUN OVER";
             }
             string clock = world.PhaseHasClock ? " " + Clock(world.PhaseSecondsLeft) : "";
             if (world.ClockStopped) clock += " " + ClockStoppedTag;
@@ -157,6 +158,7 @@ namespace PerformativeMail.Client
             string host = world.Players.TryGetValue(world.Global.Host, out var h) ? h.Name : "the host";
             return world.Global.Phase switch
             {
+                RunPhase.Payday when world.ExitVoteOpen => "",
                 RunPhase.Payday => world.IsHost ? $"{SummaryCloseKeys} continue" : $"Waiting for {host} or timer",
                 RunPhase.Results => world.IsHost ? $"{SummaryCloseKeys} back to lobby" : $"Waiting for {host} to return to the lobby",
                 _ => "",
@@ -602,6 +604,7 @@ namespace PerformativeMail.Client
                     var s = world.LastSummary;
                     string clock = Clock(world.PhaseSecondsLeft);
                     if (s == null) return "";
+                    if (world.ExitVoteOpen) return $"The exit is open   ·   {ExitLeaveKey} cash out   ·   {ExitStayKey} keep playing   ·   {clock}";
                     bool last = IsLastShift(world, s.Shift);
                     // Host may close Payday early; the counter still serves the team where it stands while the summary is up.
                     string close = world.IsHost ? $"   ·   {SummaryCloseKeys} continue" : "";
@@ -1215,6 +1218,11 @@ namespace PerformativeMail.Client
             int played = r.LastShift - r.FirstShift + 1;
             string span = played == 1 ? $"shift {r.LastShift}" : $"shifts {r.FirstShift}–{r.LastShift}";
             if (r.Outcome == RunOutcome.PostOfficeLost) return $"RUN OVER — the Post Office fell in shift {r.LastShift}";
+            if (r.Outcome == RunOutcome.Victory && world.Global.Mode != RunMode.Practice)
+            {
+                int bonus = Stamped(world, SimWorld.ExitXp(world.Content.Waves, r));
+                return $"YOU MADE IT OUT — after {r.LastShift} shifts{(bonus > 0 ? $", +{bonus} XP" : "")}";
+            }
             if (r.QuotaWaived && r.ShiftsCompleted < played)
                 return $"RUN OVER — {span} played, quota off ({r.ShiftsCompleted} of {played} met)";
             if (r.Outcome == RunOutcome.Victory && world.Global.Mode == RunMode.Practice)
@@ -1410,6 +1418,76 @@ namespace PerformativeMail.Client
             RaidState.Fleeing => "The raiders are running for the gate",
             _ => "",
         };
+
+        // --- exits (doc 01 §2.6, doc 05 §3.5) -------------------------------------------------------
+
+        public const string ExitLeaveKey = "[1]", ExitStayKey = "[2]";
+        public const string ExitTitle = "THE EXIT IS OPEN";
+        public const string ExitStayButton = "Keep playing [2]";
+
+        /// <summary>XP with the stamps' bonus (doc 01 §6), as the server pays it.</summary>
+        private static int Stamped(ClientWorld world, int xp)
+        {
+            int n = 0;
+            foreach (var s in world.Content.Stamps)
+                if ((world.Global.Stamps & (1 << s.Index)) != 0) n++;
+            return (int)Math.Round(xp * (1.0 + n * world.Content.Balance.GetDouble("stampXpBonus")));
+        }
+
+        /// <summary>"Cash out: win, +1000 XP [1]".</summary>
+        public static string ExitLeaveButton(ClientWorld world)
+        {
+            int xp = world.QuotaWaived ? 0 : Stamped(world, world.Content.Waves.Exits.XpOf(world.Global.Shift));
+            return xp > 0 ? $"Cash out: win, +{xp} XP {ExitLeaveKey}" : $"Cash out: win {ExitLeaveKey}";
+        }
+
+        /// <summary>"You: cash out   ·   1 cash out, 0 keep playing, 2 still to vote".</summary>
+        public static string ExitVotes(ClientWorld world)
+        {
+            var g = world.Global;
+            int here = 0;
+            foreach (var p in world.Players.Values) if (!p.Away) here++;
+            int left = Math.Max(0, here - g.VotesLeave - g.VotesStay);
+            string mine = world.LocalExitVote switch { ExitVote.Leave => "You: cash out   ·   ", ExitVote.Stay => "You: keep playing   ·   ", _ => "" };
+            return $"{mine}{g.VotesLeave} cash out, {g.VotesStay} keep playing{(left > 0 ? $", {left} still to vote" : "")}{(here > 1 ? "   ·   a tie keeps playing" : "")}";
+        }
+
+        /// <summary>How long the boss's news stays on the banner, s.</summary>
+        public const double BossBannerSeconds = 4.0;
+
+        private static BossDef? BossOf(ClientWorld world, BossEvent e) => world.Content.Waves.Exits.BossOf(e.Shift);
+
+        /// <summary>The banner's line for a few seconds after the boss's news; empty otherwise.</summary>
+        public static string BossBanner(ClientWorld world)
+        {
+            if (world.BossNews is not { } e || world.Global.Phase != RunPhase.Delivery || world.ServerTick - world.BossNewsTick > BossBannerSeconds * SimConstants.TickRate
+                || BossOf(world, e) is not { } boss) return "";
+            return e.Stage switch
+            {
+                BossStage.Arrived => $"{boss.Name.ToUpperInvariant()}   ·   beat it before the raid ends",
+                BossStage.CalledHelp => "IT CALLS FOR HELP",
+                BossStage.Raging => "IT'S ANGRY   ·   faster now",
+                BossStage.Felled => "EXIT OPEN",
+                _ => "THE EXIT STAYS SHUT",
+            };
+        }
+
+        public static string BossFeed(ClientWorld world, BossEvent e)
+        {
+            string name = BossOf(world, e)?.Name ?? "boss";
+            return e.Stage switch
+            {
+                BossStage.Arrived => $"The {name} is here: beat it before the raid ends to open the exit",
+                BossStage.CalledHelp => $"The {name} calls for help",
+                BossStage.Raging => $"The {name} is angry and faster",
+                BossStage.Felled => $"The {name} is beaten: meet the quota and you can leave with a win at Payday",
+                _ => $"The {name} got away; the next boss comes in {world.Content.Waves.Exits.EveryShifts} shifts",
+            };
+        }
+
+        /// <summary>The feed's line in the Prep of an exit shift; empty on another.</summary>
+        public static string BossAhead(ClientWorld world) =>
+            world.ShiftBoss is { } boss ? $"Boss this shift: the {boss.Name} comes with the raid. Beat it and you can leave with a win" : "";
 
         /// <summary>The raid's row among the trackers: the countdown, then how many are left.</summary>
         public static string RaidTracker(ClientWorld world)

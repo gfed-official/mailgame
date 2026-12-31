@@ -37,6 +37,8 @@ namespace PerformativeMail.Server
             public bool SuddenDeathSent;
             /// <summary>Perk choice flag in the last global block sent to this client.</summary>
             public bool PerkChoiceSent;
+            /// <summary>The exit, its boss and the votes as last sent.</summary>
+            public int ExitSent;
             /// <summary>Doc 06 §4.2: the newest snapshot it has decoded, and the newest with enemies in it (0: none).</summary>
             public uint AckTick, EnemyAckTick;
             public readonly List<SimEvent> Outbox = new List<SimEvent>();
@@ -383,6 +385,7 @@ namespace PerformativeMail.Server
                 });
             }
             client.PerkChoiceSent = welcome.Global.PerkChoice;
+            client.ExitSent = ExitKey(welcome.Global);
             _writer.Reset();
             welcome.Write(_writer);
             Send(client, NetChannel.Bulk);
@@ -739,6 +742,8 @@ namespace PerformativeMail.Server
             _freeEnemies.Push(sent.Enemies);
         }
 
+        private static int ExitKey(in GlobalState g) => (int)g.Exit | g.VotesLeave << 2 | g.VotesStay << 7 | g.Boss << 12;
+
         /// <summary>A tick's sent lists, if still kept and nameable on the wire (its low 16 bits are not 0, which says none).</summary>
         private bool Baseline(uint tick, out (Dictionary<uint, PlayerQ> Players, Dictionary<ushort, EnemyQ> Enemies) sent)
         {
@@ -800,13 +805,14 @@ namespace PerformativeMail.Server
                 _snapshot.OwnHp = player.Hp;
                 _snapshot.HasEnemies = c.SnapshotCount % EnemiesEverySnapshots == 0;
                 // Money spent or taken at the shop's counter, FFA sudden death, and Lobby Perk choice toggle are on clients at once, not a third of a second later.
-                _snapshot.HasGlobal = c.SnapshotCount++ % GlobalEverySnapshots == 0 || global.Wallet != c.WalletSent || global.SuddenDeath != c.SuddenDeathSent || global.PerkChoice != c.PerkChoiceSent;
+                _snapshot.HasGlobal = c.SnapshotCount++ % GlobalEverySnapshots == 0 || global.Wallet != c.WalletSent || global.SuddenDeath != c.SuddenDeathSent || global.PerkChoice != c.PerkChoiceSent || ExitKey(global) != c.ExitSent;
                 _snapshot.Global = global;
                 if (_snapshot.HasGlobal)
                 {
                     c.WalletSent = global.Wallet;
                     c.SuddenDeathSent = global.SuddenDeath;
                     c.PerkChoiceSent = global.PerkChoice;
+                    c.ExitSent = ExitKey(global);
                 }
                 // Delta-coded against what it says it has (doc 06 §4.2), whole while it has nothing we still keep.
                 _snapshot.PlayerBase = Baseline(c.AckTick, out var pb) ? pb.Players : null;

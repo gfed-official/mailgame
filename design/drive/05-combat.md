@@ -59,28 +59,28 @@ When an enemy is spawned there is a megaChance (baseline 5%, +2% per shift, capp
 - HP ×2.5, damage ×1.5, scale ×1.4, speed ×0.9.  
 - Aura: nearby normal enemies of the same type gain +20% speed within 8 m.  
 - Guaranteed drop on death: a Lost Parcel (Medium Package with a random unlocked address, value ×3) plus 2 Iron Ingots.  
-- Perk drop bonus: +35% additive perk drop chance (capped at 100%) and rarity weight bonus [+0 Common, +15 Uncommon, +25 Rare].  
+- Perk drop bonus: +15% additive perk drop chance (capped at 100%) and rarity weight bonus [+0 Common, +15 Uncommon, +25 Rare].  
 - Announced on the HUD when spawned ("Mega Giant sighted, north").
 
 ### 2.2 Drops
 
 | Enemy | Material drop (chance) | Perk drop chance | Perk rarity weights (C / U / R) |  
 | :-: | :-: | :-: | :-: |  
-| Swarmling | none | 2% | 80 / 18 / 2 |  
-| Wall Breaker | nothing (0% on self-destruct) | 3% (if killed) | 75 / 22 / 3 |  
-| Barbarian (Raider) | 1 Fiber (50%) | 5% | 70 / 25 / 5 |  
-| Archer | 2 Stone (50%) | 6% | 65 / 28 / 7 |  
-| Hog Rider | returns 1 stolen item (100%) | 10% | 55 / 35 / 10 |  
-| Balloon | 1 Oil Can (30%) | 12% | 50 / 38 / 12 |  
-| Giant | 3 Stone, 1 Iron Ore (100%) | 25% | 35 / 45 / 20 |  
-| Tank | 4 Iron Ingot (100%) | 50% | 20 / 45 / 35 |
+| Swarmling | none | 1.2% | 80 / 18 / 2 |  
+| Wall Breaker | nothing (0% on self-destruct) | 1.8% (if killed) | 75 / 22 / 3 |  
+| Barbarian (Raider) | 1 Fiber (50%) | 3% | 70 / 25 / 5 |  
+| Archer | 2 Stone (50%) | 3.6% | 65 / 28 / 7 |  
+| Hog Rider | returns 1 stolen item (100%) | 6% | 55 / 35 / 10 |  
+| Balloon | 1 Oil Can (30%) | 7.2% | 50 / 38 / 12 |  
+| Giant | 3 Stone, 1 Iron Ore (100%) | 15% | 35 / 45 / 20 |  
+| Tank | 4 Iron Ingot (100%) | 30% | 20 / 45 / 35 |
 
 Normal material/coin drops are WorldItems with a 2 min (120 s) despawn.
 
 **Perk pickups** drop alongside normal loot on enemy death (never on Wall Breaker self-destruct) and are rolled deterministically on the `perks` RNG stream:
-- Rare weight increases by +5 per shift beyond shift 1; Mega enemies add +35% drop chance and [+0, +15, +25] rarity weights.
+- Rare weight increases by +5 per shift beyond shift 1; Mega enemies add +15% drop chance and [+0, +15, +25] rarity weights.
 - **First-raid-wave guarantee**: pulse 1 of every shift's raid marks the N highest-cost spawned enemies (tie-break: Mega first, then spawn order) as guaranteed perk drops when killed, where `N = present players × perkFirstRaidWaveGuaranteedPerPlayer` (baseline 1 per present player). If pulse 1 spawns fewer than N enemies, the remainder carries over to the next pulse(s) of that raid.
-- **Pity counter**: each kill without a perk drop increments a run-scoped dry-kill counter (reset to 0 on any perk drop). After 6 dry kills, each further kill adds +10% drop chance (100% by the 15th dry kill).
+- **Pity counter**: off since 2026-12-31 (`perkPityStepChance` 0), because it handed out most of a big raid's perks. Each kill without a perk drop still increments a run-scoped dry-kill counter (reset to 0 on any perk drop), so content can set a step again: past `perkPityStartKills` (6) dry kills, each further kill adds the step to the chance.
 - **Rank 4 Lucky Drops**: if the host is Postal Rank 4+ (or `--playtest-stamps`), base enemy perk drop chances are multiplied by ×1.25.
 - **Despawn**: perk pickups last 300 s (5 min) and persist through Payday so late-raid drops can be collected before the next shift's Prep clears combat entities.
 
@@ -138,6 +138,24 @@ Enemies use the routing graph to approach the PO, then divert to targets by prio
 ### 3.4 End of raid
 
 When the shift clock ends, all enemies enter Flee: they run to their spawn edge for 5 s, then despawn. Enemies never persist into Prep.
+
+### 3.5 Enemy health growth and exit bosses (2026-12-31)
+
+**Health growth**: enemies keep their table health up to the first exit (shift 10). After it every enemy's health grows 15% per shift, compounding: ×1.15 on shift 11, ×2.0 on shift 15, ×4.0 on shift 20 (`hpGrowthPermille`, `hpGrowthAfterShift`).
+
+**Exit bosses** come with the first pulse of an exit shift's own raid (chapter 01 §2.6):
+
+| Exit shift | Boss (placeholder names) | Body | HP |  
+| :-: | :-: | :-: | :-: |  
+| 10 | Toll Giant | Mega Horned Giant | 6,000 |  
+| 15, 20, 25, … | Toll Tank | Mega Iron Tank | 8,000 |
+
+- The HP is the same for any team size and does not grow.
+- Below 2/3 of its health it calls 4 Swarmlings, below 1/3 it calls 4 Raiders and moves 1.5× as fast (8 at each call for teams of 4+).
+- The team has the 90 s raid window. A boss still standing at the end flees with the raid.
+- The HUD shows its name and health with marks at 1/3 and 2/3. Prep of an exit shift announces it in the feed.
+
+Measured with bots in the game itself (48 runs an arm; one turret a shift, two for 4 players; Rank 1): the first boss falls in 58% of solo runs and 81% of 4-player runs, the second in 31% and 46%, the third in 0% and 10%. Bots that always take turret perks beat the first two in 100% / 88% solo and 79% / 100% with 4 players (24 runs).
 
 ## 4. Defenses
 

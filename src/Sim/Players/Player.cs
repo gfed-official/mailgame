@@ -40,6 +40,8 @@ namespace PerformativeMail.Sim.Players
 
         public uint LastDeliverTick;
         public bool HasDelivered;
+        /// <summary>Payday at an open exit: leave or keep playing (doc 01 §2.6).</summary>
+        public Run.ExitVote ExitVote;
         /// <summary>When the carrier last pinged (doc 09 §2.6), and whether ever.</summary>
         public uint LastPingTick;
         public bool HasPinged;
