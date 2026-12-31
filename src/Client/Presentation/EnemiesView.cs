@@ -43,6 +43,8 @@ namespace PerformativeMail.Client.Presentation
             public StandardMaterial3D? TelegraphRimMat, TelegraphFillMat;
         }
 
+        /// <summary>An exit boss under many turrets flashes now and then, not all the time.</summary>
+        public ushort SteadyId;
         public int ViewCount => _views.Count;
 
         /// <summary>The name of the model an enemy is drawn as ("Archer"); null for one not drawn.</summary>
@@ -119,7 +121,7 @@ namespace PerformativeMail.Client.Presentation
                 view.Root.Position = position;
                 view.Root.Rotation = new Vector3(0f, yaw, 0f);
 
-                if (enemy.HurtTick != view.HurtTick)
+                if (enemy.HurtTick != view.HurtTick && (enemy.Id != SteadyId || enemy.HurtTick >= view.HurtTick + 24))
                 {
                     view.HurtTick = enemy.HurtTick;
                     view.Model.Flash();
