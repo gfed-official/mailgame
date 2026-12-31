@@ -1897,6 +1897,7 @@ namespace PerformativeMail.Sim.Content
                 HelpersPerCallBigTeam = J.Int(ctx, el, "helpersBigTeam"),
                 BigTeamPlayers = J.Int(ctx, el, "bigTeamPlayers"),
                 RageSpeedMult = (float)J.Num(ctx, el, "rageSpeedMult", 1),
+                BossMaxDistance = (float)J.Num(ctx, el, "bossMaxDistance", 0),
                 Bosses = bosses,
             };
             if (def.FirstShift < 1 || def.EveryShifts < 1) ctx.Error("exits: firstShift and everyShifts must be >= 1");
@@ -1905,6 +1906,7 @@ namespace PerformativeMail.Sim.Content
             foreach (int xp in def.Xp) if (xp < 0) ctx.Error("exits.xp must not be negative");
             if (def.HelpersPerCall < 0 || def.HelpersPerCallBigTeam < 0) ctx.Error("exits: helpers must not be negative");
             if (def.RageSpeedMult <= 0) ctx.Error("exits.rageSpeedMult must be positive");
+            if (def.BossMaxDistance < 0) ctx.Error("exits.bossMaxDistance must not be negative");
             return def;
         }
 

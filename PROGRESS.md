@@ -4988,6 +4988,7 @@ A way to win an endless run: beat a boss at shift 10, 15, 20, … and vote to ca
 - [x] **Client**: `BossBar`, boss banner and feed lines, the vote on the Payday card for host and guests (`[1]` / `[2]`), "YOU MADE IT OUT" Results.
 - [x] **Screens**: `--exit-shot --solo --shots=DIR` (`src/App/ExitShotDriver.cs`) plays an exit shift through to the Results and saves five pictures.
 - [x] **Tests**: `tests/Sim.Tests/ExitTests.cs`, `tests/Net.Tests/ExitFlowTests.cs`.
+- [x] **Boss distance (2026-12-31)**: a boss comes in at most 80 m from the Post Office (`exits.bossMaxDistance`). On the Small Island it used to walk 140–160 m of its 90 s raid: bots beat the first boss in 0 of 22 solo and 3 of 24 four-player fights, now 6 of 22 and 12 of 24. Content hash `eb6253ee` → `7f9f7d44`.
 - [ ] **Known limits**: the bosses are Mega versions of the Giant and the Tank under placeholder names, without models, music or slam effects of their own. Bots do not vote, so a bot run keeps playing.
 
 ## How to build and check

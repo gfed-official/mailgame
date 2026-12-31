@@ -55,6 +55,28 @@ namespace PerformativeMail.Sim.Tests
             return world.Boss!;
         }
 
+        [Theory]
+        [InlineData(5u)]
+        [InlineData(13u)]
+        [InlineData(7932u)]
+        public void OnAnIsland_TheBossComesInCloseEnoughToReachThePostOfficeInItsRaid(uint seed)
+        {
+            var world = new SimWorld(Db, new SimSettings { Seed = seed, MapId = World.WorldGenerator.SmallIsland });
+            var host = world.AddPlayer("P")!;
+            host.Playtest = PlaytestFlags.RaidNow | PlaytestFlags.NoQuota;
+            host.PlaytestShift = 10;
+            Assert.Equal(OpResult.Ok, Ask(world, host, SimRequest.StartRun(0)));
+            Ask(world, host, SimRequest.SetReady(0, true));
+            var boss = MeetBoss(world);
+            var po = world.Map.PostOffice;
+            double away = Math.Sqrt((boss.X - po.SpawnPadX) * (boss.X - po.SpawnPadX) + (boss.Z - po.SpawnPadZ) * (boss.Z - po.SpawnPadZ));
+            Assert.InRange(away, 40.0, Db.Waves.Exits.BossMaxDistance + 0.5);
+            // On ground it can walk: it gets nearer.
+            float x = boss.X, z = boss.Z;
+            Step(world, 10 * 30);
+            Assert.True(Math.Abs(boss.X - x) + Math.Abs(boss.Z - z) > 5f, "the boss stands still where it came in");
+        }
+
         private void ToPayday(SimWorld world)
         {
             world.Run.PhaseEndTick = world.Tick + 1;

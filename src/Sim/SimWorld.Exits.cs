@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Generic;
 using PerformativeMail.Sim.Combat;
 using PerformativeMail.Sim.Content;
 using PerformativeMail.Sim.Inventory;
 using PerformativeMail.Sim.Players;
 using PerformativeMail.Sim.Run;
+using PerformativeMail.Sim.World;
 
 namespace PerformativeMail.Sim
 {
@@ -32,13 +34,30 @@ namespace PerformativeMail.Sim
             var def = waves.Exits.BossOf(Run.Shift);
             if (def == null || _boss != null || Run.Exit != ExitState.None || Map.SpawnEdges.Count == 0) return;
             var edge = Map.SpawnEdges[Math.Max(0, _raidEdgeA)];
-            var boss = SpawnEnemy(def.Enemy, edge.X, edge.Z, mega: true, always: true)!;
+            var (x, z) = BossStart(edge, waves.Exits.BossMaxDistance);
+            var boss = SpawnEnemy(def.Enemy, x, z, mega: true, always: true)!;
             boss.Edge = edge.Index;
             boss.Boss = def;
             boss.MaxHp = boss.Hp = def.Hp;
             _boss = boss;
             Run.Exit = ExitState.Fight;
             AddBossEvent(boss, BossStage.Arrived);
+        }
+
+        /// <summary>
+        /// Where the boss comes in: the raid's edge, or on a big map the first point of the way in that is within
+        /// <paramref name="most"/> metres of the Post Office, so a slow boss has not walked its raid away.
+        /// </summary>
+        private (float X, float Z) BossStart(SpawnEdge edge, float most)
+        {
+            float px = Map.PostOffice.SpawnPadX, pz = Map.PostOffice.SpawnPadZ;
+            bool Within(float x, float z) => (x - px) * (x - px) + (z - pz) * (z - pz) <= most * most;
+            if (most <= 0f || Within(edge.X, edge.Z)) return (edge.X, edge.Z);
+            var way = new List<(float X, float Z)>();
+            TilePathfinder.Find(Map, edge.X, edge.Z, px, pz, way, _navScratch, Constructs, ignoreBuilt: true);
+            foreach (var (x, z) in way)
+                if (Within(x, z)) return (x, z);
+            return (edge.X, edge.Z);
         }
 
         private void StepBoss()
