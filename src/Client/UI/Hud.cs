@@ -479,6 +479,9 @@ namespace PerformativeMail.Client.UI
             _banner = AddLabel("Banner", 28, 0.5f, 0.25f, -520f, -20f, 520f, 20f, HorizontalAlignment.Center, display: true);
             _banner.Visible = false;
 
+            _bossBar = new BossBar();
+            AddChild(_bossBar);
+
             // Below the crosshair, clear of the Payday / Results panel a pause can sit on top of.
             _paused = AddLabel("Paused", 44, 0.5f, 0.6f, -300f, -32f, 300f, 32f, HorizontalAlignment.Center, display: true);
             _paused.Text = HudText.PausedTitle;
@@ -856,6 +859,8 @@ namespace PerformativeMail.Client.UI
             foreach (var row in _trackerRows) row.Visible = !world.ShopOpen;
             // The card's lines first, so that its first frame is dodged too (PROGRESS §5h's known first frame).
             RefreshOverlay(world);
+            if (_exitVotes != null) _exitVotes.Text = HudText.ExitVotes(world);
+            _bossBar.Refresh(world, hidden: _overlay.Visible || (Panel != null && Panel.Visible) || MapOpen?.Invoke() == true, (float)GetProcessDeltaTime());
             bool pauseMenuUp = PausePanel != null && PausePanel.Visible;
             bool catalogUp = BuildCatalog != null && BuildCatalog.Visible;
             bool chooserUp = PerkChooser != null && PerkChooser.Visible;
@@ -920,14 +925,16 @@ namespace PerformativeMail.Client.UI
                 _protCacheText = HudText.Protected(world);
             }
             string safe = _protCacheText;
-            string raidLine = HudText.RaidBanner(world);
+            // An exit boss's news, over the raid's own line (doc 05 §3.5).
+            string bossLine = HudText.BossBanner(world);
+            string raidLine = bossLine.Length > 0 ? bossLine : HudText.RaidBanner(world);
             // Doc 10 §6: a run event's name for a few seconds as it begins, under everything more urgent.
             string eventLine = HudText.RunEventBanner(world);
             _banner.Text = down.Length > 0 ? down : safe.Length > 0 ? safe : raidLine.Length > 0 ? raidLine : eventLine;
             // The Payday and Results panel stands where the banner does; the tracker still says the raiders flee.
             _banner.Visible = _banner.Text.Length > 0 && !Overlay.Visible;
             _bannerWanted = _banner.Visible;
-            _banner.Modulate = down.Length > 0 ? Palette.Mismatch : safe.Length > 0 ? Palette.Match : raidLine.Length == 0 ? Palette.Gold : world.Raid == RaidState.Warning ? Palette.Mismatch : Palette.Amber;
+            _banner.Modulate = down.Length > 0 ? Palette.Mismatch : safe.Length > 0 ? Palette.Match : raidLine.Length == 0 || (bossLine.Length > 0 && world.Global.Exit == ExitState.Open) ? Palette.Gold : bossLine.Length > 0 ? Palette.Mismatch : world.Raid == RaidState.Warning ? Palette.Mismatch : Palette.Amber;
             RefreshPerkToast(pauseMenuUp);
             var manned = world.LocalTurret;
             var mender = RepairRules.Hammer(world.Content, world.Hotbar, _client!.Input.HeldSlot);
@@ -1123,13 +1130,15 @@ namespace PerformativeMail.Client.UI
                 : null;
             // At Payday's counter the shop's cards stand where the summary does.
             _overlay.Visible = source != null && !world.ShopOpen;
-            _overlay.MouseFilter = world.CanDismissSummary ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore;
+            bool vote = world.ExitVoteOpen;
+            _overlay.MouseFilter = world.CanDismissSummary || vote ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore;
             bool canShop = source is ShiftSummary s0 && !HudText.IsLastShift(world, s0.Shift) && (s0.QuotaMet || world.QuotaWaived) && world.ShopServes;
             ulong ffaPlayersHash = source == FfaScoreboard ? HashFfaPlayers(world) : 0UL;
             if (ReferenceEquals(source, _overlaySource)
                 && _overlayIsHost == world.IsHost
                 && _overlayMode == world.Global.Mode
                 && _overlayShopServes == canShop
+                && _overlayVote == vote
                 && (source != FfaScoreboard
                     || (_overlayFfaKillsRev == world.FfaKillsRevision
                         && _overlayFfaPlayerCount == world.Players.Count
@@ -1142,6 +1151,7 @@ namespace PerformativeMail.Client.UI
             _overlayIsHost = world.IsHost;
             _overlayMode = world.Global.Mode;
             _overlayShopServes = canShop;
+            _overlayVote = vote;
             _overlayPhase = world.Global.Phase;
             _overlaySuddenDeath = world.Global.SuddenDeath;
             _overlayLocalId = world.LocalId;
@@ -1157,6 +1167,7 @@ namespace PerformativeMail.Client.UI
             }
             _overlayText = "";
             _overlayCloseButton = null;
+            _exitVotes = null;
             _earnedLabel = null;
             _xpBar = null;
             _stamp = null;
@@ -1272,11 +1283,39 @@ namespace PerformativeMail.Client.UI
             StepOverlay(0f);
         }
 
+        /// <summary>The open exit's question (doc 01 §2.6), everybody's: cash out or keep playing, and the votes so far.</summary>
+        private void AddExitVote(ClientWorld world, bool canShop)
+        {
+            var title = MakeDisplayLabel("ExitTitle", 24, HorizontalAlignment.Center);
+            title.Text = HudText.ExitTitle;
+            title.Modulate = Palette.Gold;
+            _overlayLines.AddChild(title);
+            var actions = new HBoxContainer { Name = "SummaryActions", Alignment = BoxContainer.AlignmentMode.Center, MouseFilter = MouseFilterEnum.Ignore };
+            actions.AddThemeConstantOverride("separation", 10);
+            if (canShop && world.IsHost)
+            {
+                var shop = MenuStyle.MakeButton("SummaryShopButton", HudText.PaydayShopButton, MenuButtonTone.Secondary, 15, 36f);
+                shop.Pressed += () => _client.ToggleShop();
+                actions.AddChild(shop);
+            }
+            var leave = MenuStyle.MakeButton("ExitLeaveButton", HudText.ExitLeaveButton(world), MenuButtonTone.Primary, 16, 38f);
+            leave.Pressed += () => _client.VoteExit(true);
+            actions.AddChild(leave);
+            var stay = MenuStyle.MakeButton("ExitStayButton", HudText.ExitStayButton, MenuButtonTone.Secondary, 16, 38f);
+            stay.Pressed += () => _client.VoteExit(false);
+            actions.AddChild(stay);
+            _overlayLines.AddChild(actions);
+            _exitVotes = MakeLabel("ExitVotes", 15, HorizontalAlignment.Center);
+            _exitVotes.Text = HudText.ExitVotes(world);
+            _overlayLines.AddChild(_exitVotes);
+        }
+
         /// <summary>Adds the clickable close/continue controls (host only) and key/waiting footer to Payday and Results cards.</summary>
         private void AddSummaryActions(ClientWorld world, bool isPayday, bool canShop)
         {
             _overlayLines.AddChild(MenuStyle.MakeDivider("SummaryDivider"));
-            if (world.IsHost)
+            if (world.ExitVoteOpen) AddExitVote(world, canShop);
+            else if (world.IsHost)
             {
                 var actions = new HBoxContainer
                 {
@@ -1675,12 +1714,18 @@ namespace PerformativeMail.Client.UI
             float panelTop = under + 10f;
             _overlay.AnchorTop = _overlay.AnchorBottom = 0f;
             _overlay.OffsetTop = _overlay.OffsetBottom = panelTop;
+            _bossBar.OffsetTop = _bannerTop + 48f;
+            _bossBar.OffsetBottom = _bossBar.OffsetTop + 44f;
             // The perk toast sits cleanly below the top-centre hint row (clear of TopPlate on the left and Overlay/Banner below).
             float toastTop = hintLow ? _bannerTop + 44f : hintBottom + 6f;
             _perkToastPanel.AnchorTop = _perkToastPanel.AnchorBottom = 0f;
             _perkToastPanel.OffsetTop = _perkToastPanel.OffsetBottom = toastTop;
         }
 
+        private BossBar _bossBar = null!;
+        public BossBar BossBar => _bossBar;
+        private Label? _exitVotes;
+        private bool _overlayVote;
         private int _topLayout = -1;
         private string _hintFitText = "";
         private float _hintFitRoom = -1f;

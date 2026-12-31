@@ -318,6 +318,23 @@ namespace PerformativeMail.Client
             return SendContinue();
         }
 
+        /// <summary>Payday at an open exit (doc 01 §2.6): votes to leave with the win, or to keep playing. 0 while there is no vote.</summary>
+        public uint VoteExit(bool leave)
+        {
+            var world = World;
+            if (State != ClientState.Joined || world == null || !world.HasLocal || world.Paused || !world.ExitVoteOpen) return 0;
+            world.LocalExitVote = leave ? ExitVote.Leave : ExitVote.Stay;
+            return Send(SimRequest.VoteExit(0, leave));
+        }
+
+        /// <summary>The vote's number keys: [1] leaves, [2] keeps playing. True when the key was the vote's.</summary>
+        public bool PressExitKey(int digit)
+        {
+            if (World?.ExitVoteVisible != true || digit < 0 || digit > 1) return false;
+            VoteExit(digit == 0);
+            return true;
+        }
+
         /// <summary>What the host asked of the Results (doc 09 §2.11), done once back in the Lobby: 1 play again, 2 a new seed.</summary>
         private int _afterResults;
 
@@ -1472,6 +1489,7 @@ namespace PerformativeMail.Client
                 case PhaseChangedEvent e:
                 {
                     _continuePending = 0;
+                    world.LocalExitVote = ExitVote.None;
                     world.PreviousPhase = world.Global.Phase;
                     var g = world.Global;
                     g.Shift = e.Shift; g.Phase = e.Phase; g.PhaseEndTick = e.PhaseEndTick; g.Quota = e.Quota; g.Outcome = e.Outcome;
@@ -1916,6 +1934,10 @@ namespace PerformativeMail.Client
                 // A bag with a Lost Parcel in it is marked from close by (doc 10 §6 Lost Parcels' 30 m; a Mega's too).
                 case LostParcelEvent e:
                     if (world.Bags.TryGetValue(e.Bag, out var parcelBag)) parcelBag.LostParcel = true;
+                    break;
+                case BossEvent e:
+                    world.BossNews = e;
+                    world.BossNewsTick = (uint)Math.Floor(world.ServerTick);
                     break;
                 case RunEventEvent e when e.Stage == RunEventStage.Fired && e.Event < _content.RunEvents.Count:
                     world.BannerEvent = _content.RunEvents[e.Event];

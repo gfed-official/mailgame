@@ -60,7 +60,7 @@ namespace PerformativeMail.Sim
                     }
                     break;
                 case RunPhase.Payday:
-                    if (Tick >= Run.PhaseEndTick) EndPayday();
+                    if (Tick >= Run.PhaseEndTick || (ExitVoteOpen && EverybodyVoted())) EndPayday();
                     break;
                 case RunPhase.Results:
                     if (Run.PhaseEndTick != 0 && Tick >= Run.PhaseEndTick) ReturnToLobby();
@@ -321,7 +321,10 @@ namespace PerformativeMail.Sim
             if (summary.QuotaMet) Run.ShiftsCompleted++;
             Run.LastSummary = summary;
             Events.Add(new ShiftSummaryEvent { Summary = summary });
-            EnterPhase(RunPhase.Payday, Content.Balance.GetDouble("paydaySeconds"));
+            foreach (var p in _players) p.ExitVote = ExitVote.None;
+            // Doc 01 §2.6: at an open exit the team has time to vote.
+            bool vote = Run.Exit == ExitState.Open && (summary.QuotaMet || QuotaWaived);
+            EnterPhase(RunPhase.Payday, vote ? Content.Waves.Exits.VoteSeconds : Content.Balance.GetDouble("paydaySeconds"));
             // Doc 09 §2.9: the next shift's mail, if the run goes on to one.
             if (!IsLastShift(Run.Shift) && (summary.QuotaMet || QuotaWaived)) SendMailForecast(Run.Shift + 1);
         }
@@ -331,6 +334,7 @@ namespace PerformativeMail.Sim
             bool met = Run.LastSummary!.QuotaMet;
             if (!met && !QuotaWaived) BeginResults(RunOutcome.QuotaMissed);
             else if (IsLastShift(Run.Shift)) BeginResults(Run.Mode == RunMode.Practice && met ? RunOutcome.Victory : RunOutcome.QuotaMissed);
+            else if (ExitVoteOpen && CountVotes(ExitVote.Leave) > CountVotes(ExitVote.Stay)) BeginResults(RunOutcome.Victory);
             else
             {
                 Run.Shift++;
@@ -402,8 +406,9 @@ namespace PerformativeMail.Sim
                 ConstructsLost = _runConstructsLost,
                 Winner = ffa ? winner : EntityId.None,
             };
-            // Doc 09 §6: a practice run (and Free-for-All) "does not award XP".
-            int xp = !RunModes.AwardsXp(Run.Mode) ? 0 : StampedXp(ShiftSchedule.Xp(b, Run.ShiftsCompleted, Economy.TotalDeliveries, _players.Count));
+            // Doc 09 §6: a practice run (and Free-for-All) "does not award XP". Leaving by an exit pays its bonus on top.
+            int xp = !RunModes.AwardsXp(Run.Mode) ? 0
+                : StampedXp(ShiftSchedule.Xp(b, Run.ShiftsCompleted, Economy.TotalDeliveries, _players.Count) + ExitXp(Content.Waves, results));
             foreach (var p in _players)
             {
                 results.Players.Add(new PlayerResult
@@ -570,6 +575,8 @@ namespace PerformativeMail.Sim
             bool payday = Run.Phase == RunPhase.Payday;
             if (Run.Phase != RunPhase.Results && !payday && !stoppedShift) return OpResult.WrongPhase;
             if (player.Id != Run.Host) return OpResult.NotHost;
+            // Nobody ends the vote for the others.
+            if (payday && ExitVoteOpen) return OpResult.WrongPhase;
             if (stoppedShift)
             {
                 if (RunModes.IsFfa(Run.Mode)) EndFfaMatch();

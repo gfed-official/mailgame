@@ -139,6 +139,24 @@ Enemies use the routing graph to approach the PO, then divert to targets by prio
 
 When the shift clock ends, all enemies enter Flee: they run to their spawn edge for 5 s, then despawn. Enemies never persist into Prep.
 
+### 3.5 Enemy health growth and exit bosses (2026-12-31)
+
+**Health growth**: enemies keep their table health up to the first exit (shift 10). After it every enemy's health grows 15% per shift, compounding: ×1.15 on shift 11, ×2.0 on shift 15, ×4.0 on shift 20 (`hpGrowthPermille`, `hpGrowthAfterShift`).
+
+**Exit bosses** come with the first pulse of an exit shift's own raid (chapter 01 §2.6):
+
+| Exit shift | Boss (placeholder names) | Body | HP |  
+| :-: | :-: | :-: | :-: |  
+| 10 | Toll Giant | Mega Horned Giant | 6,000 |  
+| 15, 20, 25, … | Toll Tank | Mega Iron Tank | 8,000 |
+
+- The HP is the same for any team size and does not grow.
+- Below 2/3 of its health it calls 4 Swarmlings, below 1/3 it calls 4 Raiders and moves 1.5× as fast (8 at each call for teams of 4+).
+- The team has the 90 s raid window. A boss still standing at the end flees with the raid.
+- The HUD shows its name and health with marks at 1/3 and 2/3. Prep of an exit shift announces it in the feed.
+
+Measured with bots in the game itself (48 runs an arm; one turret a shift, two for 4 players; Rank 1): the first boss falls in 58% of solo runs and 81% of 4-player runs, the second in 31% and 46%, the third in 0% and 10%. Bots that always take turret perks beat the first two in 100% / 88% solo and 79% / 100% with 4 players (24 runs).
+
 ## 4. Defenses
 
 | Construct | Footprint | HP | Cost | Function |  

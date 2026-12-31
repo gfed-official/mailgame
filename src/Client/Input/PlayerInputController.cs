@@ -188,6 +188,8 @@ namespace PerformativeMail.Client.InputHandling
                         : key.PhysicalKeycode >= Key.Key1 && key.PhysicalKeycode <= Key.Key9 ? (int)key.PhysicalKeycode - (int)Key.Key1 : -1;
                     // At the shop's counter the numbers are its cards.
                     if (_client.PressShopKey(digit)) return;
+                    // At an open exit [1] and [2] are the vote.
+                    if (_client.PressExitKey(digit)) return;
                     // House picker navigation while a sorter / pipe outlet filter panel is open.
                     if (_client.World?.FilterTarget != null)
                     {

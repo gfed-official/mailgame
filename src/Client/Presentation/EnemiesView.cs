@@ -119,7 +119,8 @@ namespace PerformativeMail.Client.Presentation
                 view.Root.Position = position;
                 view.Root.Rotation = new Vector3(0f, yaw, 0f);
 
-                if (enemy.HurtTick != view.HurtTick)
+                // An exit boss under many turrets flashes now and then, not all the time.
+                if (enemy.HurtTick != view.HurtTick && (enemy != world.Boss || enemy.HurtTick >= view.HurtTick + 24))
                 {
                     view.HurtTick = enemy.HurtTick;
                     view.Model.Flash();

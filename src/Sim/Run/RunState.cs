@@ -24,6 +24,27 @@ namespace PerformativeMail.Sim.Run
         Generating = 5,
     }
 
+    /// <summary>An exit shift's boss and what came of it (doc 01 §2.6).</summary>
+    public enum ExitState : byte
+    {
+        /// <summary>No exit this shift, or its boss has not come yet.</summary>
+        None = 0,
+        /// <summary>The boss is on the field.</summary>
+        Fight = 1,
+        /// <summary>The boss fell: with the quota met, the team votes at Payday.</summary>
+        Open = 2,
+        /// <summary>The boss got away with the raid.</summary>
+        Shut = 3,
+    }
+
+    /// <summary>A carrier's vote at an open exit.</summary>
+    public enum ExitVote : byte
+    {
+        None = 0,
+        Leave = 1,
+        Stay = 2,
+    }
+
     /// <summary>How a run ended (doc 01 §7). None while it is still going.</summary>
     public enum RunOutcome : byte
     {
@@ -139,6 +160,8 @@ namespace PerformativeMail.Sim.Run
         public bool SuddenDeath;
         /// <summary>ML-50 part 1: when true, perk drops show only their rarity and let the picking carrier choose any eligible perk of that rarity.</summary>
         public bool PerkChoice;
+        /// <summary>This shift's exit (doc 01 §2.6).</summary>
+        public ExitState Exit;
     }
 
     public static class QuotaFormula

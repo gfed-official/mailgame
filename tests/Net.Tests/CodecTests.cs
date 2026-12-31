@@ -312,6 +312,7 @@ namespace PerformativeMail.Net.Tests
                 new WeaponFiredEvent { Player = player, Item = 18, FromX = 30.5f, FromZ = 28.25f, Yaw = 16384, Loaded = 9, Hits = 1, Rays = { new WeaponRay { ToX = 20.25f, ToZ = 28f, Hit = SlingHit.Ground } } },
                 new BoomerangEvent { BoomerangId = 7, Owner = player, Item = 20, Stage = BoomerangStage.Thrown, X = 31f, Z = 28f, Yaw = 16384, Hit = SlingHit.None },
                 new MegaSightedEvent { Enemy = new EntityId(EntityClass.Enemy, 12), Kind = 2, Edge = 1 },
+                new BossEvent { Enemy = new EntityId(EntityClass.Enemy, 13), Stage = BossStage.Raging, Shift = 15, X = 60.5f, Z = 28.25f },
                 new LostParcelEvent { Enemy = 2, Kind = 3, Address = new PerformativeMail.Sim.World.AddressId(0x00020107, 0), Value = 315, Bag = 4031 },
                 new RuinEvent { X = 32, Y = 14, Building = 7, Rotation = 3, Gone = true, Rebuilt = true, Player = player },
                 new VehicleAddedEvent { Vehicle = new EntityId(EntityClass.Vehicle, 3), Def = 0, X = 14.5f, Z = 22.25f, Heading = 1.5f, CargoContainer = 4022, Buyer = player },
@@ -796,7 +797,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void PickBeltItemAndAddressFilterConfigure_RoundTripOnM58Protocol()
         {
-            Assert.Equal("m5.13", Protocol.Version);
+            Assert.Equal("m5.14", Protocol.Version);
 
             var pick = SimRequest.PickBeltItem(77, 14, 22);
             var w = new NetWriter();
@@ -815,7 +816,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void GlobalCodec_RoundTripsEveryRunModeAndPlaytestBit_OnM510Protocol()
         {
-            Assert.Equal("m5.13", Protocol.Version);
+            Assert.Equal("m5.14", Protocol.Version);
 
             foreach (RunMode mode in Enum.GetValues<RunMode>())
             {
@@ -837,6 +838,7 @@ namespace PerformativeMail.Net.Tests
                                 Mode = mode,
                                 DailyDay = mode == RunMode.Daily ? (ushort)20784 : (ushort)0,
                                 SuddenDeath = suddenDeath,
+                                Exit = suddenDeath ? ExitState.None : ExitState.Open, Boss = 513, VotesLeave = 2, VotesStay = 1,
                             };
                             var w = new NetWriter();
                             GlobalCodec.Write(w, g);
@@ -857,7 +859,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void FfaScoringMessages_RoundTripOnM511Protocol()
         {
-            Assert.Equal("m5.13", Protocol.Version);
+            Assert.Equal("m5.14", Protocol.Version);
 
             var victim = new EntityId(EntityClass.Player, 2);
             var killer = new EntityId(EntityClass.Player, 1);

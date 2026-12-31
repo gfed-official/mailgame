@@ -103,6 +103,8 @@ Grid of cards: name, icon, price, description, "once per run" or "hire" tag, unl
 
 Full-screen but non-blocking overlay for 20 s: quota bar filling with a count-up; breakdown by mail kind; misdeliveries with the offending addresses; constructs lost; MVP callouts; upcoming district preview and mail forecast for the next shift.
 
+**At an open exit** (chapter 01 §2.6) the card asks everybody, not only the host: "THE EXIT IS OPEN", **Cash out: win, +1000 XP `[1]`** and **Keep playing `[2]`**, with the votes so far under them. Continue waits for the vote.
+
 ### 2.10 Perk pickups and HUD toast
 
 - **World pickup**: each dropped perk renders as a glowing 3D crystal/medallion with a vertical beacon and aura coloured by rarity (Common `#b8c4d0`, Uncommon `#5bc0eb`, Rare `#f6c453`), plus a floating label naming its rarity/scope and perk name (e.g. `RARE · Postal Sprint` or `TEAM · Express Lane`).

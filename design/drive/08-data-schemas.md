@@ -272,6 +272,13 @@ Balloon targetPriority is `["turret", "depot", "vehicle_depot", "sorter"]`. Gian
   "megaChancePerShift": 0.02,  
   "megaChanceMax": 0.50,  
   "guaranteedMegaFromShift": 5,  
+  "hpGrowthPermille": 1150,  
+  "hpGrowthAfterShift": 10,  
+  "exits": {  
+    "firstShift": 10, "everyShifts": 5, "voteSeconds": 30, "xp": [1000, 2500, 5000],  
+    "helpers": 4, "helpersBigTeam": 8, "bigTeamPlayers": 4, "rageSpeedMult": 1.5,  
+    "bosses": [ { "name": "Toll Giant", "enemy": "giant", "hp": 6000, "helpers": ["swarmling", "barbarian"] } ]  
+  },  
   "maxAlive": 48,  
   "weightsByShift": {  
     "2": { "barbarian": 60, "archer": 30 },  
@@ -458,7 +465,7 @@ There is no `generatorFuel` field.
 }  
 ```
 
-Schema compatibility: `stats.wins` and `recentRuns[].victory` remain in the JSON schema for backward compatibility with older saves (`victory` is always `false` for endless Arcade runs). When loading a save written before `stats.bestShift` existed, `bestShift` is initialized to the maximum `shiftsCompleted` across `recentRuns` (or 0 if none).
+Schema compatibility: `stats.wins` and `recentRuns[].victory` remain in the JSON schema for backward compatibility with older saves (in Arcade `victory` is true only for a run left by an exit, chapter 01 §2.6). When loading a save written before `stats.bestShift` existed, `bestShift` is initialized to the maximum `shiftsCompleted` across `recentRuns` (or 0 if none).
 
 ### 3.9 JoinState (server → joining client, channel 2, chunked)
 

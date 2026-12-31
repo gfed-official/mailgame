@@ -4978,6 +4978,18 @@ About 40% of the perk drops, each worth 2.5× as much, and the player picks. Fro
 - [x] **Protocol unchanged**; content hash `a25eccb5` → `0704bb6f`.
 - [x] **Tests**: the numbers pinned to the old perks were updated; the pity test runs on content with a step set.
 
+### 43. Exit bosses and enemy health growth (2026-12-31)
+
+A way to win an endless run: beat a boss at shift 10, 15, 20, … and vote to cash out or keep playing.
+
+- [x] **Sim (`src/Sim/SimWorld.Exits.cs`, `content/waves/waves.json` `exits`)**: the boss joins the first pulse of the shift's own raid, calls helpers at 2/3 and 1/3 health, speeds up at 1/3, and flees with the raid. `RunState.Exit`, `Player.ExitVote`, request `VoteExit`; leaving is `RunOutcome.Victory` with the exit's XP.
+- [x] **Enemy health growth**: `ShiftSchedule.EnemyHpMult`, ×1.15 per shift after shift 10, applied in `SpawnEnemy`.
+- [x] **Wire (`m5.14`)**: `BossEvent`, `Global` + exit, boss id and vote counts (42 → 47 B), request 36; content hash `0704bb6f` → `eb6253ee`.
+- [x] **Client**: `BossBar`, boss banner and feed lines, the vote on the Payday card for host and guests (`[1]` / `[2]`), "YOU MADE IT OUT" Results.
+- [x] **Screens**: `--exit-shot --solo --shots=DIR` (`src/App/ExitShotDriver.cs`) plays an exit shift through to the Results and saves five pictures.
+- [x] **Tests**: `tests/Sim.Tests/ExitTests.cs`, `tests/Net.Tests/ExitFlowTests.cs`.
+- [ ] **Known limits**: the bosses are Mega versions of the Giant and the Tank under placeholder names, without models, music or slam effects of their own. Bots do not vote, so a bot run keeps playing.
+
 ## How to build and check
 
 See "Commands" at the bottom (filled in as the tooling lands).

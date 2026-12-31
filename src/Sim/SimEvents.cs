@@ -644,6 +644,26 @@ namespace PerformativeMail.Sim
         public override void Io(NetIo io) => io.Id(ref Enemy).U8(ref Kind).I8(ref Edge);
     }
 
+    public enum BossStage : byte
+    {
+        Arrived = 0,
+        CalledHelp = 1,
+        Raging = 2,
+        Felled = 3,
+        GotAway = 4,
+    }
+
+    /// <summary>Doc 05 §3.5: an exit's boss came, called for help, fell or got away. Which boss follows from the shift.</summary>
+    public sealed class BossEvent : SimEvent
+    {
+        public EntityId Enemy;
+        public BossStage Stage;
+        public byte Shift;
+        public float X, Z;
+
+        public override void Io(NetIo io) => io.Id(ref Enemy).E8(ref Stage).U8(ref Shift).F32(ref X).F32(ref Z);
+    }
+
     /// <summary>Doc 05 §2.1: a felled Mega of <see cref="Enemy"/>'s kind dropped a Lost Parcel, in the bag <see cref="Bag"/>.</summary>
     public sealed class LostParcelEvent : SimEvent
     {

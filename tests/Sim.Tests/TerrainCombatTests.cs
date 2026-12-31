@@ -912,8 +912,8 @@ namespace PerformativeMail.Sim.Tests
         [Fact]
         public void FlatMap_BehavesIdentically_KeepsProtocolAndContentHash_AndZeroAllocatesInHelpers()
         {
-            Assert.Equal("m5.13", Protocol.Version);
-            Assert.Equal(0x0704bb6fu, Db.ContentHash);
+            Assert.Equal("m5.14", Protocol.Version);
+            Assert.Equal(0xeb6253eeu, Db.ContentHash);
 
             // Flat test_street has Relief == null: every TerrainCombat query takes the fast path.
             var world = new SimWorld(Db, new SimSettings { Seed = 7, MapId = "test_street", Raids = false, StartingKits = false });

@@ -219,6 +219,8 @@ Resource placement guarantees enough raw harvestables on a Small Island (resourc
 | soloMult (≤ 2 players) | 0.8 |  
 | Pulses / interval / finale mult | 6 / 15 s / 1.5 |  
 | megaChanceBase / per shift / max | 0.05 / +0.02 / 0.50 (×2 with Megamail) |  
+| Enemy health growth | none to shift 10, then ×1.15 per shift compounding |  
+| Exit bosses | shifts 10, 15, 20, …: 6,000 HP, then 8,000 HP (chapter 05 §3.5) |  
 | guaranteedMegaFromShift | 5 (pulse 6 always includes ≥ 1 Mega from shift 5 onward) |  
 | Mega HP / dmg / scale / speed | ×2.5 / ×1.5 / ×1.4 / ×0.9 |  
 | Warning | 15 s (+20 s with Early Warning, +15 s per Alarm Post in range, max 45 s) |  
@@ -244,6 +246,7 @@ Construct HP (chapter 05 §5) is set so that a Giant (20 DPS) destroys a belt ti
 | Milestone XP bonus | +50 (`xpMilestoneBonus`) per `xpMilestoneEvery = 5` completed shifts (replaces legacy Victory bonus) |  
 | Delivery XP | 5 × max(1, floor(teamDeliveries ÷ players)), capped at `xpDeliveryCap = 2000` (400 deliveries/player) |  
 | Base XP cap | `xpMaxBase = 4000` (before stamp bonus) |  
+| Exit XP | 1000 / 2500 / 5000 (2, 5, 10 ranks) for leaving by the 1st / 2nd / 3rd+ exit, on top of the base cap and before the stamp bonus |  
 | Stamp XP bonus | +10% per active stamp |  
 | rankXpPerRank | 500 |  
 | Rank 4 Lucky Drops | ×1.25 base enemy perk drop chance (replaces former second Draft reroll) |  
@@ -253,6 +256,7 @@ Worked examples (0 stamps):
 - Shift 1 fail (1 delivery): `0 + 0 + 5 = 5 XP`.
 - Shift 5 checkpoint (5 completed shifts, ~400 deliveries/player): `500 + 50 + 2000 = 2550 XP` ≈ 5 ranks — identical to the old 5-shift Victory payout, so Sea kit (Rank 2) and Large Island (Rank 3) keep their exact unlock pacing.
 - Shift 15 deep endless run (15 completed shifts, ~2000 deliveries/player): `500 + 500 + 150 + 2000 = 3150 XP` (~6.3 ranks); even extreme endless runs cap at 4000 base XP (8 ranks) so one long run cannot collapse the entire Postal Rank ladder.
+- Exit XP: a typical run to shift 10 earns `500 + 250 + 100 + 2000 = 2850 XP`, so the first exit adds about a third. Staying for the next exit earns 300 XP more in shifts whatever happens. With the measured odds of beating the second boss (about 30% solo, 50% with 4 players), 2500 makes staying a coin-toss solo (`300 + 0.3 × 2500 ≈ 1050` against 1000) and a good bet for a team (`≈ 1550`). The third exit is a gamble for all but strong builds.
 
 ## 12. Tuning process
 

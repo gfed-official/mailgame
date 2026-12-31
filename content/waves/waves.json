@@ -9,6 +9,8 @@
   "pulseIntervalSeconds": 15,
   "finalePulseMult": 1.5,
   "leadBudgetRatio": 1.75,
+  "hpGrowthPermille": 1150,
+  "hpGrowthAfterShift": 10,
   "warningSeconds": 15,
   "maxWarningSeconds": 45,
   "raidWindowSeconds": 90,
@@ -19,6 +21,14 @@
   "mega": { "hpMult": 2.5, "dmgMult": 1.5, "scale": 1.4, "speedMult": 0.9, "lootMult": 3,
             "aura": { "radius": 8, "speedMult": 1.2 },
             "lostParcel": { "kind": "medium", "valueMult": 3, "items": { "iron_ingot": 2 } } },
+  "exits": {
+    "firstShift": 10, "everyShifts": 5, "voteSeconds": 30, "xp": [1000, 2500, 5000],
+    "helpers": 4, "helpersBigTeam": 8, "bigTeamPlayers": 4, "rageSpeedMult": 1.5,
+    "bosses": [
+      { "name": "Toll Giant", "enemy": "giant", "hp": 6000, "helpers": ["swarmling", "barbarian"] },
+      { "name": "Toll Tank", "enemy": "tank", "hp": 8000, "helpers": ["swarmling", "barbarian"] }
+    ]
+  },
   "maxAlive": 48,
   "weightsByShift": {
     "2": { "barbarian": 60, "swarmling": 40, "archer": 30 },
