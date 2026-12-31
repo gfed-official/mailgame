@@ -12,41 +12,21 @@ namespace PerformativeMail.Net.Tests
     /// <summary>Optimistic item moves (doc 06 §4, doc 09 §2.5): shown at once, confirmed or rolled back by the server.</summary>
     public class InventoryPredictionTests
     {
-        private sealed class Session
+        private sealed class Session : NetSession
         {
-            public readonly LoopbackHub Hub = new LoopbackHub();
-            public readonly ServerRuntime Server;
             public readonly ClientRuntime Client;
             public OpResult? LastResult;
 
-            public Session(int delayPolls = 0)
+            public Session(int delayPolls = 0) : base(new SimSettings { Seed = 3, QuickStart = true }, delayPolls: delayPolls)
             {
-                Hub.DelayPolls = delayPolls;
-                Server = new ServerRuntime(Shared.Content, new SimSettings { Seed = 3, QuickStart = true }, Hub);
-                Client = new ClientRuntime(Shared.Content, Hub.CreateClient(), "Ada");
+                Client = Join("Ada", settle: false);
                 Client.RequestCompleted += (_, result) => LastResult = result;
                 Run(10 + 2 * delayPolls);
             }
 
-            public Player Player => Server.World.Players[0];
+            public Player Player => Sim.Players[0];
             public ClientWorld World => Client.World!;
             public GridContainer Confirmed(uint id) => World.Containers[id];
-
-            public void Run(int ticks)
-            {
-                for (int i = 0; i < ticks; i++)
-                {
-                    Client.Tick();
-                    Server.Tick();
-                }
-            }
-
-            /// <summary>Puts items into a server container; with <paramref name="settle"/> the client hears of it.</summary>
-            public void Give(GridContainer container, string itemId, int count, bool settle = true)
-            {
-                Assert.True(Server.World.Give(container, ItemStack.OfItem(Shared.Content.Item(itemId), count)));
-                if (settle) Run(3 + 2 * Hub.DelayPolls);
-            }
 
             public void Settle()
             {

@@ -224,44 +224,19 @@ namespace PerformativeMail.Net.Tests
 
         // --- Pause menu: solo-only pause rule & Leave confirmation -------------------------------
 
-        private sealed class LoopSession
-        {
-            public readonly LoopbackHub Hub = new LoopbackHub();
-            public readonly ServerRuntime Server;
-            public readonly List<ClientRuntime> Clients = new List<ClientRuntime>();
-
-            public LoopSession(uint seed = 7)
-            {
-                Server = new ServerRuntime(Content, new SimSettings { Seed = seed, Raids = false }, Hub);
-            }
-
-            public ClientRuntime Join(string name, ulong account = 0)
-            {
-                var client = new ClientRuntime(Content, Hub.CreateClient(), name, account: account);
-                Clients.Add(client);
-                return client;
-            }
-
-            public void Step(int ticks)
-            {
-                for (int i = 0; i < ticks; i++)
-                {
-                    foreach (var c in Clients) c.Tick();
-                    Server.Tick();
-                }
-            }
-        }
+        private static NetSession NewSession(uint seed = 7) =>
+            new NetSession(new SimSettings { Seed = seed, Raids = false });
 
         [Fact]
         public void PauseMenu_PausesOnlyInSolo_AndNeverPausesInMultiplayer()
         {
-            var s = new LoopSession();
-            var host = s.Join("Ada", account: 101);
-            s.Step(10);
+            var s = NewSession();
+            var host = s.Join("Ada", account: 101, settle: false);
+            s.Run(10);
             host.PressGo(); // Lobby -> Prep
-            s.Step(5);
+            s.Run(5);
             host.PressGo(); // Prep -> Delivery
-            s.Step(5);
+            s.Run(5);
             Assert.Equal(RunPhase.Delivery, host.World!.Global.Phase);
 
             using var hostMenu = new PauseMenuController(host, isListenHost: true);
@@ -272,17 +247,17 @@ namespace PerformativeMail.Net.Tests
             hostMenu.Open();
             Assert.Equal(PauseMenuView.Root, hostMenu.View);
             Assert.True(hostMenu.ShouldPauseWorld);
-            s.Step(5);
+            s.Run(5);
             Assert.True(s.Server.World.Paused);
             Assert.True(host.World.Paused);
             uint pausedTick = s.Server.World.Tick;
-            s.Step(30);
+            s.Run(30);
             Assert.Equal(pausedTick, s.Server.World.Tick);
 
             // Navigating into Settings and back via Esc keeps solo paused; Esc from Root resumes.
             hostMenu.OpenSettings();
             Assert.Equal(PauseMenuView.Settings, hostMenu.View);
-            s.Step(10);
+            s.Run(10);
             Assert.Equal(pausedTick, s.Server.World.Tick);
 
             hostMenu.HandleEscape();
@@ -291,7 +266,7 @@ namespace PerformativeMail.Net.Tests
 
             hostMenu.HandleEscape();
             Assert.Equal(PauseMenuView.Closed, hostMenu.View);
-            s.Step(10);
+            s.Run(10);
             hostMenu.SyncPause();
             Assert.False(s.Server.World.Paused);
             Assert.False(host.World.Paused);
@@ -300,28 +275,28 @@ namespace PerformativeMail.Net.Tests
             // Rapid open + close before the pause request round-trips never leaves the server stuck paused.
             hostMenu.Open();
             hostMenu.Close();
-            for (int i = 0; i < 10; i++) { hostMenu.SyncPause(); s.Step(1); }
+            for (int i = 0; i < 10; i++) { hostMenu.SyncPause(); s.Run(1); }
             Assert.False(s.Server.World.Paused);
             Assert.False(host.World.Paused);
 
             // A closed pause menu never cancels a direct client.TogglePause() call (e.g. headless smoke).
             Assert.NotEqual(0u, host.TogglePause());
-            for (int i = 0; i < 6; i++) { hostMenu.SyncPause(); s.Step(1); }
+            for (int i = 0; i < 6; i++) { hostMenu.SyncPause(); s.Run(1); }
             Assert.True(s.Server.World.Paused);
             Assert.NotEqual(0u, host.TogglePause());
-            s.Step(5);
+            s.Run(5);
             Assert.False(s.Server.World.Paused);
 
             // Now add a second player in the Lobby: pause menu shows as overlay and world keeps running!
-            var mp = new LoopSession();
-            var mpHost = mp.Join("Ada", account: 201);
-            var mpGuest = mp.Join("Bo", account: 202);
-            mp.Step(15);
+            var mp = NewSession();
+            var mpHost = mp.Join("Ada", account: 201, settle: false);
+            var mpGuest = mp.Join("Bo", account: 202, settle: false);
+            mp.Run(15);
             mpHost.PressGo(); // Lobby -> Prep
-            mp.Step(5);
+            mp.Run(5);
             mpHost.PressGo();
             mpGuest.PressGo(); // Prep -> Delivery
-            mp.Step(5);
+            mp.Run(5);
             Assert.Equal(RunPhase.Delivery, mpHost.World!.Global.Phase);
 
             using var mpHostMenu = new PauseMenuController(mpHost, isListenHost: true);
@@ -336,27 +311,27 @@ namespace PerformativeMail.Net.Tests
             Assert.True(mpGuestMenu.IsOpen);
             Assert.False(mpHostMenu.ShouldPauseWorld);
             Assert.False(mpGuestMenu.ShouldPauseWorld);
-            mp.Step(20);
+            mp.Run(20);
             Assert.False(mp.Server.World.Paused);
             Assert.False(mpHost.World.Paused);
             Assert.False(mpGuest.World!.Paused);
             Assert.Equal(tickBefore + 20, mp.Server.World.Tick);
 
             // Solo paused -> second player joins in Prep -> server unpauses while menu stays open.
-            var joinMid = new LoopSession();
-            var jHost = joinMid.Join("Ada", account: 301);
-            joinMid.Step(10);
+            var joinMid = NewSession();
+            var jHost = joinMid.Join("Ada", account: 301, settle: false);
+            joinMid.Run(10);
             jHost.PressGo(); // Lobby -> Prep
-            joinMid.Step(5);
+            joinMid.Run(5);
             using var jMenu = new PauseMenuController(jHost, isListenHost: true);
             jMenu.Open();
-            joinMid.Step(5);
+            joinMid.Run(5);
             Assert.True(joinMid.Server.World.Paused);
 
-            var lateGuest = joinMid.Join("Bo", account: 302);
-            joinMid.Step(15);
+            var lateGuest = joinMid.Join("Bo", account: 302, settle: false);
+            joinMid.Run(15);
             jMenu.SyncPause();
-            joinMid.Step(5);
+            joinMid.Run(5);
             Assert.True(jMenu.IsOpen);
             Assert.False(jMenu.CanPauseWorld);
             Assert.False(joinMid.Server.World.Paused);
@@ -366,15 +341,15 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void PauseMenuLeaveConfirm_CancelDoesNothing_ConfirmUsesExisting120sDisconnectGrace()
         {
-            var s = new LoopSession();
-            var host = s.Join("Ada", account: 401);
-            var guest = s.Join("Bo", account: 402);
-            s.Step(15);
+            var s = NewSession();
+            var host = s.Join("Ada", account: 401, settle: false);
+            var guest = s.Join("Bo", account: 402, settle: false);
+            s.Run(15);
             host.PressGo(); // Lobby -> Prep
-            s.Step(5);
+            s.Run(5);
             host.PressGo();
             guest.PressGo(); // Prep -> Delivery
-            s.Step(5);
+            s.Run(5);
 
             // Give the guest a letter so we can observe the 120 s disconnect grace and inventory drop.
             var serverGuest = s.Server.World.GetPlayer(guest.World!.LocalId)!;
@@ -389,7 +364,7 @@ namespace PerformativeMail.Net.Tests
                 DeadlineShift = 1,
             };
             Assert.True(s.Server.World.Give(serverGuest.Hotbar, ItemStack.OfMail(letter)));
-            s.Step(5);
+            s.Run(5);
 
             using var menu = new PauseMenuController(guest, isListenHost: false);
             int leftEvents = 0;
@@ -404,7 +379,7 @@ namespace PerformativeMail.Net.Tests
             // Cancel leaves nothing disconnected and returns to Root.
             menu.CancelLeave();
             Assert.Equal(PauseMenuView.Root, menu.View);
-            s.Step(5);
+            s.Run(5);
             Assert.Equal(ClientState.Joined, guest.State);
             Assert.False(serverGuest.Away);
             Assert.Equal(0, leftEvents);
@@ -422,7 +397,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(1, leftEvents);
             Assert.Equal(ClientState.Disconnected, guest.State);
 
-            s.Step(3);
+            s.Run(3);
             Assert.True(serverGuest.Away);
             Assert.Equal(1, s.Server.World.PresentCount);
             Assert.Equal(2, s.Server.World.Players.Count); // seat held during 120 s grace
@@ -430,31 +405,31 @@ namespace PerformativeMail.Net.Tests
             Assert.Empty(s.Server.World.Bags); // inventory stays on the body until 120 s expire
 
             // After 120 s without reconnecting, the existing disconnect grace drops the inventory as a death bag.
-            s.Step(120 * 30 + 5);
+            s.Run(120 * 30 + 5);
             Assert.Single(s.Server.World.Players);
             Assert.Single(s.Server.World.Bags);
 
             // Reconnecting with the same account before 120 s resumes the body with inventory intact.
-            var s2 = new LoopSession();
-            var host2 = s2.Join("Ada", account: 601);
-            var guest2 = s2.Join("Bo", account: 602);
-            s2.Step(15);
+            var s2 = NewSession();
+            var host2 = s2.Join("Ada", account: 601, settle: false);
+            var guest2 = s2.Join("Bo", account: 602, settle: false);
+            s2.Run(15);
             host2.PressGo();
-            s2.Step(5);
+            s2.Run(5);
             host2.PressGo();
             guest2.PressGo();
-            s2.Step(5);
+            s2.Run(5);
             var serverGuest2 = s2.Server.World.GetPlayer(guest2.World!.LocalId)!;
             Assert.True(s2.Server.World.Give(serverGuest2.Hotbar, ItemStack.OfMail(letter)));
-            s2.Step(5);
+            s2.Run(5);
             using var menu2 = new PauseMenuController(guest2, isListenHost: false);
             menu2.Open();
             menu2.RequestLeave();
             Assert.True(menu2.ConfirmLeave());
-            s2.Step(30); // 1 s away, well inside 120 s grace
+            s2.Run(30); // 1 s away, well inside 120 s grace
             Assert.True(serverGuest2.Away);
-            var back = s2.Join("Bo", account: 602);
-            s2.Step(15);
+            var back = s2.Join("Bo", account: 602, settle: false);
+            s2.Run(15);
             Assert.Equal(ClientState.Joined, back.State);
             Assert.False(serverGuest2.Away);
             Assert.Equal(serverGuest2.Id, back.World!.LocalId);
@@ -465,10 +440,10 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void PauseMenuLeaveInLobby_RemovesPlayerImmediately()
         {
-            var s = new LoopSession();
-            var host = s.Join("Ada", account: 501);
-            var guest = s.Join("Bo", account: 502);
-            s.Step(15);
+            var s = NewSession();
+            var host = s.Join("Ada", account: 501, settle: false);
+            var guest = s.Join("Bo", account: 502, settle: false);
+            s.Run(15);
             Assert.Equal(RunPhase.Lobby, guest.World!.Global.Phase);
 
             using var menu = new PauseMenuController(guest, isListenHost: false);
@@ -478,7 +453,7 @@ namespace PerformativeMail.Net.Tests
             menu.RequestLeave();
             Assert.Equal("Leave Lobby?", menu.LeaveConfirmTitle);
             Assert.True(menu.ConfirmLeave());
-            s.Step(5);
+            s.Run(5);
 
             Assert.True(left);
             Assert.Equal(ClientState.Disconnected, guest.State);
@@ -489,10 +464,10 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void PauseMenuRestart_EnabledOnlyForHostInRun_ConfirmSendsRequest_CancelDoesNot()
         {
-            var s = new LoopSession();
-            var host = s.Join("Ada", account: 701);
-            var guest = s.Join("Bo", account: 702);
-            s.Step(15);
+            var s = NewSession();
+            var host = s.Join("Ada", account: 701, settle: false);
+            var guest = s.Join("Bo", account: 702, settle: false);
+            s.Run(15);
 
             using var hostMenu = new PauseMenuController(host, isListenHost: true);
             using var guestMenu = new PauseMenuController(guest, isListenHost: false);
@@ -513,10 +488,10 @@ namespace PerformativeMail.Net.Tests
 
             // Start run -> Prep -> Delivery.
             host.PressGo();
-            s.Step(5);
+            s.Run(5);
             host.PressGo();
             guest.PressGo();
-            s.Step(5);
+            s.Run(5);
             Assert.Equal(RunPhase.Delivery, host.World!.Global.Phase);
             Assert.Equal(RunPhase.Delivery, guest.World!.Global.Phase);
 
@@ -528,7 +503,7 @@ namespace PerformativeMail.Net.Tests
             Assert.False(guestMenu.RequestRestart());
             Assert.Equal(PauseMenuView.Root, guestMenu.View);
             Assert.False(guestMenu.ConfirmRestart());
-            s.Step(5);
+            s.Run(5);
             Assert.Equal(RunPhase.Delivery, s.Server.World.Run.Phase);
 
             // Host in run: button visible and enabled with no disabled hint.
@@ -545,7 +520,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Contains("lobby", hostMenu.RestartConfirmBody, StringComparison.OrdinalIgnoreCase);
             hostMenu.CancelRestart();
             Assert.Equal(PauseMenuView.Root, hostMenu.View);
-            s.Step(5);
+            s.Run(5);
             Assert.Equal(0, restartEvents);
             Assert.Equal(RunPhase.Delivery, s.Server.World.Run.Phase);
 
@@ -555,7 +530,7 @@ namespace PerformativeMail.Net.Tests
             hostMenu.HandleEscape();
             Assert.Equal(PauseMenuView.Root, hostMenu.View);
             Assert.False(hostMenu.ConfirmRestart());
-            s.Step(5);
+            s.Run(5);
             Assert.Equal(0, restartEvents);
             Assert.Equal(RunPhase.Delivery, s.Server.World.Run.Phase);
 
@@ -565,7 +540,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(PauseMenuView.Closed, hostMenu.View);
             Assert.Equal(1, restartEvents);
 
-            s.Step(10);
+            s.Run(10);
             Assert.Equal(RunPhase.Lobby, s.Server.World.Run.Phase);
             Assert.Equal(RunPhase.Lobby, host.World.Global.Phase);
             Assert.Equal(RunPhase.Lobby, guest.World.Global.Phase);
@@ -579,24 +554,24 @@ namespace PerformativeMail.Net.Tests
         public void PauseMenuRestart_SoloPausedAndHostHandover_WorkCleanly()
         {
             // Solo host paused -> confirm restart unpauses server and returns to Lobby.
-            var solo = new LoopSession();
-            var sHost = solo.Join("Ada", account: 801);
-            solo.Step(10);
+            var solo = NewSession();
+            var sHost = solo.Join("Ada", account: 801, settle: false);
+            solo.Run(10);
             sHost.PressGo();
-            solo.Step(5);
+            solo.Run(5);
             sHost.PressGo();
-            solo.Step(5);
+            solo.Run(5);
             Assert.Equal(RunPhase.Delivery, sHost.World!.Global.Phase);
 
             using var soloMenu = new PauseMenuController(sHost, isListenHost: true);
             soloMenu.Open();
-            solo.Step(5);
+            solo.Run(5);
             Assert.True(solo.Server.World.Paused);
 
             Assert.True(soloMenu.RequestRestart());
             Assert.True(soloMenu.ConfirmRestart());
             Assert.Equal(PauseMenuView.Closed, soloMenu.View);
-            for (int i = 0; i < 10; i++) { soloMenu.SyncPause(); solo.Step(1); }
+            for (int i = 0; i < 10; i++) { soloMenu.SyncPause(); solo.Run(1); }
             Assert.False(solo.Server.World.Paused);
             Assert.False(sHost.World.Paused);
             Assert.Equal(RunPhase.Lobby, solo.Server.World.Run.Phase);
@@ -604,22 +579,22 @@ namespace PerformativeMail.Net.Tests
 
             // Rapid open + confirm before SetPaused(true) round-trips never gets stuck paused!
             sHost.StartRun();
-            solo.Step(5);
+            solo.Run(5);
             Assert.Equal(RunPhase.Prep, sHost.World.Global.Phase);
             soloMenu.Open();
             Assert.True(soloMenu.RequestRestart());
             Assert.True(soloMenu.ConfirmRestart());
-            for (int i = 0; i < 10; i++) { soloMenu.SyncPause(); solo.Step(1); }
+            for (int i = 0; i < 10; i++) { soloMenu.SyncPause(); solo.Run(1); }
             Assert.False(solo.Server.World.Paused);
             Assert.Equal(RunPhase.Lobby, solo.Server.World.Run.Phase);
 
             // Host handover: guest starts disabled, becomes host when original host disconnects, then restarts.
-            var mp = new LoopSession();
-            var h1 = mp.Join("Ada", account: 811);
-            var h2 = mp.Join("Bo", account: 812);
-            mp.Step(15);
+            var mp = NewSession();
+            var h1 = mp.Join("Ada", account: 811, settle: false);
+            var h2 = mp.Join("Bo", account: 812, settle: false);
+            mp.Run(15);
             h1.PressGo();
-            mp.Step(5);
+            mp.Run(5);
             Assert.Equal(RunPhase.Prep, h2.World!.Global.Phase);
 
             using var gMenu = new PauseMenuController(h2, isListenHost: false);
@@ -628,13 +603,13 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal("Only the host can restart", gMenu.RestartDisabledHint);
 
             h1.Disconnect();
-            mp.Step(15);
+            mp.Run(15);
             Assert.True(h2.World.IsHost);
             Assert.True(gMenu.CanRestart);
             Assert.Equal("", gMenu.RestartDisabledHint);
             Assert.True(gMenu.RequestRestart());
             Assert.True(gMenu.ConfirmRestart());
-            mp.Step(10);
+            mp.Run(10);
             Assert.Equal(RunPhase.Lobby, mp.Server.World.Run.Phase);
             Assert.Equal(RunPhase.Lobby, h2.World.Global.Phase);
         }

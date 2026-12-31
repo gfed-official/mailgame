@@ -25,15 +25,6 @@ namespace PerformativeMail.Net.Tests
     /// </summary>
     public class RestartRunFlowTests
     {
-        private static void Pump(int ticks, ServerRuntime server, params ClientRuntime[] clients)
-        {
-            for (int i = 0; i < ticks; i++)
-            {
-                foreach (var c in clients) c.Tick();
-                server.Tick();
-            }
-        }
-
         [Fact]
         public void ProtocolVersion_CarriesRestartRun_AndRestartRunRequestRoundTrips()
         {
@@ -55,10 +46,10 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void HostRestartMidRun_ReturnsAllClientsToLobby_KeepsSettings_WipesClientState_AndStartsFreshRun()
         {
-            var hub = new LoopbackHub();
-            var server = new ServerRuntime(Shared.Content, new SimSettings { Seed = 15, Raids = false }, hub);
-            var host = new ClientRuntime(Shared.Content, hub.CreateClient(), "Ada", rank: 20, startWallet: 2000);
-            var guest = new ClientRuntime(Shared.Content, hub.CreateClient(), "Bo");
+            var s = new NetSession(new SimSettings { Seed = 15, Raids = false });
+            var server = s.Server;
+            var host = s.Join("Ada", rank: 20, startWallet: 2000, settle: false);
+            var guest = s.Join("Bo", settle: false);
 
             var hostFeed = new EventFeed();
             var guestFeed = new EventFeed();
@@ -81,7 +72,7 @@ namespace PerformativeMail.Net.Tests
             };
             guest.RequestCompleted += guestFeed.OnRequest;
 
-            Pump(15, server, host, guest);
+            s.Run(15);
             Assert.Equal(ClientState.Joined, host.State);
             Assert.Equal(ClientState.Joined, guest.State);
             Assert.True(host.World!.IsHost);
@@ -89,9 +80,9 @@ namespace PerformativeMail.Net.Tests
 
             // Configure lobby settings: Small Island + custom seed + stamp.
             Assert.NotEqual(0u, host.ChooseWorld(1, 7777u));
-            Pump(10, server, host, guest);
+            s.Run(10);
             Assert.NotEqual(0u, host.ToggleStamp());
-            Pump(10, server, host, guest);
+            s.Run(10);
             byte chosenStamps = server.World.Stamps;
             Assert.NotEqual((byte)0, chosenStamps);
             Assert.Equal(WorldGenerator.SmallIsland, host.World.Map.Id);
@@ -100,13 +91,13 @@ namespace PerformativeMail.Net.Tests
 
             // Start run -> Prep -> Delivery.
             Assert.NotEqual(0u, host.PressGo());
-            Pump(10, server, host, guest);
+            s.Run(10);
             Assert.Equal(RunPhase.Prep, host.World.Global.Phase);
             Assert.Equal(RunPhase.Prep, guest.World.Global.Phase);
 
             // Place a sorter and open its filters on guest, plus buy backpack and spawn perk drop/perk/loot.
-            var sHost = server.World.GetPlayer(host.World.LocalId)!;
-            var sGuest = server.World.GetPlayer(guest.World.LocalId)!;
+            var sHost = s.Truth(host);
+            var sGuest = s.Truth(guest);
             var sorterDef = Shared.Content.Buildings.First(b => b.FilterOutputs > 0);
             int tx = (int)(sGuest.Move.X / 2f) + 1;
             int tz = (int)(sGuest.Move.Z / 2f);
@@ -114,12 +105,12 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal(OpResult.Ok, server.World.GrantPerk(sHost, Shared.Content.Perk("union_rep")));
             server.World.SpawnPerkDrop(Shared.Content.Perk("long_legs"), sHost.Move.X + 10f, sHost.Move.Z);
             server.World.EquipBackpack(sHost);
-            Pump(8, server, host, guest);
+            s.Run(8);
 
             var clientSorter = guest.World.Constructs.At(tx, tz);
             Assert.NotNull(clientSorter);
             Assert.NotEqual(0u, guest.OpenFilters(clientSorter!));
-            Pump(6, server, host, guest);
+            s.Run(6);
             Assert.NotNull(guest.World.FilterTarget);
             Assert.True(hostToast.Visible);
             Assert.Single(guest.World.PerkDrops);
@@ -128,20 +119,20 @@ namespace PerformativeMail.Net.Tests
             // Advance into Delivery and generate a loot pickup + loot cards on host.
             host.PressGo();
             guest.PressGo();
-            Pump(10, server, host, guest);
+            s.Run(10);
             Assert.Equal(RunPhase.Delivery, host.World.Global.Phase);
             Assert.Equal(RunPhase.Delivery, guest.World.Global.Phase);
 
             var raider = server.World.SpawnEnemy(Shared.Content.Enemy("tank"), sHost.Move.X, sHost.Move.Z)!;
             server.World.DamageEnemy(raider, 99999f, sHost);
-            Pump(25, server, host, guest);
+            s.Run(25);
             Assert.True(hostLootCards.Visible);
 
             // Non-host tries RestartRun -> refused with NotHost; run continues untouched.
             OpResult? guestResult = null;
             guest.RequestCompleted += (req, res) => { if (req.Kind == RequestKind.RestartRun) guestResult = res; };
             Assert.NotEqual(0u, guest.RestartRun());
-            Pump(8, server, host, guest);
+            s.Run(8);
             Assert.Equal(OpResult.NotHost, guestResult);
             Assert.Equal(RunPhase.Delivery, host.World.Global.Phase);
             Assert.Equal(RunPhase.Delivery, guest.World.Global.Phase);
@@ -151,7 +142,7 @@ namespace PerformativeMail.Net.Tests
             OpResult? hostResult = null;
             host.RequestCompleted += (req, res) => { if (req.Kind == RequestKind.RestartRun) hostResult = res; };
             Assert.NotEqual(0u, host.RestartRun());
-            Pump(12, server, host, guest);
+            s.Run(12);
 
             Assert.Equal(OpResult.Ok, hostResult);
             Assert.Equal(ClientState.Joined, host.State);
@@ -200,7 +191,7 @@ namespace PerformativeMail.Net.Tests
 
             // Host can immediately start a clean second run from the Lobby.
             Assert.NotEqual(0u, host.StartRun());
-            Pump(10, server, host, guest);
+            s.Run(10);
             Assert.Equal(RunPhase.Prep, host.World.Global.Phase);
             Assert.Equal(RunPhase.Prep, guest.World.Global.Phase);
             Assert.Equal(2, server.World.Run.RunNumber);
@@ -221,12 +212,6 @@ namespace PerformativeMail.Net.Tests
             dedicated.Started(24565);
 
             var clients = new List<ClientRuntime>();
-            ClientRuntime Join(string name, ulong account)
-            {
-                var c = new ClientRuntime(Shared.Content, hub.CreateClient(), name, account: account);
-                clients.Add(c);
-                return c;
-            }
             void Step(int ticks)
             {
                 for (int i = 0; i < ticks; i++)
@@ -237,9 +222,11 @@ namespace PerformativeMail.Net.Tests
                 }
             }
 
-            var ada = Join("Ada", 5001);
+            var ada = new ClientRuntime(Shared.Content, hub.CreateClient(), "Ada", account: 5001);
+            clients.Add(ada);
             Step(5);
-            var bo = Join("Bo", 5002);
+            var bo = new ClientRuntime(Shared.Content, hub.CreateClient(), "Bo", account: 5002);
+            clients.Add(bo);
             Step(15);
 
             Assert.True(ada.World!.IsHost);

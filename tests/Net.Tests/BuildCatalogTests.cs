@@ -22,45 +22,17 @@ namespace PerformativeMail.Net.Tests
     /// </summary>
     public class BuildCatalogTests
     {
-        private sealed class Harness
+        private sealed class Harness : NetSession
         {
-            public readonly LoopbackHub Hub = new LoopbackHub();
-            public readonly ServerRuntime Server;
             public readonly ClientRuntime Client;
-            public readonly ContentDb Content = Shared.Content;
 
-            public Harness(uint seed = 7)
+            public Harness(uint seed = 7) : base(new SimSettings { Seed = seed, Raids = false })
             {
-                Server = new ServerRuntime(Content, new SimSettings { Seed = seed, Raids = false }, Hub);
-                Client = new ClientRuntime(Content, Hub.CreateClient(), "Ada");
-                Run(10);
+                Client = Join("Ada");
             }
 
-            public SimWorld Sim => Server.World;
             public ClientWorld World => Client.World!;
-            public Player Truth => Sim.GetPlayer(World.LocalId)!;
-
-            public void Run(int ticks)
-            {
-                for (int i = 0; i < ticks; i++)
-                {
-                    Client.Tick();
-                    Server.Tick();
-                }
-            }
-
-            public void ToPrep()
-            {
-                Assert.NotEqual(0u, Client.PressGo());
-                Run(10);
-                Assert.Equal(RunPhase.Prep, World.Global.Phase);
-            }
-
-            public void Give(GridContainer container, string itemId, int count)
-            {
-                Assert.True(Sim.Give(container, ItemStack.OfItem(Content.Item(itemId), count)));
-                Run(5);
-            }
+            public Player Player => Truth(Client);
         }
 
         [Fact]
@@ -146,13 +118,13 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal($"Needs blueprint: {HudText.BlueprintShortName(depot.Blueprint.Name)}", HudText.CatalogState(depot, h.World.RecipeState(depot)));
             Assert.Equal("Motor Pool", HudText.BlueprintShortName(depot.Blueprint.Name));
 
-            h.Sim.Grant(depot.Blueprint, h.Truth.Id);
+            h.Sim.Grant(depot.Blueprint, h.Player.Id);
             h.Run(5);
             Assert.Equal("Missing materials", HudText.CatalogState(depot, h.World.RecipeState(depot)));
 
-            h.Give(h.Truth.Inventory, "plank", 8);
-            h.Give(h.Truth.Inventory, "stone", 5);
-            h.Give(h.Truth.Inventory, "iron_ingot", 3);
+            h.Give(h.Player.Inventory, "plank", 8);
+            h.Give(h.Player.Inventory, "stone", 5);
+            h.Give(h.Player.Inventory, "iron_ingot", 3);
             Assert.Equal("Ready", HudText.CatalogState(depot, h.World.RecipeState(depot)));
         }
 
@@ -169,36 +141,36 @@ namespace PerformativeMail.Net.Tests
             Assert.Equal("Log 0/3", BuildCatalog.CardCost(h.World, chest));
 
             // 1 Log in hotbar + 1 in inventory -> 2/3.
-            h.Give(h.Truth.Hotbar, "log", 1);
-            h.Give(h.Truth.Inventory, "log", 1);
+            h.Give(h.Player.Hotbar, "log", 1);
+            h.Give(h.Player.Inventory, "log", 1);
             Assert.Equal("Log 2/3", BuildCatalog.CardCost(h.World, chest));
 
             // 1 more Log in an equipped backpack -> 3/3 (counts hotbar + inventory + active backpack).
             h.Sim.Economy.AddLoot(500);
-            h.Truth.Move.X = h.Sim.Map.PostOffice.ShopX;
-            h.Truth.Move.Z = h.Sim.Map.PostOffice.ShopZ;
+            h.Player.Move.X = h.Sim.Map.PostOffice.ShopX;
+            h.Player.Move.Z = h.Sim.Map.PostOffice.ShopZ;
             h.Run(8);
             Assert.True(h.Client.OpenShop());
             Assert.NotEqual(0u, h.Client.Buy(content.ShopItem("backpack")));
             h.Run(8);
             h.Client.CloseShop();
             Assert.True(h.World.HasBackpack);
-            h.Give(h.Truth.Backpack, "log", 1);
+            h.Give(h.Player.Backpack, "log", 1);
             Assert.Equal("Log 3/3", BuildCatalog.CardCost(h.World, chest));
             Assert.Equal(OpResult.Ok, h.World.RecipeState(chest));
 
             // Multi-input cost formatting + Shared Build depot counting when open/mirrored.
             Assert.Equal("Plank 0/8, Stone 0/5, Iron Ingot 0/3", BuildCatalog.CardCost(h.World, depot));
             var sharedBuild = content.Perks.First(p => p.Rules.Contains(RuleFlag.SharedBuild));
-            Assert.Equal(OpResult.Ok, h.Sim.GrantPerk(h.Truth, sharedBuild));
+            Assert.Equal(OpResult.Ok, h.Sim.GrantPerk(h.Player, sharedBuild));
             h.Run(5);
             uint poChestId = h.World.ChestContainerIds[0];
             var poChest = h.Sim.GetContainer(poChestId)!;
             h.Give(poChest, "plank", 8);
             // Stand near the PO chest and open it so ClientWorld mirrors BuildDepot.
             var mapChest = h.Sim.Map.Chests[0];
-            h.Truth.Move.X = mapChest.X;
-            h.Truth.Move.Z = mapChest.Z;
+            h.Player.Move.X = mapChest.X;
+            h.Player.Move.Z = mapChest.Z;
             h.Run(8);
             Assert.NotEqual(0u, h.Client.OpenContainer(poChestId));
             h.Run(8);

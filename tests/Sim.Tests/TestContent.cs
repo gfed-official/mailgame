@@ -37,13 +37,20 @@ namespace PerformativeMail.Sim.Tests
 
     public static class SimDriver
     {
+        public sealed record SharedHelperRule(string Name, string Use, string Under, string Source, (string File, string Reason)[]? Exempt = null);
+
         /// <summary>Method names no test file may declare for itself, with what to call instead and the tests/ path prefix where that is reachable (SharedHelperTests).</summary>
-        public static readonly IReadOnlyDictionary<string, (string Use, string Under)> NoLocalCopies = new Dictionary<string, (string, string)>
+        public static readonly IReadOnlyList<SharedHelperRule> NoLocalCopies = new SharedHelperRule[]
         {
-            [nameof(RunUntil)] = ("SimDriver.RunUntil", "Sim.Tests/"),
-            [nameof(MailIn)] = ("SimDriver.MailIn", "Sim.Tests/"),
-            [nameof(Request)] = ("SimDriver.Request", "Sim.Tests/"),
-            ["Centre"] = ("BuildRules.TileCentre", ""),
+            new(nameof(RunUntil), "SimDriver.RunUntil", "Sim.Tests/", "Sim.Tests/TestContent.cs"),
+            new(nameof(MailIn), "SimDriver.MailIn", "Sim.Tests/", "Sim.Tests/TestContent.cs"),
+            new(nameof(Request), "SimDriver.Request", "Sim.Tests/", "Sim.Tests/TestContent.cs"),
+            new("Centre", "BuildRules.TileCentre", "", ""),
+            new("Join", "NetSession.Join", "Net.Tests/", "Net.Tests/NetSession.cs",
+                new[] { ("Net.Tests/DedicatedServerTests.cs", "Rig wraps DedicatedServer with FaultyTransport and DeliveryBot") }),
+            new("Truth", "NetSession.Truth", "Net.Tests/", "Net.Tests/NetSession.cs"),
+            new("ToPrep", "NetSession.ToPrep", "Net.Tests/", "Net.Tests/NetSession.cs"),
+            new("RunUntil", "NetSession.RunUntil", "Net.Tests/", "Net.Tests/NetSession.cs"),
         };
 
         /// <summary>Puts a player somewhere without walking (tests only).</summary>

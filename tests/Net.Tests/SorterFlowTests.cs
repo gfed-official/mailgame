@@ -24,40 +24,9 @@ namespace PerformativeMail.Net.Tests
     {
         private const double Dt = 1.0 / 30.0;
 
-        private sealed class Session
+        private static (NetSession, ClientRuntime, ClientRuntime, Construct) Built()
         {
-            public readonly LoopbackHub Hub = new LoopbackHub();
-            public readonly ServerRuntime Server;
-            public readonly List<ClientRuntime> Clients = new List<ClientRuntime>();
-            public readonly ContentDb Content = Shared.Content;
-
-            public Session() => Server = new ServerRuntime(Content, new SimSettings { Seed = 3, Raids = false }, Hub);
-
-            public SimWorld Sim => Server.World;
-
-            public ClientRuntime Join(string name)
-            {
-                var client = new ClientRuntime(Content, Hub.CreateClient(), name, PlaytestFlags.None, 0);
-                Clients.Add(client);
-                Run(10);
-                return client;
-            }
-
-            public void Run(int ticks)
-            {
-                for (int i = 0; i < ticks; i++)
-                {
-                    foreach (var c in Clients) c.Tick();
-                    Server.Tick();
-                }
-            }
-
-            public Player Truth(ClientRuntime client) => Sim.GetPlayer(client.World!.LocalId)!;
-        }
-
-        private static (Session, ClientRuntime, ClientRuntime, Construct) Built()
-        {
-            var s = new Session();
+            var s = new NetSession();
             var host = s.Join("host");
             var guest = s.Join("guest");
             Assert.NotEqual(0u, host.PressGo());

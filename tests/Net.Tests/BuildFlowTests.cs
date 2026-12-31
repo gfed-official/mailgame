@@ -28,62 +28,6 @@ namespace PerformativeMail.Net.Tests
         /// <summary>Open ground south of the street, between the mailboxes of numbers 4 and 6.</summary>
         private const int Tx = 22, Tz = 15;
 
-        private sealed class Session
-        {
-            public readonly LoopbackHub Hub = new LoopbackHub();
-            public readonly ServerRuntime Server;
-            public readonly List<ClientRuntime> Clients = new List<ClientRuntime>();
-            public readonly ContentDb Content = Shared.Content;
-
-            public Session()
-            {
-                Server = new ServerRuntime(Content, new SimSettings { Seed = 3, Raids = false }, Hub);
-            }
-
-            public SimWorld Sim => Server.World;
-
-            public ClientRuntime Join(string name, int startShift = 0)
-            {
-                var client = new ClientRuntime(Content, Hub.CreateClient(), name, PlaytestFlags.None, startShift);
-                Clients.Add(client);
-                Run(10);
-                return client;
-            }
-
-            public void Run(int ticks)
-            {
-                for (int i = 0; i < ticks; i++)
-                {
-                    foreach (var c in Clients) c.Tick();
-                    Server.Tick();
-                }
-            }
-
-            public Player Truth(ClientRuntime client) => Sim.GetPlayer(client.World!.LocalId)!;
-
-            public void ToPrep()
-            {
-                Assert.NotEqual(0u, Clients.Single(c => c.World!.IsHost).PressGo());
-                Run(10);
-                Assert.Equal(RunPhase.Prep, Sim.Run.Phase);
-            }
-
-            /// <summary>Stands the client's player at a point and lets the client hear of it.</summary>
-            public void Put(ClientRuntime client, float x, float z)
-            {
-                var truth = Truth(client);
-                truth.Move.X = x;
-                truth.Move.Z = z;
-                Run(10);
-            }
-
-            public void GiveLogs(ClientRuntime client, int logs)
-            {
-                Assert.True(Sim.Give(Truth(client).Inventory, ItemStack.OfItem(Content.Item("log"), logs)));
-                Run(5);
-            }
-        }
-
         /// <summary>Turns the view onto the middle of a tile on the ground.</summary>
         private static void LookAt(ClientRuntime client, int tx, int tz) =>
             ViewRay.Aim(client.World!.Local, TileCentre(tx), 0f, TileCentre(tz), out client.Input.YawRadians, out client.Input.PitchRadians);
@@ -109,7 +53,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void BOpensBuildModeInPrep_AndTheAttackButtonBuildsWhereTheGhostIsGreen()
         {
-            var s = new Session();
+            var s = new NetSession();
             var ada = s.Join("Ada");
             var bo = s.Join("Bo");
             ClientWorld a = ada.World!, b = bo.World!;
@@ -146,7 +90,7 @@ namespace PerformativeMail.Net.Tests
             Assert.Empty(s.Sim.Constructs.All);
 
             // With Logs it is green; the button builds it, for everybody.
-            s.GiveLogs(ada, 10);
+            s.Give(ada, "log", 10);
             build.Update(Dt, false, false);
             Assert.Equal(OpResult.Ok, build.Ghost.State);
             Assert.Equal("Build Wooden Wall   ·   Log x2   [LMB]", HudText.BuildPrompt(a, build.Ghost, out tone));
@@ -197,13 +141,13 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void TheGhostSaysWhyItIsRed()
         {
-            var s = new Session();
+            var s = new NetSession();
             var ada = s.Join("Ada");
             var bo = s.Join("Bo");
             ClientWorld a = ada.World!;
             var build = new BuildController(ada);
             s.ToPrep();
-            s.GiveLogs(ada, 10);
+            s.Give(ada, "log", 10);
             s.Put(ada, TileCentre(Tx - 2), TileCentre(Tz));
             Assert.True(build.Toggle());
 
@@ -248,12 +192,12 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void AMegaRaidersBodyKeepsTheGhostRed_AsTheServerSeesIt()
         {
-            var s = new Session();
+            var s = new NetSession();
             var ada = s.Join("Ada");
             ClientWorld a = ada.World!;
             var build = new BuildController(ada);
             s.ToPrep();
-            s.GiveLogs(ada, 10);
+            s.Give(ada, "log", 10);
             s.Put(ada, TileCentre(Tx + 2), TileCentre(Tz));
             // A Mega's body is wider than its kind's (to the props' limit): 0.45 m off the tile's
             // west edge, it reaches onto the tile where a plain one would not.
@@ -278,14 +222,14 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void TakingDownAShutChestWithSomethingInIt_IsAskedOnce_UntilTheButtonIsLetGo()
         {
-            var s = new Session();
+            var s = new NetSession();
             var ada = s.Join("Ada");
             ClientWorld a = ada.World!;
             var build = new BuildController(ada);
             var refused = new List<OpResult>();
             ada.RequestCompleted += (request, result) => { if (request.Kind == RequestKind.RemoveConstruct) refused.Add(result); };
             s.ToPrep();
-            s.GiveLogs(ada, 10);
+            s.Give(ada, "log", 10);
             s.Put(ada, TileCentre(Tx - 1) - 0.2f, TileCentre(Tz));
             Assert.True(build.Toggle());
             Assert.True(build.PressKey(1));
@@ -321,7 +265,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void AChestIsBuiltOpenedAndTakenDown_ByTheHeldAltButton()
         {
-            var s = new Session();
+            var s = new NetSession();
             var ada = s.Join("Ada");
             ClientWorld a = ada.World!;
             var build = new BuildController(ada);
@@ -329,7 +273,7 @@ namespace PerformativeMail.Net.Tests
             EventFeed feed = new EventFeed();
             ada.EventReceived += e => feed.OnEvent(a, e);
             s.ToPrep();
-            s.GiveLogs(ada, 10);
+            s.Give(ada, "log", 10);
             s.Put(ada, TileCentre(Tx - 1) - 0.2f, TileCentre(Tz));
             Assert.True(build.Toggle());
 
@@ -392,12 +336,12 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void ThePipettePicksWhatIsLookedAt_AndALateJoinerSeesWhatStands()
         {
-            var s = new Session();
+            var s = new NetSession();
             var ada = s.Join("Ada");
             ClientWorld a = ada.World!;
             var build = new BuildController(ada);
             s.ToPrep();
-            s.GiveLogs(ada, 10);
+            s.Give(ada, "log", 10);
             s.Put(ada, TileCentre(Tx - 2), TileCentre(Tz));
             Assert.True(build.Toggle());
             Assert.True(build.Rotate());
@@ -451,7 +395,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void TheFortifyBlueprintBoughtByOneIsBuiltWithByAnother()
         {
-            var s = new Session();
+            var s = new NetSession();
             var ada = s.Join("Ada", startShift: 2);
             var bo = s.Join("Bo");
             ClientWorld a = ada.World!, b = bo.World!;
@@ -516,12 +460,12 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void AGateIsWalkedThrough_AndAnAlarmPostSaysWhatItDoes_AndMarksTheRaiders()
         {
-            var s = new Session();
+            var s = new NetSession();
             var ada = s.Join("Ada");
             ClientWorld a = ada.World!;
             var build = new BuildController(ada);
             s.ToPrep();
-            s.GiveLogs(ada, 12);
+            s.Give(ada, "log", 12);
             Assert.True(s.Sim.Give(s.Truth(ada).Inventory, ItemStack.OfItem(s.Content.Item("iron_ingot"), 2)));
             s.Run(5);
             s.Put(ada, TileCentre(Tx - 2), TileCentre(Tz));
