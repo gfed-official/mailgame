@@ -28,7 +28,7 @@ Tools double as weapons; dedicated weapons come from the shop (`tool.weapon` blo
 | Pickaxe | 12 | 0.6 s | 2 m | Also harvests stone/ore; 2× vs Tanks |  
 | Mail Bat | 25 | 0.7 s | 2.5 m | Shop 150 ¢; knockback 2 m |  
 | Slingshot | 12 | 0.8 s | 25 m | Shop 200 ¢ (shift 2); uses Stone as ammo (1 Stone = 5 shots); hits Balloons |  
-| Letter Opener (`letter_opener`) | 10 | 0.3 s | 1.8 m | Shop 120 ¢ (shift 1); narrow 40° melee stab; scales with `Stat.MeleeDamage`; ground raiders only (cannot hit Balloons); no ammo |  
+| Letter Opener (`letter_opener`) | 15 | 0.3 s | 1.8 m | Shop 120 ¢ (shift 1); narrow 40° melee stab, 50 damage/s against the Mail Bat's 36 but no knockback; scales with `Stat.MeleeDamage`; ground raiders only (cannot hit Balloons); no ammo |  
 | Stamp Shooter (`stamp_shooter`) | 6 | 0.2 s | 20 m | Shop 300 ¢ (shift 2); rapid hitscan; uses Stone as ammo (1 Stone = 10 shots; no Paper material exists); hits Balloons |  
 | Bulk Mailer (`bulk_mailer`) | 5 × 6 (30) | 1.2 s | 12 m | Shop 450 ¢ (shift 2); 5 deterministic hitscan pellets fanned evenly across 20° (zero RNG), each hitting the first body on its line; uses Stone as ammo (1 Stone = 2 volleys); hits Balloons |  
 | Boomerang Parcel (`boomerang_parcel`) | 20 | 1.5 s | 18 m | Shop 400 ¢ (shift 2); thrown projectile (18 m/s out and back) that pierces all enemies/rivals (each target at most once per throw), stops its outward leg on solid tiles/constructs without damaging constructs, and homes back to the thrower (cannot re-throw while in flight); hits Balloons; no ammo |  

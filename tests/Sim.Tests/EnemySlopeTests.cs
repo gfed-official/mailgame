@@ -517,7 +517,7 @@ namespace PerformativeMail.Sim.Tests
         public void FlatMapParity_IsBitDeterministic_AndPreservesProtocolAndContentHash()
         {
             Assert.Equal("m5.14", Protocol.Version);
-            Assert.Equal(0xeb6253eeu, Db.ContentHash);
+            Assert.Equal(0x9486f17du, Db.ContentHash);
 
             static (float[] EnemyCoords, float PlayerHp, int DepotHp) RunFlatScenario()
             {
