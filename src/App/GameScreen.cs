@@ -399,6 +399,9 @@ namespace PerformativeMail.App
         private void OnLeaveConfirmed() => LeaveRequested?.Invoke();
 
         /// <summary>The shop's cards stand on the inventory screen, like an open chest.</summary>
+        /// <summary>Which of the bag, the map and the build catalog are up, a bit each: turning one over makes a sound.</summary>
+        public int Pages => (Inventory.Visible ? 1 : 0) | (Map.Visible ? 2 : 0) | (BuildCatalog.Visible ? 4 : 0);
+
         private bool InventoryOpen(ClientWorld? world) => _inventoryOpen || (world != null && (world.OpenContainerId != 0 || world.ShopOpen || world.FilterTarget != null));
 
         /// <summary>Dusk falls with the warning, night with the raiders, and the day is back when they are gone.</summary>

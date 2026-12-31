@@ -1,6 +1,6 @@
 # Assets (`assets/`)
 
-Client-only 3D models, textures, and future audio for **Performative Mail** (doc 07 §2). Nothing in `assets/` is read by `src/Sim/` or `src/Server/`, nothing here affects the content hash or network protocol, and the dedicated server export excludes `assets/*`.
+Client-only 3D models, textures, and audio for **Performative Mail** (doc 07 §2). Nothing in `assets/` is read by `src/Sim/` or `src/Server/`, nothing here affects the content hash or network protocol, and the dedicated server export excludes `assets/*`.
 
 ## Directory Layout
 
@@ -12,7 +12,7 @@ assets/
   views.json            # Stable view-id -> imported asset manifest (read by AssetLibrary)
   models/               # Imported .glb 3D models and their Godot .import files
   textures/             # Imported .png/.webp textures and their Godot .import files
-  audio/                # (Reserved) imported audio assets
+  audio/                # Songs (.ogg) and effects (.wav) and their Godot .import files; made by tools/audio
 ```
 
 Non-shipped reference or AI-helper files must **not** be placed in `models/`, `textures/`, or `audio/`. Keep references under `design/reference/` (or an ignored `assets/reference/` folder carrying `.gdignore`) and record them in `LICENSES.md` flagged as `helper` or `reference`.

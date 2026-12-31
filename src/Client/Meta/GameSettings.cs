@@ -449,6 +449,8 @@ namespace PerformativeMail.Client.Meta
         public float MouseSensitivity = DefaultSensitivity;
         public bool InvertY;
         public float MasterVolume = DefaultVolume;
+        public float MusicVolume = DefaultVolume;
+        public float EffectsVolume = DefaultVolume;
         public bool Fullscreen;
         /// <summary>Client frame-rate cap for <c>Engine.MaxFps</c>; 0 is Unlimited.</summary>
         public int FpsCap = DefaultFpsCap;
@@ -461,7 +463,7 @@ namespace PerformativeMail.Client.Meta
         {
             MouseSensitivity = DefaultSensitivity;
             InvertY = false;
-            MasterVolume = DefaultVolume;
+            MasterVolume = MusicVolume = EffectsVolume = DefaultVolume;
             Fullscreen = false;
             FpsCap = DefaultFpsCap;
             Graphics ??= GraphicsSettings.Defaults();
@@ -473,6 +475,8 @@ namespace PerformativeMail.Client.Meta
             MouseSensitivity = MouseSensitivity,
             InvertY = InvertY,
             MasterVolume = MasterVolume,
+            MusicVolume = MusicVolume,
+            EffectsVolume = EffectsVolume,
             Fullscreen = Fullscreen,
             FpsCap = FpsCap,
             Graphics = (Graphics ?? GraphicsSettings.Defaults()).Clone(),
@@ -488,13 +492,15 @@ namespace PerformativeMail.Client.Meta
             MouseSensitivity = float.IsFinite(MouseSensitivity)
                 ? Math.Clamp(MouseSensitivity, MinSensitivity, MaxSensitivity)
                 : DefaultSensitivity;
-            MasterVolume = float.IsFinite(MasterVolume)
-                ? Math.Clamp(MasterVolume, MinVolume, MaxVolume)
-                : DefaultVolume;
+            MasterVolume = Volume(MasterVolume);
+            MusicVolume = Volume(MusicVolume);
+            EffectsVolume = Volume(EffectsVolume);
             if (Array.IndexOf(FpsCapChoices, FpsCap) < 0) FpsCap = DefaultFpsCap;
             Graphics ??= GraphicsSettings.Defaults();
             Graphics.Clamp();
         }
+
+        private static float Volume(float v) => float.IsFinite(v) ? Math.Clamp(v, MinVolume, MaxVolume) : DefaultVolume;
 
         /// <summary>The choice after <paramref name="current"/> in <see cref="FpsCapChoices"/> (wraps; unknown values go to Unlimited).</summary>
         public static int NextFpsCap(int current, int direction = 1)
@@ -519,6 +525,8 @@ namespace PerformativeMail.Client.Meta
                 w.WriteNumber("mouseSensitivity", MathF.Round(MouseSensitivity, 3));
                 w.WriteBoolean("invertY", InvertY);
                 w.WriteNumber("masterVolume", MathF.Round(MasterVolume, 3));
+                w.WriteNumber("musicVolume", MathF.Round(MusicVolume, 3));
+                w.WriteNumber("effectsVolume", MathF.Round(EffectsVolume, 3));
                 w.WriteBoolean("fullscreen", Fullscreen);
                 w.WriteNumber("fpsCap", FpsCap);
                 w.WritePropertyName("graphics");
@@ -546,6 +554,8 @@ namespace PerformativeMail.Client.Meta
                 settings.MouseSensitivity = Float(root, "mouseSensitivity", DefaultSensitivity);
                 settings.InvertY = Bool(root, "invertY", false);
                 settings.MasterVolume = Float(root, "masterVolume", DefaultVolume);
+                settings.MusicVolume = Float(root, "musicVolume", DefaultVolume);
+                settings.EffectsVolume = Float(root, "effectsVolume", DefaultVolume);
                 settings.Fullscreen = Bool(root, "fullscreen", false);
                 settings.FpsCap = Int(root, "fpsCap", DefaultFpsCap);
                 if (root.TryGetProperty("graphics", out var gfx))

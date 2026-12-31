@@ -123,6 +123,8 @@ Run Over banner (stating the cause and shift reached, e.g. "RUN OVER — quota m
 
 Resume, Settings, Invite, **Restart to Lobby** (visible only during a run, hidden in the Lobby; enabled only for the lobby host — non-hosts see it disabled with the hint `"Only the host can restart"`; opens a confirmation dialog before ending the run cleanly and returning all connected players to the Lobby with lobby settings and connections kept), and Leave run / Leave lobby (with confirmation; during a run explains inventory is dropped after 120 s). Does not pause in multiplayer; pauses the server in solo (confirming Restart unpauses cleanly).
 
+Settings has three volumes: Master, Music and Sound effects.
+
 ### 2.13 Free-for-All HUD and overlays
 
 In `RunMode.Ffa` (chapter 01 §10, chapter 05 §8), co-op economy widgets are hidden and replaced with competitive match HUD elements:
@@ -197,7 +199,7 @@ Warning banner + horn + compass marker (15 s). Constructs under attack pulse on 
 - Colour-blind safe palette for district and street colours (8 distinguishable hues plus patterns: stripes, dots, chevrons) with a setting to force patterns on labels.  
 - Text scale 100–150%; address labels scale in the inventory and HUD.  
 - Hold-to-interact can be switched to toggle.  
-- Subtitles for barks and captions for key sounds (raid horn).  
+- Subtitles for barks and captions for key sounds. Every alarm and reward sound (chapter 13 §3) already comes with a banner, a feed line or a marker.  
 - Reduced screen shake and flash options.
 
 ## 6. Onboarding

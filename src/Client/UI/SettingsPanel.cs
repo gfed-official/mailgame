@@ -22,6 +22,8 @@ namespace PerformativeMail.Client.UI
         private CheckButton _invertY = null!;
         private HSlider _volume = null!;
         private Label _volumeValue = null!;
+        private HSlider _music = null!, _effects = null!;
+        private Label _musicValue = null!, _effectsValue = null!;
         private CheckButton _fullscreen = null!;
         private Label _fpsCapValue = null!;
         private Label _lowOverrideNote = null!;
@@ -55,12 +57,9 @@ namespace PerformativeMail.Client.UI
         {
             bool headless = DisplayServer.GetName() == "headless";
             ApplyFpsCap(settings.FpsCap, headless);
-            if (AudioServer.BusCount > 0)
-            {
-                bool muted = settings.MasterVolume <= 0.001f;
-                AudioServer.SetBusMute(0, muted);
-                AudioServer.SetBusVolumeDb(0, muted ? -80f : Mathf.LinearToDb(settings.MasterVolume));
-            }
+            ApplyVolume("Master", settings.MasterVolume);
+            ApplyVolume(GameAudio.MusicBus, settings.MusicVolume);
+            ApplyVolume(GameAudio.EffectsBus, settings.EffectsVolume);
             if (allowWindowMode && !headless)
             {
                 var want = settings.Fullscreen ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Windowed;
@@ -155,13 +154,10 @@ namespace PerformativeMail.Client.UI
             _invertY = MakeToggle("InvertYToggle");
             rows.AddChild(MakeRow("Invert Y-axis", _invertY, labelWidth: 132f));
 
-            // Master volume
-            _volume = MenuStyle.MakeSlider("VolumeSlider", GameSettings.MinVolume, GameSettings.MaxVolume, 0.05);
-            _volume.CustomMinimumSize = new Vector2(140f, 24f);
-            _volumeValue = Hud.MakeLabel("VolumeValue", 14, HorizontalAlignment.Right);
-            _volumeValue.CustomMinimumSize = new Vector2(52f, 0f);
-            _volumeValue.Modulate = Palette.Gold;
-            rows.AddChild(MakeRow("Master volume", _volume, _volumeValue, labelWidth: 132f));
+            // Volumes: the whole game, then its two halves
+            (_volume, _volumeValue) = AddVolume(rows, "Volume", "Master volume");
+            (_music, _musicValue) = AddVolume(rows, "MusicVolume", "Music");
+            (_effects, _effectsValue) = AddVolume(rows, "EffectsVolume", "Sound effects");
 
             // Fullscreen
             _fullscreen = MakeToggle("FullscreenToggle");
@@ -189,18 +185,48 @@ namespace PerformativeMail.Client.UI
                 if (_syncing) return;
                 _tracker.Update(s => s.InvertY = on);
             };
-            _volume.ValueChanged += v =>
-            {
-                if (_syncing) return;
-                _tracker.Update(s => s.MasterVolume = (float)v);
-                ApplyRuntime(_tracker.Settings, _allowWindowMode);
-            };
+            OnVolume(_volume, (s, v) => s.MasterVolume = v);
+            OnVolume(_music, (s, v) => s.MusicVolume = v);
+            OnVolume(_effects, (s, v) => s.EffectsVolume = v);
             _fullscreen.Toggled += on =>
             {
                 if (_syncing) return;
                 _tracker.Update(s => s.Fullscreen = on);
                 ApplyRuntime(_tracker.Settings, _allowWindowMode);
             };
+        }
+
+        private static void ApplyVolume(string busName, float volume)
+        {
+            int bus = AudioServer.GetBusIndex(busName);
+            if (bus < 0) return;
+            bool muted = volume <= 0.001f;
+            AudioServer.SetBusMute(bus, muted);
+            AudioServer.SetBusVolumeDb(bus, muted ? -80f : Mathf.LinearToDb(volume));
+        }
+
+        private static (HSlider, Label) AddVolume(VBoxContainer rows, string name, string label)
+        {
+            var slider = MenuStyle.MakeSlider(name + "Slider", GameSettings.MinVolume, GameSettings.MaxVolume, 0.05);
+            slider.CustomMinimumSize = new Vector2(140f, 24f);
+            var value = Hud.MakeLabel(name + "Value", 14, HorizontalAlignment.Right);
+            value.CustomMinimumSize = new Vector2(52f, 0f);
+            value.Modulate = Palette.Gold;
+            rows.AddChild(MakeRow(label, slider, value, labelWidth: 132f));
+            return (slider, value);
+        }
+
+        private void OnVolume(HSlider slider, Action<GameSettings, float> set) => slider.ValueChanged += v =>
+        {
+            if (_syncing) return;
+            _tracker.Update(s => set(s, (float)v));
+            ApplyRuntime(_tracker.Settings, _allowWindowMode);
+        };
+
+        private static void ShowVolume(HSlider slider, Label value, float volume)
+        {
+            slider.Value = volume;
+            value.Text = string.Create(CultureInfo.InvariantCulture, $"{Mathf.RoundToInt(volume * 100f)}%");
         }
 
         private void BuildGraphicsColumn(HBoxContainer columns)
@@ -346,8 +372,9 @@ namespace PerformativeMail.Client.UI
             _sensitivity.Value = s.MouseSensitivity;
             _sensitivityValue.Text = string.Create(CultureInfo.InvariantCulture, $"{s.MouseSensitivity:0.00}x");
             SetToggle(_invertY, s.InvertY);
-            _volume.Value = s.MasterVolume;
-            _volumeValue.Text = string.Create(CultureInfo.InvariantCulture, $"{Mathf.RoundToInt(s.MasterVolume * 100f)}%");
+            ShowVolume(_volume, _volumeValue, s.MasterVolume);
+            ShowVolume(_music, _musicValue, s.MusicVolume);
+            ShowVolume(_effects, _effectsValue, s.EffectsVolume);
             SetToggle(_fullscreen, s.Fullscreen);
             _fpsCapValue.Text = GameSettings.FpsCapLabel(s.FpsCap);
             _lowOverrideNote.Visible = WorldView.Cheap;

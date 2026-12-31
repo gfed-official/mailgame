@@ -102,7 +102,7 @@ SimWorld.Tick(tick):
 - Belt visuals: BeltSegmentView advances items locally each frame at the replicated speed and reconciles on LaneChecksum mismatch by lerping to the resent positions over 200 ms.  
 - Labels: mail addresses are rendered as texture-atlas text on the item mesh; the atlas is generated once per map from the address table (≤ 300 addresses).  
 - LOD: houses and props use 3 LODs; belts beyond 60 m switch to a static "busy belt" scrolling texture with item meshes hidden.  
-- Audio: delivery "cha-ching", misdelivery "thud", raid horn. Positional for constructs, 2D for run events.
+- Audio: chapter 13. What the player does and run events are 2D; everything else is positional.
 
 ## 6. Data-driven content
 

@@ -127,6 +127,24 @@ namespace PerformativeMail.Net.Tests
             Assert.False(tracker.Settings.InvertY);
         }
 
+        [Fact]
+        public void MusicAndEffectsVolumes_AreKeptApart_ClampAndReset()
+        {
+            var old = GameSettings.FromJson("{ \"masterVolume\": 0.5 }");
+            Assert.Equal((0.5f, 1f, 1f), (old.MasterVolume, old.MusicVolume, old.EffectsVolume));
+
+            var s = GameSettings.FromJson("{ \"musicVolume\": -1, \"effectsVolume\": 0.25 }");
+            Assert.Equal((1f, 0f, 0.25f), (s.MasterVolume, s.MusicVolume, s.EffectsVolume));
+            var again = GameSettings.FromJson(s.Clone().ToJson());
+            Assert.Equal((1f, 0f, 0.25f), (again.MasterVolume, again.MusicVolume, again.EffectsVolume));
+
+            s.MusicVolume = float.NaN;
+            s.Clamp();
+            Assert.Equal(1f, s.MusicVolume);
+            again.ResetDefaults();
+            Assert.Equal((1f, 1f, 1f), (again.MasterVolume, again.MusicVolume, again.EffectsVolume));
+        }
+
         private sealed class FailingSettingsStore : ISettingsStore
         {
             public bool Fail = true;
