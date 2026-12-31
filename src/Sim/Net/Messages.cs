@@ -37,6 +37,7 @@ namespace PerformativeMail.Sim.Net
         /// changes the protocol hash and makes old builds fail the connect check (doc 06 §2).
         /// </summary>
         private const string Schema =
+            "m5.15;Carrier styles;Player:u16 look (was u8),+style in bits 8-11;" +
             "m5.14;Exit bosses;Kinds:+voteExit;Global:+u8 exit,u16 boss,u8 votesLeave,u8 votesStay;Ev:+boss;Boss:u32 enemy,u8 stage,u8 shift,f32 x,f32 z;BossStages:arrived,calledHelp,raging,felled,gotAway;" +
             "m5.13;New weapons;Ev:+weaponFired,+boomerang;WeaponRay:f32 tx,f32 tz,u8 hit;WeaponFired:u32 player,u16 item,f32 fx,f32 fz,u16 yaw,u8 loaded,u8 hits,u8 n,{ray};Boomerang:u32 id,u32 owner,u16 item,u8 stage,f32 x,f32 z,u16 yaw,u8 hit;BoomerangStages:thrown,return,hit,gone;" +
             "m5.12;Perk choice;Global:+perkChoice bit 64;Kinds:+setPerkChoice,+choosePerk;PerkDropped:+u8 rarity (perk=255 choice);Ev:+perkChoiceOffer;PerkChoiceOffer:u32 id,u8 rarity,u8 n,{u8 perk};" +
@@ -420,8 +421,8 @@ namespace PerformativeMail.Sim.Net
         public float Heading;
         /// <summary>The starting kit picked in the Lobby, an index into ContentDb.Kits.</summary>
         public byte Kit;
-        /// <summary>The carrier's look (doc 10 §8): uniform index | cap index &lt;&lt; 4.</summary>
-        public byte Look;
+        /// <summary>The carrier's look (doc 10 §8): uniform index | cap index &lt;&lt; 4 | style index &lt;&lt; 8.</summary>
+        public ushort Look;
     }
 
     /// <summary>One enemy in a snapshot: 9 bytes (doc 06 §4; 40 of them at 10 Hz stay inside the budget).</summary>

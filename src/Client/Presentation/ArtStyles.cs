@@ -6,7 +6,7 @@ using static PerformativeMail.Client.Presentation.Carve;
 
 namespace PerformativeMail.Client.Presentation
 {
-    /// <summary>The looks being compared. <see cref="Today"/> is the game as it is.</summary>
+    /// <summary>The styles a carrier can be made in; the raider and the archer have them too, for comparing. <see cref="Today"/> is the game as it is.</summary>
     public enum ArtStyle { Today, Storybook, Carved, Inked }
 
     /// <summary>
@@ -15,7 +15,16 @@ namespace PerformativeMail.Client.Presentation
     /// </summary>
     public static class ArtStyles
     {
-        /// <summary>The look the game's carriers, raiders and archers are drawn in ("-- --art=storybook|carved|inked").</summary>
+        /// <summary>The style a cosmetic of kind "style" picks (doc 10 §8).</summary>
+        public static ArtStyle Of(Sim.Content.CosmeticDef style) => style.Id switch
+        {
+            "style_storybook" => ArtStyle.Storybook,
+            "style_carved" => ArtStyle.Carved,
+            "style_inked" => ArtStyle.Inked,
+            _ => ArtStyle.Today,
+        };
+
+        /// <summary>The look the game's carriers of the default style, raiders and archers are drawn in ("-- --art=storybook|carved|inked").</summary>
         public static ArtStyle Current = ArtStyle.Today;
 
         public static readonly Color Skin = new Color("eab48f"), RaiderSkin = new Color("cf9670"), Hair = new Color("6b3f24"), Navy = new Color("2f3c63"),

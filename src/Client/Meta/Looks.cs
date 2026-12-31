@@ -7,7 +7,7 @@ using PerformativeMail.Sim.Run;
 namespace PerformativeMail.Client.Meta
 {
     /// <summary>
-    /// The cosmetics of doc 10 §8 (design choice 174): uniform and cap colours, tints with no gameplay effect. What a
+    /// The cosmetics of doc 10 §8 (design choice 174): uniform and cap colours and the carrier's style, with no gameplay effect. What a
     /// profile has opened — the defaults, those of its Postal Rank (doc 01 §5.2 "15+"), those of its achievements —, the
     /// achievements a finished run earns, and the Lobby's keys that step through what is open, worn as the server is told.
     /// </summary>
@@ -37,9 +37,8 @@ namespace PerformativeMail.Client.Meta
         public static List<string> Open(ContentDb content, int rank, ICollection<string> achievements)
         {
             var ids = new List<string>();
-            foreach (var list in new[] { content.Uniforms, content.Caps })
-                foreach (var c in list)
-                    if (IsOpen(c, rank, achievements)) ids.Add(c.Id);
+            foreach (var c in RankUnlocks.Cosmetics(content))
+                if (IsOpen(c, rank, achievements)) ids.Add(c.Id);
             return ids;
         }
 
@@ -77,13 +76,15 @@ namespace PerformativeMail.Client.Meta
         private int Rank => _profile.Profile.Rank(HudText.RankXpPerRank(_client.Content));
 
         /// <summary>The uniform worn: the profile's if it is still open, else the default.</summary>
-        public CosmeticDef Uniform => Worn(_client.Content.Uniforms, _profile.Profile.Uniform);
-        public CosmeticDef Cap => Worn(_client.Content.Caps, _profile.Profile.Cap);
+        public CosmeticDef Uniform => Worn(CosmeticKind.Uniform);
+        public CosmeticDef Cap => Worn(CosmeticKind.Cap);
+        public CosmeticDef Style => Worn(CosmeticKind.Style);
 
-        private CosmeticDef Worn(IReadOnlyList<CosmeticDef> list, string id)
+        private CosmeticDef Worn(CosmeticKind kind)
         {
+            var list = _client.Content.Cosmetics(kind);
             foreach (var c in list)
-                if (c.Id == id && IsOpen(c, Rank, _profile.Profile.Achievements)) return c;
+                if (c.Id == _profile.Profile.Worn(kind) && IsOpen(c, Rank, _profile.Profile.Achievements)) return c;
             return list[0];
         }
 
@@ -91,24 +92,23 @@ namespace PerformativeMail.Client.Meta
         public int OpenCount(CosmeticKind kind)
         {
             int n = 0;
-            foreach (var c in kind == CosmeticKind.Uniform ? _client.Content.Uniforms : _client.Content.Caps)
+            foreach (var c in _client.Content.Cosmetics(kind))
                 if (IsOpen(c, Rank, _profile.Profile.Achievements)) n++;
             return n;
         }
 
-        /// <summary>The Lobby's key: the next open uniform (or cap), worn, saved and sent. False when there is no other.</summary>
+        /// <summary>The Lobby's key: the next open uniform (or cap, or carrier style), worn, saved and sent. False when there is no other.</summary>
         public bool Next(CosmeticKind kind)
         {
             var world = _client.World;
             if (world == null || world.Global.Phase != RunPhase.Lobby) return false;
-            var list = kind == CosmeticKind.Uniform ? _client.Content.Uniforms : _client.Content.Caps;
-            int from = (kind == CosmeticKind.Uniform ? Uniform : Cap).Index;
+            var list = _client.Content.Cosmetics(kind);
+            int from = Worn(kind).Index;
             for (int i = 1; i < list.Count; i++)
             {
                 var c = list[(from + i) % list.Count];
                 if (!IsOpen(c, Rank, _profile.Profile.Achievements)) continue;
-                if (kind == CosmeticKind.Uniform) _profile.Profile.Uniform = c.Index == 0 ? "" : c.Id;
-                else _profile.Profile.Cap = c.Index == 0 ? "" : c.Id;
+                _profile.Profile.Wear(c);
                 _profile.Save();
                 Send();
                 return true;
@@ -120,7 +120,7 @@ namespace PerformativeMail.Client.Meta
         {
             var world = _client.World;
             if (world == null || (world.Global.Phase != RunPhase.Lobby && world.Global.Phase != RunPhase.Prep)) return 0;
-            return _client.Send(SimRequest.SetLook(0, Uniform.Index, Cap.Index));
+            return _client.Send(SimRequest.SetLook(0, Uniform.Index, Cap.Index, Style.Index));
         }
     }
 }

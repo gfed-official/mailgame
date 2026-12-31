@@ -168,6 +168,7 @@ namespace PerformativeMail.Net.Tests
         // every other event and message is byte-for-byte unchanged.
         // m5.14 (exit bosses): added BossEvent (15 B); Global gained u8 exit, u16 boss and two u8 vote counts at its end
         // (42 -> 47 B), and with it Welcome (514 -> 519 B); every other event and message is byte-for-byte unchanged.
+        // m5.15 (carrier styles): a player's look in a snapshot is u16 (was u8); every event and other message is byte-for-byte unchanged.
         private static readonly string[] Golden =
         {
             "AttackEvent=17:89262512",

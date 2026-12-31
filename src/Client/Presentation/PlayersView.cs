@@ -42,7 +42,7 @@ namespace PerformativeMail.Client.Presentation
         public string NameTagOf(EntityId id) => _views.TryGetValue(id, out var view) ? view.NameTagText : "";
 
         /// <summary>The look a carrier's body is drawn in (doc 10 §8); 0 for none drawn.</summary>
-        public byte LookOf(EntityId id) => _views.TryGetValue(id, out var view) ? view.Look : (byte)0;
+        public ushort LookOf(EntityId id) => _views.TryGetValue(id, out var view) ? view.Look : (ushort)0;
 
         private void Sync(double delta)
         {

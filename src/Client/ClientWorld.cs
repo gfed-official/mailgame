@@ -34,10 +34,11 @@ namespace PerformativeMail.Client
         public byte HeldTool { get; private set; }
         /// <summary>The starting kit picked in the Lobby, an index into ContentDb.Kits.</summary>
         public byte Kit { get; private set; }
-        /// <summary>The look picked in the Lobby (doc 10 §8): uniform index | cap index &lt;&lt; 4.</summary>
-        public byte Look { get; private set; }
+        /// <summary>The look picked in the Lobby (doc 10 §8): uniform index | cap index &lt;&lt; 4 | style index &lt;&lt; 8.</summary>
+        public ushort Look { get; private set; }
         public int Uniform => Look & 0x0F;
         public int Cap => Look >> 4 & 0x0F;
+        public int Style => Look >> 8 & 0x0F;
         /// <summary>Ready flag of the Lobby and Prep, from the newest snapshot.</summary>
         public bool Ready { get; internal set; }
         /// <summary>Health in 255ths from the newest snapshot; 0 = down.</summary>

@@ -349,4 +349,6 @@ Larch Lane, Saltmarsh Row, Pelican Drive, Foghorn Street, Kettle Court, Binnacle
 
 ## 8. Cosmetics (meta unlock, no gameplay effect)
 
+Carrier styles (4, all open from the start): Classic (the default), Storybook, Carved, Inked. Seven more uniform colours (Cherry, Orange, Lemon, Lime, Teal, Sky Blue, Pink) and six more caps (Orange, Lemon, Teal, Sky Blue, Pink, Brown) are also open from the start; the ones below are earned.
+
 Uniform colours (8), caps (6), truck liveries (6), mailbox skins for the PO Intake (4), emotes (8). Unlocked at ranks 15+ and via achievements (completing 5 shifts in one run, completing 5 shifts with 3+ stamps, 1000 lifetime deliveries, zero-misdelivery run).  

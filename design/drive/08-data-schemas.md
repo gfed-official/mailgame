@@ -458,7 +458,7 @@ There is no `generatorFuel` field.
   "displayName": "Jules",  
   "rankXp": 3400,  
   "unlocks": { "kits": ["land", "sea"], "archetypes": ["small_island", "large_island"], "stampTiers": 2, "perkPools": ["base", "sorting"], "perkDropBonus": 25, "cosmetics": ["cap_red"] },  
-  "cosmetics": { "uniform": "default", "cap": "cap_red" },  
+  "cosmetics": { "uniform": "", "cap": "cap_red", "style": "style_storybook" },  
   "stats": { "runs": 14, "wins": 0, "bestShift": 9, "deliveries": 2310, "misdeliveries": 88, "bestScore": 21400 },  
   "recentRuns": [ { "seedString": "PM1-SMALL-7F3A9C21-CM.DR", "shiftsCompleted": 9, "victory": false, "score": 21400, "players": 3, "date": "2026-12-05" } ],  
   "settings": { "sensitivity": 1.0, "invertY": false, "fov": 80 }  

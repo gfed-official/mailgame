@@ -43,7 +43,7 @@ namespace PerformativeMail.Net.Tests
         [Fact]
         public void CodecRoundTrip_LobbyFlag_Requests_PerkDroppedRarity_PerkChoiceOffer_AndWelcome()
         {
-            Assert.Equal("m5.14", Protocol.Version);
+            Assert.Equal("m5.15", Protocol.Version);
 
             // 1. GlobalState.PerkChoice rides bit 64 at wire offset 33 across all modes and flags.
             foreach (RunMode mode in Enum.GetValues<RunMode>())

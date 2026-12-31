@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Globalization;
 using Godot;
 using PerformativeMail.Client.Presentation;
@@ -61,15 +62,19 @@ namespace PerformativeMail.App
             }
             sim.SpawnEnemy(defs[0], 74f + defs.Count * 1.2f, 28f, mega: true);
 
-            for (int i = 0; i < 2; i++)
+            // One carrier of each style (doc 10 §8), each in one of the uniforms open from the start.
+            var content = sim.Content;
+            var uniforms = content.Uniforms.Where(u => u.Index > 0 && u.Rank == 1).ToList();
+            for (int i = 0; i < content.CarrierStyles.Count; i++)
             {
-                var carrier = Characters.Carrier(Palette.PlayerColour(i + 1));
-                carrier.Position = new Vector3(21.4f + i * 1.3f, 0f, 28f + i * 0.4f);
-                carrier.Rotation = new Vector3(0f, i == 0 ? 0.3f : -0.3f, 0f);
-                var weapon = i == 0 ? WeaponModels.Hammer() : WeaponModels.Cannon();
-                weapon.Rotation = new Vector3(i == 0 ? -2.1f : -Mathf.Pi * 0.5f, 0f, 0f);
+                var carrier = PlayerView.Body(i, uniforms[(i * 2 + 1) % uniforms.Count], null, content.CarrierStyles[i]);
+                carrier.Position = new Vector3(20.3f + i * 1.25f, 0f, 28f + (i % 2) * 0.4f);
+                carrier.Rotation = new Vector3(0f, 0.3f - i * 0.2f, 0f);
+                bool aims = i % 2 == 1;
+                var weapon = aims ? WeaponModels.Cannon() : WeaponModels.Hammer();
+                weapon.Rotation = new Vector3(aims ? -Mathf.Pi * 0.5f : -2.1f, 0f, 0f);
                 carrier.Hand.AddChild(weapon);
-                carrier.Aiming = i == 1;
+                carrier.Aiming = aims;
                 _screen.AddChild(carrier);
                 _carriers.Add(carrier);
             }

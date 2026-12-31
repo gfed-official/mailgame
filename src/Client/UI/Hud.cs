@@ -827,7 +827,7 @@ namespace PerformativeMail.Client.UI
             bool lobby = global.Phase == RunPhase.Lobby;
             _world.Visible = _kit.Visible = _stamps.Visible = lobby;
             _look.Visible = lobby && Looks != null;
-            if (_look.Visible) _look.Text = HudText.LookTracker(world.Content, Looks!);
+            if (_look.Visible) _look.Text = HudText.LookTracker(Looks!);
             _worldKeys.Visible = _stampPick.Visible = _modeKeys.Visible = lobby && world.IsHost;
             if (lobby)
             {

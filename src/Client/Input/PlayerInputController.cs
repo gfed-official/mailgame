@@ -33,7 +33,7 @@ namespace PerformativeMail.Client.InputHandling
         public event Action<string>? SeedPasted;
         /// <summary>The help key (H): the Lobby's "How to play" card, or the onboarding tip put away.</summary>
         public event Action? HelpPressed;
-        /// <summary>The Lobby's look keys (U uniform, J cap; doc 10 §8).</summary>
+        /// <summary>The Lobby's look keys (U uniform, J cap, / carrier style; doc 10 §8).</summary>
         public event Action<PerformativeMail.Sim.Content.CosmeticKind>? LookPressed;
         /// <summary>A chip's key while the map is up (Z, X, V).</summary>
         public event Action<MapChip>? MapChipPressed;
@@ -342,6 +342,7 @@ namespace PerformativeMail.Client.InputHandling
             else if (ev.IsActionPressed(InputActions.Help)) HelpPressed?.Invoke();
             else if (ev.IsActionPressed(InputActions.UniformLook) && !UiOpen) LookPressed?.Invoke(PerformativeMail.Sim.Content.CosmeticKind.Uniform);
             else if (ev.IsActionPressed(InputActions.CapLook) && !UiOpen) LookPressed?.Invoke(PerformativeMail.Sim.Content.CosmeticKind.Cap);
+            else if (ev.IsActionPressed(InputActions.StyleLook) && !UiOpen) LookPressed?.Invoke(PerformativeMail.Sim.Content.CosmeticKind.Style);
             else if (ev.IsActionPressed(InputActions.ReloadContent) && OS.IsDebugBuild()) ContentReloadAsked?.Invoke();
         }
 

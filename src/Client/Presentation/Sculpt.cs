@@ -140,13 +140,17 @@ namespace PerformativeMail.Client.Presentation
 
             var b = new MeshBuilder();
             var index = new int[d.Length];
-            var corner = new float[8];
+            // Each layer's corners are found on its own thread and joined in order, so a mesh always comes out the same.
+            var layers = new List<(int At, Vector3 P, Vector3 N)>[nz];
             float e = cell * 0.35f;
             Vector3 Gradient(Vector3 p) => new Vector3(
                 f(p + new Vector3(e, 0, 0)) - f(p - new Vector3(e, 0, 0)),
                 f(p + new Vector3(0, e, 0)) - f(p - new Vector3(0, e, 0)),
                 f(p + new Vector3(0, 0, e)) - f(p - new Vector3(0, 0, e))) / (2f * e);
-            for (int z = 0; z + 1 < nz; z++)
+            Parallel.For(0, nz - 1, z =>
+            {
+                var layer = layers[z] = new List<(int, Vector3, Vector3)>();
+                var corner = new float[8];
                 for (int y = 0; y + 1 < ny; y++)
                     for (int x = 0; x + 1 < nx; x++)
                     {
@@ -178,8 +182,11 @@ namespace PerformativeMail.Client.Presentation
                             if (l2 < 0.05f) break;
                             p -= (g * (f(p) / l2)).LimitLength(cell * 0.5f);
                         }
-                        index[At(x, y, z)] = b.Add(p, Gradient(p).Normalized());
+                        layer.Add((At(x, y, z), p, Gradient(p).Normalized()));
                     }
+            });
+            for (int z = 0; z + 1 < nz; z++)
+                foreach (var (at, p, normal) in layers[z]) index[at] = b.Add(p, normal);
             for (int z = 1; z + 1 < nz; z++)
                 for (int y = 1; y + 1 < ny; y++)
                     for (int x = 1; x + 1 < nx; x++)

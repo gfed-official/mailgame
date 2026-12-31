@@ -268,9 +268,9 @@ namespace PerformativeMail.Client.Presentation
 
         /// <summary>A mail carrier: jacket and cap in the player's colour, satchel on the hip.</summary>
         /// <param name="capColour">The cap's (doc 10 §8 cosmetics); null for a shade darker than the uniform.</param>
-        public static CharacterModel Carrier(Color colour, Color? capColour = null)
+        public static CharacterModel Carrier(Color colour, Color? capColour = null, ArtStyle style = ArtStyle.Today)
         {
-            if (ArtStyles.Body("carrier", colour, capColour) is CharacterModel styled) return styled;
+            if (ArtStyles.Body(style == ArtStyle.Today ? ArtStyles.Current : style, "carrier", colour, capColour) is CharacterModel styled) return styled;
             var m = new CharacterModel { Name = "Carrier", Height = 1.86f };
             var jacket = MeshKit.Mat(colour, MeshKit.Matte);
             var trousers = MeshKit.Mat(Navy, MeshKit.Matte);

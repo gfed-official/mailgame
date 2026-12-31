@@ -213,8 +213,8 @@ namespace PerformativeMail.Sim
         public static SimRequest SetStamps(uint reqId, int mask) =>
             new SimRequest { RequestId = reqId, Kind = RequestKind.SetStamps, Count = (ushort)mask };
 
-        public static SimRequest SetLook(uint reqId, int uniform, int cap) =>
-            new SimRequest { RequestId = reqId, Kind = RequestKind.SetLook, Count = (ushort)(uniform & 0x0F | (cap & 0x0F) << 4) };
+        public static SimRequest SetLook(uint reqId, int uniform, int cap, int style = 0) =>
+            new SimRequest { RequestId = reqId, Kind = RequestKind.SetLook, Count = (ushort)(uniform & 0x0F | (cap & 0x0F) << 4 | (style & 0x0F) << 8) };
 
         public static SimRequest SetKit(uint reqId, int kit) =>
             new SimRequest { RequestId = reqId, Kind = RequestKind.SetKit, Count = (ushort)kit };

@@ -44,6 +44,14 @@ namespace PerformativeMail.Sim.Content
         public IReadOnlyList<CosmeticDef> Uniforms { get; private set; } = Array.Empty<CosmeticDef>();
         /// <summary>The cap colours (doc 10 §8), the default first.</summary>
         public IReadOnlyList<CosmeticDef> Caps { get; private set; } = Array.Empty<CosmeticDef>();
+        /// <summary>The carrier styles (doc 10 §8), the default first.</summary>
+        public IReadOnlyList<CosmeticDef> CarrierStyles { get; private set; } = Array.Empty<CosmeticDef>();
+        public IReadOnlyList<CosmeticDef> Cosmetics(CosmeticKind kind) => kind switch
+        {
+            CosmeticKind.Uniform => Uniforms,
+            CosmeticKind.Cap => Caps,
+            _ => CarrierStyles,
+        };
         /// <summary>The Postage Stamps (doc 01 §6, doc 08 §2.12), at most <see cref="StampDef.MaxStamps"/>; a run's are a bit mask of their indices.</summary>
         public IReadOnlyList<StampDef> Stamps { get; private set; } = Array.Empty<StampDef>();
         /// <summary>The run events (doc 10 §6), at most <see cref="RunEventDef.MaxEvents"/>; the live ones are a bit mask of their indices.</summary>
@@ -1167,6 +1175,7 @@ namespace PerformativeMail.Sim.Content
             {
                 var uniforms = new List<CosmeticDef>();
                 var caps = new List<CosmeticDef>();
+                var styles = new List<CosmeticDef>();
                 var ids = new Dictionary<string, CosmeticDef>();
                 foreach (string file in source.ListJson("cosmetics"))
                 {
@@ -1175,9 +1184,9 @@ namespace PerformativeMail.Sim.Content
                     {
                         string id = J.Str(ctx, e, "id");
                         string kindText = J.Str(ctx, e, "kind");
-                        if (kindText != "uniform" && kindText != "cap") { ctx.Error($"'{id}': kind must be 'uniform' or 'cap'"); continue; }
-                        var kind = kindText == "uniform" ? CosmeticKind.Uniform : CosmeticKind.Cap;
-                        var list = kind == CosmeticKind.Uniform ? uniforms : caps;
+                        if (kindText != "uniform" && kindText != "cap" && kindText != "style") { ctx.Error($"'{id}': kind must be 'uniform', 'cap' or 'style'"); continue; }
+                        var kind = kindText == "uniform" ? CosmeticKind.Uniform : kindText == "cap" ? CosmeticKind.Cap : CosmeticKind.Style;
+                        var list = kind == CosmeticKind.Uniform ? uniforms : kind == CosmeticKind.Cap ? caps : styles;
                         var def = new CosmeticDef
                         {
                             Id = id,
@@ -1192,7 +1201,8 @@ namespace PerformativeMail.Sim.Content
                             ctx.Error($"'{id}': colour must be six hex digits (rrggbb)");
                         if (list.Count == 0 && (def.Rank != 1 || def.Colour.Length > 0 || def.Achievement.Length > 0))
                             ctx.Error($"'{id}': the first {kindText} is the default: rank 1, no colour, no achievement");
-                        if (list.Count > 0 && def.Colour.Length == 0) ctx.Error($"'{id}': only the default may have no colour");
+                        if (kind == CosmeticKind.Style && def.Colour.Length > 0) ctx.Error($"'{id}': a style has no colour");
+                        if (kind != CosmeticKind.Style && list.Count > 0 && def.Colour.Length == 0) ctx.Error($"'{id}': only the default may have no colour");
                         if (def.Achievement.Length > 0 && Array.IndexOf(CosmeticDef.Achievements, def.Achievement) < 0)
                             ctx.Error($"'{id}': unknown achievement '{def.Achievement}' ({string.Join(", ", CosmeticDef.Achievements)})");
                         if (def.Rank < 0 || (def.Rank == 0 && def.Achievement.Length == 0)) ctx.Error($"'{id}': opened by nothing (a rank >= 1 or an achievement)");
@@ -1205,7 +1215,9 @@ namespace PerformativeMail.Sim.Content
                 if (uniforms.Count == 0) uniforms.Add(new CosmeticDef { Id = "uniform_team", Kind = CosmeticKind.Uniform, Name = "Team colour", Rank = 1 });
                 if (caps.Count == 0) caps.Add(new CosmeticDef { Id = "cap_match", Kind = CosmeticKind.Cap, Name = "Matching", Rank = 1 });
                 db.Uniforms = uniforms;
+                if (styles.Count == 0) styles.Add(new CosmeticDef { Id = "style_classic", Kind = CosmeticKind.Style, Name = "Classic", Rank = 1 });
                 db.Caps = caps;
+                db.CarrierStyles = styles;
             }
 
             // --- postage stamps (doc 01 §6, doc 08 §2.12) ---------------------------------------

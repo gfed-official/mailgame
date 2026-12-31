@@ -291,21 +291,15 @@ namespace PerformativeMail.Client
             return dest != null && dest.IsPoBoxBank ? "Box " + unit : $"#{number}-{unit}";
         }
 
-        /// <summary>The Lobby's keys for the uniform and the cap (doc 10 §8). Doc 09 §4 has none; U and J.</summary>
-        public const string UniformKey = "[U]", CapKey = "[J]";
+        /// <summary>The Lobby's keys for the uniform, the cap and the carrier style (doc 10 §8). Doc 09 §4 has none; U, J and /.</summary>
+        public const string UniformKey = "[U]", CapKey = "[J]", StyleKey = "[/]";
 
-        /// <summary>"Look: Royal Blue, Gold cap   ·   [U] [J]"; with nothing but the defaults open, "Look: team colour   ·   more at rank 15".</summary>
-        public static string LookTracker(ContentDb content, Meta.Looks looks)
+        /// <summary>"Look: Royal Blue [U]   ·   Gold cap [J]   ·   Storybook [/]"; a key only where there is another to pick.</summary>
+        public static string LookTracker(Meta.Looks looks)
         {
-            var u = looks.Uniform;
-            var c = looks.Cap;
-            string worn = $"Look: {u.Name}, {c.Name} cap";
-            string keys = (looks.OpenCount(CosmeticKind.Uniform) > 1 ? " " + UniformKey : "") + (looks.OpenCount(CosmeticKind.Cap) > 1 ? " " + CapKey : "");
-            if (keys.Length > 0) return worn + "   ·  " + keys;
-            int first = int.MaxValue;
-            foreach (var d in Meta.RankUnlocks.Cosmetics(content))
-                if (d.Rank > 1) first = Math.Min(first, d.Rank);
-            return first == int.MaxValue ? worn : $"Look: team colour   ·   more at rank {first}";
+            string With(string worn, CosmeticKind kind, string key) => looks.OpenCount(kind) > 1 ? $"{worn} {key}" : worn;
+            return "Look: " + With(looks.Uniform.Name, CosmeticKind.Uniform, UniformKey) + "   ·   " + With(looks.Cap.Name + " cap", CosmeticKind.Cap, CapKey)
+                + "   ·   " + With(looks.Style.Name, CosmeticKind.Style, StyleKey);
         }
 
         public static string KitTracker(ClientWorld world) => $"Kit: {LocalKit(world).Name}   ·   {KitKey}";

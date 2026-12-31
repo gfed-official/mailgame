@@ -427,11 +427,11 @@ namespace PerformativeMail.Sim.Content
         }
     }
 
-    /// <summary>What a cosmetic tints (doc 10 §8): the uniform's jacket, or the cap.</summary>
-    public enum CosmeticKind : byte { Uniform = 0, Cap = 1 }
+    /// <summary>What a cosmetic changes (doc 10 §8): the colour of the uniform's jacket or of the cap, or the style the carrier's body is made in.</summary>
+    public enum CosmeticKind : byte { Uniform = 0, Cap = 1, Style = 2 }
 
     /// <summary>
-    /// A cosmetic of doc 10 §8, a tint with no gameplay effect: a uniform colour or a cap colour. The first of each kind
+    /// A cosmetic of doc 10 §8, with no gameplay effect: a uniform colour, a cap colour or a carrier style. The first of each kind
     /// is the default, open to all (its colour empty: the team colour, or a shade darker for the cap). The others open at
     /// a Postal Rank (doc 01 §5.2 "15+ every rank") or with an achievement (<see cref="Achievements"/>).
     /// </summary>
@@ -448,7 +448,7 @@ namespace PerformativeMail.Sim.Content
         /// <summary>Its place among its kind, 0 the default; what the wire carries.</summary>
         public byte Index { get; init; }
         public string Name { get; init; } = "";
-        /// <summary>"rrggbb"; empty for the default's colour.</summary>
+        /// <summary>"rrggbb"; empty for the default's colour, and for a style.</summary>
         public string Colour { get; init; } = "";
         /// <summary>The Postal Rank that opens it; 0 when only its achievement does.</summary>
         public int Rank { get; init; }

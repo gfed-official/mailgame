@@ -55,15 +55,16 @@ namespace PerformativeMail.Client.Meta
         /// (doc 09 §2.11 "unlock reveals"): "the Sea kit", "Postage Stamps tier 2", "facility perks in enemy drops",
         /// "Lucky Drops (+25% perk drop chance)".
         /// </summary>
-        /// <summary>Every uniform, then every cap.</summary>
+        /// <summary>Every uniform, then every cap, then every carrier style.</summary>
         public static IEnumerable<CosmeticDef> Cosmetics(ContentDb content)
         {
             foreach (var c in content.Uniforms) yield return c;
             foreach (var c in content.Caps) yield return c;
+            foreach (var c in content.CarrierStyles) yield return c;
         }
 
         /// <summary>"the Post Red uniform", "the Gold cap".</summary>
-        public static string CosmeticName(CosmeticDef c) => $"the {c.Name} {(c.Kind == CosmeticKind.Uniform ? "uniform" : "cap")}";
+        public static string CosmeticName(CosmeticDef c) => $"the {c.Name} {(c.Kind == CosmeticKind.Uniform ? "uniform" : c.Kind == CosmeticKind.Cap ? "cap" : "carrier style")}";
 
         public static List<string> Revealed(ContentDb content, int before, int after)
         {

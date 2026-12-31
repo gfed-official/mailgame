@@ -9,6 +9,13 @@
   { "id": "uniform_charcoal", "kind": "uniform", "name": "Charcoal", "colour": "3c4046", "achievement": "deliveries_1000" },
   { "id": "uniform_stamp_violet", "kind": "uniform", "name": "Stamp Violet", "colour": "8f6ad8", "achievement": "stamped_victory" },
   { "id": "uniform_coral", "kind": "uniform", "name": "Coral", "colour": "e9765e", "rank": 25 },
+  { "id": "uniform_cherry", "kind": "uniform", "name": "Cherry", "colour": "e0455e", "rank": 1 },
+  { "id": "uniform_orange", "kind": "uniform", "name": "Orange", "colour": "f0852d", "rank": 1 },
+  { "id": "uniform_lemon", "kind": "uniform", "name": "Lemon", "colour": "f2d64b", "rank": 1 },
+  { "id": "uniform_lime", "kind": "uniform", "name": "Lime", "colour": "8cc63f", "rank": 1 },
+  { "id": "uniform_teal", "kind": "uniform", "name": "Teal", "colour": "1fa598", "rank": 1 },
+  { "id": "uniform_sky", "kind": "uniform", "name": "Sky Blue", "colour": "56b4ec", "rank": 1 },
+  { "id": "uniform_pink", "kind": "uniform", "name": "Pink", "colour": "f28cc0", "rank": 1 },
 
   { "id": "cap_match", "kind": "cap", "name": "Matching", "colour": "", "rank": 1,
     "description": "A shade darker than the uniform (the default)." },
@@ -17,5 +24,17 @@
   { "id": "cap_green", "kind": "cap", "name": "Green", "colour": "3e8a3e", "rank": 20 },
   { "id": "cap_white", "kind": "cap", "name": "Spotless White", "colour": "eef0f2", "achievement": "clean_run" },
   { "id": "cap_gold", "kind": "cap", "name": "Gold", "colour": "e2b23a", "achievement": "first_victory" },
-  { "id": "cap_black", "kind": "cap", "name": "Black", "colour": "1d1e22", "rank": 22 }
+  { "id": "cap_black", "kind": "cap", "name": "Black", "colour": "1d1e22", "rank": 22 },
+  { "id": "cap_orange", "kind": "cap", "name": "Orange", "colour": "f0852d", "rank": 1 },
+  { "id": "cap_lemon", "kind": "cap", "name": "Lemon", "colour": "f2d64b", "rank": 1 },
+  { "id": "cap_teal", "kind": "cap", "name": "Teal", "colour": "1fa598", "rank": 1 },
+  { "id": "cap_sky", "kind": "cap", "name": "Sky Blue", "colour": "56b4ec", "rank": 1 },
+  { "id": "cap_pink", "kind": "cap", "name": "Pink", "colour": "f28cc0", "rank": 1 },
+  { "id": "cap_brown", "kind": "cap", "name": "Brown", "colour": "7a5236", "rank": 1 },
+
+  { "id": "style_classic", "kind": "style", "name": "Classic", "rank": 1,
+    "description": "The carrier the game started with (the default)." },
+  { "id": "style_storybook", "kind": "style", "name": "Storybook", "rank": 1 },
+  { "id": "style_carved", "kind": "style", "name": "Carved", "rank": 1 },
+  { "id": "style_inked", "kind": "style", "name": "Inked", "rank": 1 }
 ]

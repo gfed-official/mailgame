@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Text.Json;
+using PerformativeMail.Sim.Content;
 using PerformativeMail.Sim.Core;
 
 namespace PerformativeMail.Client.Meta
@@ -42,7 +43,18 @@ namespace PerformativeMail.Client.Meta
         /// <summary>The achievements earned (doc 10 §8, <see cref="Looks"/>); each opens a cosmetic.</summary>
         public readonly List<string> Achievements = new List<string>();
         /// <summary>The uniform and the cap worn (doc 08 §3.8 "cosmetics"), content ids; empty for the defaults.</summary>
-        public string Uniform = "", Cap = "";
+        public string Uniform = "", Cap = "", CarrierStyle = "";
+
+        /// <summary>The id worn of a kind; empty for the default.</summary>
+        public string Worn(CosmeticKind kind) => kind switch { CosmeticKind.Uniform => Uniform, CosmeticKind.Cap => Cap, _ => CarrierStyle };
+
+        public void Wear(CosmeticDef c)
+        {
+            string id = c.Index == 0 ? "" : c.Id;
+            if (c.Kind == CosmeticKind.Uniform) Uniform = id;
+            else if (c.Kind == CosmeticKind.Cap) Cap = id;
+            else CarrierStyle = id;
+        }
 
         public static MetaProfile Create(string displayName) =>
             new MetaProfile { ProfileId = "local:" + Guid.NewGuid().ToString("N"), DisplayName = displayName };
@@ -95,6 +107,7 @@ namespace PerformativeMail.Client.Meta
                 w.WriteStartObject("cosmetics");
                 w.WriteString("uniform", Uniform);
                 w.WriteString("cap", Cap);
+                w.WriteString("style", CarrierStyle);
                 w.WriteEndObject();
                 w.WriteStartArray("achievements");
                 foreach (string id in Achievements) w.WriteStringValue(id);
@@ -195,6 +208,7 @@ namespace PerformativeMail.Client.Meta
                 {
                     profile.Uniform = Str(worn, "uniform");
                     profile.Cap = Str(worn, "cap");
+                    profile.CarrierStyle = Str(worn, "style");
                 }
                 return profile;
             }

@@ -36,24 +36,32 @@ namespace PerformativeMail.Client.Presentation
         /// <summary>What stands over the head right now; empty for the local player, who has no tag.</summary>
         public string NameTagText => _nameTag?.Text ?? "";
 
-        /// <summary>The look the body is drawn in (doc 10 §8): uniform index | cap index &lt;&lt; 4.</summary>
-        public byte Look { get; private set; }
+        /// <summary>The look the body is drawn in (doc 10 §8): uniform index | cap index &lt;&lt; 4 | style index &lt;&lt; 8.</summary>
+        public ushort Look { get; private set; }
 
-        public void Setup(string playerName, int slot, bool local, byte look = 0, Sim.Content.ContentDb? content = null)
+        /// <summary>The body of the carrier in place <paramref name="slot"/> wearing these; null or a default uniform is the team colour.</summary>
+        public static CharacterModel Body(int slot, Sim.Content.CosmeticDef? uniform, Sim.Content.CosmeticDef? cap, Sim.Content.CosmeticDef? style) => Characters.Carrier(
+            uniform?.Colour.Length > 0 ? new Color(uniform.Colour) : Palette.PlayerColour(slot),
+            cap?.Colour.Length > 0 ? new Color(cap.Colour) : null,
+            style != null ? ArtStyles.Of(style) : ArtStyle.Today);
+
+        public void Setup(string playerName, int slot, bool local, ushort look = 0, Sim.Content.ContentDb? content = null)
         {
             Bodiless = local;
             Look = look;
             if (local) return;
 
             // The uniform's tint, else the colour of the carrier's place in the team; the cap's, else a shade darker.
-            int uniform = look & 0x0F, cap = look >> 4 & 0x0F;
-            var jacket = content != null && uniform > 0 && uniform < content.Uniforms.Count ? new Color(content.Uniforms[uniform].Colour) : Palette.PlayerColour(slot);
-            Color? capColour = content != null && cap > 0 && cap < content.Caps.Count ? new Color(content.Caps[cap].Colour) : null;
-            _model = Characters.Carrier(jacket, capColour);
+            Sim.Content.CosmeticDef? Worn(Sim.Content.CosmeticKind kind, int index)
+            {
+                var list = content?.Cosmetics(kind);
+                return list != null && index < list.Count ? list[index] : null;
+            }
+            _model = Body(slot, Worn(Sim.Content.CosmeticKind.Uniform, look & 0x0F), Worn(Sim.Content.CosmeticKind.Cap, look >> 4 & 0x0F), Worn(Sim.Content.CosmeticKind.Style, look >> 8 & 0x0F));
             AddChild(_model);
             // Yaw 0 faces −Z (the sim's convention and Godot's): the letter is held out in front.
             _held = WeaponModels.Letter();
-            _held.Position = new Vector3(0.02f, -0.6f, -0.12f);
+            _held.Position = new Vector3(0.02f, _model.Hand.Position.Y - 0.02f, -0.12f);
             _held.Rotation = new Vector3(0.3f, 0f, 0f);
             _held.Visible = false;
             _model.ArmL.AddChild(_held);

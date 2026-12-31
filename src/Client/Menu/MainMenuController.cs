@@ -174,11 +174,22 @@ namespace PerformativeMail.Client.Menu
         public string StatsLine => string.Create(CultureInfo.InvariantCulture,
             $"Runs: {_profile.Runs}   ·   Wins: {_profile.Wins}   ·   Deliveries: {_profile.Deliveries}   ·   Best: {HudText.Gold(_profile.BestScore)}");
 
-        public CosmeticDef CurrentUniform => FindWorn(_content.Uniforms, _profile.Uniform);
-        public CosmeticDef CurrentCap => FindWorn(_content.Caps, _profile.Cap);
+        /// <summary>The cosmetic of a kind the profile wears: its pick if still open, else the default.</summary>
+        public CosmeticDef Worn(CosmeticKind kind)
+        {
+            var list = _content.Cosmetics(kind);
+            foreach (var c in list)
+                if (c.Id == _profile.Worn(kind) && Looks.IsOpen(c, Rank, _profile.Achievements)) return c;
+            return list[0];
+        }
 
-        public int OpenUniformCount => CountOpen(_content.Uniforms);
-        public int OpenCapCount => CountOpen(_content.Caps);
+        public int OpenCount(CosmeticKind kind)
+        {
+            int n = 0;
+            foreach (var c in _content.Cosmetics(kind))
+                if (Looks.IsOpen(c, Rank, _profile.Achievements)) n++;
+            return n;
+        }
 
         public bool TrySetDisplayName(string? raw, out string? error)
         {
@@ -210,38 +221,21 @@ namespace PerformativeMail.Client.Menu
 
         public bool CycleCosmetic(CosmeticKind kind, int step = 1)
         {
-            var list = kind == CosmeticKind.Uniform ? _content.Uniforms : _content.Caps;
+            var list = _content.Cosmetics(kind);
             int rank = Rank;
-            int from = (kind == CosmeticKind.Uniform ? CurrentUniform : CurrentCap).Index;
+            int from = Worn(kind).Index;
             int dir = step < 0 ? -1 : 1;
             for (int i = 1; i < list.Count; i++)
             {
                 int idx = ((from + dir * i) % list.Count + list.Count) % list.Count;
                 var candidate = list[idx];
                 if (!Looks.IsOpen(candidate, rank, _profile.Achievements)) continue;
-                if (kind == CosmeticKind.Uniform) _profile.Uniform = candidate.Index == 0 ? "" : candidate.Id;
-                else _profile.Cap = candidate.Index == 0 ? "" : candidate.Id;
+                _profile.Wear(candidate);
                 SaveProfile();
                 StateChanged?.Invoke();
                 return true;
             }
             return false;
-        }
-
-        private CosmeticDef FindWorn(IReadOnlyList<CosmeticDef> list, string id)
-        {
-            int rank = Rank;
-            foreach (var c in list)
-                if (c.Id == id && Looks.IsOpen(c, rank, _profile.Achievements)) return c;
-            return list[0];
-        }
-
-        private int CountOpen(IReadOnlyList<CosmeticDef> list)
-        {
-            int rank = Rank, n = 0;
-            foreach (var c in list)
-                if (Looks.IsOpen(c, rank, _profile.Achievements)) n++;
-            return n;
         }
 
         private void SaveProfile()

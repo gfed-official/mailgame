@@ -9,7 +9,8 @@ namespace PerformativeMail.Sim.Net
         public uint Id;
         public int X, Y, Z;
         public ushort Yaw;
-        public byte HeldSlot, HeldTool, Flags, Hp, Ride, Heading, Kit, Look;
+        public byte HeldSlot, HeldTool, Flags, Hp, Ride, Heading, Kit;
+        public ushort Look;
     }
 
     /// <summary>An enemy of a snapshot as the wire carries it: 2 cm steps, its kind, mega and state packed in a byte.</summary>
@@ -68,7 +69,7 @@ namespace PerformativeMail.Sim.Net
             if ((mask & PFlags) != 0) w.U8(p.Flags);
             if ((mask & PHp) != 0) w.U8(p.Hp);
             if ((mask & PRide) != 0) { w.U8(p.Ride); w.U8(p.Heading); }
-            if ((mask & PKit) != 0) { w.U8(p.Kit); w.U8(p.Look); }
+            if ((mask & PKit) != 0) { w.U8(p.Kit); w.U16(p.Look); }
         }
 
         /// <summary>Reads one player; false when it is a delta against a baseline without it (the snapshot cannot be decoded).</summary>
@@ -88,7 +89,7 @@ namespace PerformativeMail.Sim.Net
             if ((mask & PFlags) != 0) p.Flags = r.U8();
             if ((mask & PHp) != 0) p.Hp = r.U8();
             if ((mask & PRide) != 0) { p.Ride = r.U8(); p.Heading = r.U8(); }
-            if ((mask & PKit) != 0) { p.Kit = r.U8(); p.Look = r.U8(); }
+            if ((mask & PKit) != 0) { p.Kit = r.U8(); p.Look = r.U16(); }
             return known || whole;
         }
 

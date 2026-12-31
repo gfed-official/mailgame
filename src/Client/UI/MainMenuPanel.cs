@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Globalization;
 using Godot;
 using PerformativeMail.Client.InputHandling;
@@ -40,14 +41,8 @@ namespace PerformativeMail.Client.UI
         private Label _nameStatus = null!;
         private Label _rankLabel = null!;
         private Label _statsLabel = null!;
-        private Panel _uniformSwatch = null!;
-        private Label _uniformName = null!;
-        private Label _uniformCount = null!;
-        private Button _uniformPrev = null!, _uniformNext = null!;
-        private Panel _capSwatch = null!;
-        private Label _capName = null!;
-        private Label _capCount = null!;
-        private Button _capPrev = null!, _capNext = null!;
+        private readonly List<(CosmeticKind Kind, Panel Swatch, Label Name, Label Count, Button Prev, Button Next)> _cosmeticRows = new();
+        private CarrierPreview _carrierPreview = null!;
         private Label _cosmeticHint = null!;
 
         // Perks view
@@ -343,11 +338,20 @@ namespace PerformativeMail.Client.UI
             lookCap.Modulate = Palette.Gold;
             lookCol.AddChild(lookCap);
 
-            lookCol.AddChild(MakeCosmeticRow("Uniform", CosmeticKind.Uniform, out _uniformSwatch, out _uniformName, out _uniformCount, out _uniformPrev, out _uniformNext));
-            lookCol.AddChild(MakeCosmeticRow("Cap", CosmeticKind.Cap, out _capSwatch, out _capName, out _capCount, out _capPrev, out _capNext));
+            // The carrier as the others see them, beside what they can change.
+            var lookRow = new HBoxContainer { Name = "LookRow" };
+            lookRow.AddThemeConstantOverride("separation", 14);
+            lookCol.AddChild(lookRow);
+            lookRow.AddChild(_carrierPreview = new CarrierPreview { Name = "CarrierPreview", CustomMinimumSize = new Vector2(150f, 190f) });
+            var rows = new VBoxContainer { Name = "Rows", SizeFlagsHorizontal = SizeFlags.ExpandFill, Alignment = BoxContainer.AlignmentMode.Center };
+            rows.AddThemeConstantOverride("separation", 10);
+            lookRow.AddChild(rows);
+            rows.AddChild(MakeCosmeticRow("Style", CosmeticKind.Style));
+            rows.AddChild(MakeCosmeticRow("Uniform", CosmeticKind.Uniform));
+            rows.AddChild(MakeCosmeticRow("Cap", CosmeticKind.Cap));
 
             _cosmeticHint = Hud.MakeLabel("CosmeticHint", 12, HorizontalAlignment.Center);
-            _cosmeticHint.Text = "More uniforms and caps unlock from Postal Rank 15 and achievements";
+            _cosmeticHint.Text = "More colours unlock from Postal Rank 15 and with achievements";
             _cosmeticHint.Modulate = MenuStyle.Muted;
             lookCol.AddChild(_cosmeticHint);
 
@@ -356,7 +360,7 @@ namespace PerformativeMail.Client.UI
             _profileView.AddChild(back);
         }
 
-        private HBoxContainer MakeCosmeticRow(string title, CosmeticKind kind, out Panel swatch, out Label name, out Label count, out Button prev, out Button next)
+        private HBoxContainer MakeCosmeticRow(string title, CosmeticKind kind)
         {
             var row = new HBoxContainer { Name = title + "Row" };
             row.AddThemeConstantOverride("separation", 8);
@@ -367,27 +371,29 @@ namespace PerformativeMail.Client.UI
             caption.Modulate = MenuStyle.Cream;
             row.AddChild(caption);
 
-            swatch = new Panel { Name = "Swatch", CustomMinimumSize = new Vector2(24f, 24f), SizeFlagsVertical = SizeFlags.ShrinkCenter };
+            // A style has no colour to show; the preview shows it.
+            var swatch = new Panel { Name = "Swatch", CustomMinimumSize = new Vector2(24f, 24f), SizeFlagsVertical = SizeFlags.ShrinkCenter, Visible = kind != CosmeticKind.Style };
             row.AddChild(swatch);
 
-            name = Hud.MakeLabel("Name", 15, HorizontalAlignment.Left);
+            var name = Hud.MakeLabel("Name", 15, HorizontalAlignment.Left);
             name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             name.Modulate = MenuStyle.Cream;
             row.AddChild(name);
 
-            count = Hud.MakeLabel("Count", 12, HorizontalAlignment.Right);
+            var count = Hud.MakeLabel("Count", 12, HorizontalAlignment.Right);
             count.Modulate = MenuStyle.Muted;
             row.AddChild(count);
 
-            prev = MenuStyle.MakeButton(title + "Prev", "<", MenuButtonTone.Secondary, 14, 30f);
+            var prev = MenuStyle.MakeButton(title + "Prev", "<", MenuButtonTone.Secondary, 14, 30f);
             prev.CustomMinimumSize = new Vector2(36f, 30f);
             prev.Pressed += () => _controller.CycleCosmetic(kind, -1);
             row.AddChild(prev);
 
-            next = MenuStyle.MakeButton(title + "Next", ">", MenuButtonTone.Secondary, 14, 30f);
+            var next = MenuStyle.MakeButton(title + "Next", ">", MenuButtonTone.Secondary, 14, 30f);
             next.CustomMinimumSize = new Vector2(36f, 30f);
             next.Pressed += () => _controller.CycleCosmetic(kind, 1);
             row.AddChild(next);
+            _cosmeticRows.Add((kind, swatch, name, count, prev, next));
             return row;
         }
 
@@ -614,9 +620,11 @@ namespace PerformativeMail.Client.UI
                 if (!_nameInput.HasFocus()) _nameInput.Text = _controller.Profile.DisplayName;
                 _rankLabel.Text = _controller.RankLine;
                 _statsLabel.Text = _controller.StatsLine;
-                UpdateCosmetic(_controller.CurrentUniform, _controller.OpenUniformCount, _controller.Content.Uniforms.Count, _uniformSwatch, _uniformName, _uniformCount, _uniformPrev, _uniformNext, Palette.PlayerColour(0));
-                UpdateCosmetic(_controller.CurrentCap, _controller.OpenCapCount, _controller.Content.Caps.Count, _capSwatch, _capName, _capCount, _capPrev, _capNext, Palette.PlayerColour(0).Darkened(0.25f));
-                _cosmeticHint.Visible = _controller.OpenUniformCount <= 1 && _controller.OpenCapCount <= 1;
+                CosmeticDef uniform = _controller.Worn(CosmeticKind.Uniform), cap = _controller.Worn(CosmeticKind.Cap), style = _controller.Worn(CosmeticKind.Style);
+                var jacket = uniform.Colour.Length > 0 ? new Color(uniform.Colour) : Palette.PlayerColour(0);
+                foreach (var row in _cosmeticRows)
+                    UpdateCosmetic(row, row.Kind == CosmeticKind.Uniform ? jacket : jacket.Darkened(0.35f));
+                _carrierPreview.Wear(uniform, cap, style);
             }
             else if (view == MainMenuView.Settings)
             {
@@ -628,18 +636,18 @@ namespace PerformativeMail.Client.UI
             }
         }
 
-        private static void UpdateCosmetic(CosmeticDef worn, int openCount, int totalCount, Panel swatch, Label name, Label count, Button prev, Button next, Color defaultColour)
+        private void UpdateCosmetic((CosmeticKind Kind, Panel Swatch, Label Name, Label Count, Button Prev, Button Next) row, Color defaultColour)
         {
-            name.Text = worn.Name;
-            count.Text = string.Create(CultureInfo.InvariantCulture, $"{openCount}/{totalCount}");
-            bool canCycle = openCount > 1;
-            prev.Disabled = !canCycle;
-            next.Disabled = !canCycle;
+            var worn = _controller.Worn(row.Kind);
+            int openCount = _controller.OpenCount(row.Kind);
+            row.Name.Text = worn.Name;
+            row.Count.Text = string.Create(CultureInfo.InvariantCulture, $"{openCount}/{_controller.Content.Cosmetics(row.Kind).Count}");
+            row.Prev.Disabled = row.Next.Disabled = openCount <= 1;
             var colour = worn.Colour.Length > 0 ? new Color(worn.Colour) : defaultColour;
             var box = new StyleBoxFlat { BgColor = colour, BorderColor = MenuStyle.TanRim, AntiAliasing = true };
             box.SetCornerRadiusAll(5);
             box.SetBorderWidthAll(2);
-            swatch.AddThemeStyleboxOverride("panel", box);
+            row.Swatch.AddThemeStyleboxOverride("panel", box);
         }
 
         public override void _UnhandledInput(InputEvent ev)
