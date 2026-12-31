@@ -32,7 +32,7 @@ There is no crafting or forge. Refined materials (rope, plank, iron_ingot, glass
 | repair_hammer | Repair Hammer | 1x2 | Repair 50 HP/s | Shop 100 |  
 | mail_bat | Mail Bat | 1x2 | Melee 25, knockback | Shop 150 |  
 | slingshot | Slingshot | 1x2 | Ranged 12, Stone ammo (5/Stone) | Shop 200 |  
-| letter_opener | Letter Opener | 1x1 | Melee stab 10 / 0.3 s, 1.8 m, 40° arc (ground only) | Shop 120 |  
+| letter_opener | Letter Opener | 1x1 | Melee stab 15 / 0.3 s, 1.8 m, 40° arc (ground only) | Shop 120 |  
 | stamp_shooter | Stamp Shooter | 1x1 | Hitscan 6 / 0.2 s, 20 m, Stone ammo (10/Stone) | Shop 300 |  
 | bulk_mailer | Bulk Mailer | 1x2 | 5-pellet spread 6×5 / 1.2 s, 12 m, 20°, Stone ammo (2 volleys/Stone) | Shop 450 |  
 | boomerang_parcel | Boomerang Parcel | 1x1 | Piercing returning throw 20 / 1.5 s, 18 m, no ammo | Shop 400 |  
@@ -175,14 +175,14 @@ Rotating specials: 2 slots per shift rolled from shop RNG among items tagged `sp
 
 ## 4. Perks (pool of 39; ML-51 100-stack rebalance + ML-52 part 2)
 
-Rarity: C common, U uncommon, R rare. Scope: T team, P personal. Every stackable numeric perk (29 total: 12 personal, 17 team) has `maxStacks = 100` with 1/4 of its old single-stack effect so **4 stacks match full single-stack strength** (Hot Barrels keeps 1/10, so 10 stacks; 2026-12-31); rule-changing and on/off unlock perks (10 total: 3 personal, 7 team) stay at `maxStacks = 1` with their full effect. Across rarities: 17 Common, 14 Uncommon, 8 Rare (15 personal, 24 team). The Main Menu's Perk codex (chapter 09 §2.14) mirrors this pool directly from `content/perks/perks.json`.
+Rarity: C common, U uncommon, R rare. Scope: T team, P personal. Every stackable numeric perk (29 total: 12 personal, 17 team) has `maxStacks = 100` with 1/4 of its old single-stack effect so **4 stacks match full single-stack strength** (Hot Barrels keeps 1/10, so 10 stacks; Big Pockets gives a whole row per stack, `maxStacks = 4`; 2026-12-31); rule-changing and on/off unlock perks (10 total: 3 personal, 7 team) stay at `maxStacks = 1` with their full effect. Across rarities: 17 Common, 14 Uncommon, 8 Rare (15 personal, 24 team). The Main Menu's Perk codex (chapter 09 §2.14) mirrors this pool directly from `content/perks/perks.json`.
 
 ### 4.1 Carrier (personal)
 
 | id | Name | Rarity | Per-stack effect | Max stacks | Notes |
 | :-: | :-: | :-: | :-: | :-: | :-: |
 | long_legs | Long Legs | C | +3% move speed | 100 | 4 stacks = +12%; DR cap 2.50× |
-| big_pockets | Big Pockets | C | +0.25 inventory row (+1 row every 4 stacks) | 100 | Hard cap +4 extra rows (6×8) |
+| big_pockets | Big Pockets | C | +1 inventory row | 4 | Hard cap +4 extra rows (6×8) |
 | quick_hands | Quick Hands | C | Mailbox insert hold −12.5% | 100 | 4 stacks = −50%; DR floor 0.30× |
 | strong_back | Strong Back | C | Weight speed penalty −12.5% | 100 | 4 stacks = −50%; DR floor 0.15× |
 | quick_draw | Quick Draw | C | Weapon fire rate +12.5% | 100 | 4 stacks = 1.50×; DR cap 4.00×; cooldown ≥ 1 tick |
@@ -291,7 +291,7 @@ Three curve primitives:
 | `DeliveryBoost` | `postal_sprint` | Additive C¹ soft-cap (`knee 0.30`, `maxAdd 0.90`) | +0.075 | +0.300 | +0.854 | `< +0.90` (combined speed ≤ 3.00×) |
 | `DeliveryBoostSeconds` | `postal_sprint` | Additive C¹ soft-cap (`knee 4.0`, `maxAdd 12.0`) | +1.00 s | +4.00 s | +11.38 s | `< 12.0 s` |
 | `RaidWarningSeconds` | `early_warning` | Additive C¹ soft-cap (`knee 20.0`, `maxAdd 45.0`) | +5.0 s (20 s) | +20.0 s (35 s) | +43.76 s (58.76 s) | `< +45.0 s` (`< 60.0 s` total w/ 15 s base) |
-| `InventoryRows` | `big_pockets` | Hard clamp `[0, 4]` extra rows (`FloorInt`) | 0.25 (0 rows) | 1.0 (+1 row) | 4.0 (+4 rows) | `[0, 4]` extra rows (6×8 max inventory) |
+| `InventoryRows` | `big_pockets` | Hard clamp `[0, 4]` extra rows (`FloorInt`) | 1.0 (+1 row) | 4.0 (+4 rows) | — (`maxStacks 4`) | `[0, 4]` extra rows (6×8 max inventory) |
 | `BikeCargoRows` | `bike_courier` | Hard clamp `[0, 4]` extra rows (`FloorInt`) | 0.25 (0 rows) | 1.0 (+1 row) | 4.0 (+4 rows) | `[0, 4]` extra rows (6×8 max bike cargo) |
 | `DistrictsEarly` | `second_district` | Hard clamp `[0, 4]` shifts (`FloorInt`) | 0.25 (0 shifts) | 1.0 (+1 shift) | 4.0 (+4 shifts) | `[0, 4]` shifts (opens all districts on shift 1) |
 | `SorterFilterSlots` | `extra_labels`, `postmasters_eye` | Hard clamp `[1, 3]` | 3 | 3 | 3 | `[1, 3]` physical filter slots per output |

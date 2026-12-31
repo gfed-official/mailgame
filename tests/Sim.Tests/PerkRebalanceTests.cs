@@ -161,11 +161,11 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(58.7624f, ApplyN(Db.Perk("early_warning"), Stat.RaidWarningSeconds, 15f, 100), 3);
 
             // 5. Hard-clamped integer row/shift/slot stats.
-            Assert.Equal(0.25f, ApplyN(Db.Perk("big_pockets"), Stat.InventoryRows, 0f, 1), 4);
-            Assert.Equal(1.0f, ApplyN(Db.Perk("big_pockets"), Stat.InventoryRows, 0f, 4), 4);
+            Assert.Equal(1.0f, ApplyN(Db.Perk("big_pockets"), Stat.InventoryRows, 0f, 1), 4);
+            Assert.Equal(4.0f, ApplyN(Db.Perk("big_pockets"), Stat.InventoryRows, 0f, 4), 4);
             Assert.Equal(4.0f, ApplyN(Db.Perk("big_pockets"), Stat.InventoryRows, 0f, 100), 4);
-            Assert.Equal(0, StatCurves.FloorInt(ApplyN(Db.Perk("big_pockets"), Stat.InventoryRows, 0f, 1)));
-            Assert.Equal(1, StatCurves.FloorInt(ApplyN(Db.Perk("big_pockets"), Stat.InventoryRows, 0f, 4)));
+            Assert.Equal(1, StatCurves.FloorInt(ApplyN(Db.Perk("big_pockets"), Stat.InventoryRows, 0f, 1)));
+            Assert.Equal(4, StatCurves.FloorInt(ApplyN(Db.Perk("big_pockets"), Stat.InventoryRows, 0f, 4)));
             Assert.Equal(4, StatCurves.FloorInt(ApplyN(Db.Perk("big_pockets"), Stat.InventoryRows, 0f, 100)));
 
             Assert.Equal(0.25f, ApplyN(Db.Perk("bike_courier"), Stat.BikeCargoRows, 0f, 1), 4);
@@ -186,7 +186,9 @@ namespace PerformativeMail.Sim.Tests
                 "shared_build", "forecast_desk", "grace_period", "priority_post", "insured",
             };
             foreach (string id in rulePerks) Assert.Equal(1, Db.Perk(id).MaxStacks);
-            foreach (var p in Db.Perks.Where(p => !rulePerks.Contains(p.Id)))
+            // Big Pockets is whole rows, all four of them by stack 4.
+            Assert.Equal(4, Db.Perk("big_pockets").MaxStacks);
+            foreach (var p in Db.Perks.Where(p => !rulePerks.Contains(p.Id) && p.Id != "big_pockets"))
                 Assert.Equal(100, p.MaxStacks);
         }
 
@@ -580,9 +582,9 @@ namespace PerformativeMail.Sim.Tests
             var ada = world.Players[0];
             var bob = world.Players[1];
 
-            // Load heavy stacks across personal & team perks (5 distinct personal perks × 100 stacks + multiple 100-stack team perks).
+            // Load heavy stacks across personal & team perks (5 distinct personal perks at max stacks + multiple 100-stack team perks).
             foreach (string id in new[] { "long_legs", "big_pockets", "quick_hands", "strong_back", "postal_sprint" })
-                for (int i = 0; i < 100; i++)
+                for (int i = 0; i < Db.Perk(id).MaxStacks; i++)
                     Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk(id)));
             foreach (string id in new[] { "express_lane", "union_rep", "reinforced", "early_warning", "bulk_mailer", "second_district" })
                 for (int i = 0; i < 100; i++)

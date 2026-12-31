@@ -119,7 +119,7 @@ namespace PerformativeMail.Sim.Tests
 
             var opener = Db.Item("letter_opener");
             Assert.NotNull(opener.Weapon);
-            Assert.Equal((WeaponKind.Melee, 10f, 7f, 0.3f, 1.8f, 40f),
+            Assert.Equal((WeaponKind.Melee, 15f, 7f, 0.3f, 1.8f, 40f),
                 (opener.Weapon!.Kind, opener.Weapon.Damage, opener.Weapon.FfaDamage, opener.Weapon.Cooldown, opener.Weapon.Range, opener.Weapon.ArcDegrees));
             Assert.Null(opener.Weapon.Ammo);
             Assert.False(opener.Weapon.HitsAirborne);
@@ -261,6 +261,32 @@ namespace PerformativeMail.Sim.Tests
             }
         }
 
+        [Fact]
+        public void LetterOpener_FellsALoneTargetFasterThanTheFreeHammer()
+        {
+            // Bought for 120 and shorter, narrower and without the hammer's shove: it must at least kill faster.
+            static uint TicksToFell(string? weaponId)
+            {
+                var (world, host, _) = ArmedCoop(weaponId ?? "letter_opener");
+                if (weaponId == null) host.HeldSlot = 0;
+                var giant = world.SpawnEnemy(Db.Enemy("giant"), 28.4f, 28f)!;
+                giant.Speed = giant.BaseSpeed = 0f;
+                uint start = world.Tick;
+                while (giant.Hp > 0f && world.Tick - start < 900)
+                {
+                    host.Hp = host.MaxHp;
+                    giant.X = 28.4f;
+                    giant.PushX = giant.PushZ = 0f; // hold it against the hammer's shove, so every swing lands
+                    Hold(world, host, West, 1);
+                }
+                Assert.True(giant.Hp <= 0f);
+                return world.Tick - start;
+            }
+
+            uint opener = TicksToFell("letter_opener"), hammer = TicksToFell(null);
+            Assert.True(opener < hammer * 0.85f, $"Letter Opener {opener} ticks, hammer {hammer} ticks");
+        }
+
         // --- 2. Letter Opener: melee damage, MeleeDamage stat, arc, range, cooldown, Balloon ----
 
         [Fact]
@@ -271,23 +297,23 @@ namespace PerformativeMail.Sim.Tests
             uint cdTicks = WeaponRules.CooldownTicks(w.Cooldown);
             Assert.Equal(9u, cdTicks);
 
-            // Enemy just inside range (1.8 m + radius + MeleeHitSlack) and inside 40° arc -> takes 10 damage.
+            // Enemy just inside range (1.8 m + radius + MeleeHitSlack) and inside 40° arc -> takes 15 damage.
             var barb = world.SpawnEnemy(Db.Enemy("barbarian"), 28.4f, 28f)!;
             barb.Speed = barb.BaseSpeed = 0f;
             var seen1 = Hold(world, host, West, 1);
             var ev1 = Assert.Single(seen1.OfType<WeaponFiredEvent>());
             Assert.Equal((host.Id, Db.Item("letter_opener").Index, (byte)1), (ev1.Player, ev1.Item, ev1.Hits));
             Assert.Empty(ev1.Rays);
-            Assert.Equal(barb.Def.Hp - 10f, barb.Hp);
+            Assert.Equal(barb.Def.Hp - 15f, barb.Hp);
 
             // Cooldown: cannot fire during the next cdTicks - 1 ticks; fires on the exact cdTicks tick.
             var tooSoon = Hold(world, host, West, (int)cdTicks - 1);
             Assert.Empty(tooSoon.OfType<WeaponFiredEvent>());
-            Assert.Equal(barb.Def.Hp - 10f, barb.Hp);
+            Assert.Equal(barb.Def.Hp - 15f, barb.Hp);
 
             var exactReady = Hold(world, host, West, 1);
             Assert.Single(exactReady.OfType<WeaponFiredEvent>());
-            Assert.Equal(barb.Def.Hp - 20f, barb.Hp);
+            Assert.Equal(barb.Def.Hp - 30f, barb.Hp);
 
             // Range: enemy just outside range + body misses.
             SimDriver.StepTicks(world, (int)cdTicks);
@@ -314,7 +340,7 @@ namespace PerformativeMail.Sim.Tests
             var perkTarget = world.SpawnEnemy(Db.Enemy("barbarian"), 28.5f, 28f)!;
             perkTarget.Speed = perkTarget.BaseSpeed = 0f;
             Hold(world, host, West, 1);
-            Assert.Equal(perkTarget.Def.Hp - 15f, perkTarget.Hp, 2);
+            Assert.Equal(perkTarget.Def.Hp - 22.5f, perkTarget.Hp, 2);
 
             // Cannot hit airborne Balloon.
             SimDriver.StepTicks(world, (int)cdTicks);

@@ -151,6 +151,11 @@ namespace PerformativeMail.Net.Tests
                     Assert.Equal("Max stacks: 100", PerkCodex.StacksText(entry.MaxStacks));
                     Assert.Contains("per stack", entry.Description, System.StringComparison.OrdinalIgnoreCase);
                 }
+                else if (entry.Id == "big_pockets")
+                {
+                    Assert.Equal("Max stacks: 4", PerkCodex.StacksText(entry.MaxStacks));
+                    Assert.Equal("+1 inventory row per stack (max +4).", entry.Description);
+                }
                 else
                 {
                     Assert.Equal(1, entry.MaxStacks);

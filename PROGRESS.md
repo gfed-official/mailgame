@@ -4990,6 +4990,14 @@ A way to win an endless run: beat a boss at shift 10, 15, 20, … and vote to ca
 - [x] **Tests**: `tests/Sim.Tests/ExitTests.cs`, `tests/Net.Tests/ExitFlowTests.cs`.
 - [ ] **Known limits**: the bosses are Mega versions of the Giant and the Tank under placeholder names, without models, music or slam effects of their own. Bots do not vote, so a bot run keeps playing.
 
+### 44. Big Pockets and the Letter Opener (2026-12-31)
+
+- [x] **Big Pockets (`content/perks/perks.json`)**: +1 inventory row per stack (was +0.25, so the first three stacks did nothing), `maxStacks` 100 → 4, so it leaves the offers once it can add nothing. Same +4 row cap. For scale, the 150 ¢ Backpack is two rows.
+- [x] **Letter Opener (`content/items/tools.json`)**: co-op damage 10 → 15, 50 damage/s against the free hammer's 36 (it was 33). Range, arc and the missing knockback are unchanged, and so is Free-for-All (7, 4.2 s to knock out).
+- [x] **Protocol unchanged**; content hash `eb6253ee` → `9486f17d`.
+- [x] **Tests**: `WeaponsTests.LetterOpener_FellsALoneTargetFasterThanTheFreeHammer`; the numbers pinned to the old content were updated.
+- [ ] **Known limits**: Scatter Shot and Piercing Postage still give nothing until their 4th stack.
+
 ## How to build and check
 
 See "Commands" at the bottom (filled in as the tooling lands).

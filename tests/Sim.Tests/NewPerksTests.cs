@@ -620,7 +620,7 @@ namespace PerformativeMail.Sim.Tests
                 var g = world.SpawnEnemy(Db.Enemy("giant"), 28.5f, 28f)!;
                 g.Speed = g.BaseSpeed = 0f;
                 Hold(world, p, West, 1);
-                Assert.Equal(g.Def.Hp - 13f, g.Hp, 2); // 10 base * 1.3 = 13 co-op damage
+                Assert.Equal(g.Def.Hp - 19.5f, g.Hp, 2); // 15 base * 1.3 = 19.5 co-op damage
                 Assert.Equal(world.Tick + expectedCd, p.WeaponReadyTicks[opener.WeaponIndex]);
                 world.DamageEnemy(g, 99999f, null);
             }

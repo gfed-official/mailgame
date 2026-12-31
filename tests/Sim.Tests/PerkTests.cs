@@ -151,9 +151,9 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(new[] { RuleFlag.InsuredRebuild }, Db.Perk("insured").Rules);
             Assert.Equal(new[] { "bp_turret" }, Db.Perk("hot_barrels").BlueprintAny);
             Assert.All(Db.Perks, p => Assert.False(string.IsNullOrWhiteSpace(p.Name) || string.IsNullOrWhiteSpace(p.Description)));
-            // ML-51 / ML-52 part 2: stackable perks (personal & team) have maxStacks 100; rule/unlock perks have maxStacks 1.
-            Assert.All(Db.Perks, p => Assert.True(p.MaxStacks == 1 || p.MaxStacks == 100, $"{p.Id}: maxStacks={p.MaxStacks}"));
-            Assert.Equal(29, Db.Perks.Count(p => p.MaxStacks == 100));
+            // ML-51 / ML-52 part 2: stackable perks (personal & team) have maxStacks 100 (Big Pockets 4, a row each); rule/unlock perks have maxStacks 1.
+            Assert.All(Db.Perks, p => Assert.True(p.MaxStacks == 1 || p.MaxStacks == (p.Id == "big_pockets" ? 4 : 100), $"{p.Id}: maxStacks={p.MaxStacks}"));
+            Assert.Equal(28, Db.Perks.Count(p => p.MaxStacks == 100));
             Assert.Equal(10, Db.Perks.Count(p => p.MaxStacks == 1));
             // A personal perk never touches a number that is the whole team's.
             Assert.All(Db.Perks.Where(p => !p.Team), p => Assert.All(p.Modifiers, m => Assert.False(Stats.IsTeam(m.Stat))));
@@ -675,18 +675,18 @@ namespace PerformativeMail.Sim.Tests
         }
 
         [Fact]
-        public void BigPockets_AddsARowToTheInventory_TwiceAtMost_AndTheCarrierIsSentItWhole()
+        public void BigPockets_AddsARowToTheInventoryPerStack_FourAtMost_AndTheCarrierIsSentItWhole()
         {
             var world = NewWorld(raids: false);
             var p = world.AddPlayer("carrier")!;
             StartRun(world, p);
             Assert.Equal(2, p.Inventory.Rows);
             world.Events.Clear();
-            for (int i = 0; i < 4; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(p, Db.Perk("big_pockets")));
+            Assert.Equal(OpResult.Ok, world.GrantPerk(p, Db.Perk("big_pockets")));
             Assert.Equal(3, p.Inventory.Rows);
             var sent = world.Events.OfType<ContainerStateEvent>().Single(e => e.State.ContainerId == p.Inventory.Id);
             Assert.Equal((p.Id, (byte)1), (sent.Audience, sent.State.ExtraRows));
-            for (int i = 0; i < 4; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(p, Db.Perk("big_pockets")));
+            Assert.Equal(OpResult.Ok, world.GrantPerk(p, Db.Perk("big_pockets")));
             Assert.Equal(4, p.Inventory.Rows);
             // Something in the last row: the mirror built from what was sent holds it, and the hash agrees.
             Assert.True(p.Inventory.CanPlace(0, 3, 1, 1));
@@ -694,8 +694,8 @@ namespace PerformativeMail.Sim.Tests
             var mirror = new GridContainer(state.ContainerId, Db.Containers[state.DefIndex], state.ExtraRows);
             mirror.Load(state);
             Assert.Equal(p.Inventory.ComputeHash(), mirror.ComputeHash());
-            // Stacks up to 100, capped at +4 extra rows (6 total).
-            for (int i = 8; i < 100; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(p, Db.Perk("big_pockets")));
+            // Four stacks fill the +4 extra rows (6 total); a fifth, which could add nothing, is refused.
+            for (int i = 2; i < 4; i++) Assert.Equal(OpResult.Ok, world.GrantPerk(p, Db.Perk("big_pockets")));
             Assert.Equal(OpResult.PerkMaxed, world.GrantPerk(p, Db.Perk("big_pockets")));
             Assert.Equal(6, p.Inventory.Rows);
         }

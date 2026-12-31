@@ -162,7 +162,7 @@ namespace PerformativeMail.Net.Tests
             Run(2);
             ada.Input.Buttons = InputButtons.None;
             Run(6);
-            Assert.Equal(giant.Def.Hp - 10f, giant.Hp);
+            Assert.Equal(giant.Def.Hp - 15f, giant.Hp);
             Assert.Contains(bobWeaponEvents, e => e.Item == content.Item("letter_opener").Index && e.Hits == 1);
 
             // 2. Stamp Shooter

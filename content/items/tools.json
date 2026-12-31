@@ -10,7 +10,7 @@
   { "id": "slingshot", "name": "Slingshot", "category": "tool", "grid": [1, 2], "maxStack": 1, "weightClass": "light", "sellPrice": 60, "buyPrice": 200,
     "tool": { "swingTime": 0.8, "shoots": { "damage": 12, "cooldown": 0.8, "range": 25, "ammo": "stone", "shotsPerAmmo": 5 } } },
   { "id": "letter_opener", "name": "Letter Opener", "category": "tool", "grid": [1, 1], "maxStack": 1, "weightClass": "light", "sellPrice": 35, "buyPrice": 120,
-    "tool": { "swingTime": 0.3, "weapon": { "kind": "melee", "damage": 10, "ffaDamage": 7, "cooldown": 0.3, "range": 1.8, "arcDegrees": 40 } } },
+    "tool": { "swingTime": 0.3, "weapon": { "kind": "melee", "damage": 15, "ffaDamage": 7, "cooldown": 0.3, "range": 1.8, "arcDegrees": 40 } } },
   { "id": "stamp_shooter", "name": "Stamp Shooter", "category": "tool", "grid": [1, 1], "maxStack": 1, "weightClass": "light", "sellPrice": 90, "buyPrice": 300,
     "tool": { "swingTime": 0.2, "weapon": { "kind": "hitscan", "damage": 6, "ffaDamage": 4, "cooldown": 0.2, "range": 20, "ammo": "stone", "shotsPerAmmo": 10 } } },
   { "id": "bulk_mailer", "name": "Bulk Mailer", "category": "tool", "grid": [1, 2], "maxStack": 1, "weightClass": "light", "sellPrice": 135, "buyPrice": 450,
