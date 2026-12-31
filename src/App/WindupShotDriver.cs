@@ -15,7 +15,7 @@ namespace PerformativeMail.App
     /// <see cref="EnemyWindupEvent"/> wind-up, saves <c>windup-giant.png</c> and
     /// <c>windup-raider.png</c>, prints <c>SHOTS OK</c>, and quits.
     /// </summary>
-    public partial class WindupShotDriver : Node
+    public partial class WindupShotDriver : ShotDriverBase
     {
         private enum Step
         {
@@ -32,43 +32,25 @@ namespace PerformativeMail.App
         private const float RaiderTriggerX = 26.0f, RaiderViewX = 25.0f, RaiderViewZ = 28.75f, RaiderX = 27.6f;
         private const int MaxStepFrames = 300;
 
-        public string? ShotDir;
+        protected override string Tag => "windup-shot";
 
-        private GameSession _session = null!;
-        private GameScreen _screen = null!;
-        private readonly List<string> _failures = new List<string>();
         private Step _step = Step.SetupGiant;
         private int _frames;
         private Enemy? _giant, _raider;
         private ushort _giantId, _raiderId;
         private bool _giantSteppedBack, _raiderSteppedBack;
 
-        public void Setup(GameSession session, GameScreen screen)
+        public override void Setup(GameSession session, GameScreen screen)
         {
-            _session = session;
-            _screen = screen;
+            base.Setup(session, screen);
             // One sim tick per rendered frame so we land squarely at 60–70% of the 12-tick wind-up.
             _session.FixedTicksPerFrame = 1;
-            if (!string.IsNullOrWhiteSpace(ShotDir)) DirAccess.MakeDirRecursiveAbsolute(ShotDir);
-        }
-
-        private void Check(bool ok, string failure)
-        {
-            if (!ok) _failures.Add(failure);
         }
 
         private void Advance(Step next)
         {
             _step = next;
             _frames = 0;
-        }
-
-        private void SaveShot(string name)
-        {
-            if (string.IsNullOrWhiteSpace(ShotDir)) return;
-            string path = $"{ShotDir}/{name}.png";
-            Harness.SaveFrame(this, path);
-            GD.Print($"[windup-shot] saved {path}");
         }
 
         private static void KeepAliveAndTargetable(Player player)
@@ -108,7 +90,7 @@ namespace PerformativeMail.App
             {
                 _failures.Add($"step {_step} timed out (tick {world.ServerTick}, enemies {world.Enemies.Count}, windups {world.EnemyWindups.Count})");
                 _step = Step.Done;
-                Harness.Finish(this, _failures, ok: "SHOTS OK", fail: "SHOTS FAIL: ");
+                Finish();
                 return;
             }
 
@@ -127,7 +109,7 @@ namespace PerformativeMail.App
                     {
                         _failures.Add("could not spawn Horned Giant");
                         Advance(Step.Done);
-                        Harness.Finish(this, _failures, ok: "SHOTS OK", fail: "SHOTS FAIL: ");
+                        Finish();
                         return;
                     }
                     // Provoke the siege giant directly so it targets the player without cluttering its HP bar.
@@ -200,7 +182,7 @@ namespace PerformativeMail.App
                     {
                         _failures.Add("could not spawn Raider");
                         Advance(Step.Done);
-                        Harness.Finish(this, _failures, ok: "SHOTS OK", fail: "SHOTS FAIL: ");
+                        Finish();
                         return;
                     }
                     _raider = raider;
@@ -240,7 +222,7 @@ namespace PerformativeMail.App
                     if (_raider != null && _raider.Hp > 0f) server.DamageEnemy(_raider, 99999f, null);
                     _raider = null;
                     _step = Step.Done;
-                    Harness.Finish(this, _failures, ok: "SHOTS OK", fail: "SHOTS FAIL: ", delaySeconds: 0.15);
+                    Finish(delaySeconds: 0.15);
                     return;
                 }
             }

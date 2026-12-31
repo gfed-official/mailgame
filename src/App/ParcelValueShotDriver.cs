@@ -27,7 +27,7 @@ namespace PerformativeMail.App
     /// Guest (<c>--parcel-guest --join=127.0.0.1:N</c>): checks its replicated Shift 1 quota and earnings match and
     /// saves <c>guest-view.png</c>.
     /// </summary>
-    public partial class ParcelValueShotDriver : Node
+    public partial class ParcelValueShotDriver : ShotDriverBase
     {
         private enum Step { WaitPlayers, StartRun, ToDelivery, Place, Before, DeliverSmall, WaitSmall, DeliverMedium, WaitMedium, DeliverLarge, WaitLarge, Signal, WaitGuest, Done }
 
@@ -35,13 +35,8 @@ namespace PerformativeMail.App
         private const int MaxWaitFrames = 60 * 180;
         private static readonly string[] Kinds = { "small", "medium", "large" };
 
-        public string? ShotDir;
-        public int WaitPlayers = 1;
-        public bool Guest;
+        protected override string Tag => "parcel";
 
-        private GameSession _session = null!;
-        private GameScreen _screen = null!;
-        private readonly List<string> _failures = new List<string>();
         private readonly Dictionary<string, int> _paid = new Dictionary<string, int>();
         private Step _step = Step.WaitPlayers;
         private int _frames;
@@ -52,10 +47,9 @@ namespace PerformativeMail.App
         private int _guestStage;
         private readonly Dictionary<string, PerformativeMail.Sim.Inventory.GridContainer> _where = new Dictionary<string, PerformativeMail.Sim.Inventory.GridContainer>();
 
-        public void Setup(GameSession session, GameScreen screen)
+        public override void Setup(GameSession session, GameScreen screen)
         {
-            _session = session;
-            _screen = screen;
+            base.Setup(session, screen);
             session.Client.EventReceived += ev =>
             {
                 if (ev is DeliveredEvent d)
@@ -65,23 +59,7 @@ namespace PerformativeMail.App
                     GD.Print($"[parcel] {(Guest ? "guest" : "host")} sees delivered {kind}: paid {d.Paid} g (baseValue {BaseValue(kind)})");
                 }
             };
-            if (!string.IsNullOrWhiteSpace(ShotDir))
-            {
-                DirAccess.MakeDirRecursiveAbsolute(ShotDir);
-                if (!Guest) { TryDelete(Signal("host-ready")); TryDelete(Signal("guest-done")); }
-            }
-        }
-
-        private static void TryDelete(string path) { try { if (File.Exists(path)) File.Delete(path); } catch (IOException) { } }
-        private string Signal(string name) => Path.Combine(string.IsNullOrWhiteSpace(ShotDir) ? "/tmp" : ShotDir, name);
-        private void Check(bool ok, string failure) { if (!ok) _failures.Add(failure); }
-
-        private void SaveShot(string name)
-        {
-            if (string.IsNullOrWhiteSpace(ShotDir)) return;
-            string path = Path.Combine(ShotDir, name + ".png");
-            Harness.SaveFrame(this, path);
-            GD.Print($"[parcel] saved {path}");
+            ClearSignals("host-ready", "guest-done");
         }
 
         private void Go(Step next)
@@ -110,12 +88,12 @@ namespace PerformativeMail.App
             {
                 _failures.Add($"guest timed out (stage {_guestStage}, phase {world.Global.Phase})");
                 _step = Step.Done;
-                Harness.Finish(this, _failures, ok: "GUEST OK", fail: "GUEST FAIL: ");
+                Finish();
                 return;
             }
             if (_guestStage == 0)
             {
-                if (!File.Exists(Signal("host-ready"))) return;
+                if (!HasSignal("host-ready")) return;
                 _guestStage = 1;
                 _frames = 0;
                 return;
@@ -131,9 +109,9 @@ namespace PerformativeMail.App
             Check(quotaText.Contains(expected.ToString(CultureInfo.InvariantCulture)), $"guest HUD quota \"{quotaText}\" lacks {expected}");
             GD.Print($"[parcel] guest players={players} quota={world.Global.Quota} (expected {expected}) earnings={world.Global.ShiftEarnings} (expected {paidSum}) hud=\"{quotaText}\"");
             SaveShot("guest-view");
-            File.WriteAllText(Signal("guest-done"), "ok");
+            WriteSignal("guest-done");
             _step = Step.Done;
-            Harness.Finish(this, _failures, ok: "GUEST OK", fail: "GUEST FAIL: ");
+            Finish();
         }
 
         // ---------------------------------------------------------------- host
@@ -154,7 +132,7 @@ namespace PerformativeMail.App
             {
                 _failures.Add($"host timed out at {_step} (phase {server.Run.Phase}/{world.Global.Phase}, players {_session.Server!.PlayerCount})");
                 _step = Step.Done;
-                Harness.Finish(this, _failures, ok: "SHOTS OK", fail: "SHOTS FAIL: ");
+                Finish();
                 return;
             }
 
@@ -279,15 +257,15 @@ namespace PerformativeMail.App
 
                 case Step.Signal:
                     if (_frames < 4) return;
-                    File.WriteAllText(Signal("host-ready"), "ok");
+                    WriteSignal("host-ready");
                     Go(WaitPlayers > 1 ? Step.WaitGuest : Step.Done);
-                    if (_step == Step.Done) Harness.Finish(this, _failures, ok: "SHOTS OK", fail: "SHOTS FAIL: ");
+                    if (_step == Step.Done) Finish();
                     return;
 
                 case Step.WaitGuest:
-                    if (!File.Exists(Signal("guest-done"))) return;
+                    if (!HasSignal("guest-done")) return;
                     _step = Step.Done;
-                    Harness.Finish(this, _failures, ok: "SHOTS OK", fail: "SHOTS FAIL: ");
+                    Finish();
                     return;
             }
         }

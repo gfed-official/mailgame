@@ -36,7 +36,7 @@ namespace PerformativeMail.App
     /// auto-closes when the host wins the race and shows the pickup toast (<c>perk-choice-guest-toast.png</c>),
     /// and exits with <c>PERK CHOICE GUEST OK</c>.
     /// </summary>
-    public partial class PerkChoiceShotDriver : Node
+    public partial class PerkChoiceShotDriver : ShotDriverBase
     {
         private enum HostStep
         {
@@ -92,13 +92,8 @@ namespace PerformativeMail.App
             "perk-choice-guest-done",
         };
 
-        public string? ShotDir;
-        public int WaitPlayers = 1;
-        public bool Guest;
+        protected override string Tag => "perk-choice";
 
-        private GameSession _session = null!;
-        private GameScreen _screen = null!;
-        private readonly List<string> _failures = new List<string>();
         private readonly HudBounds _hudBounds = new HudBounds();
 
         private HostStep _hostStep = HostStep.WaitPlayers;
@@ -112,22 +107,16 @@ namespace PerformativeMail.App
         private uint _chooserOpenedTick;
         private PerkDef? _chosenPerk;
         private bool _confirmSent;
-        private string _effectiveShotDir = "";
         private EntityId _guestId;
 
         private bool TwoClient => WaitPlayers >= 2;
 
-        public void Setup(GameSession session, GameScreen screen)
+        public override void Setup(GameSession session, GameScreen screen)
         {
-            _session = session;
-            _screen = screen;
+            if (string.IsNullOrWhiteSpace(ShotDir)) ShotDir = "/tmp/perk-choice-shots";
+            base.Setup(session, screen);
             if (!TwoClient && !Guest) _session.FixedTicksPerFrame = 3;
-            _effectiveShotDir = string.IsNullOrWhiteSpace(ShotDir) ? "/tmp/perk-choice-shots" : ShotDir;
-            DirAccess.MakeDirRecursiveAbsolute(_effectiveShotDir);
-            if (!Guest)
-            {
-                foreach (string name in SignalFiles) TryDelete(SignalPath(name));
-            }
+            ClearSignals(SignalFiles);
         }
 
         public override void _Ready() => GetTree().ProcessFrame += CheckHudBounds;
@@ -147,21 +136,6 @@ namespace PerformativeMail.App
             if (_screen.Hud.GetParent() is Node uiLayer) _hudBounds.Check(uiLayer, _failures);
         }
 
-        private static void TryDelete(string path)
-        {
-            try { if (File.Exists(path)) File.Delete(path); }
-            catch (IOException) { }
-        }
-
-        private string SignalPath(string name) => Path.Combine(_effectiveShotDir, name);
-        private void WriteSignal(string name, string content = "ok") => File.WriteAllText(SignalPath(name), content);
-        private bool HasSignal(string name) => File.Exists(SignalPath(name));
-
-        private void Check(bool ok, string failure)
-        {
-            if (!ok) _failures.Add(failure);
-        }
-
         private void AdvanceHost(HostStep next)
         {
             _hostStep = next;
@@ -174,30 +148,18 @@ namespace PerformativeMail.App
             _frames = 0;
         }
 
-        private void SaveShot(string name)
-        {
-            string path = Path.Combine(_effectiveShotDir, name + ".png");
-            if (DisplayServer.GetName() == "headless")
-            {
-                GD.Print($"[perk-choice] headless (no PNG rendered): {path}");
-                return;
-            }
-            Harness.SaveFrame(this, path);
-            GD.Print($"[perk-choice] saved {path}");
-        }
-
         private void FailHostNow(string reason)
         {
             _failures.Add(reason);
             _hostStep = HostStep.Done;
-            Harness.Finish(this, _failures, ok: "PERK CHOICE SHOTS OK", fail: "[perk-choice] FAIL ");
+            Finish(ok: "PERK CHOICE SHOTS OK", fail: "[perk-choice] FAIL ");
         }
 
         private void FailGuestNow(string reason)
         {
             _failures.Add(reason);
             _guestStep = GuestStep.Done;
-            Harness.Finish(this, _failures, ok: "PERK CHOICE GUEST OK", fail: "[perk-choice] FAIL ");
+            Finish(ok: "PERK CHOICE GUEST OK", fail: "[perk-choice] FAIL ");
         }
 
         public override void _Process(double delta)
@@ -487,7 +449,7 @@ namespace PerformativeMail.App
                     else
                     {
                         AdvanceHost(HostStep.Done);
-                        Harness.Finish(this, _failures, ok: "PERK CHOICE SHOTS OK", fail: "[perk-choice] FAIL ");
+                        Finish(ok: "PERK CHOICE SHOTS OK", fail: "[perk-choice] FAIL ");
                     }
                     return;
                 }
@@ -496,7 +458,7 @@ namespace PerformativeMail.App
                 {
                     if (!HasSignal("perk-choice-guest-done")) return;
                     AdvanceHost(HostStep.Done);
-                    Harness.Finish(this, _failures, ok: "PERK CHOICE SHOTS OK", fail: "[perk-choice] FAIL ");
+                    Finish(ok: "PERK CHOICE SHOTS OK", fail: "[perk-choice] FAIL ");
                     return;
                 }
             }
@@ -690,7 +652,7 @@ namespace PerformativeMail.App
                     if (_frames < FlushFrames) return;
                     WriteSignal("perk-choice-guest-done");
                     AdvanceGuest(GuestStep.Done);
-                    Harness.Finish(this, _failures, ok: "PERK CHOICE GUEST OK", fail: "[perk-choice] FAIL ");
+                    Finish(ok: "PERK CHOICE GUEST OK", fail: "[perk-choice] FAIL ");
                     return;
                 }
             }

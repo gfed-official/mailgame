@@ -16,17 +16,14 @@ namespace PerformativeMail.App
     /// runs five fights: a Raider hits a player who stands, a Raider misses a player who steps out, a Wall
     /// Breaker's fuse goes off, a Wall Breaker killed mid-fuse does not, an Archer's arrow flies and lands.
     /// </summary>
-    public partial class WindupTwoDriver : Node
+    public partial class WindupTwoDriver : ShotDriverBase
     {
         public bool Host;
-        public string? ShotDir;
+
+        protected override string Tag => $"wt-{_role}";
 
         private const float LaneZ = 28f, GuestX = 26f, HostX = 6f;
-        private GameSession _session = null!;
-        private GameScreen _screen = null!;
         private readonly string _role;
-        private readonly List<string> _failures = new List<string>();
-        private readonly HashSet<string> _shots = new HashSet<string>();
         private float _aimX, _aimZ = LaneZ, _aimY = 1.2f;
         private double _aimUntil;
         private float _lastHp = -1f;
@@ -44,13 +41,11 @@ namespace PerformativeMail.App
         private int _blastsAtStart;
 
         public WindupTwoDriver() => _role = "?";
-        public WindupTwoDriver(bool host) { Host = host; _role = host ? "host" : "guest"; }
+        public WindupTwoDriver(bool host) { Host = host; Guest = !host; _role = host ? "host" : "guest"; }
 
-        public void Setup(GameSession session, GameScreen screen)
+        public override void Setup(GameSession session, GameScreen screen)
         {
-            _session = session;
-            _screen = screen;
-            if (!string.IsNullOrWhiteSpace(ShotDir)) DirAccess.MakeDirRecursiveAbsolute(ShotDir);
+            base.Setup(session, screen);
             session.Client.EventReceived += OnEvent;
             Log($"driver up; map {session.Client.World!.Map.WidthM:0}x{session.Client.World.Map.Rows * Sim.Core.SimConstants.TileSize:0} m");
         }
@@ -75,14 +70,6 @@ namespace PerformativeMail.App
             }
         }
 
-        private void Shot(string name)
-        {
-            if (string.IsNullOrWhiteSpace(ShotDir) || !_shots.Add(name)) return;
-            string path = $"{ShotDir}/{_role}-{name}.png";
-            Harness.SaveFrame(this, path);
-            Log($"saved {path}");
-        }
-
         public override void _Process(double delta)
         {
             if (_done) return;
@@ -104,10 +91,10 @@ namespace PerformativeMail.App
             {
                 var w = kv.Value;
                 double span = Math.Max(1.0, w.StrikeTick - w.StartTick), progress = (world.ServerTick + client.TickFraction - w.StartTick) / span;
-                if (progress >= 0.55 && progress <= 0.85) Shot($"{w.Kind}-windup");
+                if (progress >= 0.55 && progress <= 0.85) SaveShotOnce($"{_role}-{w.Kind}-windup");
             }
             if (_screen.Effects.ArrowsDrawn > _lastArrowsDrawn) { _lastArrowsDrawn = _screen.Effects.ArrowsDrawn; _arrowShotFrame = _frames; }
-            if (_arrowShotFrame >= 0 && _frames >= _arrowShotFrame + 2 && _frames <= _arrowShotFrame + 4) Shot("arrow-flight");
+            if (_arrowShotFrame >= 0 && _frames >= _arrowShotFrame + 2 && _frames <= _arrowShotFrame + 4) SaveShotOnce($"{_role}-arrow-flight");
 
             if (!Host)
             {
@@ -120,15 +107,15 @@ namespace PerformativeMail.App
         private void Quit(string why)
         {
             _done = true;
-            Log($"DONE: {why}; failures={_failures.Count}");
-            foreach (string f in _failures) GD.PrintErr($"[wt-{_role}] FAIL: {f}");
-            GetTree().CreateTimer(1.0).Timeout += () => GetTree().Quit(_failures.Count == 0 ? 0 : 1);
+            string done = $"[wt-{_role}] t={_session.Client.World?.ServerTick:0.00} DONE: {why}; failures={_failures.Count}";
+            if (_failures.Count > 0) Log($"DONE: {why}; failures={_failures.Count}");
+            Finish(ok: done, fail: $"[wt-{_role}] FAIL: ", delaySeconds: 1.0);
         }
 
-        private void Check(bool ok, string pass, string fail)
+        private void Verify(bool ok, string pass, string fail)
         {
-            if (ok) Log($"CHECK OK: {pass}");
-            else { _failures.Add(fail); Log($"CHECK FAIL: {fail}"); }
+            Check(ok, fail);
+            Log(ok ? $"CHECK OK: {pass}" : $"CHECK FAIL: {fail}");
         }
 
         private void Next() { _step++; _stepFrames = 0; }
@@ -184,7 +171,7 @@ namespace PerformativeMail.App
                     if (_guest.Hp < _hpAtStart)
                     {
                         Log($"server: guest hit at tick {server.Tick} (last windup strikeTick {_windupSeen})");
-                        Check(_windupSeen != 0 && server.Tick >= _windupSeen && server.Tick <= _windupSeen + 8, "the standing guest was hit no earlier than the strike tick (polled once per frame, so up to a few ticks late)", $"standing guest hit at tick {server.Tick}, strike tick {_windupSeen}");
+                        Verify(_windupSeen != 0 && server.Tick >= _windupSeen && server.Tick <= _windupSeen + 8, "the standing guest was hit no earlier than the strike tick (polled once per frame, so up to a few ticks late)", $"standing guest hit at tick {server.Tick}, strike tick {_windupSeen}");
                         Clear(server); Next();
                     }
                     return;
@@ -206,7 +193,7 @@ namespace PerformativeMail.App
                     return;
                 case 5:
                     if (server.Tick < _windupSeen + 20) return;
-                    Check(_me.Hp >= _hpAtStart, "the host who stepped out took no damage", $"stepped-out host lost health ({_me.Hp:0}/{_hpAtStart:0})");
+                    Verify(_me.Hp >= _hpAtStart, "the host who stepped out took no damage", $"stepped-out host lost health ({_me.Hp:0}/{_hpAtStart:0})");
                     Clear(server); Next();
                     return;
                 // 3. A Wall Breaker's fuse runs out against a guest who stays.
@@ -221,7 +208,7 @@ namespace PerformativeMail.App
                 case 7:
                     if (_blasts <= _blastsAtStart) return;
                     Log($"blast event on the host client; guest hp {_guest.Hp:0}/{_hpAtStart:0}, windup strike tick {_windupSeen}, server tick {server.Tick}");
-                    Check(_guest.Hp < _hpAtStart, "the fuse ran out and the blast hurt the guest", "the wall breaker blast did no damage to the standing guest");
+                    Verify(_guest.Hp < _hpAtStart, "the fuse ran out and the blast hurt the guest", "the wall breaker blast did no damage to the standing guest");
                     Clear(server); Next();
                     return;
                 // 4. A Wall Breaker killed mid-fuse never goes off.
@@ -241,7 +228,7 @@ namespace PerformativeMail.App
                     return;
                 case 10:
                     if (server.Tick < _windupSeen + 20) return;
-                    Check(_blasts == _blastsAtStart && _guest.Hp >= _hpAtStart, "the killed wall breaker did not blast and the guest is unharmed", $"blast after the kill (blasts +{_blasts - _blastsAtStart}, guest hp {_guest.Hp:0}/{_hpAtStart:0})");
+                    Verify(_blasts == _blastsAtStart && _guest.Hp >= _hpAtStart, "the killed wall breaker did not blast and the guest is unharmed", $"blast after the kill (blasts +{_blasts - _blastsAtStart}, guest hp {_guest.Hp:0}/{_hpAtStart:0})");
                     Clear(server); Next();
                     return;
                 // 5. An Archer's arrow is seen in the air and lands.
@@ -260,7 +247,7 @@ namespace PerformativeMail.App
                 case 13:
                     if (_stepFrames < 90) return;
                     Log($"after the flight: guest hp {_guest.Hp:0}/{_hpAtStart:0}");
-                    Check(_arrows > 0, "an arrow shot reached the clients", "no arrow shot event");
+                    Verify(_arrows > 0, "an arrow shot reached the clients", "no arrow shot event");
                     Clear(server); Next();
                     return;
                 default:

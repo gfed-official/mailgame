@@ -46,7 +46,7 @@ namespace PerformativeMail.App
     /// Guest (<c>--ffa-guest --join=127.0.0.1:N --shots=DIR</c>) holds still facing the host and
     /// captures/verifies the guest-side hit, KO, respawn countdown, respawn, and Results views.
     /// </summary>
-    public partial class FfaShotDriver : Node
+    public partial class FfaShotDriver : ShotDriverBase
     {
         private enum HostStep
         {
@@ -117,13 +117,8 @@ namespace PerformativeMail.App
             "ffa-guest-results-done",
         };
 
-        public string? ShotDir;
-        public int WaitPlayers = 2;
-        public bool Guest;
+        protected override string Tag => "ffa";
 
-        private GameSession _session = null!;
-        private GameScreen _screen = null!;
-        private readonly List<string> _failures = new List<string>();
         private readonly HudBounds _hudBounds = new HudBounds();
 
         private HostStep _hostStep = HostStep.WaitPlayers;
@@ -155,19 +150,13 @@ namespace PerformativeMail.App
         private string _guestInitialKoBanner = "";
         private float _guestPlacedHostX, _guestPlacedHostZ, _guestPlacedX, _guestPlacedZ;
 
-        public void Setup(GameSession session, GameScreen screen)
+        public FfaShotDriver() { WaitPlayers = 2; }
+
+        public override void Setup(GameSession session, GameScreen screen)
         {
-            _session = session;
-            _screen = screen;
+            base.Setup(session, screen);
             session.Client.EventReceived += OnClientEvent;
-            if (!string.IsNullOrWhiteSpace(ShotDir))
-            {
-                DirAccess.MakeDirRecursiveAbsolute(ShotDir);
-                if (!Guest)
-                {
-                    foreach (string name in SignalFiles) TryDelete(SignalPath(name));
-                }
-            }
+            ClearSignals(SignalFiles);
         }
 
         public override void _Ready() => GetTree().ProcessFrame += CheckHudBounds;
@@ -205,52 +194,6 @@ namespace PerformativeMail.App
                 if (Guest && respawned.Player == world.LocalId) _guestRespawnEvent = respawned;
                 else if (!Guest && respawned.Player != world.LocalId) _hostRespawnEvent = respawned;
             }
-        }
-
-        private static void TryDelete(string path)
-        {
-            try { if (File.Exists(path)) File.Delete(path); }
-            catch (IOException) { }
-        }
-
-        private string SignalPath(string name) =>
-            System.IO.Path.Combine(string.IsNullOrWhiteSpace(ShotDir) ? "/tmp" : ShotDir, name);
-
-        private void WriteSignal(string name, string content = "ok") =>
-            File.WriteAllText(SignalPath(name), content);
-
-        private bool HasSignal(string name) => File.Exists(SignalPath(name));
-
-        private void Check(bool ok, string failure)
-        {
-            if (!ok) _failures.Add(failure);
-        }
-
-        private void SaveShot(string name, Rect2I? crop = null)
-        {
-            if (string.IsNullOrWhiteSpace(ShotDir)) return;
-            string path = System.IO.Path.Combine(ShotDir, name + ".png");
-            string? cropPath = crop.HasValue ? System.IO.Path.Combine(ShotDir, name + "-crop.png") : null;
-            Action? save = null;
-            save = () =>
-            {
-                RenderingServer.FramePostDraw -= save;
-                if (!IsInsideTree()) return;
-                using var img = GetViewport().GetTexture().GetImage();
-                img.SavePng(path);
-                if (crop is { } rect && cropPath != null)
-                {
-                    int w = img.GetWidth(), h = img.GetHeight();
-                    int x = Math.Clamp(rect.Position.X, 0, Math.Max(0, w - 1));
-                    int y = Math.Clamp(rect.Position.Y, 0, Math.Max(0, h - 1));
-                    int rw = Math.Clamp(rect.Size.X, 1, w - x);
-                    int rh = Math.Clamp(rect.Size.Y, 1, h - y);
-                    using var sub = img.GetRegion(new Rect2I(x, y, rw, rh));
-                    sub.SavePng(cropPath);
-                }
-            };
-            RenderingServer.FramePostDraw += save;
-            GD.Print($"[ffa] saved {path}" + (cropPath != null ? $" (+ {cropPath})" : ""));
         }
 
         private Rect2I ViewportCrop(float xFrac, float yFrac, float wFrac, float hFrac)
@@ -467,14 +410,14 @@ namespace PerformativeMail.App
         {
             _failures.Add(reason);
             _hostStep = HostStep.Done;
-            Harness.Finish(this, _failures, ok: "FFA SHOTS OK", fail: "[ffa] FAIL ");
+            Finish(ok: "FFA SHOTS OK", fail: "[ffa] FAIL ");
         }
 
         private void FailGuestNow(string reason)
         {
             _failures.Add(reason);
             _guestStep = GuestStep.Done;
-            Harness.Finish(this, _failures, ok: "FFA GUEST OK", fail: "[ffa] FAIL ");
+            Finish(ok: "FFA GUEST OK", fail: "[ffa] FAIL ");
         }
 
         public override void _Process(double delta)
@@ -743,7 +686,7 @@ namespace PerformativeMail.App
                     if (_frames < FlushFrames) return;
                     WriteSignal("ffa-guest-results-done");
                     _guestStep = GuestStep.Done;
-                    Harness.Finish(this, _failures, ok: "FFA GUEST OK", fail: "[ffa] FAIL ", delaySeconds: 0.5);
+                    Finish(ok: "FFA GUEST OK", fail: "[ffa] FAIL ", delaySeconds: 0.5);
                     return;
             }
         }
@@ -1441,7 +1384,7 @@ namespace PerformativeMail.App
                 case HostStep.WaitGuestResults:
                     if (!HasSignal("ffa-guest-results-done")) return;
                     _hostStep = HostStep.Done;
-                    Harness.Finish(this, _failures, ok: "FFA SHOTS OK", fail: "[ffa] FAIL ", delaySeconds: 0.5);
+                    Finish(ok: "FFA SHOTS OK", fail: "[ffa] FAIL ", delaySeconds: 0.5);
                     return;
             }
         }

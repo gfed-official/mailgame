@@ -22,7 +22,7 @@ namespace PerformativeMail.App
     /// aims at open ground near spawn so the 3×3 green ghost shows, saves <c>build-ghost.png</c>,
     /// and exits with "SHOTS OK".
     /// </summary>
-    public partial class BuildMenuShotDriver : Node
+    public partial class BuildMenuShotDriver : ShotDriverBase
     {
         private enum Step
         {
@@ -42,44 +42,24 @@ namespace PerformativeMail.App
 
         private const int MaxStepFrames = 3600;
 
-        public string? ShotDir;
-        /// <summary>Two-client runs (<c>--wait-players=2</c>): hold each screenshot until this many players are in, so a guest sees the same screen.</summary>
-        public int WaitPlayers = 1;
+        protected override string Tag => "build-menu-shot";
 
-        private GameSession _session = null!;
-        private GameScreen _screen = null!;
-        private readonly List<string> _failures = new List<string>();
         private readonly HudBounds _hudBounds = new HudBounds();
         private Step _step = Step.Setup;
         private int _frames, _thumbSettled;
         private int _siteTx, _siteTz;
         private float _standX, _standZ;
 
-        public void Setup(GameSession session, GameScreen screen)
+        public override void Setup(GameSession session, GameScreen screen)
         {
-            _session = session;
-            _screen = screen;
+            base.Setup(session, screen);
             _session.FixedTicksPerFrame = 3;
-            if (!string.IsNullOrWhiteSpace(ShotDir)) DirAccess.MakeDirRecursiveAbsolute(ShotDir);
-        }
-
-        private void Check(bool ok, string failure)
-        {
-            if (!ok) _failures.Add(failure);
         }
 
         private void Advance(Step next)
         {
             _step = next;
             _frames = 0;
-        }
-
-        private void SaveShot(string name)
-        {
-            if (string.IsNullOrWhiteSpace(ShotDir)) return;
-            string path = $"{ShotDir}/{name}.png";
-            Harness.SaveFrame(this, path);
-            GD.Print($"[build-menu-shot] saved {path}");
         }
 
         private bool FindVehicleDepotSite(ClientWorld world, BuildingDef depotDef, out int bestTx, out int bestTz, out float standX, out float standZ)
@@ -161,7 +141,7 @@ namespace PerformativeMail.App
             {
                 _failures.Add($"step {_step} timed out (catalog visible={catalog.Visible}, thumbsPending={catalog.ThumbnailsPending}, rendered={catalog.RenderedThumbnails}, ghost={build.Ghost.Aim} {build.Ghost.State})");
                 _step = Step.Done;
-                Harness.Finish(this, _failures, ok: "SHOTS OK", fail: "SHOTS FAIL: ");
+                Finish();
                 return;
             }
 
@@ -313,7 +293,7 @@ namespace PerformativeMail.App
                     if (_frames < 45) return;
                     GD.Print($"[build-menu-shot] cards={catalog.CardCount}, renderedThumbs={catalog.RenderedThumbnails}, prompt=\"{hud.PromptText}\"");
                     _step = Step.Done;
-                    Harness.Finish(this, _failures, ok: "SHOTS OK", fail: "SHOTS FAIL: ", delaySeconds: 0.15);
+                    Finish(delaySeconds: 0.15);
                     return;
             }
         }

@@ -21,47 +21,25 @@ namespace PerformativeMail.App
     /// Guest (<c>--truckpay-guest --join=127.0.0.1:N --shots=DIR</c>): stands at the truck's side and saves
     /// <c>guest-truck-before.png</c> and <c>guest-truck-after.png</c> the same way, checking it saw the host paid.
     /// </summary>
-    public partial class TruckPayShotDriver : Node
+    public partial class TruckPayShotDriver : ShotDriverBase
     {
         private const int MaxFrames = 60 * 240;
         private const float TruckX = 38f, TruckZ = 28f;
         private const int Letters3 = 4, Letters4 = 3;
 
-        public string? ShotDir;
-        public int WaitPlayers = 2;
-        public bool Guest;
+        protected override string Tag => "truckpay";
 
-        private GameSession _session = null!;
-        private GameScreen _screen = null!;
-        private readonly List<string> _failures = new List<string>();
         private int _frames, _settled, _step;
         private bool _runStarted, _mountAsked;
         private int _walletBefore;
         private EntityId _truckId;
 
-        public void Setup(GameSession session, GameScreen screen)
-        {
-            _session = session;
-            _screen = screen;
-            if (!string.IsNullOrWhiteSpace(ShotDir))
-            {
-                DirAccess.MakeDirRecursiveAbsolute(ShotDir);
-                if (!Guest) foreach (string n in new[] { "host-before", "guest-before", "host-after", "guest-after", "host-done" }) TryDelete(Sig(n));
-            }
-        }
+        public TruckPayShotDriver() { WaitPlayers = 2; }
 
-        private static void TryDelete(string p) { try { if (File.Exists(p)) File.Delete(p); } catch (IOException) { } }
-        private string Sig(string n) => Path.Combine(string.IsNullOrWhiteSpace(ShotDir) ? "/tmp" : ShotDir, n);
-        private void Signal(string n) => File.WriteAllText(Sig(n), "ok");
-        private bool Has(string n) => File.Exists(Sig(n));
-        private void Check(bool ok, string failure) { if (!ok) _failures.Add(failure); }
-
-        private void Shot(string name)
+        public override void Setup(GameSession session, GameScreen screen)
         {
-            if (string.IsNullOrWhiteSpace(ShotDir)) return;
-            string path = Path.Combine(ShotDir, name + ".png");
-            Harness.SaveFrame(this, path);
-            GD.Print($"[truckpay] saved {path}");
+            base.Setup(session, screen);
+            ClearSignals("host-before", "guest-before", "host-after", "guest-after", "host-done");
         }
 
         private void Next(int step) { _step = step; _frames = 0; _settled = 0; }
@@ -73,16 +51,10 @@ namespace PerformativeMail.App
             {
                 _failures.Add($"{(Guest ? "guest" : "host")} timed out at step {_step}");
                 _step = -1;
-                Harness.Finish(this, _failures, ok: Guest ? "GUEST OK" : "SHOTS OK", fail: Guest ? "GUEST FAIL: " : "SHOTS FAIL: ");
+                Finish();
                 return;
             }
             if (Guest) GuestStep(); else HostStep();
-        }
-
-        private void Finish(string ok)
-        {
-            _step = -1;
-            Harness.Finish(this, _failures, ok: ok, fail: Guest ? "GUEST FAIL: " : "SHOTS FAIL: ", delaySeconds: 0.5);
         }
 
         private void HostStep()
@@ -150,13 +122,13 @@ namespace PerformativeMail.App
                     _walletBefore = world.Global.Wallet;
                     Check(Letters3 + Letters4 == server.Vehicles.First(v => v.Id == _truckId).Cargo.Entries.Sum(e => e.Stack.Mail.Count), "truck not loaded with 7");
                     GD.Print($"[truckpay] host before: wallet {_walletBefore} g, deliveries {server.Economy.ShiftDeliveries}, phase {world.Global.Phase}");
-                    Shot("truck-before");
+                    SaveShot("truck-before");
                     Next(4);
                     return;
                 case 4:
                     if (_frames < 6) return;
-                    Signal("host-before");
-                    if (WaitPlayers > 1 && !Has("guest-before")) return;
+                    WriteSignal("host-before");
+                    if (WaitPlayers > 1 && !HasSignal("guest-before")) return;
                     server.Run.PhaseEndTick = server.Tick + 1;
                     Next(5);
                     return;
@@ -175,15 +147,16 @@ namespace PerformativeMail.App
                         Check(host.Earned == paid, $"host earned {host.Earned}, wallet climbed {paid}");
                         Check(server.Economy.ShiftMisdeliveries == 0, "a misdelivery");
                         GD.Print($"[truckpay] host after: wallet {world.Global.Wallet} g (+{paid}), deliveries {server.Economy.ShiftDeliveries}, host earned {host.Earned}");
-                        Shot("truck-after");
+                        SaveShot("truck-after");
                     }
                     Next(6);
                     return;
                 case 6:
                     if (_frames < 6) return;
-                    Signal("host-after");
-                    if (WaitPlayers > 1 && !Has("guest-after")) return;
-                    Finish("SHOTS OK");
+                    WriteSignal("host-after");
+                    if (WaitPlayers > 1 && !HasSignal("guest-after")) return;
+                    _step = -1;
+                    Finish(delaySeconds: 0.5);
                     return;
             }
         }
@@ -197,7 +170,7 @@ namespace PerformativeMail.App
             switch (_step)
             {
                 case 0:
-                    if (!Has("host-before") || world.Global.Phase != RunPhase.Prep) return;
+                    if (!HasSignal("host-before") || world.Global.Phase != RunPhase.Prep) return;
                     client.Input.YawRadians = -MathF.PI * 0.5f;
                     client.Input.PitchRadians = -0.05f;
                     Next(1);
@@ -207,26 +180,27 @@ namespace PerformativeMail.App
                     if (++_settled < 40) return;
                     _walletBefore = world.Global.Wallet;
                     GD.Print($"[truckpay] guest before: wallet {_walletBefore} g");
-                    Shot("guest-truck-before");
+                    SaveShot("guest-truck-before");
                     Next(2);
                     return;
                 case 2:
                     if (_frames < 6) return;
-                    Signal("guest-before");
+                    WriteSignal("guest-before");
                     Next(3);
                     return;
                 case 3:
-                    if (world.Global.Phase != RunPhase.Delivery || world.Global.Wallet <= _walletBefore || !Has("host-after")) return;
+                    if (world.Global.Phase != RunPhase.Delivery || world.Global.Wallet <= _walletBefore || !HasSignal("host-after")) return;
                     if (++_settled < 10) return;
                     Check(world.Global.Wallet > _walletBefore, "guest wallet did not climb");
                     GD.Print($"[truckpay] guest after: wallet {world.Global.Wallet} g (+{world.Global.Wallet - _walletBefore})");
-                    Shot("guest-truck-after");
+                    SaveShot("guest-truck-after");
                     Next(4);
                     return;
                 case 4:
                     if (_frames < 6) return;
-                    Signal("guest-after");
-                    Finish("GUEST OK");
+                    WriteSignal("guest-after");
+                    _step = -1;
+                    Finish(delaySeconds: 0.5);
                     return;
             }
         }

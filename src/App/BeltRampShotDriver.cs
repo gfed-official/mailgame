@@ -18,19 +18,14 @@ namespace PerformativeMail.App
     /// <c>belt-ramps.png</c> (first-person view standing on level 2 looking down the ramps) and
     /// <c>belt-ramps-side.png</c> (3/4 side elevation showing the 2-level trestles and mail), and exits with "SHOTS OK".
     /// </summary>
-    public partial class BeltRampShotDriver : Node
+    public partial class BeltRampShotDriver : ShotDriverBase
     {
         private enum Step { Setup, WalkUp, WaitTop, SaveTop, SideView, StreetView, Finish, Done }
 
         private const int MaxStepFrames = 300;
 
-        public string? ShotDir;
-        /// <summary>Two-client runs (<c>--wait-players=2</c>): the build starts once this many players are in, so a guest sees the same line.</summary>
-        public int WaitPlayers = 1;
+        protected override string Tag => "belt-ramp-shot";
 
-        private GameSession _session = null!;
-        private GameScreen _screen = null!;
-        private readonly List<string> _failures = new List<string>();
         private Step _step = Step.Setup;
         private int _frames;
         private int _col = -1;
@@ -38,31 +33,16 @@ namespace PerformativeMail.App
         private int _midFrames = -1;
         private uint _nextMailId = 980100;
 
-        public void Setup(GameSession session, GameScreen screen)
+        public override void Setup(GameSession session, GameScreen screen)
         {
-            _session = session;
-            _screen = screen;
+            base.Setup(session, screen);
             _session.FixedTicksPerFrame = 3;
-            if (!string.IsNullOrWhiteSpace(ShotDir)) DirAccess.MakeDirRecursiveAbsolute(ShotDir);
-        }
-
-        private void Check(bool ok, string failure)
-        {
-            if (!ok) _failures.Add(failure);
         }
 
         private void Advance(Step next)
         {
             _step = next;
             _frames = 0;
-        }
-
-        private void SaveShot(string name)
-        {
-            if (string.IsNullOrWhiteSpace(ShotDir)) return;
-            string path = $"{ShotDir}/{name}.png";
-            Harness.SaveFrame(this, path);
-            GD.Print($"[belt-ramp-shot] saved {path}");
         }
 
         public override void _Process(double delta)
@@ -87,7 +67,7 @@ namespace PerformativeMail.App
             {
                 _failures.Add($"step {_step} timed out (col={_col}, local=({world.Local.X:0.00},{world.Local.Y:0.00},{world.Local.Z:0.00}), grounded={world.Local.Grounded})");
                 _step = Step.Done;
-                Harness.Finish(this, _failures, ok: "SHOTS OK", fail: "SHOTS FAIL: ");
+                Finish();
                 return;
             }
 
@@ -115,7 +95,7 @@ namespace PerformativeMail.App
                     {
                         _failures.Add("no open column across Larch Lane for 2-level belt ramp shot");
                         Advance(Step.Done);
-                        Harness.Finish(this, _failures, ok: "SHOTS OK", fail: "SHOTS FAIL: ");
+                        Finish();
                         return;
                     }
 
@@ -239,7 +219,7 @@ namespace PerformativeMail.App
                     if (_frames < 2) return;
                     GD.Print($"[belt-ramp-shot] col={_col}, level2Y={world.Local.Y:0.00} m (server {player.Move.Y:0.00} m), beltItems={world.Belts.ItemCount}");
                     _step = Step.Done;
-                    Harness.Finish(this, _failures, ok: "SHOTS OK", fail: "SHOTS FAIL: ", delaySeconds: 0.15);
+                    Finish(delaySeconds: 0.15);
                     return;
                 }
             }

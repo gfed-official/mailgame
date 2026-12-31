@@ -12,7 +12,7 @@ namespace PerformativeMail.App
     /// Walks through every Main Menu and Pause Menu screen, verifies <see cref="FontCheck.MissingGlyphs"/>
     /// and the solo pause rule, saves PNGs via <see cref="Harness.SaveFrame"/>, and exits with "SHOTS OK".
     /// </summary>
-    public partial class MenuShotDriver : Node
+    public partial class MenuShotDriver : ShotDriverBase
     {
         private enum Step
         {
@@ -36,13 +36,13 @@ namespace PerformativeMail.App
 
         private const int SettleFrames = 4;
 
-        private string _shotDir = "";
+        protected override string Tag => "menu-shots";
+
         private MainMenuController _mainController = null!;
         private MainMenuPanel _mainPanel = null!;
         private Func<GameSession?> _sessionOf = null!;
         private Func<GameScreen?> _screenOf = null!;
 
-        private readonly List<string> _failures = new List<string>();
         private Step _step = Step.MainHome;
         private int _frames;
         private uint _pausedTick;
@@ -50,18 +50,13 @@ namespace PerformativeMail.App
         public void Setup(string shotDir, MainMenuController mainController, MainMenuPanel mainPanel,
             Func<GameSession?> sessionOf, Func<GameScreen?> screenOf)
         {
-            _shotDir = shotDir;
+            ShotDir = shotDir;
             _mainController = mainController;
             _mainPanel = mainPanel;
             _sessionOf = sessionOf;
             _screenOf = screenOf;
-            DirAccess.MakeDirRecursiveAbsolute(_shotDir);
-            GD.Print($"[menu-shots] capturing Main Menu and Pause Menu into {_shotDir}");
-        }
-
-        private void Check(bool ok, string failure)
-        {
-            if (!ok) _failures.Add(failure);
+            EnsureShotDir();
+            GD.Print($"[menu-shots] capturing Main Menu and Pause Menu into {ShotDir}");
         }
 
         private void Advance(Step next)
@@ -74,13 +69,6 @@ namespace PerformativeMail.App
         {
             string missing = FontCheck.MissingGlyphs(root);
             Check(missing.Length == 0, $"{screenName}: missing glyphs \"{missing}\"");
-        }
-
-        private void SaveShot(string fileName)
-        {
-            string path = $"{_shotDir}/{fileName}.png";
-            Harness.SaveFrame(this, path);
-            GD.Print($"[menu-shots] saved {path}");
         }
 
         public override void _Process(double delta)
@@ -302,7 +290,7 @@ namespace PerformativeMail.App
                     Check(_mainPanel.Visible && _mainController.View == MainMenuView.Home, "leaving did not return to Main Menu home");
                     Check(_sessionOf() == null && _screenOf() == null, "leaving did not tear down the active session");
                     _step = Step.Done;
-                    Harness.Finish(this, _failures, ok: "SHOTS OK", fail: "SHOTS FAIL: ", delaySeconds: 0.15);
+                    Finish(delaySeconds: 0.15);
                     return;
                 }
             }
@@ -312,7 +300,7 @@ namespace PerformativeMail.App
         {
             _failures.Add(message);
             _step = Step.Done;
-            Harness.Finish(this, _failures, ok: "SHOTS OK", fail: "SHOTS FAIL: ");
+            Finish();
         }
     }
 }

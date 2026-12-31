@@ -15,7 +15,7 @@ namespace PerformativeMail.App
     /// bounds with no horizontal overflow, scrolls through top / 1/3 / 2/3 / end, presses Back, and
     /// verifies return to Home. Prints <c>[perkcodex] PERKCODEX OK</c> or <c>[perkcodex] PERKCODEX FAIL: ...</c>.
     /// </summary>
-    public partial class PerkCodexShotDriver : Node
+    public partial class PerkCodexShotDriver : ShotDriverBase
     {
         private enum Phase
         {
@@ -30,7 +30,8 @@ namespace PerformativeMail.App
             Done,
         }
 
-        public string ShotDir = "";
+        protected override string Tag => "perkcodex";
+
         public MainMenuController Menu = null!;
         public MainMenuPanel Panel = null!;
 
@@ -40,7 +41,6 @@ namespace PerformativeMail.App
         private int _scrollOneThird;
         private int _scrollTwoThirds;
         private ScrollContainer? _scroll;
-        private readonly List<string> _failures = new List<string>();
 
         public override void _Process(double delta)
         {
@@ -58,7 +58,7 @@ namespace PerformativeMail.App
                     Check(perksButton != null && perksButton.IsVisibleInTree(), "PerksButton not found or not visible on Home view");
                     CheckGlyphs("home");
                     GD.Print($"[perkcodex] home checked: view={Menu.View} perksButtonVisible={perksButton != null && perksButton.IsVisibleInTree()}");
-                    Shot("01-home");
+                    SaveShot("01-home");
                     Advance(Phase.OpenPerks);
                     return;
                 }
@@ -81,7 +81,7 @@ namespace PerformativeMail.App
                     if (_scroll == null)
                     {
                         _failures.Add("PerksScroll not found under MainMenuPanel");
-                        Finish();
+                        Complete();
                         return;
                     }
                     Check(_scroll.IsVisibleInTree(), "PerksScroll is not visible");
@@ -189,7 +189,7 @@ namespace PerformativeMail.App
 
                     GD.Print(string.Create(CultureInfo.InvariantCulture,
                         $"[perkcodex] perks checked: entries={entries.Count}/{contentCount} descLabels={descCount} groups=[{string.Join(", ", groupSummary)}] scroll=(max={maxVal:0.#}, page={page:0.#}, right={scrollRect.End.X:0.#}) maxEntryRight={maxEntryRight:0.#}"));
-                    Shot("02-perks-top");
+                    SaveShot("02-perks-top");
                     Advance(Phase.ScrollOneThird);
                     return;
                 }
@@ -203,7 +203,7 @@ namespace PerformativeMail.App
                     Check(_scrollOneThird > 0, $"expected ScrollVertical > 0 at 1/3, got {_scrollOneThird}");
                     GD.Print(string.Create(CultureInfo.InvariantCulture,
                         $"[perkcodex] scrolled 1/3: ScrollVertical={_scrollOneThird} (max={_maxScroll:0.#})"));
-                    Shot("03-perks-common-uncommon");
+                    SaveShot("03-perks-common-uncommon");
                     Advance(Phase.ScrollTwoThirds);
                     return;
                 }
@@ -217,7 +217,7 @@ namespace PerformativeMail.App
                     Check(_scrollTwoThirds > _scrollOneThird, $"expected ScrollVertical at 2/3 ({_scrollTwoThirds}) > 1/3 ({_scrollOneThird})");
                     GD.Print(string.Create(CultureInfo.InvariantCulture,
                         $"[perkcodex] scrolled 2/3: ScrollVertical={_scrollTwoThirds} (max={_maxScroll:0.#})"));
-                    Shot("04-perks-uncommon");
+                    SaveShot("04-perks-uncommon");
                     Advance(Phase.ScrollEnd);
                     return;
                 }
@@ -231,7 +231,7 @@ namespace PerformativeMail.App
                     Check(scrollEnd > _scrollTwoThirds, $"expected ScrollVertical at end ({scrollEnd}) > 2/3 ({_scrollTwoThirds})");
                     GD.Print(string.Create(CultureInfo.InvariantCulture,
                         $"[perkcodex] scrolled end: ScrollVertical={scrollEnd} (max={_maxScroll:0.#})"));
-                    Shot("05-perks-rare-end");
+                    SaveShot("05-perks-rare-end");
                     Advance(Phase.PressBack);
                     return;
                 }
@@ -244,7 +244,7 @@ namespace PerformativeMail.App
                         if (backButton == null || !backButton.IsVisibleInTree())
                         {
                             _failures.Add("PerksBackButton not found or not visible");
-                            Finish();
+                            Complete();
                             return;
                         }
                         backButton.EmitSignal(BaseButton.SignalName.Pressed);
@@ -254,7 +254,7 @@ namespace PerformativeMail.App
                     var perksView = FindNode<Control>(Panel, "PerksView");
                     Check(perksView != null && !perksView.Visible, "PerksView remained visible after pressing Back");
                     GD.Print($"[perkcodex] back checked: view={Menu.View}");
-                    Shot("06-home-after-back");
+                    SaveShot("06-home-after-back");
                     Advance(Phase.FinishWait);
                     return;
                 }
@@ -262,7 +262,7 @@ namespace PerformativeMail.App
                 case Phase.FinishWait:
                 {
                     if (_frames < 4) return;
-                    Finish();
+                    Complete();
                     return;
                 }
             }
@@ -274,31 +274,16 @@ namespace PerformativeMail.App
             _frames = 0;
         }
 
-        private void Check(bool ok, string failure)
-        {
-            if (!ok) _failures.Add(failure);
-        }
-
         private void CheckGlyphs(string screenName)
         {
             string missing = FontCheck.MissingGlyphs(Panel);
             Check(missing.Length == 0, $"{screenName}: missing glyphs \"{missing}\"");
         }
 
-        private void Shot(string name)
-        {
-            DirAccess.MakeDirRecursiveAbsolute(ShotDir);
-            string path = $"{ShotDir}/{name}.png";
-            Harness.SaveFrame(this, path);
-            GD.Print($"[perkcodex] saved {path}");
-        }
-
-        private void Finish()
+        private void Complete()
         {
             _phase = Phase.Done;
-            if (_failures.Count == 0) GD.Print("[perkcodex] PERKCODEX OK");
-            else foreach (string f in _failures) GD.PrintErr("[perkcodex] PERKCODEX FAIL: " + f);
-            GetTree().Quit(_failures.Count == 0 ? 0 : 1);
+            Finish(ok: "[perkcodex] PERKCODEX OK", fail: "[perkcodex] PERKCODEX FAIL: ");
         }
 
         private static T? FindNode<T>(Node root, string name) where T : Node

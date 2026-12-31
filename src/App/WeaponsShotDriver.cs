@@ -35,7 +35,7 @@ namespace PerformativeMail.App
     /// its view of each weapon hit (<c>weapon-guest-letter-opener.png</c>, <c>weapon-guest-stamp-shooter.png</c>,
     /// <c>weapon-guest-bulk-mailer.png</c>, <c>weapon-guest-boomerang.png</c>).
     /// </summary>
-    public partial class WeaponsShotDriver : Node
+    public partial class WeaponsShotDriver : ShotDriverBase
     {
         private enum HostStep
         {
@@ -120,13 +120,8 @@ namespace PerformativeMail.App
             "weapons-all-done",
         };
 
-        public string? ShotDir;
-        public int WaitPlayers = 2;
-        public bool Guest;
+        protected override string Tag => "weapons";
 
-        private GameSession _session = null!;
-        private GameScreen _screen = null!;
-        private readonly List<string> _failures = new List<string>();
         private readonly HudBounds _hudBounds = new HudBounds();
 
         private HostStep _hostStep = HostStep.WaitPlayers;
@@ -152,19 +147,13 @@ namespace PerformativeMail.App
         private int _boomerangHitSeq;
         private int _boomerangHitMark;
 
-        public void Setup(GameSession session, GameScreen screen)
+        public WeaponsShotDriver() { WaitPlayers = 2; }
+
+        public override void Setup(GameSession session, GameScreen screen)
         {
-            _session = session;
-            _screen = screen;
+            base.Setup(session, screen);
             session.Client.EventReceived += OnClientEvent;
-            if (!string.IsNullOrWhiteSpace(ShotDir))
-            {
-                DirAccess.MakeDirRecursiveAbsolute(ShotDir);
-                if (!Guest)
-                {
-                    foreach (string name in SignalFiles) TryDelete(SignalPath(name));
-                }
-            }
+            ClearSignals(SignalFiles);
         }
 
         public override void _Ready() => GetTree().ProcessFrame += CheckHudBounds;
@@ -211,41 +200,6 @@ namespace PerformativeMail.App
                     case BoomerangStage.Gone: _lastBoomerangGone = be; break;
                 }
             }
-        }
-
-        private static void TryDelete(string path)
-        {
-            try { if (File.Exists(path)) File.Delete(path); }
-            catch (IOException) { }
-        }
-
-        private string SignalPath(string name) =>
-            System.IO.Path.Combine(string.IsNullOrWhiteSpace(ShotDir) ? "/tmp" : ShotDir, name);
-
-        private void WriteSignal(string name, string content = "ok") =>
-            File.WriteAllText(SignalPath(name), content);
-
-        private bool HasSignal(string name) => File.Exists(SignalPath(name));
-
-        private void Check(bool ok, string failure)
-        {
-            if (!ok) _failures.Add(failure);
-        }
-
-        private void SaveShot(string name)
-        {
-            if (string.IsNullOrWhiteSpace(ShotDir)) return;
-            string path = System.IO.Path.Combine(ShotDir, name + ".png");
-            Action? save = null;
-            save = () =>
-            {
-                RenderingServer.FramePostDraw -= save;
-                if (!IsInsideTree()) return;
-                using var img = GetViewport().GetTexture().GetImage();
-                img.SavePng(path);
-            };
-            RenderingServer.FramePostDraw += save;
-            GD.Print($"[weapons] saved {path}");
         }
 
         private static bool ClientNear(ClientWorld world, float x, float z, float tol = 0.35f) =>
@@ -409,14 +363,14 @@ namespace PerformativeMail.App
         {
             _failures.Add(reason);
             _hostStep = HostStep.Done;
-            Harness.Finish(this, _failures, ok: "[weapons] WEAPONS OK", fail: "[weapons] WEAPONS FAIL: ");
+            Finish(ok: "[weapons] WEAPONS OK", fail: "[weapons] WEAPONS FAIL: ");
         }
 
         private void FailGuestNow(string reason)
         {
             _failures.Add(reason);
             _guestStep = GuestStep.Done;
-            Harness.Finish(this, _failures, ok: "[weapons] WEAPONS GUEST OK", fail: "[weapons] WEAPONS FAIL: ");
+            Finish(ok: "[weapons] WEAPONS GUEST OK", fail: "[weapons] WEAPONS FAIL: ");
         }
 
         public override void _Process(double delta)
@@ -603,7 +557,7 @@ namespace PerformativeMail.App
                 case GuestStep.WaitAllDone:
                     if (!HasSignal("weapons-all-done")) return;
                     _guestStep = GuestStep.Done;
-                    Harness.Finish(this, _failures, ok: "[weapons] WEAPONS GUEST OK", fail: "[weapons] WEAPONS FAIL: ", delaySeconds: 0.4);
+                    Finish(ok: "[weapons] WEAPONS GUEST OK", fail: "[weapons] WEAPONS FAIL: ", delaySeconds: 0.4);
                     return;
             }
         }
@@ -1156,7 +1110,7 @@ namespace PerformativeMail.App
                     if (_frames < FlushFrames) return;
                     WriteSignal("weapons-all-done");
                     _hostStep = HostStep.Done;
-                    Harness.Finish(this, _failures, ok: "[weapons] WEAPONS OK", fail: "[weapons] WEAPONS FAIL: ", delaySeconds: 0.4);
+                    Finish(ok: "[weapons] WEAPONS OK", fail: "[weapons] WEAPONS FAIL: ", delaySeconds: 0.4);
                     return;
             }
         }
