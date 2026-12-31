@@ -4999,6 +4999,7 @@ The game's first audio (doc 13): five songs that follow the shift, lead-ins that
 - [x] **Effects (`SoundDirector.cs`, `SoundTable.cs`)**: server events, refused requests, and per frame the player's health, mail count, steps, ride, nearest belt and the last seconds of the clock.
 - [x] **Playback (`src/Client/Presentation/GameAudio.cs`, `default_bus_layout.tres`)**: owned by `Boot`; nothing on a headless client. `GameScreen.Pages` tells it when the bag, map or catalog turns over.
 - [x] **Settings**: Music and Sound effects volumes beside Master (`musicVolume`, `effectsVolume` in `settings.json`; older files read as 100%).
+- [x] **Credits (`src/Client/Menu/Credits.cs`, doc 09 §2.15)**: a Main Menu screen naming the FluidR3 SoundFont, the fonts and Godot, with the MIT texts.
 - [x] **Tests**: `MusicDirectorTests`, `SoundDirectorTests` (every sound has its file and every file its sound), `SettingsTests`. Checked once in the engine by recording the Master bus through prep, delivery, a boss raid, payday and the next shift: every switch landed within 6 ms of its beat.
 - [ ] **Not yet**: other players' footsteps and vehicles, a Lobby song, ambience (sea, birds), voices.
 

@@ -13,7 +13,7 @@ Screens, HUD elements, interaction flows, and input mapping. The UI is built wit
 
 ### 2.1 Main menu
 
-Play (Host Arcade, Join, Free Play [locked in v1 build]), Profile (rank, unlocks, stats, cosmetics), Perks (perk codex, §2.14), Settings, Quit. Version and protocol hash in the corner.
+Play (Host Arcade, Join, Free Play [locked in v1 build]), Profile (rank, unlocks, stats, cosmetics), Perks (perk codex, §2.14), Settings, Credits (§2.15), Quit. Version and protocol hash in the corner.
 
 ### 2.2 Lobby
 
@@ -148,6 +148,10 @@ Accessible from the Main Menu's **Perks** button (between Profile and Settings),
 - **Grouping & sorting**: grouped by rarity in order **Common**, **Uncommon**, **Rare** (only non-empty rarities are shown), with rarity-coloured section headers (`#b8c4d0`, `#5bc0eb`, `#f6c453`, matching §2.10) and per-group perk counts. Entries within each group are sorted deterministically by name (ordinal, case-insensitive) then id.
 - **Entry fields**: each entry displays the perk name (rarity-coloured), scope badge (`TEAM` or `PERSONAL`), `Max stacks: N` (`Max stacks: 100` for stackable personal and team perks; `Max stacks: 1` for rule/unlock perks), and the wrapped per-stack description.
 - **Navigation**: the list scrolls vertically (`ScrollContainer`) while the **Back** button stays pinned beneath it; clicking **Back** or pressing **Esc** returns to the Main Menu home view.
+
+### 2.15 Credits
+
+Main Menu, between Settings and Quit: a scrolling list naming the third-party work whose licence asks for it (the music's SoundFont, the fonts, the engine), with the MIT texts in full. Anything new that ships under such a licence gets a line here.
 
 ## 3. Interaction flows
 

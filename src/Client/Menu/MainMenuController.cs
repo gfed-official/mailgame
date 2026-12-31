@@ -15,6 +15,7 @@ namespace PerformativeMail.Client.Menu
         Profile,
         Perks,
         Settings,
+        Credits,
         Connecting,
     }
 
@@ -22,7 +23,7 @@ namespace PerformativeMail.Client.Menu
     /// Godot-free state machine for the Main Menu (doc 09 §2.1): Play (Host Arcade, Join with
     /// validation, Free Play locked), Profile (name, stats, unlocked cosmetics), Perks (codex of
     /// every perk in content grouped by rarity, doc 09 §2.14), Settings (shared with the Pause
-    /// Menu), Quit, and the version + protocol hash readout.
+    /// Menu), Credits, Quit, and the version + protocol hash readout.
     /// </summary>
     public sealed class MainMenuController
     {
@@ -91,6 +92,13 @@ namespace PerformativeMail.Client.Menu
         {
             StatusNotice = null;
             View = MainMenuView.Settings;
+            StateChanged?.Invoke();
+        }
+
+        public void OpenCredits()
+        {
+            StatusNotice = null;
+            View = MainMenuView.Credits;
             StateChanged?.Invoke();
         }
 

@@ -21,4 +21,4 @@ Needs `node`, `ffmpeg`, `fluidsynth` with `/usr/share/sounds/sf2/FluidR3_GM.sf2`
 
 ## Instruments
 
-The songs are played on the FluidR3 GM SoundFont, Copyright © 2000-2002, 2008 Frank Wen, © 2008 Toby Smithe, released under the MIT licence. The SoundFont itself is not in this repository or the game, only the recordings played on it.
+The songs are played on the FluidR3 GM SoundFont, Copyright © 2000-2002, 2008 Frank Wen, © 2008 Toby Smithe, released under the MIT licence. The SoundFont itself is not in this repository or the game, only the recordings played on it. Players see the credit and licence on the Main Menu's Credits screen (`src/Client/Menu/Credits.cs`).

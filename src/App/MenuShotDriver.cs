@@ -20,6 +20,7 @@ namespace PerformativeMail.App
             MainPlay,
             MainProfile,
             MainSettings,
+            MainCredits,
             LaunchHost,
             WaitJoin,
             StartRun,
@@ -139,6 +140,20 @@ namespace PerformativeMail.App
                         Check(_mainController.View == MainMenuView.Settings, "main menu Settings view did not open");
                         CheckGlyphs(_mainPanel, "main-menu-settings");
                         SaveShot("04-main-menu-settings");
+                    }
+                    else if (_frames == SettleFrames + 1)
+                    {
+                        _mainController.OpenCredits();
+                        Advance(Step.MainCredits);
+                    }
+                    return;
+
+                case Step.MainCredits:
+                    if (_frames == SettleFrames)
+                    {
+                        Check(_mainController.View == MainMenuView.Credits, "main menu Credits view did not open");
+                        CheckGlyphs(_mainPanel, "main-menu-credits");
+                        SaveShot("04a-main-menu-credits");
                     }
                     else if (_frames == SettleFrames + 1)
                     {

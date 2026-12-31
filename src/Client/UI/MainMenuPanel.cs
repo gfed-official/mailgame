@@ -57,6 +57,10 @@ namespace PerformativeMail.Client.UI
         // Settings view (shared with PauseMenuPanel)
         private SettingsPanel _settingsView = null!;
 
+        // Credits view
+        private VBoxContainer _creditsView = null!;
+        private ScrollContainer _creditsScroll = null!;
+
         // Connecting view
         private VBoxContainer _connectingView = null!;
         private Label _connectingLabel = null!;
@@ -122,6 +126,7 @@ namespace PerformativeMail.Client.UI
             _settingsView.Setup(settings, _controller.Back, allowWindowMode);
             col.AddChild(_settingsView);
 
+            BuildCreditsView(col);
             BuildConnectingView(col);
 
             // Bottom-right version + protocol hash (doc 09 §2.1), inside safe margins.
@@ -176,6 +181,10 @@ namespace PerformativeMail.Client.UI
             var settings = MenuStyle.MakeButton("SettingsButton", "Settings", MenuButtonTone.Secondary, 18, 42f);
             settings.Pressed += _controller.OpenSettings;
             _homeView.AddChild(settings);
+
+            var credits = MenuStyle.MakeButton("CreditsButton", "Credits", MenuButtonTone.Secondary, 18, 42f);
+            credits.Pressed += _controller.OpenCredits;
+            _homeView.AddChild(credits);
 
             var quit = MenuStyle.MakeButton("QuitButton", "Quit", MenuButtonTone.Danger, 18, 42f);
             quit.Pressed += _controller.RequestQuit;
@@ -540,6 +549,52 @@ namespace PerformativeMail.Client.UI
             _perksView.AddChild(back);
         }
 
+        private void BuildCreditsView(VBoxContainer parent)
+        {
+            _creditsView = new VBoxContainer { Name = "CreditsView", Visible = false };
+            _creditsView.AddThemeConstantOverride("separation", 12);
+            parent.AddChild(_creditsView);
+
+            var heading = Hud.MakeDisplayLabel("CreditsHeading", 22, HorizontalAlignment.Center);
+            heading.Text = "CREDITS";
+            heading.Modulate = MenuStyle.Cream;
+            _creditsView.AddChild(heading);
+
+            _creditsScroll = new ScrollContainer
+            {
+                Name = "CreditsScroll",
+                CustomMinimumSize = new Vector2(500f, 380f),
+                HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            };
+            _creditsView.AddChild(_creditsScroll);
+            var list = new VBoxContainer { Name = "CreditsList", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            list.AddThemeConstantOverride("separation", 6);
+            _creditsScroll.AddChild(list);
+
+            void Add(string title, string text, int size, Color colour)
+            {
+                var name = Hud.MakeLabel(title + "Title", 13, HorizontalAlignment.Left);
+                name.Text = title;
+                name.Modulate = Palette.Gold;
+                list.AddChild(name);
+                var body = Hud.MakeLabel(title + "Text", size, HorizontalAlignment.Left);
+                body.Text = text;
+                body.Modulate = colour;
+                body.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+                body.CustomMinimumSize = new Vector2(470f, 0f);
+                list.AddChild(body);
+            }
+            Add("MUSIC", Credits.Music, 14, MenuStyle.Cream);
+            Add("FONTS", Credits.Fonts, 14, MenuStyle.Cream);
+            Add("ENGINE", "Godot Engine, godotengine.org (MIT licence)", 14, MenuStyle.Cream);
+            Add("SOUNDFONT LICENCE", Credits.MitLicence, 12, MenuStyle.Muted);
+            Add("GODOT LICENCE", Engine.GetLicenseText(), 12, MenuStyle.Muted);
+
+            var back = MenuStyle.MakeButton("CreditsBackButton", "Back", MenuButtonTone.Secondary, 16, 38f);
+            back.Pressed += _controller.Back;
+            _creditsView.AddChild(back);
+        }
+
         private void BuildConnectingView(VBoxContainer parent)
         {
             _connectingView = new VBoxContainer { Name = "ConnectingView", Visible = false };
@@ -595,6 +650,8 @@ namespace PerformativeMail.Client.UI
             _profileView.Visible = view == MainMenuView.Profile;
             _perksView.Visible = view == MainMenuView.Perks;
             _settingsView.Visible = view == MainMenuView.Settings;
+            if (!_creditsView.Visible && view == MainMenuView.Credits) _creditsScroll.ScrollVertical = 0;
+            _creditsView.Visible = view == MainMenuView.Credits;
             _connectingView.Visible = view == MainMenuView.Connecting;
             if (openingPerks) _perksScroll.ScrollVertical = 0;
 
