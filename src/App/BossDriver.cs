@@ -25,6 +25,10 @@ namespace PerformativeMail.App
         public string Kind = "giant";
         /// <summary>Save drawn frames as JPEGs here; empty: only play.</summary>
         public string? Dir;
+        /// <summary>A person plays (<c>--boss-play</c>): real time, their own controls, and the game stays open afterwards.</summary>
+        public bool Play;
+        private uint _startTick;
+        private bool _named;
         public int From, To = int.MaxValue, Every = 1;
         /// <summary>Frames seen from the street instead of the carrier's eyes.</summary>
         public readonly List<(int From, int To)> Wide = new List<(int, int)>();
@@ -57,7 +61,7 @@ namespace PerformativeMail.App
         {
             _session = session;
             _screen = screen;
-            _session.FixedTicksPerFrame = 1;
+            if (!Play) _session.FixedTicksPerFrame = 1;
             session.Client.EventReceived += OnEvent;
             if (!string.IsNullOrEmpty(Dir)) DirAccess.MakeDirRecursiveAbsolute(Dir);
             BuildUi();
@@ -80,18 +84,21 @@ namespace PerformativeMail.App
             var me = server.GetPlayer(world.LocalId);
             if (me == null) return;
             if (server.Run.Phase != RunPhase.Delivery) { if (_built) Quit("the shift ended"); return; }
-            if (!_built) { _built = true; Prepare(server); me.Move.X = 24f; me.Move.Z = 28f; }
-            _frame++;
+            float dt = Play ? (float)delta : 1f / 30f;
+            if (!_built) { _built = true; _startTick = server.Tick; Prepare(server); me.Move.X = 24f; me.Move.Z = 28f; }
+            // Counted in sim ticks: with the bot that is one a frame.
+            int before = _frame;
+            _frame = Play ? (int)(server.Tick - _startTick) : _frame + 1;
 
             if (me.Dead != _wasDead) GD.Print($"[boss] {(me.Dead ? "down" : "up")} at frame {_frame}");
             if (me.Dead && !_wasDead) _downs++;
             _wasDead = me.Dead;
             StepBoss(server);
-            Drive(server, world, me);
-            StepEffects(world, 1f / 30f);
-            StepUi();
+            if (!Play) Drive(server, world, me);
+            StepEffects(world, dt);
+            StepUi(_frame - before);
             Film();
-            if (_frame % 150 == 0) GD.Print(Line(server, me));
+            if (_frame % 150 == 0 && _frame != before) GD.Print(Line(server, me));
             if (_doneAt >= 0 && _frame > _doneAt + OutroTicks) Quit(_won ? "WON" : "LOST");
             else if (_frame > RaidTicks + 300) Quit("TIMEOUT");
         }
@@ -103,6 +110,14 @@ namespace PerformativeMail.App
         {
             GD.Print($"[boss] {how} after {(_doneAt - _bossAt) / 30f:0.0}s of the fight; frame {_frame}, boss came at {_bossAt}, downs {_downs}, PO {_session.Server!.World.PostOfficeHp:0}, turrets {_session.Server.World.Constructs.All.Count(c => c.Def.IsTurret)}");
             SetProcess(false);
+            if (Play)
+            {
+                _bar.Visible = _title.Visible = false;
+                _screen.Camera.FreeLook = false;
+                _screen.Camera.HOffset = _screen.Camera.VOffset = 0f;
+                _screen.Hud.Visible = true;
+                return;
+            }
             GetTree().Quit(0);
         }
 
@@ -267,7 +282,7 @@ namespace PerformativeMail.App
                 float t = since / (float)IntroTicks, g = world.Map.HeightAt(_bossX, _bossZ);
                 if (since == 0) { _bossX = _boss!.X; _bossZ = _boss.Z; }
                 _screen.Camera.LookFrom(new Vector3(_bossX - 9f + 2.5f * t, g + 1.1f + 0.5f * t, _bossZ + 2.6f - 1.5f * t), new Vector3(_bossX, g + 2.7f, _bossZ));
-                if (since == 10) Banner(BossName, "Beat it before the raid ends to open the exit", IntroTicks - 20);
+                if (since >= 10 && !_named) { _named = true; Banner(BossName, "Beat it before the raid ends to open the exit", IntroTicks - 20); }
             }
             bool wide = !intro && Wide.Any(w => _frame >= w.From && _frame < w.To);
             _standIn ??= MakeStandIn();
@@ -365,6 +380,7 @@ namespace PerformativeMail.App
         }
 
         private int _bannerLeft;
+        private bool _told;
         private string _foe = "";
 
         private void Banner(string title, string sub, int ticks)
@@ -374,11 +390,15 @@ namespace PerformativeMail.App
             _bannerLeft = ticks;
         }
 
-        private void StepUi()
+        private void StepUi(int ticks)
         {
-            if (_doneAt == _frame)
+            if (_doneAt >= 0 && !_told)
+            {
+                _told = true;
                 Banner(_won ? "EXIT OPEN" : "THE EXIT STAYS SHUT", _won ? $"{BossName} beaten in {(_doneAt - _bossAt) / 30f:0} seconds" : $"{BossName} got away. Next boss in 5 shifts", OutroTicks);
-            _title.Visible = _bannerLeft-- > 0;
+            }
+            _title.Visible = _bannerLeft > 0;
+            _bannerLeft -= ticks;
             _title.Modulate = new Color(1f, 1f, 1f, Mathf.Clamp(_bannerLeft / 10f, 0f, 1f));
             double share = _boss == null ? 1.0 : Math.Max(0.0, _boss.Hp / _boss.MaxHp);
             _barHp += (share - _barHp) * 0.08;

@@ -62,7 +62,7 @@ namespace PerformativeMail.App
         private string? _shots, _join, _lookDev, _lookDevViews, _perfCapture, _forcedEvent;
         private string[]? _forcedPerks;
         private bool _smoke, _quick, _debugWorld, _solo, _bot, _low, _forceTips, _boatRoute, _menuShots, _beltShots, _perkDropShot, _perkChoiceShot, _perkChoiceGuest, _beltStreetShot, _beltStreetGuest, _buildMenuShot, _pickupTest, _pickupObserver, _windupShot, _beltRampShot, _constructPadShot, _v08Shots, _vehicleSlopeShots, _v12Shots, _watchShot, _watchGuest, _truckPayShot, _truckPayGuest, _nolimitsShot, _nolimitsGuest, _parcelShot, _parcelGuest, _ffaShot, _ffaGuest, _weaponsShot, _weaponsGuest;
-        private bool _fpsCapShot, _fpsCapCheck, _perkCodexShot;
+        private bool _bossPlay, _fpsCapShot, _fpsCapCheck, _perkCodexShot;
         private string? _windupTwo, _boss, _bossWide;
         private int _bossFrom, _bossTo = int.MaxValue, _bossEvery = 1;
         private int? _port;
@@ -141,6 +141,8 @@ namespace PerformativeMail.App
                 }
                 else if (Opt(arg, "--boss-frames=", out string bf) && bf.Split('-') is { Length: 2 } ft && int.TryParse(ft[0], out _bossFrom) && int.TryParse(ft[1], out _bossTo)) { }
                 else if (IntOpt(arg, "--boss-every=", out int be, 1)) _bossEvery = be;
+                // Fought by the person at the keyboard instead of the bot.
+                else if (arg == "--boss-play") _bossPlay = true;
                 else if (Opt(arg, "--boss-wide=", out string bw)) _bossWide = bw;
                 else if (Opt(arg, "--windup-two=", out string wt) && (wt == "host" || wt == "guest")) _windupTwo = wt;
                 else if (arg == "--belt-ramp-shot") _beltRampShot = true;
@@ -478,7 +480,7 @@ namespace PerformativeMail.App
                 GD.Print($"[boot] joined as {session.Client.World!.LocalId} on {session.Client.World.Map.Name}");
                 if (fromMenu) HideMainMenu();
                 var screen = new GameScreen { Name = "Screen" };
-                screen.Setup(session, humanInput: !_smoke && !_bot && _boss == null && !_beltShots && _lookDev == null && !_menuShots && !_perkDropShot && !_perkChoiceShot && !_perkChoiceGuest && !_beltStreetShot && !_beltStreetGuest && !_buildMenuShot && !_pickupTest && !_pickupObserver && !_windupShot && _windupTwo == null && !_beltRampShot && !_constructPadShot && !_v08Shots && !_vehicleSlopeShots && !_v12Shots && !_watchShot && !_watchGuest && !_truckPayShot && !_truckPayGuest && !_ffaShot && !_ffaGuest && !_weaponsShot && !_weaponsGuest);
+                screen.Setup(session, humanInput: !_smoke && !_bot && (_boss == null || _bossPlay) && !_beltShots && _lookDev == null && !_menuShots && !_perkDropShot && !_perkChoiceShot && !_perkChoiceGuest && !_beltStreetShot && !_beltStreetGuest && !_buildMenuShot && !_pickupTest && !_pickupObserver && !_windupShot && _windupTwo == null && !_beltRampShot && !_constructPadShot && !_v08Shots && !_vehicleSlopeShots && !_v12Shots && !_watchShot && !_watchGuest && !_truckPayShot && !_truckPayGuest && !_ffaShot && !_ffaGuest && !_weaponsShot && !_weaponsGuest);
                 screen.LeaveRequested += OnSessionLeaveRequested;
                 _screen = screen;
                 AddChild(screen);
@@ -548,7 +550,7 @@ namespace PerformativeMail.App
                 }
                 if (_boss != null)
                 {
-                    var boss = new BossDriver { Name = "Boss", Kind = _boss, Dir = _shots, From = _bossFrom, To = _bossTo, Every = _bossEvery };
+                    var boss = new BossDriver { Name = "Boss", Kind = _boss, Play = _bossPlay, Dir = _shots, From = _bossFrom, To = _bossTo, Every = _bossEvery };
                     foreach (string part in (_bossWide ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
                     {
                         string[] at = part.Split('-');
