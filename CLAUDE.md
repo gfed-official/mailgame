@@ -40,6 +40,8 @@ Every path in the code must be testable, and a change is not done until each pat
 
 If a path can't be tested, restructure it so it can: move the logic out of the Godot node into plain C#, or pass in the clock, files or network. A bug fix needs a test that fails without the fix. Never skip, delete or loosen a test to get CI green. In the PR, say which test covers each new path and name anything left uncovered.
 
+CI's "Coverage report" lists the new lines no test runs; it warns and does not block. Locally: `tools/coverage/run.sh unit` (or `integration`, `play`), commit, then `python3 tools/coverage/report.py --base origin/main`.
+
 ## When you change something
 
 - Rebuild before starting Godot; it loads the last compiled code.
