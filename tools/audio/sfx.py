@@ -121,6 +121,10 @@ LOOP={'bike_loop':loop(1.2,[(i*.1,wood(1500 if i%2 else 1750,.03),.3) for i in r
  'engine_loop':loop(1.2,[(i*.075,bup(105,62,.05),.7 if i%2 else .9) for i in range(16)])+steady(1.2,60,500)*.08,
  'row_loop':loop(2.,[(0,whoosh(.7,200,1600,.35),1),(.05,wood(210,.12),.25),(.9,crunch(.3,10,900,4000),.25)]),
  'belt_loop':loop(1.6,[(i*.2,card(130,.08),.35) for i in range(8)])+steady(1.6,90,700)*.09}
+# --- the raid begins: the town's alarm bell, struck on all eight beats of the war drums (music.js wardrums, 156 to 168 bpm), so the two are one sound.
+# A cast bell in D with its natural minor third, far below the counter bells of a delivery. Opens 0.1 s before the first strike, as the drums' file does, so the game can start both at once
+def town(d=1.9): return np.minimum(1,(d-T(d))/.7)*(modes(hz('D4'),[(.5,.35,.5),(1,.8,.6),(1.2,.55,.42),(1.5,.35,.3),(2,1,.5),(2.52,.3,.2),(3.01,.35,.18),(4.1,.25,.1),(5.4,.14,.05)],d)*env(int(d*SR),.002,5)+np.pad(noise(.03,1500,6000)*env(int(.03*SR),.0005,.005)*.35,(0,int(d*SR)-int(.03*SR))))
+S['raid_bell']=mix(*[(.1+2*156/12*np.log(1+(12/156)*b/8)*240/156,town(),(.8,1.)[b%2==0]) for b in range(8)])
 for k,x in LOOP.items():
     x=x/np.abs(x).max()*.8; w=wave.open(f'{out}/{k}.wav','wb'); w.setparams((1,2,SR,0,'NONE','')); w.writeframes((x*32767).astype('<i2').tobytes()); w.close()
 for k,x in S.items():

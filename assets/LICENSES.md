@@ -157,6 +157,7 @@ Every asset file in `assets/` must have a row in the table below. Validated by `
 | `assets/audio/sfx/po_damaged.wav` | audio (WAV; sound effect) | synthesised by `tools/audio/sfx.py` for this repo | Performative Mail project | CC0-1.0 | levelled by `tools/audio/levels.py` | no |
 | `assets/audio/sfx/pocket.wav` | audio (WAV; sound effect) | synthesised by `tools/audio/sfx.py` for this repo | Performative Mail project | CC0-1.0 | levelled by `tools/audio/levels.py` | no |
 | `assets/audio/sfx/quota_met.wav` | audio (WAV; sound effect) | synthesised by `tools/audio/sfx.py` for this repo | Performative Mail project | CC0-1.0 | levelled by `tools/audio/levels.py` | no |
+| `assets/audio/sfx/raid_bell.wav` | audio (WAV; sound effect) | synthesised by `tools/audio/sfx.py` for this repo | Performative Mail project | CC0-1.0 | levelled by `tools/audio/levels.py` | no |
 | `assets/audio/sfx/raid_horn.wav` | audio (WAV; sound effect) | synthesised by `tools/audio/sfx.py` for this repo | Performative Mail project | CC0-1.0 | levelled by `tools/audio/levels.py` | no |
 | `assets/audio/sfx/refused.wav` | audio (WAV; sound effect) | synthesised by `tools/audio/sfx.py` for this repo | Performative Mail project | CC0-1.0 | levelled by `tools/audio/levels.py` | no |
 | `assets/audio/sfx/remove.wav` | audio (WAV; sound effect) | synthesised by `tools/audio/sfx.py` for this repo | Performative Mail project | CC0-1.0 | levelled by `tools/audio/levels.py` | no |

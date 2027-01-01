@@ -21,6 +21,8 @@ namespace PerformativeMail.Client.Audio
         public float Z { get; init; }
         /// <summary>Seconds to wait first.</summary>
         public double Delay { get; init; }
+        /// <summary>Seconds into the file to start at.</summary>
+        public double From { get; init; }
     }
 
     /// <summary>
@@ -68,6 +70,12 @@ namespace PerformativeMail.Client.Audio
 
         /// <summary>A key or click of the player's own: menus, the bag, the map.</summary>
         public void Interface(string name) => Play(new SoundCue(name));
+
+        /// <summary>
+        /// The war drums start now and strike in <paramref name="beatIn"/> seconds: the town's bell is rung along with them,
+        /// beat for beat. Its file opens as far before the first strike as theirs does, so both start at once.
+        /// </summary>
+        public void RaidBegins(double beatIn) => Play(new SoundCue("raid_bell") { From = MusicDirector.Lookahead - beatIn });
 
         public void Forget()
         {

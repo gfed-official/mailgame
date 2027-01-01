@@ -96,6 +96,16 @@ namespace PerformativeMail.Net.Tests
         }
 
         [Fact]
+        public void TheRaidBell_StartsWithItsDrums()
+        {
+            var ears = new Ears();
+            ears.Sounds.RaidBegins(0.03);
+            var bell = Assert.Single(ears.Heard);
+            Assert.Equal(("raid_bell", 0.0), (bell.Name, bell.Delay));
+            Assert.Equal(MusicDirector.Lookahead - 0.03, bell.From, 6);
+        }
+
+        [Fact]
         public void Health_IsHeard_AsItFallsAndMends()
         {
             var ears = new Ears();

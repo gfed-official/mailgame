@@ -35,14 +35,14 @@ Levels are in LUFS (loudest 0.4 s). "Dip" is what the music is multiplied by whi
 | Danger | −13 to −16 | 0.35 | Post Office hit, boss calls for help, raid or mega warning, heavy blow winding up and landing, you are down |  
 | Reward | −17 to −19 | 0.45 | delivery bell, misdelivery thud, perk, last-seconds clock, quota met, run over, back up, healed, till |  
 | Action | −19 to −21 | 0.6 | pick up a parcel, build, remove, repair, chop, mine, dig, pick, mail arrives, refused, mount, ping |  
-| Fight | −16 to −24 | none | hurt, heartbeat, hammer, hits, shots, cannon, throw, turret, raider falls, construct cracks and breaks, blast, arrow |  
+| Fight | −15 to −24 | none | raid alarm bell, hurt, heartbeat, hammer, hits, shots, cannon, throw, turret, raider falls, construct cracks and breaks, blast, arrow |  
 | Detail | −21 to −30 | none | pick up a letter, buttons, bag and map, coins, loot, perk drop glow, footsteps; loops for bike, engine, oars and belts |
 
 - **Deliveries climb.** Deliveries within 4 s of each other step up four bell notes; a stack posted in one press is one bell.  
 - **One alarm at a time**, in this order: Post Office, boss's call, warning, blow, wind-up.  
 - **Heavy blows tell you when.** The wind-up starts with the enemy's ring on the ground and the slam lands with the blow.  
 - **Low health** (under 30%) is a heartbeat, faster the lower it gets.  
-- **Raids have no starting horn.** The war drums are the announcement. The horn is kept for a boss calling for help.  
+- **A raid begins with the town's alarm bell**, a low cast bell struck on every beat of the war drums. It does not dip them: the two are one sound. The light hand bell 15 s before only says raiders are seen, and the horn is kept for a boss calling for help.  
 - The clock ticks every 2 s in the last 10 s of Delivery (last 4 s of a Free-for-All match).  
 - Fighting never dips the music, or a raid would have none.
 

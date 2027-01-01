@@ -4992,9 +4992,9 @@ A way to win an endless run: beat a boss at shift 10, 15, 20, … and vote to ca
 
 ### 44. Music and sound (2026-12-31)
 
-The game's first audio (doc 13): five songs that follow the shift, lead-ins that join them on the beat, and 52 sounds.
+The game's first audio (doc 13): five songs that follow the shift, lead-ins that join them on the beat, and 53 sounds.
 
-- [x] **Assets (`assets/audio/`, 9 `.ogg`, 67 `.wav`, about 17 MB with their import files)**: made by `tools/audio/` (Strudel patterns through FluidSynth; effects synthesised from scratch), one ledger row each. `*_loop.wav` have `edit/loop_mode=2` in their `.import`.
+- [x] **Assets (`assets/audio/`, 9 `.ogg`, 68 `.wav`, about 17 MB with their import files)**: made by `tools/audio/` (Strudel patterns through FluidSynth; effects synthesised from scratch), one ledger row each. `*_loop.wav` have `edit/loop_mode=2` in their `.import`.
 - [x] **Music (`src/Client/Audio/MusicDirector.cs`)**: `MusicInput.From(world)` reads the wanted song, the boss's part and what the clock brings next; `Update` answers with the next file, where in it to start, and when to let it up. Godot-free.
 - [x] **Effects (`SoundDirector.cs`, `SoundTable.cs`)**: server events, refused requests, and per frame the player's health, mail count, steps, ride, nearest belt and the last seconds of the clock.
 - [x] **Playback (`src/Client/Presentation/GameAudio.cs`, `default_bus_layout.tres`)**: owned by `Boot`; nothing on a headless client. `GameScreen.Pages` tells it when the bag, map or catalog turns over.

@@ -34,6 +34,7 @@ namespace PerformativeMail.Client.Audio
         {
             ["po_damaged"] = new(SoundGroup.Danger, Gap: 3, Rank: 5),
             ["raid_horn"] = new(SoundGroup.Danger, Gap: 3, Rank: 4),
+            ["raid_bell"] = new(SoundGroup.Fight, Gap: 3),
             ["warn"] = new(SoundGroup.Danger, Gap: 3, Rank: 3),
             ["slam"] = new(SoundGroup.Danger, Gap: 0.2, Rank: 2),
             ["windup"] = new(SoundGroup.Danger, Gap: 0.3, Rank: 1),

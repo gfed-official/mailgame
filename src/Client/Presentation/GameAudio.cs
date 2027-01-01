@@ -174,7 +174,7 @@ namespace PerformativeMail.Client.Presentation
                 player.Stream = stream;
                 player.VolumeDb = cue.VolumeDb;
                 player.PitchScale = cue.Pitch;
-                player.Play();
+                player.Play((float)Math.Max(0, cue.From));
             }
             else
             {
@@ -279,6 +279,7 @@ namespace PerformativeMail.Client.Presentation
             next.Player.VolumeLinear = 0f;
             next.Player.Play((float)Math.Max(0, cue.From + PreRoll));
             _voice = next;
+            if (cue.Track == MusicTrack.WarDrums) _sounds.RaidBegins(cue.FadeAt);
         }
     }
 }
