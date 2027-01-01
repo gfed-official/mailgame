@@ -4,7 +4,8 @@
 # --playtest-package), and the debug world (--debug-world).
 # Exits 0 only if the game printed "SMOKE OK" each time and leaked nothing on its way out, and then
 # a bot played the generated Small Island town (doc 02) of the same seed to "BOT OK", and one the Large Island,
-# and a captain sailed the Large Island's far-town boat route, and a bot played on a dedicated server (--server).
+# and a captain sailed the Large Island's far-town boat route, and a short shift was recorded and its music and sounds
+# found in the recording (--audio-check), and a bot played on a dedicated server (--server).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -155,6 +156,16 @@ grep -q "^\[smoke\] boat route: the captain sailed the crate to" "$work/log-boat
 grep -q "^\[smoke\] boat route: the Payday card of shift 4 on the Large Island lies inside the screen" "$work/log-boat-route" || { echo "smoke: the Large Island's Payday card was not checked" >&2; exit 1; }
 echo "boat route OK"
 
+
+# Sound (doc 13): a short shift played in real time and recorded, every song found in it on the beat.
+set +e
+timeout 120 "$GODOT" --headless --path . -- --audio-check 2>&1 | tee "$work/log-audio"
+status=${PIPESTATUS[0]}
+set -e
+[ "$status" -eq 0 ] || { echo "smoke: the audio check exited with $status" >&2; exit "$status"; }
+grep -q "^AUDIO OK$" "$work/log-audio" || { echo "smoke: no AUDIO OK line" >&2; exit 1; }
+grep -q "leaked at exit" "$work/log-audio" && { echo "smoke: objects leaked at exit (audio check)" >&2; exit 1; }
+echo "audio OK"
 
 # The dedicated server (doc 07 §3, doc 06 §6, doc 12 M5): its own script, which CI also runs against the exported binary.
 SKIP_BUILD=1 tools/dedicated-smoke.sh "$SEED"
