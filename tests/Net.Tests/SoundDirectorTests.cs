@@ -49,12 +49,31 @@ namespace PerformativeMail.Net.Tests
             }
         }
 
-        [Fact]
-        public void EverySound_HasItsFiles_AndEveryFileItsSound()
+        private static string AudioFolder()
         {
             string root = AppContext.BaseDirectory;
             while (!File.Exists(Path.Combine(root, "project.godot"))) root = Path.GetDirectoryName(root)!;
-            string audio = Path.Combine(root, "assets", "audio");
+            return Path.Combine(root, "assets", "audio");
+        }
+
+        /// <summary>A song longer or shorter than its table row would stumble at every loop and change (tools/audio/README.md).</summary>
+        [Fact]
+        public void EverySong_IsAsLongAsItsTableRow()
+        {
+            foreach (var def in MusicDirector.Tracks.Values)
+            {
+                byte[] ogg = File.ReadAllBytes(Path.Combine(AudioFolder(), "music", def.File + ".ogg"));
+                // The last Ogg page says how many samples came before its end.
+                int page = ogg.AsSpan().LastIndexOf("OggS"u8);
+                double seconds = BitConverter.ToInt64(ogg, page + 6) / 44100.0;
+                Assert.True(Math.Abs(seconds - (MusicDirector.Lookahead + def.Length + 1)) < 0.01, $"{def.File}.ogg holds {seconds - MusicDirector.Lookahead - 1:0.0000} s of music; its row in MusicDirector.Tracks says {def.Length}");
+            }
+        }
+
+        [Fact]
+        public void EverySound_HasItsFiles_AndEveryFileItsSound()
+        {
+            string audio = AudioFolder();
             Assert.Equal(
                 SoundTable.All.Keys.SelectMany(SoundTable.Files).Concat(SoundTable.Loops).OrderBy(n => n, StringComparer.Ordinal),
                 Directory.GetFiles(Path.Combine(audio, "sfx"), "*.wav").Select(f => Path.GetFileNameWithoutExtension(f)!).OrderBy(n => n, StringComparer.Ordinal));

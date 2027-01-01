@@ -33,7 +33,7 @@ def stem(a):
     msgs.append((2*L+3,9,mido.MetaMessage('end_of_track'))); msgs.sort(key=lambda q:q[:2]); last=0
     for t,_,m in msgs: k=int(round(t*1000)); tr.append(m.copy(time=k-last)); last=k
     f=f'{TMP}/{p}_{s}'; mid.save(f+'.mid')
-    subprocess.run(['fluidsynth','-ni','-q','-g','.5','-r',str(SR),'-o','synth.reverb.room-size=.35','-o','synth.reverb.level=.35','-o','synth.chorus.active=0','-F',f+'.wav','/usr/share/sounds/sf2/FluidR3_GM.sf2',f+'.mid'],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    subprocess.run(['fluidsynth','-ni','-q','-g','.5','-r',str(SR),'-o','synth.reverb.room-size=.35','-o','synth.reverb.level=.35','-o','synth.chorus.active=0','-F',f+'.wav',os.environ.get('SOUNDFONT','/usr/share/sounds/sf2/FluidR3_GM.sf2'),f+'.mid'],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     x=load(f+'.wav'); x=np.pad(x,((0,max(0,2*n+SR-len(x))),(0,0)))[:2*n+SR]
     if s=='lead' and not E['once']:    # even out the lead instruments, section by section
         K=len(E['sections']); q=n//K; y=sosfilt(butter(3,[350,4000],'bp',fs=SR,output='sos'),x,axis=0); lv=np.array([10*np.log10((y[n+i*q:n+(i+1)*q]**2).mean()+1e-12) for i in range(K)]); g=np.clip(np.median(lv)-lv,-9,9)

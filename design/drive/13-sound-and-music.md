@@ -64,4 +64,4 @@ When the clock is about to bring the change, the lead-in starts early enough to 
 - `src/Client/Presentation/GameAudio.cs` plays what they decide. It belongs to `Boot`, not to the screen, so a song survives a new island and menus click without a session. No audio on a headless client or the dedicated server.  
 - Every music file opens 0.1 s before its first beat and rings on 1 s after its last. The next file is started that 0.1 s early, silent, and comes up on the beat, so neither the frame rate nor a loop point is heard.  
 - Buses: `Music` and `Sfx` into `Master`, which has a limiter. Settings has a volume for each (chapter 09 §2.12).  
-- Sources and how to remake a file: `tools/audio/README.md`.
+- To change, add or remake a sound or song, follow the steps in `tools/audio/README.md`.

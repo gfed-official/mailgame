@@ -12,7 +12,7 @@ assets/
   views.json            # Stable view-id -> imported asset manifest (read by AssetLibrary)
   models/               # Imported .glb 3D models and their Godot .import files
   textures/             # Imported .png/.webp textures and their Godot .import files
-  audio/                # Songs (.ogg) and effects (.wav) and their Godot .import files; made by tools/audio
+  audio/                # Songs (.ogg) and effects (.wav) and their Godot .import files; made by tools/audio; to change one, follow tools/audio/README.md
 ```
 
 Non-shipped reference or AI-helper files must **not** be placed in `models/`, `textures/`, or `audio/`. Keep references under `design/reference/` (or an ignored `assets/reference/` folder carrying `.gdignore`) and record them in `LICENSES.md` flagged as `helper` or `reference`.

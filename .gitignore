@@ -18,5 +18,6 @@ TestResults/
 /release-build/
 /loadtest-results/
 /bench-results/
+/tools/audio/node_modules/
 *.cs.uid
 /icon.png.import
