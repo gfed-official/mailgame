@@ -5002,6 +5002,7 @@ The game's first audio (doc 13): five songs that follow the shift, lead-ins that
 - [x] **Credits (`src/Client/Menu/Credits.cs`, doc 09 §2.15)**: a Main Menu screen naming the FluidR3 SoundFont, the fonts and Godot, with the MIT texts.
 - [x] **Tests**: `MusicDirectorTests`, `SoundDirectorTests` (every sound has its file and every file its sound), `SettingsTests`. Checked once in the engine by recording the Master bus through prep, delivery, a boss raid, payday and the next shift: every switch landed within 6 ms of its beat.
 - [x] **Changing a sound (`tools/audio/README.md`)**: step-by-step instructions, and `tools/audio/make.sh`, which remakes only the named files, adds the ledger row and imports them. A test compares each song's length with its table row.
+- [x] **Checks that listen (`--audio-check`, `src/App/AudioCheckDriver.cs`, in `tools/smoke.sh`)**: plays a short shift headless in real time, records the Music and Sfx buses and finds in them each song within 20 ms of its beat, the raid bell on its drums, a click, a page, a breaking wall and a belt; then listens through every song file for clipping, silence and level. `SoundDirectorTests` covers every event and every sound of the table, `SoundFileTests` every effect's loudness (BS.1770, against `levels.py`) and peak.
 - [ ] **Not yet**: other players' footsteps and vehicles, a Lobby song, ambience (sea, birds), voices.
 
 ## How to build and check

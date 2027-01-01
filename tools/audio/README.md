@@ -62,11 +62,17 @@ Keep in mind:
 
 ```
 dotnet build PerformativeMail.sln -nodeReuse:false
-dotnet test tests/Net.Tests -nodeReuse:false --filter "SoundDirector|MusicDirector"
+dotnet test tests/Net.Tests -nodeReuse:false --filter "SoundDirector|SoundFile|MusicDirector"
+godot --headless --path . -- --audio-check
 tools/ci.sh content
 ```
 
-The tests fail if a sound has no file, a file has no sound, or a song's length differs from its row in `MusicDirector.Tracks`.
+These fail when:
+
+- a sound has no file, a file has no sound, or a song's length differs from its row in `MusicDirector.Tracks`;
+- an event does not make its sound, or nothing makes a sound that is in the table. **A new sound needs a line in `EveryEvent_MakesItsSound_AndEverySoundHasItsEvent`** (`tests/Net.Tests/SoundDirectorTests.cs`);
+- an effect is silent, clips, or is not as loud as its group in `levels.py` (`SoundFileTests`);
+- `--audio-check`, a play test of about 30 seconds that needs no speakers, does not find the songs, the raid bell and a few effects in a recording of a short shift, or finds a song off the beat, clipping or silent. `tools/smoke.sh` runs it too, so every pull request does.
 
 **Someone has to listen.** An AI agent can't hear the result, so say that plainly and give the person the new file to play, with the old one beside it (`git show HEAD:assets/audio/sfx/hit_1.wav > old.wav`). Then have them try it in a round: a sound that is fine alone can still clash with the music.
 
