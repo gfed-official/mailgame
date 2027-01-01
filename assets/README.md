@@ -51,9 +51,9 @@ When a view ID is unmapped, missing, or fails to load, `AssetLibrary` never thro
 
 Shared PBR textures loaded by `PbrMaterials` / `Shaders` use VRAM compression (`compress/mode=2`) with mipmaps enabled (`mipmaps/generate=true`):
 
-- **Terrain layers (`grass`, `dirt`, `paths`, `rock`, `sand`, `forest_floor`) — 2-texture detail layout:** Keeps the ground shader at 14 `sampler2D` uniforms (within the 16-sampler Compatibility baseline, without texture arrays).
+- **Terrain layers (`grass`, `dirt`, `paths`, `rock`, `sand`, `forest_floor`) — 2-texture detail layout:** Keeps the ground shader at 14 `sampler2D` uniforms (within the 16-sampler Compatibility baseline, without texture arrays). All six terrain source sets total 12.67 MiB on disk (6.02 MiB / 6,307,283 bytes for the three new `rock`/`sand`/`forest_floor` sets, within the 8 MiB budget; imported GPU textures: 12.00 MiB all terrain, 6.00 MiB new).
   - `<layer>_albedo.jpg`: 1024×1024 sRGB JPEG albedo.
-  - `<layer>_detail.webp`: 1024×1024 linear RGBA WebP (`compress/normal_map=0`, `process/fix_alpha_border=false`) packing OpenGL normal X in `R`, normal Y in `G` (`nz` reconstructed in shader), roughness in `B`, and ambient occlusion in `A`.
+  - `<layer>_detail.webp`: 1024×1024 linear RGBA WebP (`compress/normal_map=0`, `process/fix_alpha_border=false`), encoded with ImageMagick as lossy WebP (lossy VP8 RGB at quality 100, `webp:exact=true`, `webp:alpha-quality=100`, keeping the alpha/AO channel bit-for-bit exact), packing OpenGL normal X in `R`, normal Y in `G` (`nz` reconstructed in shader), roughness in `B`, and ambient occlusion in `A`.
 - **Non-terrain PBR sets (buildings, props, machines) — 3-texture ORM scaffold (`PbrOrmSet`):** sRGB albedo, OpenGL (+Y) normal (`compress/normal_map=1`), and linear ORM (`R = AO`, `G = roughness`, `B = metallic`). Existing building/dock sets (`walls`, `roofs`, `trim`, `docks`) keep their 4-map JPEGs until migrated.
 
 ## Blender & Godot Import Workflow
