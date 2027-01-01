@@ -2,6 +2,8 @@ using System;
 using System.Linq;
 using Godot;
 using PerformativeMail.Client;
+using PerformativeMail.Client.Meta;
+using PerformativeMail.Client.Presentation;
 using PerformativeMail.Sim.Run;
 using PerformativeMail.Sim.World;
 
@@ -68,6 +70,7 @@ namespace PerformativeMail.App
                     Check(hud.WorldText.StartsWith("Small Island · PM1-SMALL-", StringComparison.Ordinal), $"on the island the world plate reads \"{hud.WorldText}\"");
                     Check(!world.Local.Riding && world.Vehicles.Count == 0, "on the island the host is still in a saddle");
                     Check(_session.Feed.Entries.Any(e => e.Text.StartsWith("You chose Small Island · PM1-SMALL-", StringComparison.Ordinal)), "the feed does not say the host chose the island");
+                    CheckPbrMaterials();
                     Shot("lobby-island");
                     _worldHash = world.Map.MapHash;
                     // Doc 01 §2.1 "Preview": the map outlines the district that opens next shift.
@@ -171,6 +174,41 @@ namespace PerformativeMail.App
                     StartInventory();
                     break;
                 }
+            }
+        }
+
+        private void CheckPbrMaterials()
+        {
+            Check(PbrMaterials.Grass.IsComplete, "PbrMaterials.Grass failed to load both packed textures");
+            Check(PbrMaterials.Dirt.IsComplete, "PbrMaterials.Dirt failed to load both packed textures");
+            Check(PbrMaterials.Paths.IsComplete, "PbrMaterials.Paths failed to load both packed textures");
+            Check(PbrMaterials.Rock.IsComplete, "PbrMaterials.Rock failed to load both packed textures");
+            Check(PbrMaterials.Sand.IsComplete, "PbrMaterials.Sand failed to load both packed textures");
+            Check(PbrMaterials.ForestFloor.IsComplete, "PbrMaterials.ForestFloor failed to load both packed textures");
+            Check(PbrMaterials.LiveMaterialCount > 0, "PbrMaterials has no live registered materials");
+
+            var ground = _screen.World.GroundMaterial;
+            Check(ground != null, "WorldView.GroundMaterial is null on Small Island");
+            if (ground == null) return;
+
+            var saved = PbrMaterials.CurrentConfig;
+            try
+            {
+                PbrMaterials.ApplyConfig(PbrRenderConfig.Full);
+                Check(Mathf.IsEqualApprox(ground.GetShaderParameter("pbr_enabled").AsSingle(), 1f), "ground pbr_enabled did not switch to 1 on Full");
+                Check(Mathf.IsEqualApprox(ground.GetShaderParameter("pbr_high_detail").AsSingle(), 1f), "ground pbr_high_detail did not switch to 1 on Full");
+
+                PbrMaterials.ApplyConfig(PbrRenderConfig.Reduced);
+                Check(Mathf.IsEqualApprox(ground.GetShaderParameter("pbr_enabled").AsSingle(), 1f), "ground pbr_enabled did not stay 1 on Reduced");
+                Check(Mathf.IsEqualApprox(ground.GetShaderParameter("pbr_high_detail").AsSingle(), 0f), "ground pbr_high_detail did not switch to 0 on Reduced");
+
+                PbrMaterials.ApplyConfig(PbrRenderConfig.Disabled);
+                Check(Mathf.IsEqualApprox(ground.GetShaderParameter("pbr_enabled").AsSingle(), 0f), "ground pbr_enabled did not switch to 0 on Disabled");
+                Check(Mathf.IsEqualApprox(ground.GetShaderParameter("pbr_high_detail").AsSingle(), 0f), "ground pbr_high_detail did not stay 0 on Disabled");
+            }
+            finally
+            {
+                PbrMaterials.ApplyConfig(saved);
             }
         }
     }

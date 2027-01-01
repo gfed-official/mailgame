@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ur2j2hksdtdf"
-path.s3tc="res://.godot/imported/dirt_normal.jpg-379a22b2450b07ba8e76c41a0d556588.s3tc.ctex"
+uid="uid://drpd78vswrgw4"
+path.s3tc="res://.godot/imported/forest_floor_albedo.jpg-6d1908a313046ededb2503bbed110940.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/textures/dirt/dirt_normal.jpg"
-dest_files=["res://.godot/imported/dirt_normal.jpg-379a22b2450b07ba8e76c41a0d556588.s3tc.ctex"]
+source_file="res://assets/textures/forest_floor/forest_floor_albedo.jpg"
+dest_files=["res://.godot/imported/forest_floor_albedo.jpg-6d1908a313046ededb2503bbed110940.s3tc.ctex"]
 
 [params]
 
@@ -22,7 +22,7 @@ compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=1
+compress/normal_map=0
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

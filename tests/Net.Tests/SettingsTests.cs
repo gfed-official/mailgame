@@ -360,8 +360,10 @@ namespace PerformativeMail.Net.Tests
             // Toggling one option off and back on from High restores High.
             var roundtrip = GraphicsSettings.ForPreset(GraphicsPreset.High);
             roundtrip.TownPbrTextures = false;
+            Assert.False(roundtrip.PbrTextures);
             Assert.Equal(GraphicsPreset.Custom, roundtrip.Preset);
-            roundtrip.TownPbrTextures = true;
+            roundtrip.PbrTextures = true;
+            Assert.True(roundtrip.TownPbrTextures);
             Assert.Equal(GraphicsPreset.High, roundtrip.Preset);
         }
 
