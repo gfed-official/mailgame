@@ -18,6 +18,8 @@ TestResults/
 /release-build/
 /loadtest-results/
 /bench-results/
+/coverage-results/
+__pycache__/
 /tools/audio/node_modules/
 *.cs.uid
 /icon.png.import
