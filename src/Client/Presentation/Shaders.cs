@@ -1,13 +1,15 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using PerformativeMail.Client.Meta;
 
 namespace PerformativeMail.Client.Presentation
 {
     /// <summary>
     /// Surfaces for the town and island: photoreal PBR ground (leafy grass, packed dirt, cobbles,
-    /// flagstones), painted clapboard siding, slate roof shingles, weathered timber trim/posts,
-    /// weathered harbour dock planks, stone masonry, plus procedural foliage, sea and sunset sky.
+    /// flagstones, cliff rock, coastal sand, and forest floor), painted clapboard siding, slate roof
+    /// shingles, weathered timber trim/posts, weathered harbour dock planks, stone masonry, plus
+    /// procedural foliage, sea and sunset sky.
     /// </summary>
     public static class Shaders
     {
@@ -43,6 +45,17 @@ vec3 unpack_nm_str(vec3 s, float strength) {
     float z = sqrt(max(0.04, 1.0 - min(dot(xy, xy), 0.96)));
     return normalize(vec3(xy * strength, z));
 }
+// Unpacks a linear RGBA terrain/detail map where R=normal.x, G=normal.y, B=roughness, A=AO.
+vec3 unpack_detail_nm(vec2 rg) {
+    vec2 nxy = rg * 2.0 - 1.0;
+    float nz = sqrt(max(1.0 - dot(nxy, nxy), 0.001));
+    return normalize(vec3(nxy, nz));
+}
+vec3 unpack_detail_nm_str(vec2 rg, float strength) {
+    vec2 nxy = rg * 2.0 - 1.0;
+    float nz = sqrt(max(1.0 - min(dot(nxy, nxy), 0.999), 0.001));
+    return normalize(vec3(nxy * strength, nz));
+}
 // Projects a world-space perturbed normal onto an orthonormal basis around N_g and returns
 // the encoded tangent-space normal for NORMAL_MAP plus world-space T_g and B_g.
 vec3 encode_world_normal(vec3 n_w, vec3 n_g, out vec3 t_g, out vec3 b_g) {
@@ -58,21 +71,22 @@ vec3 encode_world_normal(vec3 n_w, vec3 n_g, out vec3 t_g, out vec3 b_g) {
         private const string GroundCode = @"
 shader_type spatial;
 uniform float pbr_enabled = 1.0;
+uniform float pbr_high_detail = 1.0;
 uniform sampler2D ground_map : filter_linear, repeat_disable;
 uniform vec2 map_origin = vec2(0.0, 0.0);
 uniform vec2 map_size = vec2(92.0, 52.0);
 uniform sampler2D grass_albedo : source_color, filter_linear_mipmap, repeat_enable;
-uniform sampler2D grass_normal : hint_normal, filter_linear_mipmap, repeat_enable;
-uniform sampler2D grass_roughness : filter_linear_mipmap, repeat_enable;
-uniform sampler2D grass_ao : filter_linear_mipmap, repeat_enable;
+uniform sampler2D grass_detail : filter_linear_mipmap, repeat_enable;
 uniform sampler2D dirt_albedo : source_color, filter_linear_mipmap, repeat_enable;
-uniform sampler2D dirt_normal : hint_normal, filter_linear_mipmap, repeat_enable;
-uniform sampler2D dirt_roughness : filter_linear_mipmap, repeat_enable;
-uniform sampler2D dirt_ao : filter_linear_mipmap, repeat_enable;
+uniform sampler2D dirt_detail : filter_linear_mipmap, repeat_enable;
 uniform sampler2D path_albedo : source_color, filter_linear_mipmap, repeat_enable;
-uniform sampler2D path_normal : hint_normal, filter_linear_mipmap, repeat_enable;
-uniform sampler2D path_roughness : filter_linear_mipmap, repeat_enable;
-uniform sampler2D path_ao : filter_linear_mipmap, repeat_enable;
+uniform sampler2D path_detail : filter_linear_mipmap, repeat_enable;
+uniform sampler2D rock_albedo : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D rock_detail : filter_linear_mipmap, repeat_enable;
+uniform sampler2D sand_albedo : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D sand_detail : filter_linear_mipmap, repeat_enable;
+uniform sampler2D forest_floor_albedo : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D forest_floor_detail : filter_linear_mipmap, repeat_enable;
 uniform vec3 rock : source_color = vec3(0.40, 0.38, 0.44);
 uniform vec3 sand : source_color = vec3(0.78, 0.62, 0.42);
 uniform vec3 beach_sand : source_color = vec3(0.88, 0.79, 0.60);
@@ -121,12 +135,17 @@ void fragment() {
     float path_mask = smoothstep(0.38, 0.56, m.r + (n - 0.5) * 0.38);
     float core_raw = smoothstep(0.54, 0.84, m.r + (fbm2(wp.xz * 0.32 + 70.0) - 0.5) * 0.42);
     float shore = smoothstep(0.35, 0.65, ma.a + (n - 0.5) * 0.35);
-    float steep = 1.0 - smoothstep(0.62, 0.80, ng.y + (n - 0.5) * 0.15);
+    // Match sim IsCliff (IslandTerrain.CliffSlopeCm = 140 cm over 2 m -> tan = 0.70, ~35 deg, ng.y = 0.8192).
+    // Positive-only noise breaks up cliff rims strictly on the steep side so walkable slopes (<= 35 deg) get zero rock.
+    float steep = 1.0 - smoothstep(0.72, 0.8192, ng.y + n * 0.03);
 
     // Coastal proximity & biome masks: beach/wet-sand bands are gated by coastal proximity and beach
     // tiles rather than raw world elevation alone so low inland ground near y = 0 never turns to beach.
     float in_town = step(0.0, wp.x) * step(wp.x, town_size.x) * step(0.0, wp.z) * step(wp.z, town_size.y);
     float wild = 1.0 - in_town;
+    float town_edge = smoothstep(-2.0, 0.0, wp.x) * (1.0 - smoothstep(town_size.x, town_size.x + 2.0, wp.x))
+                    * smoothstep(-2.0, 0.0, wp.z) * (1.0 - smoothstep(town_size.y, town_size.y + 2.0, wp.z));
+    float wild_soft = 1.0 - town_edge;
     vec4 bm = vec4(0.0);
     float coast_prox = 0.0;
     if (has_biomes) {
@@ -140,6 +159,11 @@ void fragment() {
     float elev_wet = (1.0 - smoothstep(sea_level - 0.05, sea_level + 0.55, wp.y)) * coast_gate;
     float edge_wet = has_biomes ? smoothstep(0.55, 0.92, coast_prox) * 0.65 : 0.0;
     float wet_shore = max(elev_wet, edge_wet) * beach;
+    // Non-cliff Biome.Rocky highland ground (bm.b) blends patchy upland dirt over grass rather than cliff rock,
+    // so trees and boulders on gentle highland ridges never stand on rock texture.
+    float rocky_upland = has_biomes
+        ? smoothstep(0.35, 0.75, bm.b + (n - 0.5) * 0.3) * mix(0.24, 0.58, macro) * wild_soft * (1.0 - path_mask) * (1.0 - yard_mask) * (1.0 - beach)
+        : 0.0;
 
     if (pbr_enabled < 0.5) {
         vec3 base_col = mix(
@@ -167,8 +191,10 @@ void fragment() {
         if (has_biomes) {
             float f_m = smoothstep(0.3, 0.7, bm.g + (n - 0.5) * 0.3) * 0.72 * wild;
             base_col = mix(base_col, forest_floor * (0.85 + 0.3 * n), f_m);
-            float r_m = smoothstep(0.35, 0.75, bm.b + (n - 0.5) * 0.3) * 0.8 * wild;
-            base_col = mix(base_col, rock * (0.85 + 0.3 * n), r_m);
+            if (rocky_upland > 0.005) {
+                base_col = mix(base_col, vec3(0.42, 0.35, 0.25) * (0.90 + 0.20 * n), rocky_upland);
+                base_r = mix(base_r, 0.92, rocky_upland);
+            }
         }
         if (beach > 0.005) {
             base_col = mix(base_col, mix(sand, beach_sand, shore) * (0.92 + 0.16 * n), beach);
@@ -182,7 +208,8 @@ void fragment() {
         ROUGHNESS = mix(base_r, 0.30, wet_shore);
         SPECULAR = mix(base_s, 0.45, wet_shore);
     } else {
-    // 1. Grass / town lawn: dual-rotated leafy_grass with subtle macro variation to avoid tiling.
+    bool high_detail = pbr_high_detail > 0.5;
+    // 1. Grass / town lawn: leafy_grass (dual-rotated anti-tiling on Forward+ High/Ultra; single tap on Medium/Compatibility).
     vec3 g_alb = vec3(0.2);
     vec3 col = vec3(0.2);
     vec3 nw = ng;
@@ -191,24 +218,41 @@ void fragment() {
     float ao = 0.85;
     if (path_mask < 0.995 && yard_mask < 0.995 || has_biomes) {
         vec2 guv1 = wp.xz / 2.6;
-        vec2 guv2 = (ROT2 * wp.xz) / 4.3 + vec2(1.73, 2.91);
-        float gb = smoothstep(0.28, 0.72, mid_var);
         vec3 g_nw;
-        if (gb < 0.02) {
+        float g_r;
+        float g_ao;
+        if (!high_detail) {
             g_alb = texture(grass_albedo, guv1).rgb;
-            g_nw = flat_nm_world(unpack_nm(texture(grass_normal, guv1).rgb), ng);
-        } else if (gb > 0.98) {
-            g_alb = texture(grass_albedo, guv2).rgb;
-            g_nw = rot_nm_world(unpack_nm(texture(grass_normal, guv2).rgb), ng);
+            vec4 gd1 = texture(grass_detail, guv1);
+            g_nw = flat_nm_world(unpack_detail_nm(gd1.rg), ng);
+            g_r = gd1.b;
+            g_ao = gd1.a;
         } else {
-            g_alb = mix(texture(grass_albedo, guv1).rgb, texture(grass_albedo, guv2).rgb, gb);
-            g_nw = normalize(mix(
-                flat_nm_world(unpack_nm(texture(grass_normal, guv1).rgb), ng),
-                rot_nm_world(unpack_nm(texture(grass_normal, guv2).rgb), ng), gb));
+            vec2 guv2 = (ROT2 * wp.xz) / 4.3 + vec2(1.73, 2.91);
+            float gb = smoothstep(0.28, 0.72, mid_var);
+            if (gb < 0.02) {
+                g_alb = texture(grass_albedo, guv1).rgb;
+                vec4 gd1 = texture(grass_detail, guv1);
+                g_nw = flat_nm_world(unpack_detail_nm(gd1.rg), ng);
+                g_r = gd1.b;
+                g_ao = gd1.a;
+            } else if (gb > 0.98) {
+                g_alb = texture(grass_albedo, guv2).rgb;
+                vec4 gd2 = texture(grass_detail, guv2);
+                g_nw = rot_nm_world(unpack_detail_nm(gd2.rg), ng);
+                g_r = gd2.b;
+                g_ao = gd2.a;
+            } else {
+                g_alb = mix(texture(grass_albedo, guv1).rgb, texture(grass_albedo, guv2).rgb, gb);
+                vec4 gd1 = texture(grass_detail, guv1);
+                vec4 gd2 = texture(grass_detail, guv2);
+                g_nw = normalize(mix(
+                    flat_nm_world(unpack_detail_nm(gd1.rg), ng),
+                    rot_nm_world(unpack_detail_nm(gd2.rg), ng), gb));
+                g_r = mix(gd1.b, gd2.b, gb);
+                g_ao = mix(gd1.a, gd2.a, gb);
+            }
         }
-        vec2 guv_s = gb > 0.5 ? guv2 : guv1;
-        float g_r = texture(grass_roughness, guv_s).r;
-        float g_ao = texture(grass_ao, guv_s).r;
 
         // Keep full leafy grass photo texture; gentle green balance distinguishes tended town lawns from wild hills.
         vec3 wild_tint = mix(vec3(0.76, 0.94, 0.68), vec3(0.96, 1.04, 0.82), macro);
@@ -223,11 +267,12 @@ void fragment() {
     if (yard_mask > 0.005) {
         vec2 fuv = vec2(-wp.z, wp.x) / 3.6 + vec2(0.37, 0.61);
         vec3 f_alb = texture(path_albedo, fuv).rgb * mix(0.90, 1.08, mid_var) * vec3(1.02, 1.00, 1.04);
-        vec3 f_nm = unpack_nm(texture(path_normal, fuv).rgb);
+        vec4 fd = texture(path_detail, fuv);
+        vec3 f_nm = unpack_detail_nm(fd.rg);
         // fuv = (-z, x): +U = (0,0,-1), -V = (-1,0,0) -> X = -f_nm.y, Z = -f_nm.x
         vec3 f_nw = normalize(vec3(ng.x - f_nm.y, ng.y * f_nm.z, ng.z - f_nm.x));
-        float f_r = clamp(mix(0.50, 0.92, texture(path_roughness, fuv).r), 0.48, 0.94);
-        float f_ao = texture(path_ao, fuv).r;
+        float f_r = clamp(mix(0.50, 0.92, fd.b), 0.48, 0.94);
+        float f_ao = fd.a;
         col = mix(col, f_alb, yard_mask);
         nw = normalize(mix(nw, f_nw, yard_mask));
         rough = mix(rough, f_r, yard_mask);
@@ -235,44 +280,63 @@ void fragment() {
         ao = mix(ao, f_ao, yard_mask);
     }
 
-    // 3. Packed dirt path (dual-rotated dirt_floor to prevent repetition along the street).
-    if (path_mask > 0.005) {
+    // 3. Packed dirt path and non-cliff rocky-biome upland soil (dual-rotated dirt_floor on Forward+ High/Ultra; single tap on Medium/Compatibility).
+    float dirt_mask = max(path_mask, rocky_upland);
+    if (dirt_mask > 0.005) {
         vec2 duv1 = wp.xz / 2.6;
-        vec2 duv2 = (ROT2 * wp.xz) / 4.2 + vec2(3.17, 0.83);
-        float db = smoothstep(0.30, 0.70, fbm2(wp.xz * 0.17 + 23.0));
         vec3 d_alb;
         vec3 d_nw;
-        if (db < 0.02) {
+        float d_r;
+        float d_ao;
+        if (!high_detail) {
             d_alb = texture(dirt_albedo, duv1).rgb;
-            d_nw = flat_nm_world(unpack_nm(texture(dirt_normal, duv1).rgb), ng);
-        } else if (db > 0.98) {
-            d_alb = texture(dirt_albedo, duv2).rgb;
-            d_nw = rot_nm_world(unpack_nm(texture(dirt_normal, duv2).rgb), ng);
+            vec4 dd1 = texture(dirt_detail, duv1);
+            d_nw = flat_nm_world(unpack_detail_nm(dd1.rg), ng);
+            d_r = dd1.b;
+            d_ao = dd1.a;
         } else {
-            d_alb = mix(texture(dirt_albedo, duv1).rgb, texture(dirt_albedo, duv2).rgb, db);
-            d_nw = normalize(mix(
-                flat_nm_world(unpack_nm(texture(dirt_normal, duv1).rgb), ng),
-                rot_nm_world(unpack_nm(texture(dirt_normal, duv2).rgb), ng), db));
+            vec2 duv2 = (ROT2 * wp.xz) / 4.2 + vec2(3.17, 0.83);
+            float db = smoothstep(0.30, 0.70, fbm2(wp.xz * 0.17 + 23.0));
+            if (db < 0.02) {
+                d_alb = texture(dirt_albedo, duv1).rgb;
+                vec4 dd1 = texture(dirt_detail, duv1);
+                d_nw = flat_nm_world(unpack_detail_nm(dd1.rg), ng);
+                d_r = dd1.b;
+                d_ao = dd1.a;
+            } else if (db > 0.98) {
+                d_alb = texture(dirt_albedo, duv2).rgb;
+                vec4 dd2 = texture(dirt_detail, duv2);
+                d_nw = rot_nm_world(unpack_detail_nm(dd2.rg), ng);
+                d_r = dd2.b;
+                d_ao = dd2.a;
+            } else {
+                d_alb = mix(texture(dirt_albedo, duv1).rgb, texture(dirt_albedo, duv2).rgb, db);
+                vec4 dd1 = texture(dirt_detail, duv1);
+                vec4 dd2 = texture(dirt_detail, duv2);
+                d_nw = normalize(mix(
+                    flat_nm_world(unpack_detail_nm(dd1.rg), ng),
+                    rot_nm_world(unpack_detail_nm(dd2.rg), ng), db));
+                d_r = mix(dd1.b, dd2.b, db);
+                d_ao = mix(dd1.a, dd2.a, db);
+            }
         }
         // Ground the warm sandy dirt into packed island earth with natural damp/dry macro patches.
         d_alb *= mix(vec3(0.58, 0.52, 0.48), vec3(0.80, 0.74, 0.68), fbm2(wp.xz * 0.28 + 3.0));
-        vec2 duv_s = db > 0.5 ? duv2 : duv1;
-        float d_r = texture(dirt_roughness, duv_s).r;
-        float d_ao = texture(dirt_ao, duv_s).r;
-        col = mix(col, d_alb, path_mask);
-        nw = normalize(mix(nw, d_nw, path_mask));
-        rough = mix(rough, clamp(d_r, 0.84, 0.97), path_mask);
-        spec = mix(spec, 0.25, path_mask);
-        ao = mix(ao, d_ao, path_mask);
+        col = mix(col, d_alb, dirt_mask);
+        nw = normalize(mix(nw, d_nw, dirt_mask));
+        rough = mix(rough, clamp(d_r, 0.84, 0.97), dirt_mask);
+        spec = mix(spec, 0.25, dirt_mask);
+        ao = mix(ao, d_ao, dirt_mask);
     }
 
     // 4. Cobblestone core down the middle of the path, height-blended with dirt via cobble AO.
     if (core_raw > 0.005) {
         vec2 cuv = wp.xz / 2.4;
         vec3 c_alb = texture(path_albedo, cuv).rgb * mix(0.84, 1.10, fbm2(wp.xz * 0.22 + 51.0));
-        vec3 c_nw = flat_nm_world(unpack_nm(texture(path_normal, cuv).rgb), ng);
-        float c_r = texture(path_roughness, cuv).r;
-        float c_ao = texture(path_ao, cuv).r;
+        vec4 cd = texture(path_detail, cuv);
+        vec3 c_nw = flat_nm_world(unpack_detail_nm(cd.rg), ng);
+        float c_r = cd.b;
+        float c_ao = cd.a;
         // Raised stone crowns emerge through dirt at the path edges before the mortar joints do.
         float cobble_mask = smoothstep(0.16, 0.68, core_raw * 1.15 + (c_ao - 0.55) * 0.62) * smoothstep(0.18, 0.45, core_raw);
         col = mix(col, c_alb, cobble_mask);
@@ -282,38 +346,192 @@ void fragment() {
         ao = mix(ao, c_ao, cobble_mask);
     }
 
-    // 5. Island biomes, beach shore, and steep cliff rock off the town flat.
+    // 5a. Forest floor leaf litter (bm.g * wild), blending smoothly with grass and town border.
     if (has_biomes) {
-        float f_m = smoothstep(0.3, 0.7, bm.g + (n - 0.5) * 0.3) * 0.72 * wild;
-        col = mix(col, g_alb * forest_floor * 2.8 * (0.8 + 0.4 * n), f_m);
-        float r_m = smoothstep(0.35, 0.75, bm.b + (n - 0.5) * 0.3) * 0.8 * wild;
-        col = mix(col, rock * (0.8 + 0.4 * fbm(wp.xz * 0.4)), r_m);
-    }
-    if (beach > 0.005) {
-        vec2 suv = wp.xz / 3.0;
-        vec3 s_alb = texture(dirt_albedo, suv).rgb;
-        vec3 s_nw = flat_nm_world(unpack_nm(texture(dirt_normal, suv).rgb), ng);
-        float ripple = 0.94 + 0.06 * sin(wp.x * 5.0 + wp.z * 2.0 + vnoise(wp.xz * 1.5) * 4.0) * shore;
-        vec3 sand_col = mix(sand, beach_sand, shore) * mix(vec3(0.85), s_alb * 1.45, 0.45) * (0.9 + 0.2 * n) * ripple;
-        col = mix(col, sand_col, beach);
-        nw = normalize(mix(nw, s_nw, beach * 0.65));
-        rough = mix(rough, 0.92, beach);
-        ao = mix(ao, 0.92, beach);
-    }
-    if (steep > 0.005) {
-        vec2 ruv = vec2(wp.x + wp.z, wp.y) / 4.2;
-        vec3 r_alb = texture(path_albedo, ruv).rgb;
-        vec3 rock_col = rock * mix(0.75, 1.25, fbm(wp.xz * 0.5 + wp.y)) * mix(vec3(0.75), r_alb * 1.6, 0.55);
-        col = mix(col, rock_col, steep);
-        rough = mix(rough, 0.92, steep);
-        ao = mix(ao, mix(ao, texture(path_ao, ruv).r, 0.7), steep);
+        float f_m = smoothstep(0.28, 0.72, bm.g + (n - 0.5) * 0.32) * 0.90 * wild_soft * (1.0 - path_mask) * (1.0 - yard_mask);
+        if (f_m > 0.005) {
+            vec2 ffuv1 = wp.xz / 2.3;
+            vec3 ff_alb;
+            vec3 ff_nw;
+            float ff_r;
+            float ff_ao;
+            if (!high_detail) {
+                ff_alb = texture(forest_floor_albedo, ffuv1).rgb;
+                vec4 ffd1 = texture(forest_floor_detail, ffuv1);
+                ff_nw = flat_nm_world(unpack_detail_nm(ffd1.rg), ng);
+                ff_r = ffd1.b;
+                ff_ao = ffd1.a;
+            } else {
+                vec2 ffuv2 = (ROT2 * wp.xz) / 3.7 + vec2(2.41, 1.37);
+                float ffb = smoothstep(0.28, 0.72, mid_var);
+                if (ffb < 0.02) {
+                    ff_alb = texture(forest_floor_albedo, ffuv1).rgb;
+                    vec4 ffd1 = texture(forest_floor_detail, ffuv1);
+                    ff_nw = flat_nm_world(unpack_detail_nm(ffd1.rg), ng);
+                    ff_r = ffd1.b;
+                    ff_ao = ffd1.a;
+                } else if (ffb > 0.98) {
+                    ff_alb = texture(forest_floor_albedo, ffuv2).rgb;
+                    vec4 ffd2 = texture(forest_floor_detail, ffuv2);
+                    ff_nw = rot_nm_world(unpack_detail_nm(ffd2.rg), ng);
+                    ff_r = ffd2.b;
+                    ff_ao = ffd2.a;
+                } else {
+                    ff_alb = mix(texture(forest_floor_albedo, ffuv1).rgb, texture(forest_floor_albedo, ffuv2).rgb, ffb);
+                    vec4 ffd1 = texture(forest_floor_detail, ffuv1);
+                    vec4 ffd2 = texture(forest_floor_detail, ffuv2);
+                    ff_nw = normalize(mix(
+                        flat_nm_world(unpack_detail_nm(ffd1.rg), ng),
+                        rot_nm_world(unpack_detail_nm(ffd2.rg), ng), ffb));
+                    ff_r = mix(ffd1.b, ffd2.b, ffb);
+                    ff_ao = mix(ffd1.a, ffd2.a, ffb);
+                }
+            }
+            ff_alb *= mix(vec3(0.74, 0.78, 0.72), vec3(0.96, 0.98, 0.90), macro);
+            col = mix(col, ff_alb, f_m);
+            nw = normalize(mix(nw, ff_nw, f_m));
+            rough = mix(rough, clamp(ff_r, 0.76, 0.98), f_m);
+            spec = mix(spec, 0.22, f_m);
+            ao = mix(ao, mix(0.45, 1.0, ff_ao), f_m);
+        }
     }
 
-    col *= mix(1.0, 0.72, wet_shore);
+    // 5b. Coastal sand beaches with gentle ripple/macro variation; wet_shore darkens and turns glossy below.
+    if (beach > 0.005) {
+        vec2 suv1 = wp.xz / 3.2;
+        vec3 s_alb;
+        vec3 s_nw;
+        float s_r;
+        float s_ao;
+        if (!high_detail) {
+            s_alb = texture(sand_albedo, suv1).rgb;
+            vec4 sd1 = texture(sand_detail, suv1);
+            s_nw = flat_nm_world(unpack_detail_nm(sd1.rg), ng);
+            s_r = sd1.b;
+            s_ao = sd1.a;
+        } else {
+            vec2 suv2 = (ROT2 * wp.xz) / 5.1 + vec2(1.19, 3.47);
+            float sb = smoothstep(0.28, 0.72, mid_var);
+            if (sb < 0.02) {
+                s_alb = texture(sand_albedo, suv1).rgb;
+                vec4 sd1 = texture(sand_detail, suv1);
+                s_nw = flat_nm_world(unpack_detail_nm(sd1.rg), ng);
+                s_r = sd1.b;
+                s_ao = sd1.a;
+            } else if (sb > 0.98) {
+                s_alb = texture(sand_albedo, suv2).rgb;
+                vec4 sd2 = texture(sand_detail, suv2);
+                s_nw = rot_nm_world(unpack_detail_nm(sd2.rg), ng);
+                s_r = sd2.b;
+                s_ao = sd2.a;
+            } else {
+                s_alb = mix(texture(sand_albedo, suv1).rgb, texture(sand_albedo, suv2).rgb, sb);
+                vec4 sd1 = texture(sand_detail, suv1);
+                vec4 sd2 = texture(sand_detail, suv2);
+                s_nw = normalize(mix(
+                    flat_nm_world(unpack_detail_nm(sd1.rg), ng),
+                    rot_nm_world(unpack_detail_nm(sd2.rg), ng), sb));
+                s_r = mix(sd1.b, sd2.b, sb);
+                s_ao = mix(sd1.a, sd2.a, sb);
+            }
+        }
+        float ripple = 0.95 + 0.05 * sin(wp.x * 4.5 + wp.z * 2.0 + vnoise(wp.xz * 1.4) * 3.5) * shore;
+        vec3 sand_col = s_alb * mix(vec3(1.16, 1.12, 1.00), vec3(1.30, 1.24, 1.08), shore) * mix(0.92, 1.08, macro) * ripple;
+        col = mix(col, sand_col, beach);
+        nw = normalize(mix(nw, s_nw, beach * 0.85));
+        rough = mix(rough, clamp(s_r, 0.82, 0.98), beach);
+        spec = mix(spec, 0.28, beach);
+        ao = mix(ao, s_ao, beach);
+    }
+
+    // 5c. Real cliff faces only (steep > 35 deg, matching sim IsCliff): full triplanar rock on Forward+
+    // High/Ultra, dominant-axis single-tap rock on Medium/Compatibility so vertical faces never stretch.
+    float rock_mask = steep;
+    if (rock_mask > 0.005) {
+        float rock_tile = 4.4;
+        float sx = ng.x >= 0.0 ? 1.0 : -1.0;
+        float sy = ng.y >= 0.0 ? 1.0 : -1.0;
+        float sz = ng.z >= 0.0 ? 1.0 : -1.0;
+        vec3 r_alb = vec3(0.0);
+        vec3 r_nw = vec3(0.0);
+        float r_r = 0.0;
+        float r_ao = 0.0;
+        if (high_detail) {
+            vec3 tw = pow(abs(ng), vec3(4.0));
+            tw = vec3(tw.x > 0.01 ? tw.x : 0.0, tw.y > 0.01 ? tw.y : 0.0, tw.z > 0.01 ? tw.z : 0.0);
+            tw /= max(tw.x + tw.y + tw.z, 1e-4);
+            if (tw.x > 0.0) {
+                vec2 uv_x = vec2(-wp.z * sx, -wp.y) / rock_tile;
+                vec4 d = texture(rock_detail, uv_x);
+                vec3 nm = unpack_detail_nm(d.rg);
+                r_alb += texture(rock_albedo, uv_x).rgb * tw.x;
+                r_nw += normalize(vec3(ng.x * nm.z, ng.y + nm.y, ng.z - nm.x * sx)) * tw.x;
+                r_r += d.b * tw.x;
+                r_ao += d.a * tw.x;
+            }
+            if (tw.y > 0.0) {
+                vec2 uv_y = vec2(wp.x * sy, wp.z) / rock_tile;
+                vec4 d = texture(rock_detail, uv_y);
+                vec3 nm = unpack_detail_nm(d.rg);
+                r_alb += texture(rock_albedo, uv_y).rgb * tw.y;
+                r_nw += normalize(vec3(ng.x + nm.x * sy, ng.y * nm.z, ng.z - nm.y)) * tw.y;
+                r_r += d.b * tw.y;
+                r_ao += d.a * tw.y;
+            }
+            if (tw.z > 0.0) {
+                vec2 uv_z = vec2(wp.x * sz, -wp.y) / rock_tile;
+                vec4 d = texture(rock_detail, uv_z);
+                vec3 nm = unpack_detail_nm(d.rg);
+                r_alb += texture(rock_albedo, uv_z).rgb * tw.z;
+                r_nw += normalize(vec3(ng.x + nm.x * sz, ng.y + nm.y, ng.z * nm.z)) * tw.z;
+                r_r += d.b * tw.z;
+                r_ao += d.a * tw.z;
+            }
+            r_nw = normalize(r_nw);
+        } else {
+            vec3 ang = abs(ng);
+            if (ang.x >= ang.y && ang.x >= ang.z) {
+                vec2 uv_x = vec2(-wp.z * sx, -wp.y) / rock_tile;
+                vec4 d = texture(rock_detail, uv_x);
+                vec3 nm = unpack_detail_nm(d.rg);
+                r_alb = texture(rock_albedo, uv_x).rgb;
+                r_nw = normalize(vec3(ng.x * nm.z, ng.y + nm.y, ng.z - nm.x * sx));
+                r_r = d.b;
+                r_ao = d.a;
+            } else if (ang.z >= ang.y) {
+                vec2 uv_z = vec2(wp.x * sz, -wp.y) / rock_tile;
+                vec4 d = texture(rock_detail, uv_z);
+                vec3 nm = unpack_detail_nm(d.rg);
+                r_alb = texture(rock_albedo, uv_z).rgb;
+                r_nw = normalize(vec3(ng.x + nm.x * sz, ng.y + nm.y, ng.z * nm.z));
+                r_r = d.b;
+                r_ao = d.a;
+            } else {
+                vec2 uv_y = vec2(wp.x * sy, wp.z) / rock_tile;
+                vec4 d = texture(rock_detail, uv_y);
+                vec3 nm = unpack_detail_nm(d.rg);
+                r_alb = texture(rock_albedo, uv_y).rgb;
+                r_nw = normalize(vec3(ng.x + nm.x * sy, ng.y * nm.z, ng.z - nm.y));
+                r_r = d.b;
+                r_ao = d.a;
+            }
+        }
+        // Gently cool cliff_side's warm sandstone toward weathered coastal cliff rock while preserving strata detail.
+        float r_lum = dot(r_alb, vec3(0.2126, 0.7152, 0.0722));
+        vec3 rock_col = mix(r_alb, vec3(r_lum) * vec3(0.90, 0.90, 0.95), 0.48);
+        rock_col *= mix(0.84, 1.16, fbm2(wp.xz * 0.16 + wp.y * 0.24));
+        col = mix(col, rock_col, rock_mask);
+        nw = normalize(mix(nw, r_nw, rock_mask));
+        rough = mix(rough, clamp(r_r, 0.72, 0.98), rock_mask);
+        spec = mix(spec, 0.32, rock_mask);
+        ao = mix(ao, r_ao, rock_mask);
+    }
+
+    col *= mix(1.0, 0.66, wet_shore);
 
     ALBEDO = col;
-    ROUGHNESS = mix(rough, 0.28, wet_shore);
-    SPECULAR = mix(spec, 0.50, wet_shore);
+    ROUGHNESS = mix(rough, 0.22, wet_shore);
+    SPECULAR = mix(spec, 0.56, wet_shore);
     AO = ao;
     AO_LIGHT_AFFECT = 0.45;
 
@@ -641,6 +859,127 @@ void fragment() {
 }
 ";
 
+        private const string TriplanarDetailPbrCode = @"
+shader_type spatial;
+uniform float pbr_enabled = 1.0;
+uniform vec3 tint : source_color = vec3(1.0, 1.0, 1.0);
+uniform vec3 fallback_albedo : source_color = vec3(1.0, 1.0, 1.0);
+uniform float tile = 2.0;
+uniform bool vertical_grain = false;
+uniform bool along_z = false;
+uniform float rough_min = 0.50;
+uniform float rough_max = 0.95;
+uniform float spec_val = 0.38;
+uniform float normal_depth = 1.4;
+uniform float ao_affect = 0.50;
+uniform float desaturate = 0.0;
+uniform vec3 norm_div : source_color = vec3(1.0, 1.0, 1.0);
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D detail_tex : filter_linear_mipmap, repeat_enable;
+varying vec3 op;
+varying vec3 on;
+varying vec3 wp;
+varying vec3 wn;
+varying vec2 inst_off;
+" + Noise + PbrHelpers + @"
+void vertex() {
+    vec3 sc = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
+    op = VERTEX * sc;
+    on = normalize(NORMAL);
+    wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+    wn = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+    vec3 o = MODEL_MATRIX[3].xyz;
+    inst_off = vec2(hash21(o.xz * 0.73 + o.y * 1.13), hash21(o.zx * 0.91 + 17.3));
+}
+void fragment() {
+    if (pbr_enabled < 0.5) {
+        ALBEDO = tint * fallback_albedo;
+        ROUGHNESS = mix(rough_min, rough_max, 0.55);
+        SPECULAR = spec_val;
+    } else {
+    vec3 n_o = normalize(on);
+    vec3 w = pow(abs(n_o), vec3(12.0));
+    w = vec3(w.x > 0.04 ? w.x : 0.0, w.y > 0.04 ? w.y : 0.0, w.z > 0.04 ? w.z : 0.0);
+    float w_sum = w.x + w.y + w.z;
+    if (w_sum < 1e-4) { w = pow(abs(n_o), vec3(4.0)); w_sum = max(w.x + w.y + w.z, 1e-4); }
+    w /= w_sum;
+
+    float sx = n_o.x >= 0.0 ? 1.0 : -1.0;
+    float sy = n_o.y >= 0.0 ? 1.0 : -1.0;
+    float sz = n_o.z >= 0.0 ? 1.0 : -1.0;
+
+    vec3 alb = vec3(0.0);
+    vec3 n_acc = vec3(0.0);
+    float r_acc = 0.0;
+    float ao_acc = 0.0;
+
+    if (w.x > 0.0) {
+        vec2 uv_x = vertical_grain
+            ? vec2(-op.y / tile + inst_off.x, op.z * sx / tile + inst_off.y)
+            : vec2(-op.z * sx / tile + inst_off.x, -op.y / tile + inst_off.y);
+        vec4 det = texture(detail_tex, uv_x);
+        alb += texture(albedo_tex, uv_x).rgb * w.x;
+        r_acc += det.b * w.x;
+        ao_acc += det.a * w.x;
+        vec3 nm = unpack_detail_nm_str(det.rg, normal_depth);
+        vec3 nx_o = vertical_grain
+            ? vec3(n_o.x * nm.z, n_o.y - nm.x, n_o.z - nm.y * sx)
+            : vec3(n_o.x * nm.z, n_o.y + nm.y, n_o.z - nm.x * sx);
+        n_acc += nx_o * w.x;
+    }
+    if (w.y > 0.0) {
+        vec2 uv_y = along_z
+            ? vec2(op.z / tile + inst_off.x, -op.x * sy / tile + inst_off.y)
+            : vec2(op.x * sy / tile + inst_off.x, op.z / tile + inst_off.y);
+        vec4 det = texture(detail_tex, uv_y);
+        alb += texture(albedo_tex, uv_y).rgb * w.y;
+        r_acc += det.b * w.y;
+        ao_acc += det.a * w.y;
+        vec3 nm = unpack_detail_nm_str(det.rg, normal_depth);
+        vec3 ny_o = along_z
+            ? vec3(n_o.x + nm.y * sy, n_o.y * nm.z, n_o.z + nm.x)
+            : vec3(n_o.x + nm.x * sy, n_o.y * nm.z, n_o.z - nm.y);
+        n_acc += ny_o * w.y;
+    }
+    if (w.z > 0.0) {
+        vec2 uv_z = vertical_grain
+            ? vec2(-op.y / tile + inst_off.y, -op.x * sz / tile + inst_off.x)
+            : vec2(op.x * sz / tile + inst_off.x, -op.y / tile + inst_off.y);
+        vec4 det = texture(detail_tex, uv_z);
+        alb += texture(albedo_tex, uv_z).rgb * w.z;
+        r_acc += det.b * w.z;
+        ao_acc += det.a * w.z;
+        vec3 nm = unpack_detail_nm_str(det.rg, normal_depth);
+        vec3 nz_o = vertical_grain
+            ? vec3(n_o.x + nm.y * sz, n_o.y - nm.x, n_o.z * nm.z)
+            : vec3(n_o.x + nm.x * sz, n_o.y + nm.y, n_o.z * nm.z);
+        n_acc += nz_o * w.z;
+    }
+
+    alb = clamp(alb / norm_div, 0.0, 1.45);
+    if (desaturate > 0.001) {
+        float lum = dot(alb, vec3(0.2126, 0.7152, 0.0722));
+        alb = mix(alb, vec3(lum), desaturate);
+    }
+    float weather = 0.88 + 0.24 * fbm2(wp.xz * 0.28 + wp.y * 0.35);
+
+    ALBEDO = alb * tint * weather;
+    ROUGHNESS = clamp(mix(rough_min, rough_max, r_acc), rough_min, rough_max);
+    SPECULAR = spec_val;
+    AO = ao_acc;
+    AO_LIGHT_AFFECT = ao_affect;
+
+    vec3 n_w = normalize(MODEL_NORMAL_MATRIX * normalize(n_acc));
+    vec3 ng_w = normalize(wn);
+    vec3 tg, bg;
+    NORMAL_MAP = encode_world_normal(n_w, ng_w, tg, bg);
+    TANGENT = normalize((VIEW_MATRIX * vec4(tg, 0.0)).xyz);
+    BINORMAL = normalize((VIEW_MATRIX * vec4(bg, 0.0)).xyz);
+    NORMAL_MAP_DEPTH = 1.0;
+    }
+}
+";
+
         private const string FoliageCode = @"
 shader_type spatial;
 render_mode diffuse_lambert_wrap;
@@ -916,26 +1255,27 @@ void fragment() {
 
         private static readonly Dictionary<string, Shader> Compiled = new Dictionary<string, Shader>();
         private static readonly Dictionary<string, ShaderMaterial> Materials = new Dictionary<string, ShaderMaterial>();
-        private static readonly List<WeakReference<ShaderMaterial>> TownPbrMaterials = new List<WeakReference<ShaderMaterial>>();
         private static readonly List<WeakReference<ShaderMaterial>> WaterMaterials = new List<WeakReference<ShaderMaterial>>();
-        private static bool _pbrTexturesEnabled = true;
         private static bool _waterReflectionsEnabled = true;
 
-        /// <summary>Updates all live town PBR and water materials immediately without rebuilding the world.</summary>
+        /// <summary>Updates all live PBR and water materials immediately from resolved graphics settings without rebuilding the world.</summary>
+        public static void ApplyGraphics(EffectiveGraphics gfx)
+        {
+            PbrMaterials.ApplyGraphics(gfx);
+            _waterReflectionsEnabled = gfx.WaterReflections;
+            ApplyUniform(WaterMaterials, "water_reflections", gfx.WaterReflections ? 1.0f : 0.0f);
+        }
+
+        /// <summary>Updates all live PBR and water materials immediately without rebuilding the world.</summary>
         public static void ApplyGraphics(bool pbrTextures, bool waterReflections)
         {
-            _pbrTexturesEnabled = pbrTextures;
+            PbrMaterials.ApplyConfig(pbrTextures ? PbrRenderConfig.Full : PbrRenderConfig.Disabled);
             _waterReflectionsEnabled = waterReflections;
-            ApplyUniform(TownPbrMaterials, "pbr_enabled", pbrTextures ? 1.0f : 0.0f);
             ApplyUniform(WaterMaterials, "water_reflections", waterReflections ? 1.0f : 0.0f);
         }
 
-        private static ShaderMaterial TrackPbr(ShaderMaterial material)
-        {
-            material.SetShaderParameter("pbr_enabled", _pbrTexturesEnabled ? 1.0f : 0.0f);
-            PruneAndAdd(TownPbrMaterials, material);
-            return material;
-        }
+        private static ShaderMaterial TrackPbr(ShaderMaterial material, bool texturesComplete = true, bool supportsHighDetail = false) =>
+            PbrMaterials.Register(material, texturesComplete, supportsHighDetail);
 
         private static ShaderMaterial TrackWater(ShaderMaterial material)
         {
@@ -976,6 +1316,7 @@ void fragment() {
         private sealed class PbrSet
         {
             public readonly Texture2D? Albedo, Normal, Roughness, Ao;
+            public bool IsComplete => Albedo != null && Normal != null && Roughness != null && Ao != null;
             public PbrSet(Texture2D? albedo, Texture2D? normal, Texture2D? roughness, Texture2D? ao)
             {
                 Albedo = albedo;
@@ -985,65 +1326,48 @@ void fragment() {
             }
         }
 
-        private static PbrSet? _walls, _roofs, _trim, _paths, _dirt, _grass, _docks;
+        private static PbrSet? _walls, _roofs, _trim, _docks;
+
+        private static Texture2D? LoadTexSafe(string path) =>
+            ResourceLoader.Exists(path) ? ResourceLoader.Load<Texture2D>(path) : null;
 
         // Constant res:// paths loaded via ResourceLoader.Load so Godot's export dependency scan
         // detects every shipped texture and each texture is loaded once and cached for the session.
         private static PbrSet WallsSet() => _walls ??= new PbrSet(
-            ResourceLoader.Load<Texture2D>("res://assets/textures/walls/walls_albedo.jpg"),
-            ResourceLoader.Load<Texture2D>("res://assets/textures/walls/walls_normal.jpg"),
-            ResourceLoader.Load<Texture2D>("res://assets/textures/walls/walls_roughness.jpg"),
-            ResourceLoader.Load<Texture2D>("res://assets/textures/walls/walls_ao.jpg"));
+            LoadTexSafe("res://assets/textures/walls/walls_albedo.jpg"),
+            LoadTexSafe("res://assets/textures/walls/walls_normal.jpg"),
+            LoadTexSafe("res://assets/textures/walls/walls_roughness.jpg"),
+            LoadTexSafe("res://assets/textures/walls/walls_ao.jpg"));
 
         private static PbrSet RoofsSet() => _roofs ??= new PbrSet(
-            ResourceLoader.Load<Texture2D>("res://assets/textures/roofs/roofs_albedo.jpg"),
-            ResourceLoader.Load<Texture2D>("res://assets/textures/roofs/roofs_normal.jpg"),
-            ResourceLoader.Load<Texture2D>("res://assets/textures/roofs/roofs_roughness.jpg"),
-            ResourceLoader.Load<Texture2D>("res://assets/textures/roofs/roofs_ao.jpg"));
+            LoadTexSafe("res://assets/textures/roofs/roofs_albedo.jpg"),
+            LoadTexSafe("res://assets/textures/roofs/roofs_normal.jpg"),
+            LoadTexSafe("res://assets/textures/roofs/roofs_roughness.jpg"),
+            LoadTexSafe("res://assets/textures/roofs/roofs_ao.jpg"));
 
         private static PbrSet TrimSet() => _trim ??= new PbrSet(
-            ResourceLoader.Load<Texture2D>("res://assets/textures/trim/trim_albedo.jpg"),
-            ResourceLoader.Load<Texture2D>("res://assets/textures/trim/trim_normal.jpg"),
-            ResourceLoader.Load<Texture2D>("res://assets/textures/trim/trim_roughness.jpg"),
-            ResourceLoader.Load<Texture2D>("res://assets/textures/trim/trim_ao.jpg"));
-
-        private static PbrSet PathsSet() => _paths ??= new PbrSet(
-            ResourceLoader.Load<Texture2D>("res://assets/textures/paths/paths_albedo.jpg"),
-            ResourceLoader.Load<Texture2D>("res://assets/textures/paths/paths_normal.jpg"),
-            ResourceLoader.Load<Texture2D>("res://assets/textures/paths/paths_roughness.jpg"),
-            ResourceLoader.Load<Texture2D>("res://assets/textures/paths/paths_ao.jpg"));
-
-        private static PbrSet DirtSet() => _dirt ??= new PbrSet(
-            ResourceLoader.Load<Texture2D>("res://assets/textures/dirt/dirt_albedo.jpg"),
-            ResourceLoader.Load<Texture2D>("res://assets/textures/dirt/dirt_normal.jpg"),
-            ResourceLoader.Load<Texture2D>("res://assets/textures/dirt/dirt_roughness.jpg"),
-            ResourceLoader.Load<Texture2D>("res://assets/textures/dirt/dirt_ao.jpg"));
-
-        private static PbrSet GrassSet() => _grass ??= new PbrSet(
-            ResourceLoader.Load<Texture2D>("res://assets/textures/grass/grass_albedo.jpg"),
-            ResourceLoader.Load<Texture2D>("res://assets/textures/grass/grass_normal.jpg"),
-            ResourceLoader.Load<Texture2D>("res://assets/textures/grass/grass_roughness.jpg"),
-            ResourceLoader.Load<Texture2D>("res://assets/textures/grass/grass_ao.jpg"));
+            LoadTexSafe("res://assets/textures/trim/trim_albedo.jpg"),
+            LoadTexSafe("res://assets/textures/trim/trim_normal.jpg"),
+            LoadTexSafe("res://assets/textures/trim/trim_roughness.jpg"),
+            LoadTexSafe("res://assets/textures/trim/trim_ao.jpg"));
 
         private static PbrSet DocksSet() => _docks ??= new PbrSet(
-            ResourceLoader.Load<Texture2D>("res://assets/textures/docks/docks_albedo.jpg"),
-            ResourceLoader.Load<Texture2D>("res://assets/textures/docks/docks_normal.jpg"),
-            ResourceLoader.Load<Texture2D>("res://assets/textures/docks/docks_roughness.jpg"),
-            ResourceLoader.Load<Texture2D>("res://assets/textures/docks/docks_ao.jpg"));
+            LoadTexSafe("res://assets/textures/docks/docks_albedo.jpg"),
+            LoadTexSafe("res://assets/textures/docks/docks_normal.jpg"),
+            LoadTexSafe("res://assets/textures/docks/docks_roughness.jpg"),
+            LoadTexSafe("res://assets/textures/docks/docks_ao.jpg"));
 
-        private static void SetTex(ShaderMaterial material, string param, Texture2D? tex)
-        {
-            if (tex == null) return;
-            using Variant v = tex;
-            material.SetShaderParameter(param, v);
-        }
+        private static void SetTex(ShaderMaterial material, string param, Texture2D? tex) =>
+            PbrMaterials.SetTexture(material, param, tex);
 
-        private static void BindSet(ShaderMaterial material, PbrSet set, string prefix = "")
+        private static bool BindSet(ShaderMaterial material, PbrSet set, string prefix = "")
         {
-            SetTex(material, $"{prefix}albedo_tex", set.Albedo);
-            SetTex(material, $"{prefix}normal_tex", set.Normal);
-            SetTex(material, $"{prefix}roughness_tex", set.Roughness);
-            SetTex(material, $"{prefix}ao_tex", set.Ao);
+            bool ok = true;
+            ok &= PbrMaterials.SetTexture(material, $"{prefix}albedo_tex", set.Albedo);
+            ok &= PbrMaterials.SetTexture(material, $"{prefix}normal_tex", set.Normal);
+            ok &= PbrMaterials.SetTexture(material, $"{prefix}roughness_tex", set.Roughness);
+            ok &= PbrMaterials.SetTexture(material, $"{prefix}ao_tex", set.Ao);
+            return ok;
         }
 
         private static Shader Get(string name, string code)
@@ -1075,22 +1399,14 @@ void fragment() {
             material.SetShaderParameter("map_size", size);
             material.SetShaderParameter("sea_level", seaLevel);
             material.SetShaderParameter("town_size", townSize ?? size);
-            var grass = GrassSet();
-            SetTex(material, "grass_albedo", grass.Albedo);
-            SetTex(material, "grass_normal", grass.Normal);
-            SetTex(material, "grass_roughness", grass.Roughness);
-            SetTex(material, "grass_ao", grass.Ao);
-            var dirt = DirtSet();
-            SetTex(material, "dirt_albedo", dirt.Albedo);
-            SetTex(material, "dirt_normal", dirt.Normal);
-            SetTex(material, "dirt_roughness", dirt.Roughness);
-            SetTex(material, "dirt_ao", dirt.Ao);
-            var paths = PathsSet();
-            SetTex(material, "path_albedo", paths.Albedo);
-            SetTex(material, "path_normal", paths.Normal);
-            SetTex(material, "path_roughness", paths.Roughness);
-            SetTex(material, "path_ao", paths.Ao);
-            return TrackPbr(material);
+            bool complete = true;
+            complete &= PbrMaterials.BindDetailSet(material, PbrMaterials.Grass, "grass_albedo", "grass_detail");
+            complete &= PbrMaterials.BindDetailSet(material, PbrMaterials.Dirt, "dirt_albedo", "dirt_detail");
+            complete &= PbrMaterials.BindDetailSet(material, PbrMaterials.Paths, "path_albedo", "path_detail");
+            complete &= PbrMaterials.BindDetailSet(material, PbrMaterials.Rock, "rock_albedo", "rock_detail");
+            complete &= PbrMaterials.BindDetailSet(material, PbrMaterials.Sand, "sand_albedo", "sand_detail");
+            complete &= PbrMaterials.BindDetailSet(material, PbrMaterials.ForestFloor, "forest_floor_albedo", "forest_floor_detail");
+            return TrackPbr(material, texturesComplete: complete, supportsHighDetail: true);
         }
 
         public static ShaderMaterial Clapboard(Color colour)
@@ -1099,11 +1415,11 @@ void fragment() {
             if (Materials.TryGetValue(key, out var cached)) return cached;
             var material = new ShaderMaterial { Shader = Get("clapboard", ClapboardCode) };
             material.SetShaderParameter("colour", colour);
-            BindSet(material, WallsSet());
+            bool complete = BindSet(material, WallsSet());
             var trim = TrimSet();
-            SetTex(material, "grain_albedo", trim.Albedo);
-            SetTex(material, "grain_normal", trim.Normal);
-            return Materials[key] = TrackPbr(material);
+            complete &= PbrMaterials.SetTexture(material, "grain_albedo", trim.Albedo);
+            complete &= PbrMaterials.SetTexture(material, "grain_normal", trim.Normal);
+            return Materials[key] = TrackPbr(material, texturesComplete: complete);
         }
 
         public static ShaderMaterial Shingles(Color colour)
@@ -1112,8 +1428,8 @@ void fragment() {
             if (Materials.TryGetValue(key, out var cached)) return cached;
             var material = new ShaderMaterial { Shader = Get("shingles", ShingleCode) };
             material.SetShaderParameter("colour", colour);
-            BindSet(material, RoofsSet());
-            return Materials[key] = TrackPbr(material);
+            bool complete = BindSet(material, RoofsSet());
+            return Materials[key] = TrackPbr(material, texturesComplete: complete);
         }
 
         /// <summary>Weathered brown timber planks for trim, beams, posts, railings, fences, benches, counters, palisade and towers.</summary>
@@ -1133,8 +1449,8 @@ void fragment() {
             material.SetShaderParameter("spec_val", 0.36f);
             material.SetShaderParameter("normal_depth", 0.85f);
             material.SetShaderParameter("ao_affect", 0.50f);
-            BindSet(material, TrimSet());
-            return Materials[key] = TrackPbr(material);
+            bool complete = BindSet(material, TrimSet());
+            return Materials[key] = TrackPbr(material, texturesComplete: complete);
         }
 
         /// <summary>Painted timber trim (weathered wood grain tinted cleanly by a paint colour, e.g. Post Office red trim or painted doors).</summary>
@@ -1157,8 +1473,8 @@ void fragment() {
             material.SetShaderParameter("spec_val", 0.40f);
             material.SetShaderParameter("normal_depth", 0.95f);
             material.SetShaderParameter("ao_affect", 0.60f);
-            BindSet(material, TrimSet());
-            return Materials[key] = TrackPbr(material);
+            bool complete = BindSet(material, TrimSet());
+            return Materials[key] = TrackPbr(material, texturesComplete: complete);
         }
 
         /// <summary>Weathered dock deck planks for harbour docks, jetties, Business Dock deck, piers, pontoons, and house porch decks.</summary>
@@ -1180,17 +1496,17 @@ void fragment() {
             material.SetShaderParameter("spec_val", 0.40f);
             material.SetShaderParameter("normal_depth", 1.00f);
             material.SetShaderParameter("ao_affect", 0.55f);
-            BindSet(material, DocksSet());
-            return Materials[key] = TrackPbr(material);
+            bool complete = BindSet(material, DocksSet());
+            return Materials[key] = TrackPbr(material, texturesComplete: complete);
         }
 
-        /// <summary>Photoreal stone masonry (from the cobblestone PBR set) for foundations, harbour quay walls, and chimneys.</summary>
+        /// <summary>Photoreal stone masonry (from the packed cobblestone PBR set) for foundations, harbour quay walls, roads, and chimneys.</summary>
         public static ShaderMaterial StoneMasonry(Color? tint = null, bool wet = false, float desaturate = 0.35f, float tile = 1.8f)
         {
             var c = tint ?? Colors.White;
             string key = $"stone/{c.ToHtml()}/{wet}/{desaturate:0.##}/{tile:0.##}";
             if (Materials.TryGetValue(key, out var cached)) return cached;
-            var material = new ShaderMaterial { Shader = Get("triplanar_pbr", TriplanarPbrCode) };
+            var material = new ShaderMaterial { Shader = Get("triplanar_detail_pbr", TriplanarDetailPbrCode) };
             material.SetShaderParameter("tint", c);
             material.SetShaderParameter("fallback_albedo", new Color(0.50f, 0.49f, 0.48f));
             material.SetShaderParameter("tile", tile);
@@ -1200,8 +1516,8 @@ void fragment() {
             material.SetShaderParameter("spec_val", wet ? 0.55f : 0.34f);
             material.SetShaderParameter("normal_depth", 0.95f);
             material.SetShaderParameter("ao_affect", 0.55f);
-            BindSet(material, PathsSet());
-            return Materials[key] = TrackPbr(material);
+            bool complete = PbrMaterials.BindDetailSet(material, PbrMaterials.Paths, "albedo_tex", "detail_tex");
+            return Materials[key] = TrackPbr(material, texturesComplete: complete);
         }
 
         /// <param name="bottom">Mesh-space height where the plant's green starts.</param>

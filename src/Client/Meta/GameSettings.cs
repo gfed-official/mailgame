@@ -45,6 +45,9 @@ namespace PerformativeMail.Client.Meta
         /// <summary>Alias for <see cref="QualityTier"/> (guaranteed to be Low, Medium, High, or Ultra).</summary>
         public GraphicsPreset Tier => QualityTier;
 
+        /// <summary>Whether photoreal PBR surface textures are enabled across terrain, buildings, and props.</summary>
+        public bool PbrTextures => TownPbrTextures;
+
         /// <summary>True when forced into Low/Cheap mode (via --low/llvmpipe) or using the Low tier.</summary>
         public bool IsLow => ForceLow || QualityTier == GraphicsPreset.Low;
     }
@@ -97,7 +100,13 @@ namespace PerformativeMail.Client.Meta
         public bool SunShadows { get => _sunShadows; set { _sunShadows = value; SyncPreset(); } }
         public bool SkyAmbient { get => _skyAmbient; set { _skyAmbient = value; SyncPreset(); } }
         public bool WaterReflections { get => _waterReflections; set { _waterReflections = value; SyncPreset(); } }
+        /// <summary>
+        /// Photoreal PBR surface textures across terrain, buildings, and props.
+        /// Persisted under the legacy <c>"townPbrTextures"</c> JSON key so existing <c>settings.json</c> files load seamlessly.
+        /// </summary>
         public bool TownPbrTextures { get => _townPbrTextures; set { _townPbrTextures = value; SyncPreset(); } }
+        /// <summary>Alias for <see cref="TownPbrTextures"/> covering all PBR surfaces game-wide.</summary>
+        public bool PbrTextures { get => TownPbrTextures; set => TownPbrTextures = value; }
         public bool Ssao { get => _ssao; set { _ssao = value; SyncPreset(); } }
         public bool Glow { get => _glow; set { _glow = value; SyncPreset(); } }
 

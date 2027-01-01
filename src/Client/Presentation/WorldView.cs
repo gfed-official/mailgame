@@ -68,6 +68,8 @@ namespace PerformativeMail.Client.Presentation
         public static EffectiveGraphics CurrentGraphics { get; private set; }
 
         private ShaderMaterial? _ground;
+        /// <summary>Live terrain <see cref="ShaderMaterial"/> for diagnostics and play tests.</summary>
+        public ShaderMaterial? GroundMaterial => _ground;
 
         /// <summary>Resolves effective graphics for the active renderer and <see cref="Cheap"/> / <paramref name="forceLowOverride"/>.</summary>
         public static EffectiveGraphics ResolveCurrentGraphics(bool forceLowOverride = false)
@@ -82,7 +84,7 @@ namespace PerformativeMail.Client.Presentation
             _lastSettings = (settings.Graphics ?? GraphicsSettings.Defaults()).Clone();
             var gfx = ResolveCurrentGraphics();
             CurrentGraphics = gfx;
-            Shaders.ApplyGraphics(gfx.TownPbrTextures, gfx.WaterReflections);
+            Shaders.ApplyGraphics(gfx);
             for (int i = ActiveWorlds.Count - 1; i >= 0; i--)
             {
                 var world = ActiveWorlds[i];
@@ -112,6 +114,7 @@ namespace PerformativeMail.Client.Presentation
             if (!ActiveWorlds.Contains(this)) ActiveWorlds.Add(this);
             var gfx = ResolveCurrentGraphics();
             CurrentGraphics = gfx;
+            Shaders.ApplyGraphics(gfx);
             ApplyGraphics(gfx);
         }
 
@@ -128,7 +131,7 @@ namespace PerformativeMail.Client.Presentation
             _map = map;
             var gfx = ResolveCurrentGraphics();
             CurrentGraphics = gfx;
-            Shaders.ApplyGraphics(gfx.TownPbrTextures, gfx.WaterReflections);
+            Shaders.ApplyGraphics(gfx);
             MeshKit.LowDetail = Cheap;
             Atmosphere = new Atmosphere { Name = "Atmosphere" };
             AddChild(Atmosphere);

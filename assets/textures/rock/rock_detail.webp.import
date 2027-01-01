@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c0aqmydsg1cfe"
-path.s3tc="res://.godot/imported/grass_roughness.jpg-6e9615b99935c0ca784da53b18a70fa6.s3tc.ctex"
+uid="uid://b1teqbvjr2mrj"
+path.s3tc="res://.godot/imported/rock_detail.webp-93f5ae951ec2ae6c72632dd2d2ba5ed8.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/textures/grass/grass_roughness.jpg"
-dest_files=["res://.godot/imported/grass_roughness.jpg-6e9615b99935c0ca784da53b18a70fa6.s3tc.ctex"]
+source_file="res://assets/textures/rock/rock_detail.webp"
+dest_files=["res://.godot/imported/rock_detail.webp-93f5ae951ec2ae6c72632dd2d2ba5ed8.s3tc.ctex"]
 
 [params]
 
@@ -32,7 +32,7 @@ process/channel_remap/red=0
 process/channel_remap/green=1
 process/channel_remap/blue=2
 process/channel_remap/alpha=3
-process/fix_alpha_border=true
+process/fix_alpha_border=false
 process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false

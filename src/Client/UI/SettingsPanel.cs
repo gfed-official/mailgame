@@ -35,7 +35,7 @@ namespace PerformativeMail.Client.UI
         private CheckButton _sunShadows = null!;
         private CheckButton _skyAmbient = null!;
         private CheckButton _waterReflections = null!;
-        private CheckButton _townPbrTextures = null!;
+        private CheckButton _pbrTextures = null!;
         private CheckButton _ssao = null!;
         private CheckButton _glow = null!;
         private CheckButton _ssr = null!;
@@ -304,9 +304,9 @@ namespace PerformativeMail.Client.UI
             rows.AddChild(MakeGraphicsRow("Water reflections", _waterReflections, out _));
             WireGraphicsToggle(_waterReflections, (g, on) => g.WaterReflections = on);
 
-            _townPbrTextures = MakeToggle("TownPbrTexturesToggle", 14);
-            rows.AddChild(MakeGraphicsRow("Town PBR textures", _townPbrTextures, out _));
-            WireGraphicsToggle(_townPbrTextures, (g, on) => g.TownPbrTextures = on);
+            _pbrTextures = MakeToggle("PbrTexturesToggle", 14);
+            rows.AddChild(MakeGraphicsRow("PBR Textures", _pbrTextures, out _));
+            WireGraphicsToggle(_pbrTextures, (g, on) => g.PbrTextures = on);
 
             _ssao = MakeToggle("SsaoToggle", 14);
             rows.AddChild(MakeGraphicsRow("SSAO", _ssao, out _));
@@ -387,7 +387,7 @@ namespace PerformativeMail.Client.UI
             SetToggle(_sunShadows, g.SunShadows);
             SetToggle(_skyAmbient, g.SkyAmbient);
             SetToggle(_waterReflections, g.WaterReflections);
-            SetToggle(_townPbrTextures, g.TownPbrTextures);
+            SetToggle(_pbrTextures, g.PbrTextures);
             SetToggle(_ssao, g.Ssao);
             SetToggle(_glow, g.Glow);
 
