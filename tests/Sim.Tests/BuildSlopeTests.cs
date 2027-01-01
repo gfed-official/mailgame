@@ -594,44 +594,48 @@ namespace PerformativeMail.Sim.Tests
             Assert.NotNull(world.Constructs.At(bx + 4, bz + 1));
         }
 
-        [Fact]
-        public void FlatAndReliefMaps_CheckSlopeIsZeroAllocation()
+        [Collection(ZeroAllocationCollection.Name)]
+        public class ZeroAllocation
         {
-            var flat = MakeSyntheticMap(8, 8);
-            Assert.Null(flat.Relief);
-            var relief = MakeSyntheticMap(8, 8);
-            relief.SetCornerHeightsCm(MakeUniformSlopeX(8, 8, 40));
-            var depot = Db.Building("depot");
-            var wall = Db.Building("wall_wood");
-            var belt = Db.Building("belt_mk1");
-            var pipe = Db.Building("pipe");
-
-            // Warm up JIT.
-            int ok = 0;
-            if (CheckSlope(flat, depot, 2, 2, 0) == OpResult.Ok) ok++;
-            if (CheckSlope(relief, depot, 2, 2, 0) == OpResult.Ok) ok++;
-            if (CheckSlope(relief, wall, 2, 2, 0) == OpResult.Ok) ok++;
-            if (CheckSlope(relief, belt, 2, 2, 0) == OpResult.Ok) ok++;
-            if (CheckSlope(relief, pipe, 2, 2, 0) == OpResult.Ok) ok++;
-            Assert.Equal(5, ok);
-
-            int flatOk = 0, reliefOk = 0;
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 1000; i++)
+            [Fact]
+            public void FlatAndReliefMaps_CheckSlopeIsZeroAllocation()
             {
-                if (CheckSlope(flat, depot, 2, 2, i & 3) == OpResult.Ok) flatOk++;
-                if (CheckSlope(flat, wall, 2, 2, i & 1) == OpResult.Ok) flatOk++;
-                if (CheckSlope(flat, belt, 2, 2, i & 3) == OpResult.Ok) flatOk++;
-                if (CheckSlope(flat, pipe, 2, 2, i & 3) == OpResult.Ok) flatOk++;
-                if (CheckSlope(relief, depot, 2, 2, i & 3) == OpResult.Ok) reliefOk++;
-                if (CheckSlope(relief, wall, 2, 2, i & 1) == OpResult.Ok) reliefOk++;
-                if (CheckSlope(relief, belt, 2, 2, i & 3) == OpResult.Ok) reliefOk++;
-                if (CheckSlope(relief, pipe, 2, 2, i & 3) == OpResult.Ok) reliefOk++;
+                var flat = MakeSyntheticMap(8, 8);
+                Assert.Null(flat.Relief);
+                var relief = MakeSyntheticMap(8, 8);
+                relief.SetCornerHeightsCm(MakeUniformSlopeX(8, 8, 40));
+                var depot = Db.Building("depot");
+                var wall = Db.Building("wall_wood");
+                var belt = Db.Building("belt_mk1");
+                var pipe = Db.Building("pipe");
+
+                // Warm up JIT.
+                int ok = 0;
+                if (CheckSlope(flat, depot, 2, 2, 0) == OpResult.Ok) ok++;
+                if (CheckSlope(relief, depot, 2, 2, 0) == OpResult.Ok) ok++;
+                if (CheckSlope(relief, wall, 2, 2, 0) == OpResult.Ok) ok++;
+                if (CheckSlope(relief, belt, 2, 2, 0) == OpResult.Ok) ok++;
+                if (CheckSlope(relief, pipe, 2, 2, 0) == OpResult.Ok) ok++;
+                Assert.Equal(5, ok);
+
+                int flatOk = 0, reliefOk = 0;
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < 1000; i++)
+                {
+                    if (CheckSlope(flat, depot, 2, 2, i & 3) == OpResult.Ok) flatOk++;
+                    if (CheckSlope(flat, wall, 2, 2, i & 1) == OpResult.Ok) flatOk++;
+                    if (CheckSlope(flat, belt, 2, 2, i & 3) == OpResult.Ok) flatOk++;
+                    if (CheckSlope(flat, pipe, 2, 2, i & 3) == OpResult.Ok) flatOk++;
+                    if (CheckSlope(relief, depot, 2, 2, i & 3) == OpResult.Ok) reliefOk++;
+                    if (CheckSlope(relief, wall, 2, 2, i & 1) == OpResult.Ok) reliefOk++;
+                    if (CheckSlope(relief, belt, 2, 2, i & 3) == OpResult.Ok) reliefOk++;
+                    if (CheckSlope(relief, pipe, 2, 2, i & 3) == OpResult.Ok) reliefOk++;
+                }
+                long after = GC.GetAllocatedBytesForCurrentThread();
+                Assert.Equal(0L, after - before);
+                Assert.Equal(4000, flatOk);
+                Assert.Equal(4000, reliefOk);
             }
-            long after = GC.GetAllocatedBytesForCurrentThread();
-            Assert.Equal(0L, after - before);
-            Assert.Equal(4000, flatOk);
-            Assert.Equal(4000, reliefOk);
         }
     }
 }

@@ -557,29 +557,33 @@ namespace PerformativeMail.Sim.Tests
 
         // --- ADR-0006 zero per-tick allocations -------------------------------------------------
 
-        [Fact]
-        public void SteadyStateFfaTick_AllocatesZeroBytesPerTick()
+        [Collection(ZeroAllocationCollection.Name)]
+        public class ZeroAllocation
         {
-            var (world, host, guest) = NewFfaMatch(seed: 55);
-            // Place both players away from pickups so pickups stay idle and StepCombat exercises StepFfaPickups + StepLoot + StepHealth.
-            SimDriver.Teleport(host, world.Map.PostOffice.SpawnPadX, world.Map.PostOffice.SpawnPadZ);
-            SimDriver.Teleport(guest, world.Map.PostOffice.SpawnPadX + 2f, world.Map.PostOffice.SpawnPadZ);
-
-            // Warm up JIT and list capacities.
-            for (int i = 0; i < 30; i++)
+            [Fact]
+            public void SteadyStateFfaTick_AllocatesZeroBytesPerTick()
             {
-                world.Events.Clear();
-                world.Step();
-            }
+                var (world, host, guest) = NewFfaMatch(seed: 55);
+                // Place both players away from pickups so pickups stay idle and StepCombat exercises StepFfaPickups + StepLoot + StepHealth.
+                SimDriver.Teleport(host, world.Map.PostOffice.SpawnPadX, world.Map.PostOffice.SpawnPadZ);
+                SimDriver.Teleport(guest, world.Map.PostOffice.SpawnPadX + 2f, world.Map.PostOffice.SpawnPadZ);
 
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 300; i++)
-            {
-                world.Events.Clear();
-                world.Step();
+                // Warm up JIT and list capacities.
+                for (int i = 0; i < 30; i++)
+                {
+                    world.Events.Clear();
+                    world.Step();
+                }
+
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < 300; i++)
+                {
+                    world.Events.Clear();
+                    world.Step();
+                }
+                long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+                Assert.Equal(0L, allocated);
             }
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.Equal(0L, allocated);
         }
 
         // --- pickup edge cases: full/partial pockets, match end/restart cleanup -----------------

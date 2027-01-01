@@ -909,59 +909,63 @@ namespace PerformativeMail.Sim.Tests
         // 8. Flat-map parity, protocol/content invariants, and zero-allocation hot paths
         // -----------------------------------------------------------------------------------------
 
-        [Fact]
-        public void FlatMap_BehavesIdentically_KeepsProtocolAndContentHash_AndZeroAllocatesInHelpers()
+        [Collection(ZeroAllocationCollection.Name)]
+        public class ZeroAllocation
         {
-            Assert.Equal("m5.14", Protocol.Version);
-            Assert.Equal(0xeb6253eeu, Db.ContentHash);
-
-            // Flat test_street has Relief == null: every TerrainCombat query takes the fast path.
-            var world = new SimWorld(Db, new SimSettings { Seed = 7, MapId = "test_street", Raids = false, StartingKits = false });
-            Assert.Null(world.Map.Relief);
-            var host = world.AddPlayer("host")!;
-            host.MaxHp = host.Hp = 100000f;
-            world.SetPlaytest(host, PlaytestFlags.NoTimer | PlaytestFlags.NoQuota, 1);
-            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
-            Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
-
-            // Even with elevated Move.Y on a flat map (e.g., jumping or raised belt), Relief == null fast path preserves exact flat behavior!
-            SimDriver.Teleport(host, 30f, 28f);
-            host.Move.Y = 3.0f;
-            var enemy = SpawnStatic(world, "barbarian", 31.5f, 28f);
-            Assert.Equal(1, Press(world, host, InputButtons.Attack, East).OfType<AttackEvent>().Single().Hits);
-            Assert.True(enemy.Hp < enemy.MaxHp);
-
-            // Slingshot hits Balloon on flat map.
-            var balloon = SpawnStatic(world, "balloon", 22f, 28f);
-            EquipWeapon(world, host, "slingshot", stones: 5);
-            Assert.Equal(SlingHit.Air, Press(world, host, InputButtons.Attack, West).OfType<SlingshotFiredEvent>().Single().Hit);
-            Assert.True(balloon.Hp < balloon.MaxHp);
-
-            // Zero-allocation check on TerrainCombat hot-path helpers on a relief map.
-            var (relWorld, _) = StartIslandDelivery(seed: 13);
-            var relMap = relWorld.Map;
-            Assert.NotNull(relMap.Relief);
-            var raiderDef = Db.Enemy("barbarian");
-            var balloonDef = Db.Enemy("balloon");
-
-            // Warm up JIT.
-            _ = TerrainCombat.RayTerrainHitDistance(relMap, 10f, 1.2f, 10f, 1f, 0f, 25f);
-            _ = TerrainCombat.TerrainLineOfSight(relMap, 10f, 1.2f, 10f, 25f, 1.2f, 15f);
-            _ = TerrainCombat.TerrainBlocksHorizontalStep(relMap, 10f, 10f, 10.4f, 10f, 1.2f, out _, out _);
-            TerrainCombat.EnemyVerticalSpan(relMap, raiderDef, false, 15f, 15f, relWorld.Constructs, out _, out _);
-            _ = TerrainCombat.EnemyAimY(relMap, balloonDef, false, 15f, 15f, relWorld.Constructs);
-
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 200; i++)
+            [Fact]
+            public void FlatMap_BehavesIdentically_KeepsProtocolAndContentHash_AndZeroAllocatesInHelpers()
             {
+                Assert.Equal("m5.14", Protocol.Version);
+                Assert.Equal(0xeb6253eeu, Db.ContentHash);
+
+                // Flat test_street has Relief == null: every TerrainCombat query takes the fast path.
+                var world = new SimWorld(Db, new SimSettings { Seed = 7, MapId = "test_street", Raids = false, StartingKits = false });
+                Assert.Null(world.Map.Relief);
+                var host = world.AddPlayer("host")!;
+                host.MaxHp = host.Hp = 100000f;
+                world.SetPlaytest(host, PlaytestFlags.NoTimer | PlaytestFlags.NoQuota, 1);
+                Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.StartRun(0)));
+                Assert.Equal(OpResult.Ok, SimDriver.Request(world, host, SimRequest.SetReady(0, true)));
+
+                // Even with elevated Move.Y on a flat map (e.g., jumping or raised belt), Relief == null fast path preserves exact flat behavior!
+                SimDriver.Teleport(host, 30f, 28f);
+                host.Move.Y = 3.0f;
+                var enemy = SpawnStatic(world, "barbarian", 31.5f, 28f);
+                Assert.Equal(1, Press(world, host, InputButtons.Attack, East).OfType<AttackEvent>().Single().Hits);
+                Assert.True(enemy.Hp < enemy.MaxHp);
+
+                // Slingshot hits Balloon on flat map.
+                var balloon = SpawnStatic(world, "balloon", 22f, 28f);
+                EquipWeapon(world, host, "slingshot", stones: 5);
+                Assert.Equal(SlingHit.Air, Press(world, host, InputButtons.Attack, West).OfType<SlingshotFiredEvent>().Single().Hit);
+                Assert.True(balloon.Hp < balloon.MaxHp);
+
+                // Zero-allocation check on TerrainCombat hot-path helpers on a relief map.
+                var (relWorld, _) = StartIslandDelivery(seed: 13);
+                var relMap = relWorld.Map;
+                Assert.NotNull(relMap.Relief);
+                var raiderDef = Db.Enemy("barbarian");
+                var balloonDef = Db.Enemy("balloon");
+
+                // Warm up JIT.
                 _ = TerrainCombat.RayTerrainHitDistance(relMap, 10f, 1.2f, 10f, 1f, 0f, 25f);
                 _ = TerrainCombat.TerrainLineOfSight(relMap, 10f, 1.2f, 10f, 25f, 1.2f, 15f);
                 _ = TerrainCombat.TerrainBlocksHorizontalStep(relMap, 10f, 10f, 10.4f, 10f, 1.2f, out _, out _);
                 TerrainCombat.EnemyVerticalSpan(relMap, raiderDef, false, 15f, 15f, relWorld.Constructs, out _, out _);
                 _ = TerrainCombat.EnemyAimY(relMap, balloonDef, false, 15f, 15f, relWorld.Constructs);
+
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < 200; i++)
+                {
+                    _ = TerrainCombat.RayTerrainHitDistance(relMap, 10f, 1.2f, 10f, 1f, 0f, 25f);
+                    _ = TerrainCombat.TerrainLineOfSight(relMap, 10f, 1.2f, 10f, 25f, 1.2f, 15f);
+                    _ = TerrainCombat.TerrainBlocksHorizontalStep(relMap, 10f, 10f, 10.4f, 10f, 1.2f, out _, out _);
+                    TerrainCombat.EnemyVerticalSpan(relMap, raiderDef, false, 15f, 15f, relWorld.Constructs, out _, out _);
+                    _ = TerrainCombat.EnemyAimY(relMap, balloonDef, false, 15f, 15f, relWorld.Constructs);
+                }
+                long alloc = GC.GetAllocatedBytesForCurrentThread() - before;
+                Assert.Equal(0L, alloc);
             }
-            long alloc = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.Equal(0L, alloc);
         }
     }
 }

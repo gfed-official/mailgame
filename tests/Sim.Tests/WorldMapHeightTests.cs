@@ -692,51 +692,55 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(goldenSceneryKey, map.SceneryKey);
         }
 
-        [Fact]
-        public void QueriesOnNonFlatMap_AllocateZeroBytes()
+        [Collection(ZeroAllocationCollection.Name)]
+        public class ZeroAllocation
         {
-            const int cols = 16, rows = 16;
-            var map = MakeSyntheticMap(cols, rows);
-            var corners = new short[map.CornerCols * map.CornerRows];
-            for (int cz = 0; cz < map.CornerRows; cz++)
-                for (int cx = 0; cx < map.CornerCols; cx++)
-                    corners[cz * map.CornerCols + cx] = (short)(((cx * 37 + cz * 53) % 401) - 200);
-            map.SetCornerHeightsCm(corners);
-
-            // Warm up JIT and all code paths.
-            float accF = 0f;
-            int accI = 0;
-            int cliffs = 0;
-            for (int i = 0; i < 64; i++)
+            [Fact]
+            public void QueriesOnNonFlatMap_AllocateZeroBytes()
             {
-                float x = (i * 0.67f) % (cols * 2f);
-                float z = (i * 0.91f) % (rows * 2f);
-                int tx = i % cols;
-                int tz = (i * 3) % rows;
-                accF += map.HeightAt(x, z) + map.SlopeAt(x, z);
-                var n = map.NormalAt(x, z);
-                accF += n.X + n.Y + n.Z;
-                accI += map.HeightCmAt(x, z) + map.CornerHeightCm(tx, tz) + map.TileMaxSlopeCm(tx, tz) + map.BuildingPadCm(new TileRect(tx, tz, 2, 2));
-                if (map.IsCliff(tx, tz)) cliffs++;
-            }
+                const int cols = 16, rows = 16;
+                var map = MakeSyntheticMap(cols, rows);
+                var corners = new short[map.CornerCols * map.CornerRows];
+                for (int cz = 0; cz < map.CornerRows; cz++)
+                    for (int cx = 0; cx < map.CornerCols; cx++)
+                        corners[cz * map.CornerCols + cx] = (short)(((cx * 37 + cz * 53) % 401) - 200);
+                map.SetCornerHeightsCm(corners);
 
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 2000; i++)
-            {
-                float x = (i * 0.31f) % (cols * 2f + 1f) - 0.5f;
-                float z = (i * 0.47f) % (rows * 2f + 1f) - 0.5f;
-                int tx = i % cols;
-                int tz = (i * 7) % rows;
-                accF += map.HeightAt(x, z) + map.SlopeAt(x, z);
-                var n = map.NormalAt(x, z);
-                accF += n.X + n.Y + n.Z;
-                accI += map.HeightCmAt(x, z) + map.CornerHeightCm(tx, tz) + map.TileMaxSlopeCm(tx, tz) + map.BuildingPadCm(new TileRect(tx, tz, 2, 2));
-                if (map.IsCliff(tx, tz)) cliffs++;
-            }
-            long after = GC.GetAllocatedBytesForCurrentThread();
+                // Warm up JIT and all code paths.
+                float accF = 0f;
+                int accI = 0;
+                int cliffs = 0;
+                for (int i = 0; i < 64; i++)
+                {
+                    float x = (i * 0.67f) % (cols * 2f);
+                    float z = (i * 0.91f) % (rows * 2f);
+                    int tx = i % cols;
+                    int tz = (i * 3) % rows;
+                    accF += map.HeightAt(x, z) + map.SlopeAt(x, z);
+                    var n = map.NormalAt(x, z);
+                    accF += n.X + n.Y + n.Z;
+                    accI += map.HeightCmAt(x, z) + map.CornerHeightCm(tx, tz) + map.TileMaxSlopeCm(tx, tz) + map.BuildingPadCm(new TileRect(tx, tz, 2, 2));
+                    if (map.IsCliff(tx, tz)) cliffs++;
+                }
 
-            Assert.Equal(0L, after - before);
-            Assert.True(float.IsFinite(accF) && accI != int.MinValue && cliffs >= 0);
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < 2000; i++)
+                {
+                    float x = (i * 0.31f) % (cols * 2f + 1f) - 0.5f;
+                    float z = (i * 0.47f) % (rows * 2f + 1f) - 0.5f;
+                    int tx = i % cols;
+                    int tz = (i * 7) % rows;
+                    accF += map.HeightAt(x, z) + map.SlopeAt(x, z);
+                    var n = map.NormalAt(x, z);
+                    accF += n.X + n.Y + n.Z;
+                    accI += map.HeightCmAt(x, z) + map.CornerHeightCm(tx, tz) + map.TileMaxSlopeCm(tx, tz) + map.BuildingPadCm(new TileRect(tx, tz, 2, 2));
+                    if (map.IsCliff(tx, tz)) cliffs++;
+                }
+                long after = GC.GetAllocatedBytesForCurrentThread();
+
+                Assert.Equal(0L, after - before);
+                Assert.True(float.IsFinite(accF) && accI != int.MinValue && cliffs >= 0);
+            }
         }
     }
 }

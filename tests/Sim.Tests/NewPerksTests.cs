@@ -782,68 +782,72 @@ namespace PerformativeMail.Sim.Tests
 
         // --- 7. Chooser eligibility & 0 B/tick steady-state allocations ------------------------
 
-        [Fact]
-        public void ChooserEligibility_AndHighStackNewPerksSteadyState_AllocateZeroBytesPerTick()
+        [Collection(ZeroAllocationCollection.Name)]
+        public class ZeroAllocation
         {
-            // 1. Rank & vehicle prerequisites respected by CanChoosePerk / FillEligibleChoicePerks.
-            var r1 = NewDeliveryWorld(seed: 141, perkChoice: true, hostRank: 1, startingKits: false);
-            var list = new List<PerkDef>();
-
-            r1.FillEligibleChoicePerks(r1.Players[0], PerkRarity.Common, list);
-            Assert.Contains(list, p => p.Id == "quick_draw");
-            Assert.Contains(list, p => p.Id == "thrifty_stamps");
-            Assert.Contains(list, p => p.Id == "coffee_break");
-            Assert.Contains(list, p => p.Id == "good_pr");
-
-            r1.FillEligibleChoicePerks(r1.Players[0], PerkRarity.Uncommon, list);
-            Assert.Contains(list, p => p.Id == "scatter_shot");
-            Assert.Contains(list, p => p.Id == "field_mechanic");
-            Assert.DoesNotContain(list, p => p.Id == "express_fleet"); // rank 5 + vehicleAny
-
-            r1.FillEligibleChoicePerks(r1.Players[0], PerkRarity.Rare, list);
-            Assert.Contains(list, p => p.Id == "piercing_postage");
-            Assert.Contains(list, p => p.Id == "militia_drill");       // a fighting perk: open from Rank 1
-            Assert.DoesNotContain(list, p => p.Id == "hazard_pay");    // rank 8
-
-            // Rank 8 with a vehicle (Land kit gives Bike): express_fleet and hazard_pay join them!
-            var r8 = NewDeliveryWorld(seed: 142, perkChoice: true, hostRank: 8, startingKits: true);
-            r8.FillEligibleChoicePerks(r8.Players[0], PerkRarity.Uncommon, list);
-            Assert.Contains(list, p => p.Id == "express_fleet");
-            r8.FillEligibleChoicePerks(r8.Players[0], PerkRarity.Rare, list);
-            Assert.Contains(list, p => p.Id == "militia_drill");
-            Assert.Contains(list, p => p.Id == "hazard_pay");
-
-            // 2. 0 B/tick steady-state allocation with 100 stacks of new personal + team perks active
-            //    (including active passive HealthRegen and ComplaintDecay ticking).
-            var allocWorld = NewDeliveryWorld(seed: 143, perkChoice: true, hostRank: 8, startingKits: false);
-            var ada = allocWorld.Players[0];
-            ada.MaxHp = 1000f;
-            ada.Hp = 500f; // below MaxHp so HealthRegen runs every tick!
-            ada.LastDamageTick = 0;
-            allocWorld.Economy.AddComplaint(50); // above 0 so ComplaintDecay runs!
-
-            foreach (string id in new[] { "quick_draw", "thrifty_stamps", "coffee_break", "scatter_shot", "piercing_postage" })
-                for (int i = 0; i < 100; i++)
-                    Assert.Equal(OpResult.Ok, allocWorld.GrantPerk(ada, Db.Perk(id)));
-            foreach (string id in new[] { "good_pr", "express_fleet", "militia_drill", "hazard_pay" })
-                for (int i = 0; i < 100; i++)
-                    Assert.Equal(OpResult.Ok, allocWorld.GrantPerk(ada, Db.Perk(id)));
-
-            allocWorld.Spawner.EndShift();
-            for (int i = 0; i < 180; i++)
+            [Fact]
+            public void ChooserEligibility_AndHighStackNewPerksSteadyState_AllocateZeroBytesPerTick()
             {
-                allocWorld.Step();
-                allocWorld.Events.Clear();
-            }
+                // 1. Rank & vehicle prerequisites respected by CanChoosePerk / FillEligibleChoicePerks.
+                var r1 = NewDeliveryWorld(seed: 141, perkChoice: true, hostRank: 1, startingKits: false);
+                var list = new List<PerkDef>();
 
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 60; i++)
-            {
-                allocWorld.Step();
-                allocWorld.Events.Clear();
+                r1.FillEligibleChoicePerks(r1.Players[0], PerkRarity.Common, list);
+                Assert.Contains(list, p => p.Id == "quick_draw");
+                Assert.Contains(list, p => p.Id == "thrifty_stamps");
+                Assert.Contains(list, p => p.Id == "coffee_break");
+                Assert.Contains(list, p => p.Id == "good_pr");
+
+                r1.FillEligibleChoicePerks(r1.Players[0], PerkRarity.Uncommon, list);
+                Assert.Contains(list, p => p.Id == "scatter_shot");
+                Assert.Contains(list, p => p.Id == "field_mechanic");
+                Assert.DoesNotContain(list, p => p.Id == "express_fleet"); // rank 5 + vehicleAny
+
+                r1.FillEligibleChoicePerks(r1.Players[0], PerkRarity.Rare, list);
+                Assert.Contains(list, p => p.Id == "piercing_postage");
+                Assert.Contains(list, p => p.Id == "militia_drill");       // a fighting perk: open from Rank 1
+                Assert.DoesNotContain(list, p => p.Id == "hazard_pay");    // rank 8
+
+                // Rank 8 with a vehicle (Land kit gives Bike): express_fleet and hazard_pay join them!
+                var r8 = NewDeliveryWorld(seed: 142, perkChoice: true, hostRank: 8, startingKits: true);
+                r8.FillEligibleChoicePerks(r8.Players[0], PerkRarity.Uncommon, list);
+                Assert.Contains(list, p => p.Id == "express_fleet");
+                r8.FillEligibleChoicePerks(r8.Players[0], PerkRarity.Rare, list);
+                Assert.Contains(list, p => p.Id == "militia_drill");
+                Assert.Contains(list, p => p.Id == "hazard_pay");
+
+                // 2. 0 B/tick steady-state allocation with 100 stacks of new personal + team perks active
+                //    (including active passive HealthRegen and ComplaintDecay ticking).
+                var allocWorld = NewDeliveryWorld(seed: 143, perkChoice: true, hostRank: 8, startingKits: false);
+                var ada = allocWorld.Players[0];
+                ada.MaxHp = 1000f;
+                ada.Hp = 500f; // below MaxHp so HealthRegen runs every tick!
+                ada.LastDamageTick = 0;
+                allocWorld.Economy.AddComplaint(50); // above 0 so ComplaintDecay runs!
+
+                foreach (string id in new[] { "quick_draw", "thrifty_stamps", "coffee_break", "scatter_shot", "piercing_postage" })
+                    for (int i = 0; i < 100; i++)
+                        Assert.Equal(OpResult.Ok, allocWorld.GrantPerk(ada, Db.Perk(id)));
+                foreach (string id in new[] { "good_pr", "express_fleet", "militia_drill", "hazard_pay" })
+                    for (int i = 0; i < 100; i++)
+                        Assert.Equal(OpResult.Ok, allocWorld.GrantPerk(ada, Db.Perk(id)));
+
+                allocWorld.Spawner.EndShift();
+                for (int i = 0; i < 180; i++)
+                {
+                    allocWorld.Step();
+                    allocWorld.Events.Clear();
+                }
+
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < 60; i++)
+                {
+                    allocWorld.Step();
+                    allocWorld.Events.Clear();
+                }
+                long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+                Assert.Equal(0L, allocated);
             }
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.Equal(0L, allocated);
         }
     }
 }

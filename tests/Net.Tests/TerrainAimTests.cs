@@ -7,6 +7,13 @@ using Xunit;
 
 namespace PerformativeMail.Net.Tests
 {
+    /// <summary>Tests that count allocated bytes run after the others, one at a time; see the same class in Sim.Tests.</summary>
+    [CollectionDefinition(Name, DisableParallelization = true)]
+    public class ZeroAllocationCollection
+    {
+        public const string Name = "Zero allocation";
+    }
+
     /// <summary>
     /// Unit tests for <see cref="TerrainAim"/>: 10° slope pitch/yaw sweep against a dense brute-force
     /// reference, uphill and downhill aiming, raised-belt plane floor, below-surface start handling,
@@ -308,41 +315,45 @@ namespace PerformativeMail.Net.Tests
             Assert.False(TerrainAim.TryHit(map, in onDown, 0f, out _, out _, out _, out _));
         }
 
-        [Fact]
-        public void TryHit_OnReliefMap_AllocatesZeroBytes()
+        [Collection(ZeroAllocationCollection.Name)]
+        public class ZeroAllocation
         {
-            const int cols = 20, rows = 20;
-            var map = MakeSyntheticMap(cols, rows);
-            var corners = new short[(cols + 1) * (rows + 1)];
-            for (int cz = 0; cz <= rows; cz++)
-                for (int cx = 0; cx <= cols; cx++)
-                    corners[cz * (cols + 1) + cx] = (short)(cx * 35 + cz * 15);
-            map.SetCornerHeightsCm(corners);
-
-            var feet = new PlayerMoveState { X = 18f, Z = 18f, Y = map.HeightAt(18f, 18f) };
-
-            // Warm up JIT.
-            float acc = 0f;
-            for (int i = 0; i < 32; i++)
+            [Fact]
+            public void TryHit_OnReliefMap_AllocatesZeroBytes()
             {
-                var r = ViewRay.FromPlayer(in feet, i * 0.2f, -0.4f);
-                if (TerrainAim.TryHit(map, in r, BuildController.MaxAim, out float d, out float x, out float y, out float z))
-                    acc += d + x + y + z;
-            }
+                const int cols = 20, rows = 20;
+                var map = MakeSyntheticMap(cols, rows);
+                var corners = new short[(cols + 1) * (rows + 1)];
+                for (int cz = 0; cz <= rows; cz++)
+                    for (int cx = 0; cx <= cols; cx++)
+                        corners[cz * (cols + 1) + cx] = (short)(cx * 35 + cz * 15);
+                map.SetCornerHeightsCm(corners);
 
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 2000; i++)
-            {
-                float yaw = (i % 16) * (MathF.Tau / 16f);
-                float pitch = -0.9f + (i % 12) * 0.1f;
-                var r = ViewRay.FromPlayer(in feet, yaw, pitch);
-                if (TerrainAim.TryHit(map, in r, BuildController.MaxAim, out float d, out float x, out float y, out float z))
-                    acc += d + x + y + z;
-            }
-            long after = GC.GetAllocatedBytesForCurrentThread();
+                var feet = new PlayerMoveState { X = 18f, Z = 18f, Y = map.HeightAt(18f, 18f) };
 
-            Assert.Equal(0L, after - before);
-            Assert.True(float.IsFinite(acc));
+                // Warm up JIT.
+                float acc = 0f;
+                for (int i = 0; i < 32; i++)
+                {
+                    var r = ViewRay.FromPlayer(in feet, i * 0.2f, -0.4f);
+                    if (TerrainAim.TryHit(map, in r, BuildController.MaxAim, out float d, out float x, out float y, out float z))
+                        acc += d + x + y + z;
+                }
+
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < 2000; i++)
+                {
+                    float yaw = (i % 16) * (MathF.Tau / 16f);
+                    float pitch = -0.9f + (i % 12) * 0.1f;
+                    var r = ViewRay.FromPlayer(in feet, yaw, pitch);
+                    if (TerrainAim.TryHit(map, in r, BuildController.MaxAim, out float d, out float x, out float y, out float z))
+                        acc += d + x + y + z;
+                }
+                long after = GC.GetAllocatedBytesForCurrentThread();
+
+                Assert.Equal(0L, after - before);
+                Assert.True(float.IsFinite(acc));
+            }
         }
     }
 }

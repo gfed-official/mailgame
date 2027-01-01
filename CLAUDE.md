@@ -52,7 +52,7 @@ CI's "Coverage report" lists the new lines no test runs; it warns and does not b
 - Finished a feature? Add the next numbered section, and any design choice, at the end of their lists in `PROGRESS.md`. After merging main, run `tools/check-progress.sh` to catch duplicate numbers.
 - Changing, adding or removing a sound or song? Follow `tools/audio/README.md`.
 - New asset? Add its row to `assets/LICENSES.md`. Shipped assets are CC0 only, with a narrow exception for AI-made models cleaned up in Blender.
-- Code that runs every tick should not allocate memory; several tests check for zero bytes.
+- Code that runs every tick should not allocate memory; several tests check for zero bytes. Put such a test in a nested class with `[Collection(ZeroAllocationCollection.Name)]`, so other tests cannot upset the count.
 
 ## Known traps
 

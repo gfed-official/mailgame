@@ -782,36 +782,40 @@ namespace PerformativeMail.Sim.Tests
 
         // --- ADR-0006 zero per-tick allocations during sudden death -----------------------------
 
-        [Fact]
-        public void SuddenDeathSteadyStateTicks_AllocateZeroBytesPerTick()
+        [Collection(ZeroAllocationCollection.Name)]
+        public class ZeroAllocation
         {
-            var fastDb = LoadWithBalance(s => s
-                .Replace("\"ffaMatchSeconds\": 480", "\"ffaMatchSeconds\": 2")
-                .Replace("\"ffaSuddenDeathSeconds\": 60", "\"ffaSuddenDeathSeconds\": 60"));
-            var (world, ps) = NewFfaMatch(fastDb, seed: 149, names: new[] { "ada", "bob" });
-            SimDriver.Teleport(ps[0], world.Map.PostOffice.SpawnPadX, world.Map.PostOffice.SpawnPadZ);
-            SimDriver.Teleport(ps[1], world.Map.PostOffice.SpawnPadX + 2f, world.Map.PostOffice.SpawnPadZ);
-
-            // Advance into sudden death (0-0 tie).
-            SimDriver.StepTicks(world, (int)(world.Run.PhaseEndTick - world.Tick));
-            Assert.True(world.Run.SuddenDeath);
-            Assert.Equal(RunPhase.Delivery, world.Run.Phase);
-
-            // Warm up JIT and list capacities.
-            for (int i = 0; i < 30; i++)
+            [Fact]
+            public void SuddenDeathSteadyStateTicks_AllocateZeroBytesPerTick()
             {
-                world.Events.Clear();
-                world.Step();
-            }
+                var fastDb = LoadWithBalance(s => s
+                    .Replace("\"ffaMatchSeconds\": 480", "\"ffaMatchSeconds\": 2")
+                    .Replace("\"ffaSuddenDeathSeconds\": 60", "\"ffaSuddenDeathSeconds\": 60"));
+                var (world, ps) = NewFfaMatch(fastDb, seed: 149, names: new[] { "ada", "bob" });
+                SimDriver.Teleport(ps[0], world.Map.PostOffice.SpawnPadX, world.Map.PostOffice.SpawnPadZ);
+                SimDriver.Teleport(ps[1], world.Map.PostOffice.SpawnPadX + 2f, world.Map.PostOffice.SpawnPadZ);
 
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 300; i++)
-            {
-                world.Events.Clear();
-                world.Step();
+                // Advance into sudden death (0-0 tie).
+                SimDriver.StepTicks(world, (int)(world.Run.PhaseEndTick - world.Tick));
+                Assert.True(world.Run.SuddenDeath);
+                Assert.Equal(RunPhase.Delivery, world.Run.Phase);
+
+                // Warm up JIT and list capacities.
+                for (int i = 0; i < 30; i++)
+                {
+                    world.Events.Clear();
+                    world.Step();
+                }
+
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < 300; i++)
+                {
+                    world.Events.Clear();
+                    world.Step();
+                }
+                long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+                Assert.Equal(0L, allocated);
             }
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.Equal(0L, allocated);
         }
 
         private sealed class OverrideBalanceSource : IContentSource
