@@ -30,6 +30,16 @@ godot --path .         # play; run `godot --headless --path . --import` once on 
 
 `tools/ci.sh` with no stage runs content, test and smoke. CI runs those and also exports the dedicated server. Scripts need bash. Playtest flags (skip to a shift, force a raid, free money) are under "Commands" at the end of `PROGRESS.md`.
 
+## Every code path needs a test
+
+Every path in the code must be testable, and a change is not done until each path it adds or alters is covered, including failures, refusals and edge cases. Use at least one of these, and prefer an automated test in CI plus a play test for anything a player sees or hears:
+
+- **Unit test** (`tests/Sim.Tests`): game rules and numbers.
+- **Integration test** (`tests/Net.Tests`): server and client together, messages, client logic.
+- **Play test** (`src/App`): the real game in Godot. Extend `SmokeDriver*`, which CI runs, for behaviour; add or extend a `*ShotDriver` for how something looks.
+
+If a path can't be tested, restructure it so it can: move the logic out of the Godot node into plain C#, or pass in the clock, files or network. A bug fix needs a test that fails without the fix. Never skip, delete or loosen a test to get CI green. In the PR, say which test covers each new path and name anything left uncovered.
+
 ## When you change something
 
 - Rebuild before starting Godot; it loads the last compiled code.
