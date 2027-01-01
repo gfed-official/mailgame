@@ -528,69 +528,73 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(totalStored > 16384, $"expected PathPool wraparound (stored {totalStored})");
         }
 
-        [Fact]
-        public void Find_WithReusableScratch_AllocatesZeroBytes()
+        [Collection(ZeroAllocationCollection.Name)]
+        public class ZeroAllocation
         {
-            var map = LargeIslandGenerator.Generate(Db, 1);
-            var field = new ConstructField(map);
-            var wall = Db.Building("wall_stone");
-            var scratch = new TilePathfinder.Scratch();
-            var path = new List<(float X, float Z)>(512);
-
-            // Pick an open patch reachable from the Post Office so we can seal a 3x3 ring around its centre.
-            int cx = -1, cz = -1;
-            for (int tz = 4; tz < map.Rows - 4 && cx < 0; tz++)
+            [Fact]
+            public void Find_WithReusableScratch_AllocatesZeroBytes()
             {
-                for (int tx = 6; tx < map.Cols - 4; tx++)
+                var map = LargeIslandGenerator.Generate(Db, 1);
+                var field = new ConstructField(map);
+                var wall = Db.Building("wall_stone");
+                var scratch = new TilePathfinder.Scratch();
+                var path = new List<(float X, float Z)>(512);
+
+                // Pick an open patch reachable from the Post Office so we can seal a 3x3 ring around its centre.
+                int cx = -1, cz = -1;
+                for (int tz = 4; tz < map.Rows - 4 && cx < 0; tz++)
                 {
-                    bool open = true;
-                    for (int dz = -2; dz <= 2 && open; dz++)
-                        for (int dx = -4; dx <= 2 && open; dx++)
-                            if (map.IsNavBlocked(tx + dx, tz + dz)) open = false;
-                    if (open && TilePathfinder.Find(map, BuildRules.TileCentre(tx - 3), BuildRules.TileCentre(tz), map.PostOffice.SpawnPadX, map.PostOffice.SpawnPadZ, path, scratch))
+                    for (int tx = 6; tx < map.Cols - 4; tx++)
                     {
-                        cx = tx; cz = tz; break;
+                        bool open = true;
+                        for (int dz = -2; dz <= 2 && open; dz++)
+                            for (int dx = -4; dx <= 2 && open; dx++)
+                                if (map.IsNavBlocked(tx + dx, tz + dz)) open = false;
+                        if (open && TilePathfinder.Find(map, BuildRules.TileCentre(tx - 3), BuildRules.TileCentre(tz), map.PostOffice.SpawnPadX, map.PostOffice.SpawnPadZ, path, scratch))
+                        {
+                            cx = tx; cz = tz; break;
+                        }
                     }
                 }
+                Assert.True(cx >= 0, "expected an open reachable patch on Large Island #1");
+
+                for (int d = -1; d <= 1; d++)
+                {
+                    field.Add(wall, cx + d, cz - 1, 0, wall.Hp, 0);
+                    field.Add(wall, cx + d, cz + 1, 0, wall.Hp, 0);
+                }
+                field.Add(wall, cx - 1, cz, 1, wall.Hp, 0);
+                field.Add(wall, cx + 1, cz, 1, wall.Hp, 0);
+
+                float outX = BuildRules.TileCentre(cx - 3), outZ = BuildRules.TileCentre(cz);
+                float inX = BuildRules.TileCentre(cx), inZ = BuildRules.TileCentre(cz);
+                float farX = map.PostOffice.SpawnPadX, farZ = map.PostOffice.SpawnPadZ;
+
+                // Warm up all buffers (CameFrom, Visited, Queue, PathCache, PathPool, Components[1] & Components[0]).
+                Assert.False(TilePathfinder.Find(map, outX, outZ, inX, inZ, path, scratch, field));
+                Assert.True(TilePathfinder.Find(map, outX, outZ, farX, farZ, path, scratch, field));
+                Assert.True(TilePathfinder.Find(map, outX, outZ, inX, inZ, path, scratch, field, ignoreBuilt: true));
+
+                // Remove and re-add one wall before measuring so component slot is invalidated and must rebuild inside the measured block.
+                field.Remove(cx + 1, cz);
+                field.Add(wall, cx + 1, cz, 1, wall.Hp, 0);
+
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                // 1. Unreachable cache miss -> full BFS + BuildComponents (must reuse preallocated arrays).
+                Assert.False(TilePathfinder.Find(map, outX, outZ, inX, inZ, path, scratch, field));
+                // 2. Unreachable cache hit & component rejection on distinct start tile.
+                Assert.False(TilePathfinder.Find(map, outX, outZ, inX, inZ, path, scratch, field));
+                Assert.False(TilePathfinder.Find(map, BuildRules.TileCentre(cx - 4), outZ, inX, inZ, path, scratch, field));
+                // 3. Reachable cache misses and hits across distinct start tiles.
+                for (int i = 0; i < 16; i++)
+                {
+                    float sx = BuildRules.TileCentre(cx - 3 - (i & 1));
+                    Assert.True(TilePathfinder.Find(map, sx, outZ, farX, farZ, path, scratch, field));
+                    Assert.True(TilePathfinder.Find(map, sx, outZ, inX, inZ, path, scratch, field, ignoreBuilt: true));
+                }
+                long after = GC.GetAllocatedBytesForCurrentThread();
+                Assert.Equal(0L, after - before);
             }
-            Assert.True(cx >= 0, "expected an open reachable patch on Large Island #1");
-
-            for (int d = -1; d <= 1; d++)
-            {
-                field.Add(wall, cx + d, cz - 1, 0, wall.Hp, 0);
-                field.Add(wall, cx + d, cz + 1, 0, wall.Hp, 0);
-            }
-            field.Add(wall, cx - 1, cz, 1, wall.Hp, 0);
-            field.Add(wall, cx + 1, cz, 1, wall.Hp, 0);
-
-            float outX = BuildRules.TileCentre(cx - 3), outZ = BuildRules.TileCentre(cz);
-            float inX = BuildRules.TileCentre(cx), inZ = BuildRules.TileCentre(cz);
-            float farX = map.PostOffice.SpawnPadX, farZ = map.PostOffice.SpawnPadZ;
-
-            // Warm up all buffers (CameFrom, Visited, Queue, PathCache, PathPool, Components[1] & Components[0]).
-            Assert.False(TilePathfinder.Find(map, outX, outZ, inX, inZ, path, scratch, field));
-            Assert.True(TilePathfinder.Find(map, outX, outZ, farX, farZ, path, scratch, field));
-            Assert.True(TilePathfinder.Find(map, outX, outZ, inX, inZ, path, scratch, field, ignoreBuilt: true));
-
-            // Remove and re-add one wall before measuring so component slot is invalidated and must rebuild inside the measured block.
-            field.Remove(cx + 1, cz);
-            field.Add(wall, cx + 1, cz, 1, wall.Hp, 0);
-
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            // 1. Unreachable cache miss -> full BFS + BuildComponents (must reuse preallocated arrays).
-            Assert.False(TilePathfinder.Find(map, outX, outZ, inX, inZ, path, scratch, field));
-            // 2. Unreachable cache hit & component rejection on distinct start tile.
-            Assert.False(TilePathfinder.Find(map, outX, outZ, inX, inZ, path, scratch, field));
-            Assert.False(TilePathfinder.Find(map, BuildRules.TileCentre(cx - 4), outZ, inX, inZ, path, scratch, field));
-            // 3. Reachable cache misses and hits across distinct start tiles.
-            for (int i = 0; i < 16; i++)
-            {
-                float sx = BuildRules.TileCentre(cx - 3 - (i & 1));
-                Assert.True(TilePathfinder.Find(map, sx, outZ, farX, farZ, path, scratch, field));
-                Assert.True(TilePathfinder.Find(map, sx, outZ, inX, inZ, path, scratch, field, ignoreBuilt: true));
-            }
-            long after = GC.GetAllocatedBytesForCurrentThread();
-            Assert.Equal(0L, after - before);
         }
     }
 }

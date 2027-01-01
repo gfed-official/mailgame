@@ -421,104 +421,108 @@ namespace PerformativeMail.Sim.Tests
             AssertPathObeysTerrainRules(stepDiagMap, TileCentre(3), TileCentre(3), path);
         }
 
-        [Fact]
-        public void IsolatedPlateau_ComponentCacheMatchesBruteForce_InvalidatesOnReliefChange_AndAllocatesZeroBytes()
+        [Collection(ZeroAllocationCollection.Name)]
+        public class ZeroAllocation
         {
-            // 36x28 = 1008 tiles (> ComponentBuildThreshold 256) so unreachable searches build the 4-way component cache.
-            const int cols = 36, rows = 28;
-            var tiles = new TileType[cols * rows];
-            for (int i = 0; i < tiles.Length; i++) tiles[i] = TileType.Grass;
-            // Add a few nav-blocked water/building patches to exercise mixed nav + terrain + construct component edges.
-            tiles[10 * cols + 10] = TileType.Water;
-            tiles[10 * cols + 11] = TileType.Water;
-            var map = MakeSyntheticMap(cols, rows, tiles: tiles);
-
-            // Isolated central plateau (cx in [15..24], cz in [9..18]) at +240 cm surrounded by cliff scarps.
-            var corners = new short[(cols + 1) * (rows + 1)];
-            for (int cz = 9; cz <= 18; cz++)
-                for (int cx = 15; cx <= 24; cx++)
-                    SetCorner(corners, cols, cx, cz, 240);
-            map.SetCornerHeightsCm(corners);
-
-            var field = new ConstructField(map);
-            var wall = Db.Building("wall_wood");
-            var gate = Db.Building("gate");
-            // Add a small walled pocket in the lowland too.
-            for (int d = -1; d <= 1; d++)
+            [Fact]
+            public void IsolatedPlateau_ComponentCacheMatchesBruteForce_InvalidatesOnReliefChange_AndAllocatesZeroBytes()
             {
-                field.Add(d == 0 ? gate : wall, 5 + d, 20 - 1, 0, wall.Hp, 0);
-                field.Add(wall, 5 + d, 20 + 1, 0, wall.Hp, 0);
-            }
-            field.Add(wall, 4, 20, 1, wall.Hp, 0);
-            field.Add(wall, 6, 20, 1, wall.Hp, 0);
+                // 36x28 = 1008 tiles (> ComponentBuildThreshold 256) so unreachable searches build the 4-way component cache.
+                const int cols = 36, rows = 28;
+                var tiles = new TileType[cols * rows];
+                for (int i = 0; i < tiles.Length; i++) tiles[i] = TileType.Grass;
+                // Add a few nav-blocked water/building patches to exercise mixed nav + terrain + construct component edges.
+                tiles[10 * cols + 10] = TileType.Water;
+                tiles[10 * cols + 11] = TileType.Water;
+                var map = MakeSyntheticMap(cols, rows, tiles: tiles);
 
-            var scratch = new TilePathfinder.Scratch();
-            var actual = new List<(float X, float Z)>(256);
-            var expected = new List<(float X, float Z)>(256);
+                // Isolated central plateau (cx in [15..24], cz in [9..18]) at +240 cm surrounded by cliff scarps.
+                var corners = new short[(cols + 1) * (rows + 1)];
+                for (int cz = 9; cz <= 18; cz++)
+                    for (int cx = 15; cx <= 24; cx++)
+                        SetCorner(corners, cols, cx, cz, 240);
+                map.SetCornerHeightsCm(corners);
 
-            // 1. Trigger unreachable miss from lowland (2, 12) to isolated plateau interior (19, 13) -> builds component cache!
-            Assert.False(TilePathfinder.Find(map, TileCentre(2), TileCentre(12), TileCentre(19), TileCentre(13), actual, scratch, field));
-            Assert.False(BruteForceFind(map, TileCentre(2), TileCentre(12), TileCentre(19), TileCentre(13), expected, field));
+                var field = new ConstructField(map);
+                var wall = Db.Building("wall_wood");
+                var gate = Db.Building("gate");
+                // Add a small walled pocket in the lowland too.
+                for (int d = -1; d <= 1; d++)
+                {
+                    field.Add(d == 0 ? gate : wall, 5 + d, 20 - 1, 0, wall.Hp, 0);
+                    field.Add(wall, 5 + d, 20 + 1, 0, wall.Hp, 0);
+                }
+                field.Add(wall, 4, 20, 1, wall.Hp, 0);
+                field.Add(wall, 6, 20, 1, wall.Hp, 0);
 
-            // 2. Cross-check 80 seeded random queries (including nav-blocked start/goal tiles & all flag combos) against brute-force BFS.
-            var rng = new Random(9090);
-            for (int q = 0; q < 80; q++)
-            {
-                int sx = rng.Next(cols), sz = rng.Next(rows);
-                int gx = rng.Next(cols), gz = rng.Next(rows);
-                float fx = TileCentre(sx), fz = TileCentre(sz), tx = TileCentre(gx), tz = TileCentre(gz);
-                bool carrier = (q & 1) != 0;
-                bool jumper = (q & 2) != 0;
-                bool ignoreBuilt = (q & 4) != 0;
-                var useField = (q % 5 == 0) ? null : field;
+                var scratch = new TilePathfinder.Scratch();
+                var actual = new List<(float X, float Z)>(256);
+                var expected = new List<(float X, float Z)>(256);
 
-                bool actOk = TilePathfinder.Find(map, fx, fz, tx, tz, actual, scratch, useField, carrier, jumper, ignoreBuilt);
-                bool expOk = BruteForceFind(map, fx, fz, tx, tz, expected, useField, carrier, jumper, ignoreBuilt);
-                Assert.Equal(expOk, actOk);
+                // 1. Trigger unreachable miss from lowland (2, 12) to isolated plateau interior (19, 13) -> builds component cache!
+                Assert.False(TilePathfinder.Find(map, TileCentre(2), TileCentre(12), TileCentre(19), TileCentre(13), actual, scratch, field));
+                Assert.False(BruteForceFind(map, TileCentre(2), TileCentre(12), TileCentre(19), TileCentre(13), expected, field));
+
+                // 2. Cross-check 80 seeded random queries (including nav-blocked start/goal tiles & all flag combos) against brute-force BFS.
+                var rng = new Random(9090);
+                for (int q = 0; q < 80; q++)
+                {
+                    int sx = rng.Next(cols), sz = rng.Next(rows);
+                    int gx = rng.Next(cols), gz = rng.Next(rows);
+                    float fx = TileCentre(sx), fz = TileCentre(sz), tx = TileCentre(gx), tz = TileCentre(gz);
+                    bool carrier = (q & 1) != 0;
+                    bool jumper = (q & 2) != 0;
+                    bool ignoreBuilt = (q & 4) != 0;
+                    var useField = (q % 5 == 0) ? null : field;
+
+                    bool actOk = TilePathfinder.Find(map, fx, fz, tx, tz, actual, scratch, useField, carrier, jumper, ignoreBuilt);
+                    bool expOk = BruteForceFind(map, fx, fz, tx, tz, expected, useField, carrier, jumper, ignoreBuilt);
+                    Assert.Equal(expOk, actOk);
+                    Assert.Equal(expected, actual);
+                    if (actOk) AssertPathObeysTerrainRules(map, fx, fz, actual);
+                }
+
+                // 3. Zero-allocation check on a map WITH active terrain blocks (including component rebuild inside measured block!).
+                Assert.True(map.HasTerrainBlocks);
+                // Warm up all slots.
+                Assert.False(TilePathfinder.Find(map, TileCentre(2), TileCentre(12), TileCentre(19), TileCentre(13), actual, scratch, field));
+                Assert.True(TilePathfinder.Find(map, TileCentre(2), TileCentre(12), TileCentre(32), TileCentre(24), actual, scratch, field));
+                Assert.True(TilePathfinder.Find(map, TileCentre(2), TileCentre(12), TileCentre(5), TileCentre(20), actual, scratch, field, ignoreBuilt: true));
+                // Invalidate component slot by toggling a construct so BuildComponentsTerrain runs inside the measured block.
+                field.Remove(6, 20);
+                field.Add(wall, 6, 20, 1, wall.Hp, 0);
+
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                Assert.False(TilePathfinder.Find(map, TileCentre(2), TileCentre(12), TileCentre(19), TileCentre(13), actual, scratch, field));
+                Assert.False(TilePathfinder.Find(map, TileCentre(3), TileCentre(12), TileCentre(19), TileCentre(13), actual, scratch, field));
+                Assert.False(TilePathfinder.Find(map, TileCentre(10), TileCentre(10), TileCentre(19), TileCentre(13), actual, scratch, field)); // nav-blocked start -> ComponentsConnectTerrain
+                for (int i = 0; i < 12; i++)
+                {
+                    float sx = TileCentre(2 + (i & 1));
+                    Assert.True(TilePathfinder.Find(map, sx, TileCentre(12), TileCentre(32), TileCentre(24), actual, scratch, field));
+                    Assert.True(TilePathfinder.Find(map, sx, TileCentre(12), TileCentre(5), TileCentre(20), actual, scratch, field, ignoreBuilt: true));
+                }
+                long after = GC.GetAllocatedBytesForCurrentThread();
+                Assert.Equal(0L, after - before);
+
+                // 4. Mutate relief via SetCornerHeightsCm to carve a 2-step 120 cm/tile ramp up the west side of the plateau (rows cz = 12..14).
+                // The SAME scratch must immediately invalidate its PathCache and Components cache!
+                var ramped = (short[])corners.Clone();
+                for (int cz = 12; cz <= 14; cz++)
+                {
+                    SetCorner(ramped, cols, 14, cz, 120);
+                    SetCorner(ramped, cols, 15, cz, 240);
+                }
+                map.SetCornerHeightsCm(ramped);
+                Assert.True(TilePathfinder.Find(map, TileCentre(2), TileCentre(12), TileCentre(19), TileCentre(13), actual, scratch, field));
+                AssertPathObeysTerrainRules(map, TileCentre(2), TileCentre(12), actual);
+                Assert.True(BruteForceFind(map, TileCentre(2), TileCentre(12), TileCentre(19), TileCentre(13), expected, field));
                 Assert.Equal(expected, actual);
-                if (actOk) AssertPathObeysTerrainRules(map, fx, fz, actual);
+
+                // Restore the sheer cliff: cached reachable path must immediately become unreachable again!
+                map.SetCornerHeightsCm(corners);
+                Assert.False(TilePathfinder.Find(map, TileCentre(2), TileCentre(12), TileCentre(19), TileCentre(13), actual, scratch, field));
             }
-
-            // 3. Zero-allocation check on a map WITH active terrain blocks (including component rebuild inside measured block!).
-            Assert.True(map.HasTerrainBlocks);
-            // Warm up all slots.
-            Assert.False(TilePathfinder.Find(map, TileCentre(2), TileCentre(12), TileCentre(19), TileCentre(13), actual, scratch, field));
-            Assert.True(TilePathfinder.Find(map, TileCentre(2), TileCentre(12), TileCentre(32), TileCentre(24), actual, scratch, field));
-            Assert.True(TilePathfinder.Find(map, TileCentre(2), TileCentre(12), TileCentre(5), TileCentre(20), actual, scratch, field, ignoreBuilt: true));
-            // Invalidate component slot by toggling a construct so BuildComponentsTerrain runs inside the measured block.
-            field.Remove(6, 20);
-            field.Add(wall, 6, 20, 1, wall.Hp, 0);
-
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            Assert.False(TilePathfinder.Find(map, TileCentre(2), TileCentre(12), TileCentre(19), TileCentre(13), actual, scratch, field));
-            Assert.False(TilePathfinder.Find(map, TileCentre(3), TileCentre(12), TileCentre(19), TileCentre(13), actual, scratch, field));
-            Assert.False(TilePathfinder.Find(map, TileCentre(10), TileCentre(10), TileCentre(19), TileCentre(13), actual, scratch, field)); // nav-blocked start -> ComponentsConnectTerrain
-            for (int i = 0; i < 12; i++)
-            {
-                float sx = TileCentre(2 + (i & 1));
-                Assert.True(TilePathfinder.Find(map, sx, TileCentre(12), TileCentre(32), TileCentre(24), actual, scratch, field));
-                Assert.True(TilePathfinder.Find(map, sx, TileCentre(12), TileCentre(5), TileCentre(20), actual, scratch, field, ignoreBuilt: true));
-            }
-            long after = GC.GetAllocatedBytesForCurrentThread();
-            Assert.Equal(0L, after - before);
-
-            // 4. Mutate relief via SetCornerHeightsCm to carve a 2-step 120 cm/tile ramp up the west side of the plateau (rows cz = 12..14).
-            // The SAME scratch must immediately invalidate its PathCache and Components cache!
-            var ramped = (short[])corners.Clone();
-            for (int cz = 12; cz <= 14; cz++)
-            {
-                SetCorner(ramped, cols, 14, cz, 120);
-                SetCorner(ramped, cols, 15, cz, 240);
-            }
-            map.SetCornerHeightsCm(ramped);
-            Assert.True(TilePathfinder.Find(map, TileCentre(2), TileCentre(12), TileCentre(19), TileCentre(13), actual, scratch, field));
-            AssertPathObeysTerrainRules(map, TileCentre(2), TileCentre(12), actual);
-            Assert.True(BruteForceFind(map, TileCentre(2), TileCentre(12), TileCentre(19), TileCentre(13), expected, field));
-            Assert.Equal(expected, actual);
-
-            // Restore the sheer cliff: cached reachable path must immediately become unreachable again!
-            map.SetCornerHeightsCm(corners);
-            Assert.False(TilePathfinder.Find(map, TileCentre(2), TileCentre(12), TileCentre(19), TileCentre(13), actual, scratch, field));
         }
 
         [Fact]
@@ -564,63 +568,67 @@ namespace PerformativeMail.Sim.Tests
                 }
         }
 
-        [Fact]
-        public void TerrainLineClear_RejectsCliffsBlockedEdgesAndDiagonalCornerCuts_ZeroAlloc()
+        [Collection(ZeroAllocationCollection.Name)]
+        public class LineClearZeroAllocation
         {
-            const int cols = 12, rows = 10;
-            var map = MakeSyntheticMap(cols, rows);
-
-            // Flat map: clear across the whole map.
-            Assert.True(TilePathfinder.TerrainLineClear(map, TileCentre(1), TileCentre(1), TileCentre(10), TileCentre(8)));
-            Assert.False(TilePathfinder.TerrainLineClear(map, -1f, 1f, TileCentre(2), TileCentre(2)));
-            Assert.False(TilePathfinder.TerrainLineClear(map, float.NaN, 1f, TileCentre(2), TileCentre(2)));
-
-            // Smooth walkable slopes up to 140 cm/tile stay clear in both directions.
-            foreach (int slopeCm in new[] { 100, TilePathfinder.WalkerMaxStepCm })
+            [Fact]
+            public void TerrainLineClear_RejectsCliffsBlockedEdgesAndDiagonalCornerCuts_ZeroAlloc()
             {
-                map.SetCornerHeightsCm(MakeUniformSlopeX(cols, rows, slopeCm));
-                Assert.False(map.HasTerrainBlocks);
-                Assert.True(TilePathfinder.TerrainLineClear(map, TileCentre(1), TileCentre(4), TileCentre(10), TileCentre(4)));
-                Assert.True(TilePathfinder.TerrainLineClear(map, TileCentre(10), TileCentre(4), TileCentre(1), TileCentre(4)));
-            }
+                const int cols = 12, rows = 10;
+                var map = MakeSyntheticMap(cols, rows);
 
-            // Build a non-cliff 141 cm step at column x = 5 (zero cliffs, pure >140 cm edge between x=4 and x=5).
-            map.SetCornerHeightsCm(MakeNonCliffStepWallX(cols, rows, wallCol: 5));
-            Assert.False(map.IsCliff(4, 4) || map.IsCliff(5, 4));
-            Assert.Equal(141, Math.Abs(map.TileCenterHeightCm(4, 4) - map.TileCenterHeightCm(5, 4)));
+                // Flat map: clear across the whole map.
+                Assert.True(TilePathfinder.TerrainLineClear(map, TileCentre(1), TileCentre(1), TileCentre(10), TileCentre(8)));
+                Assert.False(TilePathfinder.TerrainLineClear(map, -1f, 1f, TileCentre(2), TileCentre(2)));
+                Assert.False(TilePathfinder.TerrainLineClear(map, float.NaN, 1f, TileCentre(2), TileCentre(2)));
 
-            // Orthogonal crossing blocked in both directions, including short 0.4 m segment straddling x = 10.0 m boundary!
-            Assert.False(TilePathfinder.TerrainLineClear(map, TileCentre(3), TileCentre(4), TileCentre(7), TileCentre(4)));
-            Assert.False(TilePathfinder.TerrainLineClear(map, TileCentre(7), TileCentre(4), TileCentre(3), TileCentre(4)));
-            Assert.False(TilePathfinder.TerrainLineClear(map, 9.8f, TileCentre(4), 10.2f, TileCentre(4)));
-            // Parallel to the step (no blocked edge crossed) stays clear.
-            Assert.True(TilePathfinder.TerrainLineClear(map, TileCentre(3), TileCentre(1), TileCentre(3), TileCentre(8)));
+                // Smooth walkable slopes up to 140 cm/tile stay clear in both directions.
+                foreach (int slopeCm in new[] { 100, TilePathfinder.WalkerMaxStepCm })
+                {
+                    map.SetCornerHeightsCm(MakeUniformSlopeX(cols, rows, slopeCm));
+                    Assert.False(map.HasTerrainBlocks);
+                    Assert.True(TilePathfinder.TerrainLineClear(map, TileCentre(1), TileCentre(4), TileCentre(10), TileCentre(4)));
+                    Assert.True(TilePathfinder.TerrainLineClear(map, TileCentre(10), TileCentre(4), TileCentre(1), TileCentre(4)));
+                }
 
-            // Single cliff patch: diagonal line grazing past cliff corner (4, 3) from (3, 3) to (4, 4) must be rejected!
-            var cliffCorners = new short[(cols + 1) * (rows + 1)];
-            SetCorner(cliffCorners, cols, 5, 3, 150);
-            map.SetCornerHeightsCm(cliffCorners);
-            Assert.True(map.IsCliff(4, 3));
-            Assert.False(map.IsCliff(3, 3) || map.IsCliff(3, 4) || map.IsCliff(4, 4));
+                // Build a non-cliff 141 cm step at column x = 5 (zero cliffs, pure >140 cm edge between x=4 and x=5).
+                map.SetCornerHeightsCm(MakeNonCliffStepWallX(cols, rows, wallCol: 5));
+                Assert.False(map.IsCliff(4, 4) || map.IsCliff(5, 4));
+                Assert.Equal(141, Math.Abs(map.TileCenterHeightCm(4, 4) - map.TileCenterHeightCm(5, 4)));
 
-            // Direct diagonal through the corner between (3,3) and (4,4) touches cliff (4,3) -> rejected.
-            Assert.False(TilePathfinder.TerrainLineClear(map, TileCentre(3), TileCentre(3), TileCentre(4), TileCentre(4)));
-            // Ending on a cliff tile from outside -> rejected.
-            Assert.False(TilePathfinder.TerrainLineClear(map, TileCentre(3), TileCentre(3), TileCentre(4), TileCentre(3)));
-            // Staying within the same tile -> clear.
-            Assert.True(TilePathfinder.TerrainLineClear(map, TileCentre(3) - 0.2f, TileCentre(3), TileCentre(3) + 0.2f, TileCentre(3)));
+                // Orthogonal crossing blocked in both directions, including short 0.4 m segment straddling x = 10.0 m boundary!
+                Assert.False(TilePathfinder.TerrainLineClear(map, TileCentre(3), TileCentre(4), TileCentre(7), TileCentre(4)));
+                Assert.False(TilePathfinder.TerrainLineClear(map, TileCentre(7), TileCentre(4), TileCentre(3), TileCentre(4)));
+                Assert.False(TilePathfinder.TerrainLineClear(map, 9.8f, TileCentre(4), 10.2f, TileCentre(4)));
+                // Parallel to the step (no blocked edge crossed) stays clear.
+                Assert.True(TilePathfinder.TerrainLineClear(map, TileCentre(3), TileCentre(1), TileCentre(3), TileCentre(8)));
 
-            // Zero allocation check.
-            bool ok = TilePathfinder.TerrainLineClear(map, TileCentre(1), TileCentre(1), TileCentre(1), TileCentre(8));
-            Assert.True(ok);
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 200; i++)
-            {
-                Assert.True(TilePathfinder.TerrainLineClear(map, TileCentre(1), TileCentre(1), TileCentre(1), TileCentre(8)));
+                // Single cliff patch: diagonal line grazing past cliff corner (4, 3) from (3, 3) to (4, 4) must be rejected!
+                var cliffCorners = new short[(cols + 1) * (rows + 1)];
+                SetCorner(cliffCorners, cols, 5, 3, 150);
+                map.SetCornerHeightsCm(cliffCorners);
+                Assert.True(map.IsCliff(4, 3));
+                Assert.False(map.IsCliff(3, 3) || map.IsCliff(3, 4) || map.IsCliff(4, 4));
+
+                // Direct diagonal through the corner between (3,3) and (4,4) touches cliff (4,3) -> rejected.
                 Assert.False(TilePathfinder.TerrainLineClear(map, TileCentre(3), TileCentre(3), TileCentre(4), TileCentre(4)));
+                // Ending on a cliff tile from outside -> rejected.
+                Assert.False(TilePathfinder.TerrainLineClear(map, TileCentre(3), TileCentre(3), TileCentre(4), TileCentre(3)));
+                // Staying within the same tile -> clear.
+                Assert.True(TilePathfinder.TerrainLineClear(map, TileCentre(3) - 0.2f, TileCentre(3), TileCentre(3) + 0.2f, TileCentre(3)));
+
+                // Zero allocation check.
+                bool ok = TilePathfinder.TerrainLineClear(map, TileCentre(1), TileCentre(1), TileCentre(1), TileCentre(8));
+                Assert.True(ok);
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < 200; i++)
+                {
+                    Assert.True(TilePathfinder.TerrainLineClear(map, TileCentre(1), TileCentre(1), TileCentre(1), TileCentre(8)));
+                    Assert.False(TilePathfinder.TerrainLineClear(map, TileCentre(3), TileCentre(3), TileCentre(4), TileCentre(4)));
+                }
+                long after = GC.GetAllocatedBytesForCurrentThread();
+                Assert.Equal(0L, after - before);
             }
-            long after = GC.GetAllocatedBytesForCurrentThread();
-            Assert.Equal(0L, after - before);
         }
 
         [Fact]

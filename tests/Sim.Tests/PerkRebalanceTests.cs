@@ -573,41 +573,45 @@ namespace PerformativeMail.Sim.Tests
             Assert.Empty(tinyWorld.PerkDrops);
         }
 
-        [Fact]
-        public void HighStackSteadyState_AllocatesZeroBytesPerTick()
+        [Collection(ZeroAllocationCollection.Name)]
+        public class ZeroAllocation
         {
-            var world = NewDeliveryWorld(seed: 99, perkChoice: true, hostRank: 20, playerCount: 2);
-            var ada = world.Players[0];
-            var bob = world.Players[1];
-
-            // Load heavy stacks across personal & team perks (5 distinct personal perks × 100 stacks + multiple 100-stack team perks).
-            foreach (string id in new[] { "long_legs", "big_pockets", "quick_hands", "strong_back", "postal_sprint" })
-                for (int i = 0; i < 100; i++)
-                    Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk(id)));
-            foreach (string id in new[] { "express_lane", "union_rep", "reinforced", "early_warning", "bulk_mailer", "second_district" })
-                for (int i = 0; i < 100; i++)
-                    Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk(id)));
-
-            SimDriver.Teleport(ada, 26f, 28f);
-            SimDriver.Teleport(bob, 6f, 28f);
-            world.SpawnPerkChoiceDrop(PerkRarity.Common, 26f, 28f);
-            world.Spawner.EndShift();
-
-            // Warm up past drop settle & initial offer so we measure pure steady-state per-tick allocations.
-            for (int i = 0; i < 30; i++)
+            [Fact]
+            public void HighStackSteadyState_AllocatesZeroBytesPerTick()
             {
-                world.Step();
-                world.Events.Clear();
-            }
+                var world = NewDeliveryWorld(seed: 99, perkChoice: true, hostRank: 20, playerCount: 2);
+                var ada = world.Players[0];
+                var bob = world.Players[1];
 
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 60; i++)
-            {
-                world.Step();
-                world.Events.Clear();
+                // Load heavy stacks across personal & team perks (5 distinct personal perks × 100 stacks + multiple 100-stack team perks).
+                foreach (string id in new[] { "long_legs", "big_pockets", "quick_hands", "strong_back", "postal_sprint" })
+                    for (int i = 0; i < 100; i++)
+                        Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk(id)));
+                foreach (string id in new[] { "express_lane", "union_rep", "reinforced", "early_warning", "bulk_mailer", "second_district" })
+                    for (int i = 0; i < 100; i++)
+                        Assert.Equal(OpResult.Ok, world.GrantPerk(ada, Db.Perk(id)));
+
+                SimDriver.Teleport(ada, 26f, 28f);
+                SimDriver.Teleport(bob, 6f, 28f);
+                world.SpawnPerkChoiceDrop(PerkRarity.Common, 26f, 28f);
+                world.Spawner.EndShift();
+
+                // Warm up past drop settle & initial offer so we measure pure steady-state per-tick allocations.
+                for (int i = 0; i < 30; i++)
+                {
+                    world.Step();
+                    world.Events.Clear();
+                }
+
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < 60; i++)
+                {
+                    world.Step();
+                    world.Events.Clear();
+                }
+                long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+                Assert.Equal(0L, allocated);
             }
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.Equal(0L, allocated);
         }
     }
 }

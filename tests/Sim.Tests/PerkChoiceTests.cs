@@ -660,33 +660,37 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(OpResult.UnknownEntry, Submit(world, cara, SimRequest.ChoosePerk(0, drop.Id, Db.Perk("long_legs").Index)));
         }
 
-        [Fact]
-        public void StepPerkDrops_ChoiceDropSteadyState_AllocatesZeroBytesPerTick()
+        [Collection(ZeroAllocationCollection.Name)]
+        public class ZeroAllocation
         {
-            var world = NewChoiceDeliveryWorld(seed: 99, perkChoice: true, raids: false, playerCount: 2);
-            var ada = world.Players[0];
-            var bob = world.Players[1];
-            SimDriver.Teleport(ada, 26f, 28f);
-            SimDriver.Teleport(bob, 6f, 28f);
-
-            // One player standing inside pickup range of a choice drop, another player far away.
-            world.SpawnPerkChoiceDrop(PerkRarity.Rare, 26f, 28f);
-            // Stop mail spawning during measurement so we measure the step + choice drop scan cleanly.
-            world.Spawner.EndShift();
-            for (int i = 0; i < 30; i++)
+            [Fact]
+            public void StepPerkDrops_ChoiceDropSteadyState_AllocatesZeroBytesPerTick()
             {
-                world.Step();
-                world.Events.Clear();
-            }
+                var world = NewChoiceDeliveryWorld(seed: 99, perkChoice: true, raids: false, playerCount: 2);
+                var ada = world.Players[0];
+                var bob = world.Players[1];
+                SimDriver.Teleport(ada, 26f, 28f);
+                SimDriver.Teleport(bob, 6f, 28f);
 
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 60; i++)
-            {
-                world.Step();
-                world.Events.Clear();
+                // One player standing inside pickup range of a choice drop, another player far away.
+                world.SpawnPerkChoiceDrop(PerkRarity.Rare, 26f, 28f);
+                // Stop mail spawning during measurement so we measure the step + choice drop scan cleanly.
+                world.Spawner.EndShift();
+                for (int i = 0; i < 30; i++)
+                {
+                    world.Step();
+                    world.Events.Clear();
+                }
+
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < 60; i++)
+                {
+                    world.Step();
+                    world.Events.Clear();
+                }
+                long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+                Assert.Equal(0L, allocated);
             }
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.Equal(0L, allocated);
         }
     }
 }

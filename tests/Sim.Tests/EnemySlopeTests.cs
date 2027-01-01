@@ -631,32 +631,36 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(bestRise >= 80, $"expected >= 80 cm unobstructed hillside with clear 3-camera sightlines on Small Island seed 13, best was {bestRise} cm");
         }
 
-        [Fact]
-        public void EnemyTerrainCliffAndGroundingLoop_AllocatesZeroBytesPerTick()
+        [Collection(ZeroAllocationCollection.Name)]
+        public class ZeroAllocation
         {
-            var (world, host) = StartIslandDelivery(seed: 7);
-            var (bx, bz) = FindOpenRect(world, 7, 4);
-            var map = world.Map;
-            map.SetCornerHeightsCm(ColumnProfile(map, cx => cx <= bx + 3 ? 0 : 320));
-            host.MaxHp = host.Hp = 1e6f;
-            PlacePlayer(map, host, TileCentre(bx + 5), TileCentre(bz + 1));
-
-            var raider = world.SpawnEnemy(Db.Enemy("barbarian"), (bx + 3) * SimConstants.TileSize - 0.55f, TileCentre(bz + 1))!;
-            var balloon = world.SpawnEnemy(Db.Enemy("balloon"), TileCentre(bx + 1), TileCentre(bz + 2))!;
-            // Warm up caches and pathfinder scratch.
-            SimDriver.StepTicks(world, 20);
-
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int t = 0; t < 20; t++)
+            [Fact]
+            public void EnemyTerrainCliffAndGroundingLoop_AllocatesZeroBytesPerTick()
             {
-                float rx = raider.X, rz = raider.Z;
-                PlayerMovement.ResolveCollisions(ref rx, ref rz, map.HeightAt(rx, rz), map, raider.Radius, world.Constructs, carrier: false, jumper: false);
-                PlayerMovement.ResolveEnemyTerrainSlope(raider.X, raider.Z, ref rx, ref rz, map, raider.Radius, world.Constructs, jumper: false);
-                _ = EnemyGrounding.DrawnY(map, raider.Def, rx, rz, world.Constructs);
-                _ = EnemyGrounding.DrawnY(map, balloon.Def, balloon.X, balloon.Z, world.Constructs, EnemyGrounding.AirborneBob(t, 1));
+                var (world, host) = StartIslandDelivery(seed: 7);
+                var (bx, bz) = FindOpenRect(world, 7, 4);
+                var map = world.Map;
+                map.SetCornerHeightsCm(ColumnProfile(map, cx => cx <= bx + 3 ? 0 : 320));
+                host.MaxHp = host.Hp = 1e6f;
+                PlacePlayer(map, host, TileCentre(bx + 5), TileCentre(bz + 1));
+
+                var raider = world.SpawnEnemy(Db.Enemy("barbarian"), (bx + 3) * SimConstants.TileSize - 0.55f, TileCentre(bz + 1))!;
+                var balloon = world.SpawnEnemy(Db.Enemy("balloon"), TileCentre(bx + 1), TileCentre(bz + 2))!;
+                // Warm up caches and pathfinder scratch.
+                SimDriver.StepTicks(world, 20);
+
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                for (int t = 0; t < 20; t++)
+                {
+                    float rx = raider.X, rz = raider.Z;
+                    PlayerMovement.ResolveCollisions(ref rx, ref rz, map.HeightAt(rx, rz), map, raider.Radius, world.Constructs, carrier: false, jumper: false);
+                    PlayerMovement.ResolveEnemyTerrainSlope(raider.X, raider.Z, ref rx, ref rz, map, raider.Radius, world.Constructs, jumper: false);
+                    _ = EnemyGrounding.DrawnY(map, raider.Def, rx, rz, world.Constructs);
+                    _ = EnemyGrounding.DrawnY(map, balloon.Def, balloon.X, balloon.Z, world.Constructs, EnemyGrounding.AirborneBob(t, 1));
+                }
+                long after = GC.GetAllocatedBytesForCurrentThread();
+                Assert.Equal(0L, after - before);
             }
-            long after = GC.GetAllocatedBytesForCurrentThread();
-            Assert.Equal(0L, after - before);
         }
     }
 }

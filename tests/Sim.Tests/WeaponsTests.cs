@@ -842,30 +842,34 @@ namespace PerformativeMail.Sim.Tests
             Assert.Equal(a, b);
         }
 
-        [Fact]
-        public void BoomerangInFlightTick_AllocatesZeroBytesPerTick()
+        [Collection(ZeroAllocationCollection.Name)]
+        public class ZeroAllocation
         {
-            var (world, host, _) = ArmedCoop("boomerang_parcel", seed: 55);
-            // Warm up pool & JIT with one complete throw + catch.
-            Hold(world, host, West, 1);
-            for (int t = 0; t < 4 * Tps && world.Boomerangs.Count > 0; t++)
+            [Fact]
+            public void BoomerangInFlightTick_AllocatesZeroBytesPerTick()
             {
-                world.Events.Clear();
-                world.Step();
-            }
-            SimDriver.StepTicks(world, 60);
+                var (world, host, _) = ArmedCoop("boomerang_parcel", seed: 55);
+                // Warm up pool & JIT with one complete throw + catch.
+                Hold(world, host, West, 1);
+                for (int t = 0; t < 4 * Tps && world.Boomerangs.Count > 0; t++)
+                {
+                    world.Events.Clear();
+                    world.Step();
+                }
+                SimDriver.StepTicks(world, 60);
 
-            // Second throw reuses pooled Boomerang; measure pure flight ticks (between launch and turn-around).
-            Hold(world, host, West, 1);
-            Assert.Single(world.Boomerangs);
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int t = 0; t < 20; t++)
-            {
-                world.Events.Clear();
-                world.Step();
+                // Second throw reuses pooled Boomerang; measure pure flight ticks (between launch and turn-around).
+                Hold(world, host, West, 1);
+                Assert.Single(world.Boomerangs);
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                for (int t = 0; t < 20; t++)
+                {
+                    world.Events.Clear();
+                    world.Step();
+                }
+                long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+                Assert.Equal(0L, allocated);
             }
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.Equal(0L, allocated);
         }
     }
 }

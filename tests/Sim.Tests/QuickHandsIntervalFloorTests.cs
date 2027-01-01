@@ -131,62 +131,66 @@ namespace PerformativeMail.Sim.Tests
             Assert.True(observed >= 1u && observed <= holdTicks);
         }
 
-        [Fact]
-        public void StatCurves_MinDeliverIntervalTicks_MatchesQuickHandsCurveAndShortHoldEdgeCases()
+        [Collection(ZeroAllocationCollection.Name)]
+        public class ZeroAllocation
         {
-            // 0, 4, and 100 stacks of Quick Hands over the default 0.4 s base hold.
-            Assert.Equal(9u, StatCurves.MinDeliverIntervalTicks(EffectiveMinInsertHold(Db, 0)));
-            Assert.Equal(3u, StatCurves.MinDeliverIntervalTicks(EffectiveMinInsertHold(Db, 4)));
-            Assert.Equal(2u, StatCurves.MinDeliverIntervalTicks(EffectiveMinInsertHold(Db, 100)));
-
-            // Across 0..500 Quick Hands stacks: monotonically non-increasing, always >= 2 ticks and <= floor(hold * TickRate).
-            var perk = Db.Perk("quick_hands");
-            var sheet = new StatSheet();
-            uint prev = StatCurves.MinDeliverIntervalTicks(sheet.Resolve(Stat.InsertHold, 0.4f));
-            for (int n = 1; n <= 500; n++)
+            [Fact]
+            public void StatCurves_MinDeliverIntervalTicks_MatchesQuickHandsCurveAndShortHoldEdgeCases()
             {
-                sheet.Apply(perk);
-                double hold = sheet.Resolve(Stat.InsertHold, 0.4f);
-                uint cur = StatCurves.MinDeliverIntervalTicks(hold);
-                uint holdTicks = (uint)Math.Floor(hold * SimConstants.TickRate);
-                Assert.True(cur <= prev, $"interval rose at {n} stacks: {prev} -> {cur}");
-                Assert.True(cur >= StatCurves.MinDeliverIntervalFloorTicks, $"interval {cur} < floor at {n} stacks");
-                Assert.True(cur <= holdTicks, $"interval {cur} > holdTicks {holdTicks} at {n} stacks");
-                prev = cur;
+                // 0, 4, and 100 stacks of Quick Hands over the default 0.4 s base hold.
+                Assert.Equal(9u, StatCurves.MinDeliverIntervalTicks(EffectiveMinInsertHold(Db, 0)));
+                Assert.Equal(3u, StatCurves.MinDeliverIntervalTicks(EffectiveMinInsertHold(Db, 4)));
+                Assert.Equal(2u, StatCurves.MinDeliverIntervalTicks(EffectiveMinInsertHold(Db, 100)));
+
+                // Across 0..500 Quick Hands stacks: monotonically non-increasing, always >= 2 ticks and <= floor(hold * TickRate).
+                var perk = Db.Perk("quick_hands");
+                var sheet = new StatSheet();
+                uint prev = StatCurves.MinDeliverIntervalTicks(sheet.Resolve(Stat.InsertHold, 0.4f));
+                for (int n = 1; n <= 500; n++)
+                {
+                    sheet.Apply(perk);
+                    double hold = sheet.Resolve(Stat.InsertHold, 0.4f);
+                    uint cur = StatCurves.MinDeliverIntervalTicks(hold);
+                    uint holdTicks = (uint)Math.Floor(hold * SimConstants.TickRate);
+                    Assert.True(cur <= prev, $"interval rose at {n} stacks: {prev} -> {cur}");
+                    Assert.True(cur >= StatCurves.MinDeliverIntervalFloorTicks, $"interval {cur} < floor at {n} stacks");
+                    Assert.True(cur <= holdTicks, $"interval {cur} > holdTicks {holdTicks} at {n} stacks");
+                    prev = cur;
+                }
+
+                // Holds so short that hold - 0.1 <= 0: result is always >= 1 and <= hold ticks (when holdTicks >= 1).
+                var shortHolds = new (double HoldSeconds, uint ExpectedTicks)[]
+                {
+                    (0.10, 2u),   // hold - 0.1 == 0; holdTicks = 3 -> floor 2
+                    (0.09, 2u),   // hold - 0.1 < 0;  holdTicks = 2 -> floor 2
+                    (0.067, 2u),  // hold - 0.1 < 0;  holdTicks = 2 -> floor 2
+                    (0.06, 1u),   // hold - 0.1 < 0;  holdTicks = 1 -> capped to 1 for honest clients
+                    (0.05, 1u),   // hold - 0.1 < 0;  holdTicks = 1 -> capped to 1
+                };
+                foreach (var (hold, expected) in shortHolds)
+                {
+                    Assert.True(hold - StatCurves.DeliverNetworkSlackSeconds <= 0.0);
+                    uint actual = StatCurves.MinDeliverIntervalTicks(hold);
+                    uint holdTicks = (uint)Math.Floor(hold * SimConstants.TickRate);
+                    Assert.Equal(expected, actual);
+                    Assert.True(actual >= 1u && actual <= holdTicks,
+                        $"hold={hold}: actual={actual} not in [1, {holdTicks}]");
+                }
+
+                // Sub-tick / zero / invalid holds still never drop below 1 tick.
+                foreach (double tiny in new[] { 0.02, 0.0, -0.1, double.NaN })
+                    Assert.Equal(1u, StatCurves.MinDeliverIntervalTicks(tiny));
+
+                // Pure helper allocates zero bytes.
+                _ = StatCurves.MinDeliverIntervalTicks(0.1234);
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                uint acc = 0;
+                for (int i = 0; i < 1000; i++)
+                    acc += StatCurves.MinDeliverIntervalTicks(0.05 + i * 0.001);
+                long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+                Assert.True(acc > 0u);
+                Assert.Equal(0L, allocated);
             }
-
-            // Holds so short that hold - 0.1 <= 0: result is always >= 1 and <= hold ticks (when holdTicks >= 1).
-            var shortHolds = new (double HoldSeconds, uint ExpectedTicks)[]
-            {
-                (0.10, 2u),   // hold - 0.1 == 0; holdTicks = 3 -> floor 2
-                (0.09, 2u),   // hold - 0.1 < 0;  holdTicks = 2 -> floor 2
-                (0.067, 2u),  // hold - 0.1 < 0;  holdTicks = 2 -> floor 2
-                (0.06, 1u),   // hold - 0.1 < 0;  holdTicks = 1 -> capped to 1 for honest clients
-                (0.05, 1u),   // hold - 0.1 < 0;  holdTicks = 1 -> capped to 1
-            };
-            foreach (var (hold, expected) in shortHolds)
-            {
-                Assert.True(hold - StatCurves.DeliverNetworkSlackSeconds <= 0.0);
-                uint actual = StatCurves.MinDeliverIntervalTicks(hold);
-                uint holdTicks = (uint)Math.Floor(hold * SimConstants.TickRate);
-                Assert.Equal(expected, actual);
-                Assert.True(actual >= 1u && actual <= holdTicks,
-                    $"hold={hold}: actual={actual} not in [1, {holdTicks}]");
-            }
-
-            // Sub-tick / zero / invalid holds still never drop below 1 tick.
-            foreach (double tiny in new[] { 0.02, 0.0, -0.1, double.NaN })
-                Assert.Equal(1u, StatCurves.MinDeliverIntervalTicks(tiny));
-
-            // Pure helper allocates zero bytes.
-            _ = StatCurves.MinDeliverIntervalTicks(0.1234);
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            uint acc = 0;
-            for (int i = 0; i < 1000; i++)
-                acc += StatCurves.MinDeliverIntervalTicks(0.05 + i * 0.001);
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.True(acc > 0u);
-            Assert.Equal(0L, allocated);
         }
     }
 }
