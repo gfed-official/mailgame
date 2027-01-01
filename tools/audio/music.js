@@ -126,13 +126,16 @@ const gallop = (a, b, s, i) => { const R = a.low, f = R + 7, sh = a.iv[1]
   if (s.stop && i < 4) return i % 2 ? R + ' ~ ' + R + ' ' + R + ' ' + R + ' ~ ' + R + ' ' + R : R + ' ~ ~ ~ ~ ~ ~ ~'
   if (a.low !== b.low) return R + ' ~ ' + R + ' ' + R + ' ' + b.low + ' ~ ' + b.low + ' ' + b.low
   return R + ' ~ ' + R + ' ' + R + ' ' + f + ' ~ ' + (i % 2 ? (R + sh) + ' ' + (R + 2) : R + ' ' + R) }
-const fifths = (a) => '[' + (a.low + 12) + ',' + (a.low + 19) + ',' + (a.low + 24) + ']'
+const fifths = (a) => '[' + (a.low + 12) + ',' + (a.low + 19) + ']' // below the tune
 const quiet = (s, i) => s.stop && i < 4 && i % 2 === 0
+// a battle is sung low: a section whose tune centres above C5 goes down an octave, so the raid never sits as high as delivery. Same key, so lead-ins and effects still fit
+const deep = (s) => { const up = s.tune.join(' ').match(/[a-g]#?\d/g).filter((n) => n.slice(-1) >= '5').length, all = s.tune.join(' ').match(/[a-g]#?\d/g).length
+  return up * 2 > all ? { ...s, tune: s.tune.map((t) => t.replace(/([a-g]#?)(\d)/g, (_, n, o) => n + (o - 1))) } : s }
 const battle = (SONG) => ({ bpm: 168, swing: 0, song: SONG, stems: {
   lead: melody(SONG),
   bass: stack(bass(SONG, 'gm_contrabass', gallop).clip(.6).gain(.7), note(bars(SONG, (a, b, s, i) => gallop({ ...a, low: a.low + 12 }, { ...b, low: b.low + 12 }, s, i))).s('gm_cello').clip(.6).gain(1).pan(.42)),
   comp: stack(note(bars(SONG, (a, b, s, i) => s.stop ? (i % 2 ? '~' : fifths(a) + ' ~ ~ ~') : s.half ? fifths(a) + ' ~ ~ ~' : i % 2 ? fifths(a) + ' ~ ~ [' + fifths(b) + ' ' + fifths(b) + ']' : fifths(a) + ' ~ ~ ~')).s('gm_french_horn').clip(.6).gain(.8).pan(.66),
-    note(bars(SONG, (a, b, s, i) => { const [x, y, z] = a.v.map((m) => m + 12); return s.half || s.stop ? '~' : [x, y, z, y, x, y, z, y].join(' ') })).s('gm_dulcimer').gain(.5).pan(.3)),
+    note(bars(SONG, (a, b, s, i) => { const [x, y, z] = a.v; return s.half || s.stop ? '~' : [x, y, z, y, x, y, z, y].join(' ') })).s('gm_dulcimer').gain(.5).pan(.3)),
   drums: stack(
     note(bars(SONG, (a, b, s, i) => i === 7 ? '36 [36 36] [40 40] [43 43 43 43]' : quiet(s, i) ? '36 ~ ~ ~' : s.half ? '36 ~ ~ [~ 36]' : s.stop ? '[36 ~ 40 40] [36 ~ 40 40] [36 36 40 40] 43' : i % 2 ? '36 [~ 36] 36 [40 40]' : '36 ~ [36 36] ~')).s('gm_taiko_drum').gain(.68),
     note(bars(SONG, (a, b, s, i) => s.half ? a.low + ' ~ ' + (a.low + 7) + ' ~' : i % 4 === 3 ? '~ ~ ~ [' + a.low + ' ' + a.low + ']' : i === 0 ? a.low + ' ~ ~ ~' : '~')).s('gm_timpani').gain(.8),
@@ -141,7 +144,7 @@ const battle = (SONG) => ({ bpm: 168, swing: 0, song: SONG, stems: {
     s(bars(SONG, (a, b, s, i) => s.stop || s.half ? '~' : 'tb*8')).gain('[.7 .42 .58 .42]*2').pan(.62),
     s(bars(SONG, (a, b, s, i) => i === 0 || (s.half && i % 2 === 0) || (s.full && i === 4) ? 'cr ~ ~ ~' : '~')).gain(.7)),
 } })
-const raid = battle(RAID), boss = battle(BOSS)
+const raid = battle(RAID.map(deep)), boss = battle(BOSS.map(deep))
 const payday = { bpm: 138, swing: 1 / 3, song: PAYDAY, stems: {
   lead: melody(PAYDAY),
   bass: bass(PAYDAY, 'gm_tuba', (a, b, s, i, n) => a !== b ? [a.low, a.fifth, b.low, b.fifth].join(' ') : i % 4 === 3 ? [a.low, a.third, a.fifth, n.low + (n.low > a.fifth ? -1 : 1)].join(' ') : a.low + ' ~ ' + a.fifth + ' ~').clip(.55),

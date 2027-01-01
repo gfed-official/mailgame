@@ -18,9 +18,11 @@ How the game sounds, and why each thing sounds the way it does. One idea runs th
 | :-: | :-: | :-: |  
 | Prep | Easy stroll: clarinet, banjo, pizzicato | 112 BPM, 1:43 |  
 | Delivery | The busy main tune, 20 sections before it comes round | 156 BPM, 4:06 |  
-| Raid, and a Free-for-All match | Medieval cartoon battle: low brass, war drums, heavy bass | 168 BPM, 1:43 |  
+| Raid, and a Free-for-All match | Medieval cartoon battle: low tune, low brass, war drums, heavy bass | 168 BPM, 1:43 |  
 | Boss | The raid's big sister, in three parts: arrives, calls for help, rages. Each part loops until the boss moves on | 168 BPM, 2:29 |  
 | Payday with the quota met, and a won run | Bright brass swagger | 138 BPM, 0:56 |
+
+The battles are sung about an octave below Delivery: danger sits low. They keep the same keys, so lead-ins and effects still fit.
 
 No song in the Lobby, while an island generates, or once the run is lost: the run's closing sound is the last thing heard. A song left halfway goes on from its next section when it returns, so shifts do not all open with the same bars.
 
