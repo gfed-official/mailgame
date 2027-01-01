@@ -51,6 +51,8 @@ namespace PerformativeMail.App
         private MetaProfile _profile = null!;
         private IProfileStore _profileStore = null!;
         private SettingsTracker _settings = null!;
+        /// <summary>Music and sounds (doc 13); null without a screen, where nobody listens.</summary>
+        private GameAudio? _audio;
 
         private CanvasLayer? _menuLayer;
         private MainMenuController? _menuController;
@@ -283,6 +285,7 @@ namespace PerformativeMail.App
             }
 
             InputActions.Register();
+            if (!isHeadless) AddChild(_audio = new GameAudio { Name = "Audio" });
 
             if (showMenu)
             {
@@ -481,6 +484,7 @@ namespace PerformativeMail.App
                 screen.LeaveRequested += OnSessionLeaveRequested;
                 _screen = screen;
                 AddChild(screen);
+                _audio?.Attach(session.Client, () => screen.Pages);
 
                 if (fromMenu) return;
 
@@ -672,6 +676,7 @@ namespace PerformativeMail.App
 
         private void TeardownSession(bool intentionalLeave = false)
         {
+            _audio?.Detach();
             if (_screen != null)
             {
                 _screen.LeaveRequested -= OnSessionLeaveRequested;

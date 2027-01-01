@@ -13,7 +13,7 @@ Screens, HUD elements, interaction flows, and input mapping. The UI is built wit
 
 ### 2.1 Main menu
 
-Play (Host Arcade, Join, Free Play [locked in v1 build]), Profile (rank, unlocks, stats, cosmetics), Perks (perk codex, §2.14), Settings, Quit. Version and protocol hash in the corner.
+Play (Host Arcade, Join, Free Play [locked in v1 build]), Profile (rank, unlocks, stats, cosmetics), Perks (perk codex, §2.14), Settings, Credits (§2.15), Quit. Version and protocol hash in the corner.
 
 ### 2.2 Lobby
 
@@ -123,6 +123,8 @@ Run Over banner (stating the cause and shift reached, e.g. "RUN OVER — quota m
 
 Resume, Settings, Invite, **Restart to Lobby** (visible only during a run, hidden in the Lobby; enabled only for the lobby host — non-hosts see it disabled with the hint `"Only the host can restart"`; opens a confirmation dialog before ending the run cleanly and returning all connected players to the Lobby with lobby settings and connections kept), and Leave run / Leave lobby (with confirmation; during a run explains inventory is dropped after 120 s). Does not pause in multiplayer; pauses the server in solo (confirming Restart unpauses cleanly).
 
+Settings has three volumes: Master, Music and Sound effects.
+
 ### 2.13 Free-for-All HUD and overlays
 
 In `RunMode.Ffa` (chapter 01 §10, chapter 05 §8), co-op economy widgets are hidden and replaced with competitive match HUD elements:
@@ -146,6 +148,10 @@ Accessible from the Main Menu's **Perks** button (between Profile and Settings),
 - **Grouping & sorting**: grouped by rarity in order **Common**, **Uncommon**, **Rare** (only non-empty rarities are shown), with rarity-coloured section headers (`#b8c4d0`, `#5bc0eb`, `#f6c453`, matching §2.10) and per-group perk counts. Entries within each group are sorted deterministically by name (ordinal, case-insensitive) then id.
 - **Entry fields**: each entry displays the perk name (rarity-coloured), scope badge (`TEAM` or `PERSONAL`), `Max stacks: N` (`Max stacks: 100` for stackable personal and team perks; `Max stacks: 1` for rule/unlock perks), and the wrapped per-stack description.
 - **Navigation**: the list scrolls vertically (`ScrollContainer`) while the **Back** button stays pinned beneath it; clicking **Back** or pressing **Esc** returns to the Main Menu home view.
+
+### 2.15 Credits
+
+Main Menu, between Settings and Quit: a scrolling list naming the third-party work whose licence asks for it (the music's SoundFont, the fonts, the engine), with the MIT texts in full. Anything new that ships under such a licence gets a line here.
 
 ## 3. Interaction flows
 
@@ -197,7 +203,7 @@ Warning banner + horn + compass marker (15 s). Constructs under attack pulse on 
 - Colour-blind safe palette for district and street colours (8 distinguishable hues plus patterns: stripes, dots, chevrons) with a setting to force patterns on labels.  
 - Text scale 100–150%; address labels scale in the inventory and HUD.  
 - Hold-to-interact can be switched to toggle.  
-- Subtitles for barks and captions for key sounds (raid horn).  
+- Subtitles for barks and captions for key sounds. Every alarm and reward sound (chapter 13 §3) already comes with a banner, a feed line or a marker.  
 - Reduced screen shake and flash options.
 
 ## 6. Onboarding

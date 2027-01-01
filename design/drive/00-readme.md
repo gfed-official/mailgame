@@ -20,7 +20,8 @@ This specification is derived from the "Performative Mail" design document ("Mai
 | 09 | UI and UX | HUD, grid inventory UI, build mode, map/address, shop, perk drops, lobby |  
 | 10 | Content Tables | Initial items, containers, buildings, perks, enemies, events |  
 | 11 | Balance | Baseline numbers: quota curve, prices, speeds, HP |  
-| 12 | Milestones | Build order M0–M5 with acceptance criteria and risks |
+| 12 | Milestones | Build order M0–M5 with acceptance criteria and risks |  
+| 13 | Sound and Music | What plays when, how songs change, loudness and priority of effects |
 
 ## Design pillars
 
