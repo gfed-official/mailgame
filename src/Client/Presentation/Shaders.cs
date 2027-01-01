@@ -135,7 +135,9 @@ void fragment() {
     float path_mask = smoothstep(0.38, 0.56, m.r + (n - 0.5) * 0.38);
     float core_raw = smoothstep(0.54, 0.84, m.r + (fbm2(wp.xz * 0.32 + 70.0) - 0.5) * 0.42);
     float shore = smoothstep(0.35, 0.65, ma.a + (n - 0.5) * 0.35);
-    float steep = 1.0 - smoothstep(0.62, 0.80, ng.y + (n - 0.5) * 0.15);
+    // Match sim IsCliff (IslandTerrain.CliffSlopeCm = 140 cm over 2 m -> tan = 0.70, ~35 deg, ng.y = 0.8192).
+    // Positive-only noise breaks up cliff rims strictly on the steep side so walkable slopes (<= 35 deg) get zero rock.
+    float steep = 1.0 - smoothstep(0.72, 0.8192, ng.y + n * 0.03);
 
     // Coastal proximity & biome masks: beach/wet-sand bands are gated by coastal proximity and beach
     // tiles rather than raw world elevation alone so low inland ground near y = 0 never turns to beach.
@@ -157,6 +159,11 @@ void fragment() {
     float elev_wet = (1.0 - smoothstep(sea_level - 0.05, sea_level + 0.55, wp.y)) * coast_gate;
     float edge_wet = has_biomes ? smoothstep(0.55, 0.92, coast_prox) * 0.65 : 0.0;
     float wet_shore = max(elev_wet, edge_wet) * beach;
+    // Non-cliff Biome.Rocky highland ground (bm.b) blends patchy upland dirt over grass rather than cliff rock,
+    // so trees and boulders on gentle highland ridges never stand on rock texture.
+    float rocky_upland = has_biomes
+        ? smoothstep(0.35, 0.75, bm.b + (n - 0.5) * 0.3) * mix(0.24, 0.58, macro) * wild_soft * (1.0 - path_mask) * (1.0 - yard_mask) * (1.0 - beach)
+        : 0.0;
 
     if (pbr_enabled < 0.5) {
         vec3 base_col = mix(
@@ -184,8 +191,10 @@ void fragment() {
         if (has_biomes) {
             float f_m = smoothstep(0.3, 0.7, bm.g + (n - 0.5) * 0.3) * 0.72 * wild;
             base_col = mix(base_col, forest_floor * (0.85 + 0.3 * n), f_m);
-            float r_m = smoothstep(0.35, 0.75, bm.b + (n - 0.5) * 0.3) * 0.8 * wild;
-            base_col = mix(base_col, rock * (0.85 + 0.3 * n), r_m);
+            if (rocky_upland > 0.005) {
+                base_col = mix(base_col, vec3(0.42, 0.35, 0.25) * (0.90 + 0.20 * n), rocky_upland);
+                base_r = mix(base_r, 0.92, rocky_upland);
+            }
         }
         if (beach > 0.005) {
             base_col = mix(base_col, mix(sand, beach_sand, shore) * (0.92 + 0.16 * n), beach);
@@ -271,8 +280,9 @@ void fragment() {
         ao = mix(ao, f_ao, yard_mask);
     }
 
-    // 3. Packed dirt path (dual-rotated dirt_floor on Forward+ High/Ultra; single tap on Medium/Compatibility).
-    if (path_mask > 0.005) {
+    // 3. Packed dirt path and non-cliff rocky-biome upland soil (dual-rotated dirt_floor on Forward+ High/Ultra; single tap on Medium/Compatibility).
+    float dirt_mask = max(path_mask, rocky_upland);
+    if (dirt_mask > 0.005) {
         vec2 duv1 = wp.xz / 2.6;
         vec3 d_alb;
         vec3 d_nw;
@@ -312,11 +322,11 @@ void fragment() {
         }
         // Ground the warm sandy dirt into packed island earth with natural damp/dry macro patches.
         d_alb *= mix(vec3(0.58, 0.52, 0.48), vec3(0.80, 0.74, 0.68), fbm2(wp.xz * 0.28 + 3.0));
-        col = mix(col, d_alb, path_mask);
-        nw = normalize(mix(nw, d_nw, path_mask));
-        rough = mix(rough, clamp(d_r, 0.84, 0.97), path_mask);
-        spec = mix(spec, 0.25, path_mask);
-        ao = mix(ao, d_ao, path_mask);
+        col = mix(col, d_alb, dirt_mask);
+        nw = normalize(mix(nw, d_nw, dirt_mask));
+        rough = mix(rough, clamp(d_r, 0.84, 0.97), dirt_mask);
+        spec = mix(spec, 0.25, dirt_mask);
+        ao = mix(ao, d_ao, dirt_mask);
     }
 
     // 4. Cobblestone core down the middle of the path, height-blended with dirt via cobble AO.
@@ -434,12 +444,9 @@ void fragment() {
         ao = mix(ao, s_ao, beach);
     }
 
-    // 5c. Cliffs (steep) and rocky biomes (bm.b): full triplanar rock on Forward+ High/Ultra,
-    // dominant-axis single-tap rock on Medium/Compatibility so vertical faces never stretch.
-    float rocky_biome = has_biomes
-        ? smoothstep(0.35, 0.75, bm.b + (n - 0.5) * 0.3) * 0.85 * wild_soft * (1.0 - path_mask) * (1.0 - yard_mask)
-        : 0.0;
-    float rock_mask = max(rocky_biome * (1.0 - beach), steep);
+    // 5c. Real cliff faces only (steep > 35 deg, matching sim IsCliff): full triplanar rock on Forward+
+    // High/Ultra, dominant-axis single-tap rock on Medium/Compatibility so vertical faces never stretch.
+    float rock_mask = steep;
     if (rock_mask > 0.005) {
         float rock_tile = 4.4;
         float sx = ng.x >= 0.0 ? 1.0 : -1.0;

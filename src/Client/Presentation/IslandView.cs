@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Godot;
+using PerformativeMail.Client.Meta;
 using PerformativeMail.Sim.Core;
 using PerformativeMail.Sim.World;
 
@@ -572,6 +573,17 @@ namespace PerformativeMail.Client.Presentation
                     var at = new Vector3(x, h - 0.05f, z);
                     float distOut = Outside(map, x, z);
                     bool nearTown = distOut <= 22f;
+                    bool onCliff = TerrainCliffRock.IsCliffSlope(
+                        h,
+                        Height(map, x + Tile, z), Height(map, x - Tile, z),
+                        Height(map, x, z + Tile), Height(map, x, z - Tile),
+                        Tile);
+                    if (onCliff)
+                    {
+                        if (biome == Biome.Rocky && roll < 40f && distOut > RocksOff)
+                            SceneryView.Boulder(batch, at, yaw, scale * 2.0f, variant);
+                        continue;
+                    }
                     switch (biome)
                     {
                         case Biome.Forest:

@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using PerformativeMail.Sim.Core;
+using PerformativeMail.Sim.World;
 
 namespace PerformativeMail.Client.Meta
 {
@@ -265,5 +267,67 @@ namespace PerformativeMail.Client.Meta
         }
 
         public void Clear() => _entries.Clear();
+    }
+
+    /// <summary>
+    /// Shared terrain cliff-rock slope policy tying <c>Shaders.Ground</c> and outer-island greenery
+    /// placement directly to <see cref="IslandTerrain.CliffSlopeCm"/> (140 cm over 2 m = 0.70 / 700‰, ~35°).
+    /// Pure C# (no Godot dependency) so shader thresholds, upland dirt fallback for non-cliff
+    /// <see cref="Biome.Rocky"/> tiles, and cliff-tree exclusion are directly unit-testable.
+    /// </summary>
+    public static class TerrainCliffRock
+    {
+        /// <summary>Walkable / cliff slope threshold as rise/run (<c>0.70</c>, matching <see cref="IslandTerrain.CliffSlopeCm"/>).</summary>
+        public const float CliffGrade = IslandTerrain.CliffSlopeCm / (SimConstants.TileSize * 100f);
+
+        /// <summary>
+        /// Upward normal Y at the exact sim <c>IsCliff</c> threshold:
+        /// <c>cos(atan(0.70)) = 1 / sqrt(1.49) ≈ 0.8192</c>.
+        /// Slopes with <c>ng.y &gt;= CliffNormalY</c> (&lt;= 35°) always yield zero rock weight.
+        /// </summary>
+        public const float CliffNormalY = 0.8192f;
+
+        /// <summary>Normal Y at which cliff rock reaches full weight (~44°–46° with noise).</summary>
+        public const float FullRockNormalY = 0.72f;
+
+        /// <summary>Positive-only noise amplitude breaking up cliff edges strictly on the steep (&gt; 35°) side.</summary>
+        public const float NoiseAmplitude = 0.03f;
+
+        /// <summary>
+        /// Evaluates the exact cliff rock mask used by <c>Shaders.Ground</c> (both PBR and Low/procedural paths):
+        /// <c>1.0 - smoothstep(FullRockNormalY, CliffNormalY, ngY + clamp(noise, 0, 1) * NoiseAmplitude)</c>.
+        /// </summary>
+        public static float EvaluateRockMask(float ngY, float noise01)
+        {
+            float n = Math.Clamp(noise01, 0f, 1f);
+            float t = Math.Clamp((ngY + n * NoiseAmplitude - FullRockNormalY) / (CliffNormalY - FullRockNormalY), 0f, 1f);
+            return 1f - t * t * (3f - 2f * t);
+        }
+
+        /// <summary>
+        /// Evaluates the non-cliff upland dirt blend weight used on <see cref="Biome.Rocky"/> ground
+        /// instead of rock texture so highland trees and boulders stand on natural dirt/grass soil.
+        /// </summary>
+        public static float EvaluateUplandDirtMask(float rockyBiomeChannel, float noise01, float macro01, float wildWeight, float clearOfPathsAndBeach)
+        {
+            float t = Math.Clamp((rockyBiomeChannel + (noise01 - 0.5f) * 0.3f - 0.35f) / 0.40f, 0f, 1f);
+            float biomeSmooth = t * t * (3f - 2f * t);
+            float patch = 0.24f + (0.58f - 0.24f) * Math.Clamp(macro01, 0f, 1f);
+            return biomeSmooth * patch * Math.Clamp(wildWeight, 0f, 1f) * Math.Clamp(clearOfPathsAndBeach, 0f, 1f);
+        }
+
+        /// <summary>
+        /// True when any half-step slope around a candidate outer-island greenery position exceeds
+        /// <see cref="CliffGrade"/> (<c>0.70</c>), matching <see cref="PlayableRelief.TileHasSlopeAboveCm"/>
+        /// so decorative outer-island trees and bushes never spawn on rock cliff faces.
+        /// </summary>
+        public static bool IsCliffSlope(float hCenter, float hPlusX, float hMinusX, float hPlusZ, float hMinusZ, float stepM)
+        {
+            if (stepM <= 0f) return false;
+            float invStep = 1f / stepM;
+            float maxDx = MathF.Max(MathF.Abs(hPlusX - hCenter), MathF.Abs(hCenter - hMinusX)) * invStep;
+            float maxDz = MathF.Max(MathF.Abs(hPlusZ - hCenter), MathF.Abs(hCenter - hMinusZ)) * invStep;
+            return maxDx * maxDx + maxDz * maxDz > CliffGrade * CliffGrade;
+        }
     }
 }
