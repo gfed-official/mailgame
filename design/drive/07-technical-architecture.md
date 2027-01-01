@@ -152,5 +152,6 @@ Belt simulation cost is bounded by storing lane items in contiguous arrays per s
 ## 10. Build and CI
 
 - GitHub Actions (or equivalent): dotnet test on the Sim and Net test projects, ContentValidator, Godot headless export of the dedicated server and a client smoke test that boots, hosts, and connects a bot for 60 s.  
+- Test coverage: each pull request gets a report of the new game code that no unit, integration or play test runs. It does not block merging.  
 - Exports: Windows and Linux client, Linux headless server. macOS client deferred.  
 - Version string major.minor.patch+protocolHash shown in the main menu and checked at connect.  

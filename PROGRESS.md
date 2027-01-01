@@ -5005,6 +5005,15 @@ The game's first audio (doc 13): five songs that follow the shift, lead-ins that
 - [x] **Checks that listen (`--audio-check`, `src/App/AudioCheckDriver.cs`, in `tools/smoke.sh`)**: plays a short shift headless in real time, records the Music and Sfx buses and finds in them each song within 20 ms of its beat, the raid bell on its drums, a click, a page, a breaking wall and a belt; then listens through every song file for clipping, silence and level. `SoundDirectorTests` covers every event and every sound of the table, `SoundFileTests` every effect's loudness (BS.1770, against `levels.py`) and peak.
 - [ ] **Not yet**: other players' footsteps and vehicles, a Lobby song, ambience (sea, birds), voices.
 
+### 45. Test coverage of a pull request (2027-01-01)
+
+Says which lines a change adds to `src/` that no unit, integration or play test runs. It never blocks a merge.
+
+- [x] **Measuring (`tools/coverage/run.sh unit|integration|play`)**: Microsoft's `dotnet-coverage`, one Cobertura file per kind in `coverage-results/` (not committed). Godot loads the game's assemblies from memory, where the collector cannot see them, so `play` instruments them on disk, runs `tools/smoke.sh` and puts the plain ones back.
+- [x] **Report (`tools/coverage/report.py`)**: the new lines tested, the untested blocks, and a table of every part of the game by kind of test. The play tests' own code is left out.
+- [x] **CI (`.github/workflows/coverage.yml`)**: on every pull request, three measuring jobs and a report, apart from `ci.yml`, which still judges whether the tests pass.
+- [x] **Tests (`tools/coverage/test_report.py`)**: run by the report job.
+
 ## How to build and check
 
 See "Commands" at the bottom (filled in as the tooling lands).
@@ -7447,6 +7456,9 @@ tools/validate-content.sh [CONTENT_DIR] [--quiet]   # ContentValidator: "content
 tools/smoke.sh [seed]            # build + three Godot headless smokes (the full run, the raid playtest, the debug world); exit 0 and "SMOKE OK" three times
 ~/.local/bin/godot --headless --path . -- --smoke --seed=1      # the smoke alone (build first)
 ~/.local/bin/godot --headless --path . -- --smoke --seed=1 --shift=2 --no-quota --raid --playtest-package   # the raid playtest's smoke alone
+
+tools/coverage/run.sh unit       # or integration, or play: the tests with the lines they run recorded (unit takes about three times as long)
+python3 tools/coverage/report.py --base origin/main   # the committed change's new lines that no recorded test runs
 
 # the smoke in a (virtual) window, saving PNGs of the boot view and each prompt:
 xvfb-run -a -s "-screen 0 1280x720x24" ~/.local/bin/godot --path . --rendering-driver opengl3 -- --smoke --shots=/tmp/shots
