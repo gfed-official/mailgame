@@ -38,6 +38,7 @@ godot --path .         # play; run `godot --headless --path . --import` once on 
 - A change to messages or `content/` stops older builds from joining. Say so in the PR.
 - Changed behaviour or numbers? Update the matching chapter in `design/drive/`, and log owner decisions in `design/drive/SOURCE.md`.
 - Finished a feature? Add the next numbered section, and any design choice, at the end of their lists in `PROGRESS.md`. After merging main, run `tools/check-progress.sh` to catch duplicate numbers.
+- Changing, adding or removing a sound or song? Follow `tools/audio/README.md`.
 - New asset? Add its row to `assets/LICENSES.md`. Shipped assets are CC0 only, with a narrow exception for AI-made models cleaned up in Blender.
 - Code that runs every tick should not allocate memory; several tests check for zero bytes.
 
