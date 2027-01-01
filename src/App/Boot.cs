@@ -23,7 +23,7 @@ namespace PerformativeMail.App
     /// everything built and running, the debug toggles on; with --smoke its own smoke, with --shots=DIR a
     /// picture of each station's bookmark, then quit), --profile=FILE (instead of user://profile.json),
     /// --settings=FILE (instead of user://settings.json), --port=N (host: the UDP port to listen on, 0 = any
-    /// free one), --solo (host: do not listen), --join=ADDRESS[:PORT] (join that host instead of hosting),
+    /// free one), --solo (host: do not listen), --audio-check (AudioCheckDriver, nothing else), --join=ADDRESS[:PORT] (join that host instead of hosting),
     /// --bot (a DeliveryBot plays this client; with --wait-players=N a hosting bot starts the run at N players,
     /// with --quit-after=SECONDS it ends with a verdict), --smoke, and with a window --shots=DIR to make
     /// the smoke save screenshots, --low (no lamp lights, shadows, bloom or anti-aliasing), --lookdev=DIR
@@ -53,6 +53,7 @@ namespace PerformativeMail.App
         private SettingsTracker _settings = null!;
         /// <summary>Music and sounds (doc 13); null without a screen, where nobody listens.</summary>
         private GameAudio? _audio;
+        private bool _audioCheck;
 
         private CanvasLayer? _menuLayer;
         private MainMenuController? _menuController;
@@ -188,6 +189,7 @@ namespace PerformativeMail.App
                 else if (arg == "--world=large") _mapId = LargeIslandGenerator.LargeIsland;
                 else if (Opt(arg, "--map=", out string mapArg)) _mapId = mapArg;
                 else if (arg == "--solo") _solo = true;
+                else if (arg == "--audio-check") _audioCheck = true;
                 else if (arg == "--bot") _bot = true;
                 else if (arg == "--low") _low = true;
                 else if (IntOpt(arg, "--wait-players=", out int w)) _waitPlayers = w;
@@ -244,6 +246,12 @@ namespace PerformativeMail.App
             {
                 foreach (string error in e.Errors) GD.PrintErr("[content] ", error);
                 GetTree().Quit(2);
+                return;
+            }
+
+            if (_audioCheck)
+            {
+                AddChild(new AudioCheckDriver { Name = "AudioCheck", Content = _content });
                 return;
             }
 
